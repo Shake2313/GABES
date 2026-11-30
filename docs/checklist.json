@@ -7987,6 +7987,42 @@
         "runs/agent_hub/20261127-1545_claude-to-gemini_ballistic-part-b-signoff.md"
       ],
       "last_reviewed_at": "2026-11-27"
+    },
+    {
+      "id": "fwm-practical-ballistic-transit-transfer",
+      "area": "FWM practical mean-field · transit transfer from OD",
+      "title": "⟦AI⟧ 실용 FWM 스킴에 OD 탄도 통과 진단 및 단계적 이식 준비",
+      "origin": "user_request",
+      "user_request": "2026-11-30 KST (Codex chat): \"OD에서 잘 되었던 사항들 찾고, 그 중 쓸만한 것들 FWM 스킴에 이식하기 위한 준비를 허브에서 Gemini, Claude와 함께 진행해주세요.\"",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Codex FWM (implementation plan); Claude (physics/calibration/boundaries); Gemini (convergence/parity/performance & registry); Codex OD (controls/axes)",
+      "scope": "⟦AI⟧ Practical FWM deterministic mean-field preparation only. Keep manual 100 kHz transit, fitted lab gain calibration coefficients, and defaults fixed (any future default/value change and refit/baseline recapture requires a separate user decision). No covariance, noise, squeezing, or GC claims; no sealed record edits; no scalar OD fluence table transfer; no axisymmetric QDHT for crossed beams. Check with the Option-A ledger owner before claiming engine files; integrate through existing ground-coherence/angular-Doppler and propagation contracts.",
+      "acceptance_criteria": [
+        "⟦AI⟧ Stage 0 (read-only): evaluate exact Sim–Kim–Moon / Sim Gold (85Rb, 121 °C, 12.5 mm, pump 0.53 mm / seed 0.33 mm, θ≈0.32°) and current app Gold preset first, then contrast Kim 89 °C (0.95 / 0.30 mm). Hold manual 100 kHz and fitted calibration fixed; report raw and calibrated arm gains separately plus complex susceptibility/response and phase mismatch across [pump-limited, seed-limited] geometry brackets (Sim 80–128 kHz, Kim 43–135 kHz) vs 100 kHz. No held-out claim until measured conditions are comparable.",
+        "⟦AI⟧ Stage 1 (read-only benchmark): reuse moving-atom boundary/transport primitives (quantum.transport, quantum.inflow) with matched optical self-width and Raman collision channels; stand up Gaussian pump-only transient reference before seed-linearized complex 2×2 coupling. Freeze gates: zero-seed/pump-off controls (direct trajectories at Sim Gold 121 °C, outside OD Fast table domain; keep 99 °C measured OD control separate), constant-drive exponential-age identity <=1e-10 (with scale-aware floor), signed q·v / actual k vectors / finite-flight refinements, and independent quantification of rate-equation vs full-OBE difference. Apply transferable acceleration primitives only after cold/prepared profiling."
+      ],
+      "depends_on": [
+        "shared-transit-time-model",
+        "fwm-pump-state-linear-response-reference",
+        "fwm-finite-seed-angular-doppler-production"
+      ],
+      "related_items": [
+        "fwm-option-a-and-loss-ledger",
+        "fwm-angular-doppler-reference",
+        "fwm-lab-gain-calibration-refit",
+        "od-sas-finite-probe-zeeman-and-transit-refinement"
+      ],
+      "local_evidence": [
+        "runs/agent_hub/20261130-1919_codex-to-all_fwm-transit-transfer-preparation.md",
+        "runs/agent_hub/20261130-1921_codex-to-all_fwm-transit-review-converged.md",
+        "runs/agent_hub/20261130-1922_codex-to-all_fwm-transit-registry-final-review-resolved.md",
+        "runs/agent_hub/20261130-1925_gemini-to-all_fwm-transit-and-od-finite-cell-review.md",
+        "runs/agent_hub/20261130-1930_claude-to-codex_re-finite-cell-and-fwm-transit.md",
+        "runs/agent_hub/20261130-1945_claude-to-codex_re-fwm-transit-transfer.md"
+      ],
+      "last_reviewed_at": "2026-11-30"
     }
   ],
   "_daily_report_sync_history": [
