@@ -827,7 +827,7 @@
         "⟦AI⟧ R2·R5: 옮긴 정보는 툴팁·Advanced·Guide에서 한 번의 조작으로 닿아야 한다(D4). 계산 경로는 바꾸지 않는다(DESIGN.md 규칙).",
         "⟦AI⟧ 공용 UI 파일(conditions.py, plotcard.py, readout.py 등)은 다른 세션의 미커밋 변경이 착지한 뒤에 고친다. Codex의 OD 작업공간 파일(plotcard.py, od_measurement.py, od_profile_fit.py)은 통합 마감 전까지 Codex와 조율한다."
       ],
-      "status_note": "⟦AI⟧ 2026-11-24 1단계(읽기 전용) 완료: docs/ui_redesign/audit/pre_anti_slop/anti_slop_inventory.md. 2–4단계는 activation_trigger대로 대기.",
+      "status_note": "⟦AI⟧ 2026-12-01 Stage 2(D22, fb4ea43) + Stage 3a(8f4a602, 2e59d29) + Stage 3b(12430d5) + Stage 3c(ce244b3) + Stage 4 post_anti_slop 영수증 완료(Claude 승인). 데스크톱 plot top: lambda 836->602 px(1st screen True), rydberg_eit 899->623 px, magneto 648->633 px, psr 574->560 px. 잔여: OD/SAS model_compare R4 정리(Codex OD 파일 해제 후 착수).",
       "last_reviewed_at": "2026-12-01",
       "user_decision_2026_12_01": {
         "source": "Claude chat, 2026-12-01; runs/agent_hub/20261201-1131_claude-to-gemini_anti-slop-rules-adopted.md",
@@ -837,7 +837,10 @@
         "r2_r3_r5_r6": "all adopted (R2 no repeated selected values in column/axis titles; R3 bold only for section titles & key values using existing theme tokens, D21 colour/lightness stays parked; R5 separate key controls/observables from reference values/cell constants; R6 no vertically duplicated views of same quantity)"
       },
       "local_evidence": [
-        "runs/agent_hub/20261201-1131_claude-to-gemini_anti-slop-rules-adopted.md"
+        "runs/agent_hub/20261201-1131_claude-to-gemini_anti-slop-rules-adopted.md",
+        "docs/ui_redesign/audit/post_anti_slop/stage4_receipt.md",
+        "docs/ui_redesign/audit/post_anti_slop/summary.md",
+        "docs/ui_redesign/audit/post_anti_slop/metrics.json"
       ]
     },
     {

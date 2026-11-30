@@ -1,7 +1,7 @@
 {
  "tag": "post_anti_slop",
- "git_head": "8f4a602",
- "created": "2026-12-01 02:55:37 +0900",
+ "git_head": "ce244b3",
+ "created": "2026-12-01 03:42:32 +0900",
  "url_mode": "spawned",
  "meta": {
   "transfer_kb": 1605,
@@ -13,7 +13,7 @@
    "title": "Absorption spectroscopy (OD / SAS)",
    "n_main_controls": 6,
    "n_advanced_controls": 11,
-   "ready_ms_desktop": 12437,
+   "ready_ms_desktop": 7387,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -70,7 +70,7 @@
    "title": "Λ coherence (EIT / AT / CPT)",
    "n_main_controls": 10,
    "n_advanced_controls": 6,
-   "ready_ms_desktop": 3147,
+   "ready_ms_desktop": 3117,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -125,9 +125,9 @@
   "rydberg_eit": {
    "name": "rydberg_eit",
    "title": "Rydberg-EIT electrometry",
-   "n_main_controls": 12,
-   "n_advanced_controls": 24,
-   "ready_ms_desktop": 3861,
+   "n_main_controls": 11,
+   "n_advanced_controls": 25,
+   "ready_ms_desktop": 3121,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -135,39 +135,14 @@
      900
     ],
     "plot": {
-     "top": 664,
-     "bottom": 949,
+     "top": 623,
+     "bottom": 908,
      "width": 997,
      "height": 285,
      "kind": "canvas",
      "fully_visible": false
     },
-    "main_scroll_height": 1894,
-    "rail_open": null,
-    "rail_scroll_height": null,
-    "rail_content_height": null,
-    "help_glyphs": 68,
-    "help_icons": 0,
-    "iframes": 0,
-    "main_expanders": 1,
-    "text_leaves_first_viewport": 33,
-    "dom_nodes": 1373
-   },
-   "sidebar_roundtrip_mobile": "N/A",
-   "mobile": {
-    "viewport": [
-     390,
-     844
-    ],
-    "plot": {
-     "top": 989,
-     "bottom": 1274,
-     "width": 366,
-     "height": 285,
-     "kind": "canvas",
-     "fully_visible": false
-    },
-    "main_scroll_height": 3689,
+    "main_scroll_height": 1645,
     "rail_open": null,
     "rail_scroll_height": null,
     "rail_content_height": null,
@@ -176,7 +151,32 @@
     "iframes": 0,
     "main_expanders": 1,
     "text_leaves_first_viewport": 31,
-    "dom_nodes": 1373
+    "dom_nodes": 1359
+   },
+   "sidebar_roundtrip_mobile": "N/A",
+   "mobile": {
+    "viewport": [
+     390,
+     844
+    ],
+    "plot": {
+     "top": 906,
+     "bottom": 1191,
+     "width": 366,
+     "height": 285,
+     "kind": "canvas",
+     "fully_visible": false
+    },
+    "main_scroll_height": 3346,
+    "rail_open": null,
+    "rail_scroll_height": null,
+    "rail_content_height": null,
+    "help_glyphs": 68,
+    "help_icons": 0,
+    "iframes": 0,
+    "main_expanders": 1,
+    "text_leaves_first_viewport": 29,
+    "dom_nodes": 1359
    }
   },
   "magneto": {
@@ -184,7 +184,7 @@
    "title": "Magneto-optics",
    "n_main_controls": 13,
    "n_advanced_controls": 18,
-   "ready_ms_desktop": 14533,
+   "ready_ms_desktop": 13083,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -241,7 +241,7 @@
    "title": "Four-wave mixing (Squeezing / Biphoton)",
    "n_main_controls": 18,
    "n_advanced_controls": 4,
-   "ready_ms_desktop": 5317,
+   "ready_ms_desktop": 4565,
    "sidebar_roundtrip_desktop": true,
    "desktop": {
     "viewport": [
@@ -299,7 +299,7 @@
    "title": "Polarization squeezing (PSR)",
    "n_main_controls": 12,
    "n_advanced_controls": 3,
-   "ready_ms_desktop": 7379,
+   "ready_ms_desktop": 6664,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [

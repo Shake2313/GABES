@@ -2,6 +2,13 @@
 
 최신이 위. 항목 = 날짜 · 단계 · 한 일 · 측정/검증 · 남은 일·주의.
 
+## 2026-12-01 · 정보 계층 3b·3c·4단계 완료 및 전 스킴 전후 영수증 (D22)
+
+⟦AI⟧ Stage 3a(`8f4a602`, `2e59d29`)에 이어 공용 판독 띠·Rydberg R5·4단계 감사 영수증을 마감했다(OD 전용 UI 미접촉).
+- Stage 3b(`12430d5`): `gabes.css` `.g-cell-label`(보통 `400`, `--g-muted`) / `.g-cell-value`(굵게 `600`)로 전 단일조건 띠·SABES 카드 R3 정정; `spectral_compare.js` `cleanInputNumber`로 입력창 부동소수 꼬리 제거 및 드래그 프리뷰 `formatCoord` 적용; `readout.py` 구형 근사 이득 `display_number(..., 3)`; `tests/test_atom_conditions.py` `APPTEST_TIMEOUT = 15`. UI·SABES·atom_conditions **501 passed**(`36.05 s`).
+- Stage 3c(`ce244b3`): `rydberg.py` `mw_frequency_ghz` `advanced=True`(기본값·`recompute=False`·저장 상태 로드 불변); `rydberg_comparison.py` 셀·참고 상수 5종 `group="reference"` 및 표시 전용 `center_display`로 `-0 MHz -> 0 MHz` 정규화; `spectral_compare.js/css` `isRef` 가드로 순수 상수만 `<details class="sc-ref-group">` 분리(R1 보호 경고·상태는 1차 판독 유지). Rydberg·UI·SABES **682 passed** + `test_spectral_workspace.py` **22 passed**(`4.48 s`).
+- Stage 4 영수증([stage4_receipt.md](audit/post_anti_slop/stage4_receipt.md)): `ce244b3` 기준 `ui_audit --tag post_anti_slop` 재측정(`rydberg_eit` 데스크톱 plot top `899 -> 623 px`, 모바일 `1223 -> 906 px`; `lambda` `836 -> 602 px`, 1st screen `True`). OD/SAS `model_compare` R4만 Codex OD 파일 해제 후 후속 진행(`docs/checklist.json` `in_progress` 유지).
+
 ## 2026-12-01 · 정보 계층 공용 컴포넌트 적용 (3a·4a단계, D22)
 
 ⟦AI⟧ 채택된 R1–R6([D22](decisions.md#d22))를 공용 컴포넌트(`gabes_ui/format.py`, `readout.py`, `spectral_compare.js/css`)에 적용했다.
