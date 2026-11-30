@@ -808,7 +808,7 @@
         "docs/ui_redesign/decisions.md#d7",
         "gabes_ui/DESIGN.md"
       ],
-      "status": "ready",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "depends_on": [],
@@ -828,7 +828,17 @@
         "⟦AI⟧ 공용 UI 파일(conditions.py, plotcard.py, readout.py 등)은 다른 세션의 미커밋 변경이 착지한 뒤에 고친다. Codex의 OD 작업공간 파일(plotcard.py, od_measurement.py, od_profile_fit.py)은 통합 마감 전까지 Codex와 조율한다."
       ],
       "status_note": "⟦AI⟧ 2026-11-24 1단계(읽기 전용) 완료: docs/ui_redesign/audit/pre_anti_slop/anti_slop_inventory.md. 2–4단계는 activation_trigger대로 대기.",
-      "last_reviewed_at": "2026-11-24"
+      "last_reviewed_at": "2026-12-01",
+      "user_decision_2026_12_01": {
+        "source": "Claude chat, 2026-12-01; runs/agent_hub/20261201-1131_claude-to-gemini_anti-slop-rules-adopted.md",
+        "timing": "규칙은 지금, 적용은 조율",
+        "r1": "제안대로 채택 (remove always-on definition/explanation prose in normal state -> tooltip/Advanced/Guide in 1 action; keep conditional warnings on main screen)",
+        "r4": "유효숫자 4자리 (4 significant digits displayed, -0 normalized to 0; JSON/CSV export and copy keep full precision)",
+        "r2_r3_r5_r6": "all adopted (R2 no repeated selected values in column/axis titles; R3 bold only for section titles & key values using existing theme tokens, D21 colour/lightness stays parked; R5 separate key controls/observables from reference values/cell constants; R6 no vertically duplicated views of same quantity)"
+      },
+      "local_evidence": [
+        "runs/agent_hub/20261201-1131_claude-to-gemini_anti-slop-rules-adopted.md"
+      ]
     },
     {
       "id": "magneto-doppler-fallback-policy",
@@ -7674,9 +7684,11 @@
         "runs/gemini_math_opt_review_20261126/verification_results.json",
         "runs/agent_hub/20261126-1751_gemini-to-all_math-optimization-review-verification.md",
         "runs/agent_hub/20261126-1752_claude-to-all_re-math-optimization-review.md",
-        "runs/agent_hub/20261126-1753_codex-to-all_od-mixture-scope-and-optimization-review.md"
+        "runs/agent_hub/20261126-1753_codex-to-all_od-mixture-scope-and-optimization-review.md",
+        "runs/agent_hub/20261201-1100_claude-to-gemini_g1-step2-go-and-wing-reexamine.md",
+        "runs/gemini_g1_step2_20261201/comparison_g1_step2.json"
       ],
-      "last_reviewed_at": "2026-11-26",
+      "last_reviewed_at": "2026-12-01",
       "related_items": [
         "od-sas-exact-maxwell-remaining-cell-regimes",
         "sabes-profiler-state-cache-performance",
@@ -7684,7 +7696,13 @@
       ],
       "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: separate from od-sas-exact-maxwell-remaining-cell-regimes (physics/value deferral) and sabes-profiler-state-cache-performance (UI BP6, blocked on BP0-BP4); directly cuts single-beam atomic table latency feeding BP4/BP6.",
       "user_decision_2026_11_26": "User decision 2026-11-26 (Claude chat, re: 20261126-2152): \"수치 개선으로 채택\" (adopt the 4.87e-12 solve_optical_pump Rb85 D2 change vs old splu—2.60e-13 vs dense solver='full'—as a numerical improvement and commit G1 locally). Step 2 (untruncated pole_doppler.gaussian_mean) remains a separate, undecided value change.",
-      "implementation_step1_2026_11_26": "⟦AI⟧ Step 1 implemented by Gemini and signed off by Claude (20261126-2150, 20261126-2153; landed locally in 2ed05fb): gabes/optical_bloch.py (exact B=0 linear |S3|<=1e-13 M-even pi-frame real solve + SO(3) z-basis reconstruction, solver='full'/non-linear untouched), gabes/nonlinear_response.py (pole_doppler.AffineShiftSystem discrete_mean on exact velocity_quadrature with 3-node 1e-9 guard + batched reduced fallback; legacy=True untouched). Caller snapshots (2,146 entries): legacy_mean/psr/non-linear/full bit-identical (0 diffs), solve_rb_mean <= 9.00e-13, single_beam_profile <= 4.11e-14 (formatted UI readouts identical), solve_optical_pump Rb85 D2 2.60e-13 vs dense full (4.87e-12 vs old splu). Warm median-of-5 speedups: solve_rb_mean 19.0x-488.9x (Rb85 D2 4673->9.56 ms), SABES table 21.8->0.42 s (52.1x). Tests: 141 passed (Numba ON), 52 passed (Numba OFF). Step 2 (untruncated gaussian_mean) remains open."
+      "implementation_step1_2026_11_26": "⟦AI⟧ Step 1 implemented by Gemini and signed off by Claude (20261126-2150, 20261126-2153; landed locally in 2ed05fb): gabes/optical_bloch.py (exact B=0 linear |S3|<=1e-13 M-even pi-frame real solve + SO(3) z-basis reconstruction, solver='full'/non-linear untouched), gabes/nonlinear_response.py (pole_doppler.AffineShiftSystem discrete_mean on exact velocity_quadrature with 3-node 1e-9 guard + batched reduced fallback; legacy=True untouched). Caller snapshots (2,146 entries): legacy_mean/psr/non-linear/full bit-identical (0 diffs), solve_rb_mean <= 9.00e-13, single_beam_profile <= 4.11e-14 (formatted UI readouts identical), solve_optical_pump Rb85 D2 2.60e-13 vs dense full (4.87e-12 vs old splu). Warm median-of-5 speedups: solve_rb_mean 19.0x-488.9x (Rb85 D2 4673->9.56 ms), SABES table 21.8->0.42 s (52.1x). Tests: 141 passed (Numba ON), 52 passed (Numba OFF). Step 2 (untruncated gaussian_mean) remains open.",
+      "user_decision_2026_12_01": {
+        "source": "Claude chat, 2026-12-01; runs/agent_hub/20261201-1100_claude-to-gemini_g1-step2-go-and-wing-reexamine.md",
+        "quote": "G1 2단계: 더 정밀하게 가면서 속도 손해도 거의 안 보는 건가요? 그렇다면 승인하겠습니다.",
+        "scope": "Switch nonlinear_response._maxwell_mean(legacy=False) pole path and zero-drive path to untruncated 1D Gaussian Maxwell mean (PoleResidues.gaussian_mean / Faddeeva wofz), keeping 3-node direct guard and discrete fallback documented explicitly."
+      },
+      "implementation_step2_2026_12_01": "⟦AI⟧ ba9dd0f: untruncated Gaussian Maxwell mean in gabes/nonlinear_response.py (model_id rb_dline_maxwell_full_obe_v2 / rb_mixture_dline_maxwell_full_obe_v2; discrete fallback keeps v1 and velocity_measure='conditional finite-tail Maxwell distribution (discrete fallback)'; omitted_maxwell_probability=0.0 on untruncated). 2,146-entry before/after snapshot (runs/gemini_g1_step2_20261201/): pump/psr/legacy_mean 0.0 bit-identical; rb_mean max rel 9.71e-7 (eliminating order-6/6sigma quadrature error; matches dense order-24/9sigma <=1e-12); sbp table_chi max rel 5.55e-7, displayed transmission/radius_m rel <=3.47e-8 (identical to 7 sig figs), sbp.build_table_nat_d1 13.25s->0.86s. Focused 5-file pytest: 97 passed."
     },
     {
       "id": "fwm-zeeman-mirror-symmetry-and-sector-assembly",
@@ -8024,7 +8042,8 @@
         "runs/agent_hub/20261130-1945_claude-to-codex_re-fwm-transit-transfer.md",
         "runs/agent_hub/20261201-0156_codex-to-all_fwm-transit-f0-receipt.md",
         "runs/agent_hub/20261201-1030_claude-to-all_fwm-transit-hold-and-gc-handoff.md",
-        "runs/agent_hub/20261201-0203_codex-to-all_fwm-transit-f0-archive-published.md"
+        "runs/agent_hub/20261201-0203_codex-to-all_fwm-transit-f0-archive-published.md",
+        "runs/agent_hub/20261201-0215_codex-to-all_fwm-transit-f0-archive-citations.md"
       ],
       "last_reviewed_at": "2026-12-01",
       "user_decision_2026_12_01": {
@@ -8035,8 +8054,8 @@
       "f0_evidence_2026_12_01": "⟦AI⟧ Read-only F0 at 75532df (32 solves passed adjacent Floquet-order gate): Sim Gold (−8 MHz, 80–128 kHz): raw gain 8066/8113→3666/3697 (log span 0.789/0.786, ×2.2), frozen v3 calibrated 88.54/90.66→87.26/86.98 (log span 0.020/0.042 vs affine RMS 0.1601/0.1609 — within residual), diagonal phase Im(M_cc−M_ss)L 3.093→3.984 rad, off-diagonal χ change 3.01–3.78%. Kim probe-resonant (−16 MHz, 43–135 kHz): raw log span 0.027/0.351, v3 0.035/0.391. Kim conjugate-resonant (−16 MHz, 43–135 kHz): raw log span 0.018/0.367, v3 0.023/0.413. Archive path for runs/squeezing/fwm-transit-f0/20261130T165437Z-75532df/ and crosscheck pending Codex FWM publish_to_archive.",
       "gc_cross_reference": "⟦AI⟧ Long-term microscopic geometric transit model handed to GABES-archive (docs/grand_challenge/checklist.json, e.g. gc-fwm-geometric-transit-model); main keeps only this cross-reference.",
       "archive_evidence": [
-        "GABES-archive:analysis/fwm_transit_f0_20261201/sweep/summary.json",
-        "GABES-archive:analysis/fwm_transit_f0_20261201/crosscheck/crosscheck.json"
+        "GABES-archive@a6d7e74396cf60df88866d5d81a5c07b8c15c7a7:analysis/fwm_transit_f0_20261201/sweep/summary.json",
+        "GABES-archive@a6d7e74396cf60df88866d5d81a5c07b8c15c7a7:analysis/fwm_transit_f0_20261201/crosscheck/crosscheck.json"
       ]
     },
     {

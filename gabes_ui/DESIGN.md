@@ -26,6 +26,7 @@ SABES 광학 테이블의 추가 규칙은 [SABES 디자인 규칙](../docs/SABE
 - 색·글꼴은 `theme` 토큰만 씀. 컴포넌트 iframe에도 토큰을 넘김. 새 하드코드 색을 만들지 않음.
 - 자산은 `gabes_ui.paths`로 찾음. 모듈 위치에서 `Path(__file__).parents[...]`로 자산을 찾지 않음.
 - 새 화면 요소는 기존 요소를 하나 이상 대체하거나 조건부로만 보임(감량 원칙 D4).
+- 정보 계층 규칙 R1–R6([D22](../docs/ui_redesign/decisions.md#d22)): (R1) 일반 상태 상시 정의·설명문 제거→툴팁/Advanced/Guide 1회 조작 접근, 조건부 경고(판독 유효성·외삽/보정 변경·미지원 사유)는 메인 유지; (R2) 이미 선택한 값의 열/축 제목 반복 금지; (R3) 굵은 글씨는 섹션 제목·핵심 수치에만, 기존 테마 토큰만 사용(D21 색·명도 보류); (R4) 화면 표시 유효숫자 4자리·`−0→0` 정규화(JSON/CSV·복사는 전체 정밀도 유지); (R5) 핵심 조작·관측량과 참고값·셀 상수 분리; (R6) 동일 물리량 수직 중복 금지.
 - UI 라벨·단위는 unicode(°C, µW, Γ, 2π). matplotlib 축 문자열은 ASCII(`streamlit_app.py`의 plot lock).
 - Streamlit 1.54 기준(`st.components.v2`, `st.popover`, `segmented_control`). 버전을 올리면 ui_audit을 다시 측정함.
 - 화면 측정 도구가 의존하는 DOM 계약은 [UI 허브의 ui_audit DOM 계약](../docs/ui_redesign/README.md)을 따름. 바꾸면 도구도 같은 커밋에서 고침.
