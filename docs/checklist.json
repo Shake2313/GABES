@@ -7326,7 +7326,7 @@
       "origin": "ai_execution_of_human_request",
       "priority": "P2",
       "effort": "research",
-      "status": "ready",
+      "status": "done",
       "depends_on": [
         "od-sas-finite-probe-zeeman-and-transit-refinement",
         "od-sas-rb-mixture-self-broadening-density-audit"
@@ -7340,13 +7340,17 @@
       "local_evidence": [
         "runs/od_history_generalization_20261126/table_pilot/README.md",
         "runs/od_history_generalization_20261126/table_pilot/candidate2/README.md",
-        "runs/od_history_generalization_20261126/common_panels/summary.json"
+        "runs/od_history_generalization_20261126/common_panels/summary.json",
+        "runs/gemini_rb_mixture_fast_20261130/README.md",
+        "runs/gemini_rb_mixture_fast_20261130/criteria_verification.json",
+        "runs/gemini_rb_mixture_fast_20261130/CRITERIA.md"
       ],
       "common_frequency_grid_2026_11_26": "⟦AI⟧ 각 동위원소·전이선에 물리 디튜닝을 고정하고 24개 조건·각 2,001점에서 직접 궤적을 대조했다. 가변 8차 구적 대비 |Δσ|/σ_weak 최대 16.27 ppm. 국소 손실을 고정한 투과율 변화 ≤0.000077%p. 이는 보간된 비선형 출구 투과율이나 CSV 피팅의 검증이 아니다.",
       "related_items": [
         "field-ballistic-analytic-bipartite-sdirk"
       ],
-      "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: keep separate from field-ballistic-analytic-bipartite-sdirk (B=0 linear rate table vs arbitrary-B full-OBE SDIRK). High OD priority after Trick A1 (owner: Codex OD; Gemini parity review)."
+      "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: keep separate from field-ballistic-analytic-bipartite-sdirk (B=0 linear rate table vs arbitrary-B full-OBE SDIRK). High OD priority after Trick A1 (owner: Codex OD; Gemini parity review).",
+      "implementation_2026_11_30": "⟦AI⟧ b9c20bc: per-(isotope, line) common6 float32 tables (6 tau x 4 g x 18 phi, total 3.38 MB disk / 3.53 MB RAM, max file 950.1 KB) with CubicSpline log-intensity phase alignment and exact fallback_reason. 44/44 held-out 2,001-pt cases pass all frozen gates (worst |dT| 3.97e-5, rel OD 6.88e-5, floor 9.96e-7, half 3.97e-5); CSV fit |dT| 0.00021 C, |dOff| 0.00135 MHz; 1-vCPU cold 457.4 ms / warm 38.1 ms; fast_v1 replay & pure Rb85 D1 fast_v3 unchanged; 9-file pytest 191 passed + repo_size_guard passed."
     },
     {
       "id": "od-rb85-d1-ballistic-independent-waist-validation",
