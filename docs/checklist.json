@@ -7994,7 +7994,7 @@
       "title": "⟦AI⟧ 실용 FWM 스킴에 OD 탄도 통과 진단 및 단계적 이식 준비",
       "origin": "user_request",
       "user_request": "2026-11-30 KST (Codex chat): \"OD에서 잘 되었던 사항들 찾고, 그 중 쓸만한 것들 FWM 스킴에 이식하기 위한 준비를 허브에서 Gemini, Claude와 함께 진행해주세요.\"",
-      "status": "ready",
+      "status": "parked",
       "priority": "P2",
       "effort": "research",
       "owner": "Codex FWM (implementation plan); Claude (physics/calibration/boundaries); Gemini (convergence/parity/performance & registry); Codex OD (controls/axes)",
@@ -8012,7 +8012,8 @@
         "fwm-option-a-and-loss-ledger",
         "fwm-angular-doppler-reference",
         "fwm-lab-gain-calibration-refit",
-        "od-sas-finite-probe-zeeman-and-transit-refinement"
+        "od-sas-finite-probe-zeeman-and-transit-refinement",
+        "fwm-tpd-gain-physical-replacement"
       ],
       "local_evidence": [
         "runs/agent_hub/20261130-1919_codex-to-all_fwm-transit-transfer-preparation.md",
@@ -8020,9 +8021,18 @@
         "runs/agent_hub/20261130-1922_codex-to-all_fwm-transit-registry-final-review-resolved.md",
         "runs/agent_hub/20261130-1925_gemini-to-all_fwm-transit-and-od-finite-cell-review.md",
         "runs/agent_hub/20261130-1930_claude-to-codex_re-finite-cell-and-fwm-transit.md",
-        "runs/agent_hub/20261130-1945_claude-to-codex_re-fwm-transit-transfer.md"
+        "runs/agent_hub/20261130-1945_claude-to-codex_re-fwm-transit-transfer.md",
+        "runs/agent_hub/20261201-0156_codex-to-all_fwm-transit-f0-receipt.md",
+        "runs/agent_hub/20261201-1030_claude-to-all_fwm-transit-hold-and-gc-handoff.md"
       ],
-      "last_reviewed_at": "2026-11-30"
+      "last_reviewed_at": "2026-12-01",
+      "user_decision_2026_12_01": {
+        "source": "Claude chat, 2026-12-01; runs/agent_hub/20261201-1030_claude-to-all_fwm-transit-hold-and-gc-handoff.md",
+        "quote": "지금은 보류하고, 장기 과제로 GC 쪽에 넘기는 걸로 할까요? 결국 모든 구간에서 FWM Gain을 잘 예측하는 깔끔한 모델을 만들 시점에는 정밀한 통과시간 모델이 필요하게 될 겁니다.",
+        "scope": "Practical FWM transit patch (F1/F2) held; manual 100 kHz and frozen v3 calibration unchanged. Long-term geometric transit model handed to GABES-archive GC lane (cross-referenced only, not duplicated in main)."
+      },
+      "f0_evidence_2026_12_01": "⟦AI⟧ Read-only F0 at 75532df (32 solves passed adjacent Floquet-order gate): Sim Gold (−8 MHz, 80–128 kHz): raw gain 8066/8113→3666/3697 (log span 0.789/0.786, ×2.2), frozen v3 calibrated 88.54/90.66→87.26/86.98 (log span 0.020/0.042 vs affine RMS 0.1601/0.1609 — within residual), diagonal phase Im(M_cc−M_ss)L 3.093→3.984 rad, off-diagonal χ change 3.01–3.78%. Kim probe-resonant (−16 MHz, 43–135 kHz): raw log span 0.027/0.351, v3 0.035/0.391. Kim conjugate-resonant (−16 MHz, 43–135 kHz): raw log span 0.018/0.367, v3 0.023/0.413. Archive path for runs/squeezing/fwm-transit-f0/20261130T165437Z-75532df/ and crosscheck pending Codex FWM publish_to_archive.",
+      "gc_cross_reference": "⟦AI⟧ Long-term microscopic geometric transit model handed to GABES-archive (docs/grand_challenge/checklist.json, e.g. gc-fwm-geometric-transit-model); main keeps only this cross-reference."
     },
     {
       "id": "od-ballistic-finite-cell-and-profile-reference",
