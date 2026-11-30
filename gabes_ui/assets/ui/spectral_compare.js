@@ -222,10 +222,21 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     q('.sc-readout-description').textContent=profile()?.readout_description || 'Derived from each complete scan; independent of the inspection cursor.';
     const readingKeys=profile()?.readouts;
     const readings=readingKeys?readingKeys.map(key=>row?.readouts?.find(item=>item.key===key)).filter(Boolean):(row?.readouts || []);
-    for(const item of readings){
+    const isRef=item=>item.group==='reference' && !item.status && !item.reason;
+    const primary=readings.filter(item=>!isRef(item));
+    const references=readings.filter(isRef);
+    const appendMetric=(target,item)=>{
       const section=element('div',undefined,'sc-metric');
       section.append(element('h4',item.label),element('p',readable(item.value,item.unit==='1'?'':item.unit,item.status)));
-      if(item.reason)section.append(element('small',item.reason));readouts.append(section);
+      if(item.reason)section.append(element('small',item.reason));target.append(section);
+    };
+    for(const item of primary)appendMetric(readouts,item);
+    if(references.length){
+      const box=element('details',undefined,'sc-ref-group');
+      box.append(element('summary','Cell & reference constants'));
+      const list=element('div',undefined,'sc-ref-list');
+      for(const item of references)appendMetric(list,item);
+      box.append(list);readouts.append(box);
     }
     q('.sc-readout-title').hidden=!row?.readouts?.length;
   }

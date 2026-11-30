@@ -19,6 +19,9 @@
 .sc .sc-panel-legend{font-size:.72rem;margin-top:0}
 .sc .sc-readout-title{font-size:1rem;margin:.7rem 0 .35rem}
 .sc .sc-metric{border-top:1px solid var(--mc-edge);padding:.35rem 0}
+.sc .sc-ref-group{border-top:1px solid var(--mc-edge);margin-top:.35rem;padding-top:.4rem}
+.sc .sc-ref-group summary{cursor:pointer;font-size:.78rem;font-weight:500;color:var(--mc-muted)}
+.sc .sc-ref-list .sc-metric p{font-size:.84rem;font-weight:500}
 .sc .sc-metric h4{font-size:.78rem;font-weight:400;color:var(--mc-muted)}.sc .sc-metric ul{padding:0;margin:.2rem 0;list-style:none}
 .sc .sc-metric li{font-size:.77rem;padding:.1rem 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .sc .sc-notes p{font-size:.78rem;line-height:1.5;margin:.45rem 0}

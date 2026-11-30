@@ -297,6 +297,7 @@ class RydbergEITScheme(Scheme):
                            "two-photon resonance is Δp + Δc = 0."),
             ParamSpec("mw_frequency_ghz", "Microwave frequency (display only)", "Fields",
                       r["mw_frequency_ghz"], 1.0, 100.0, 0.1, "GHz", recompute=False,
+                      advanced=True,
                       help="Display-only metadata; not used in the solve."),
             ParamSpec("rydberg_dephasing_mhz", "Intrinsic dephasing (5S–40D)", "Atomic",
                       r["rydberg_dephasing_mhz"], 0.0, 5.0, 0.01, "MHz", advanced=True,

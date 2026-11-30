@@ -23,10 +23,11 @@ def _number(value):
     return float(value) if value is not None and np.isfinite(value) else None
 
 
-def _reading(key,label,value,unit="",*,status=None,reason=None):
+def _reading(key,label,value,unit="",*,status=None,reason=None,group=None):
     result=dict(key=key,label=label,value=_number(value),unit=unit)
     if status is not None: result["status"]=status
     if reason: result["reason"]=reason
+    if group: result["group"]=group
     return result
 
 
@@ -125,11 +126,11 @@ def _native_row(scheme,condition,raw,view,key,index):
               _reading("amplitude","Transmitted feature amplitude",analysis["comp"]["amplitude"],"µW",
                        reason="Incident probe power × transmission contrast; excludes path/detector efficiency."),
               _reading("center_transmission","Resonance transmission",view["rydberg_readout"]["resonance_transmission"])]
-    rows += [_reading("density","Vapor density",raw["N"],"m⁻³"),
-             _reading("atoms","Effective atom number",scheme._effective_atom_number(raw,condition).atoms),
-             _reading("effective_temperature","Effective vapor temperature",raw["effective_temp_c"],"°C"),
-             _reading("cold_spot","Cold-spot temperature",raw["cold_spot_temp_c"],"°C"),
-             _reading("heater","Heater setpoint",raw["heater_setpoint_c"],"°C")]
+    rows += [_reading("density","Vapor density",raw["N"],"m⁻³",group="reference"),
+             _reading("atoms","Effective atom number",scheme._effective_atom_number(raw,condition).atoms,group="reference"),
+             _reading("effective_temperature","Effective vapor temperature",raw["effective_temp_c"],"°C",group="reference"),
+             _reading("cold_spot","Cold-spot temperature",raw["cold_spot_temp_c"],"°C",group="reference"),
+             _reading("heater","Heater setpoint",raw["heater_setpoint_c"],"°C",group="reference")]
     optimum=None
     if at:
         finite=view["rydberg_readout"]["finite_if"]
@@ -266,8 +267,9 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
     center=scheme._resonance_scan_mhz(params)
     half=max(2.5,2.5*(next((r["value"] for r in selected["readouts"] if r["key"]=="fwhm"),None) or 0.))
     if at: half=max(5.,float(params["lo_rabi_mhz"])*1.5+abs(float(params["mw_detuning_mhz"])))
+    center_display=0.0 if center==0.0 else float(center)
     data=dict(schema=SCHEMA,scheme=scheme.name,mode=params["view"],title=params["view"]+" · "+spec.label+" comparison",
-              axis=dict(label=scheme._scan_axis(params),unit="MHz",reference=f"Bare two-photon resonance at {center:g} MHz"),
+              axis=dict(label=scheme._scan_axis(params),unit="MHz",reference=f"Bare two-photon resonance at {center_display:g} MHz"),
               series=rows,panels=panels,summary=summary,
               display=dict(default_mode="map",window=[center-half,center+half]),
               fixed={k:v for k,v in params.items() if k!=key},

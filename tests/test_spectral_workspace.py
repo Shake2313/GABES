@@ -320,3 +320,33 @@ assert.equal(formatCoord(-0, step), '0');
     result = subprocess.run([node, "--input-type=module"], input=script,
                             text=True, encoding="utf-8", capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr[-4000:]
+
+
+def test_r5_rydberg_separates_cell_constants_and_normalizes_zero_reference():
+    from gabes import schemes
+    from gabes.schemes.rydberg_comparison import spectral_comparison
+
+    scheme = schemes.get("rydberg_eit")
+    mw_spec = next(sp for sp in scheme.param_schema() if sp.name == "mw_frequency_ghz")
+    assert mw_spec.advanced is True
+    assert mw_spec.recompute is False
+    assert mw_spec.default == 37.0
+    # Guard 2: saved state carrying mw_frequency_ghz loads identically after moving to Advanced.
+    loaded = scheme.normalize_params({**scheme.defaults(), "mw_frequency_ghz": 42.5})
+    assert loaded["mw_frequency_ghz"] == 42.5
+    assert "mw_frequency_ghz" not in scheme.solve_param_keys(loaded)
+
+    for view_name in ("EIT", "AT"):
+        params = {**scheme.defaults(), "view": view_name}
+        dataset = spectral_comparison(scheme, params, resolve_raw=scheme.compute)
+        assert "-0 MHz" not in dataset["axis"]["reference"]
+        assert "at 0 MHz" in dataset["axis"]["reference"]
+        readouts = {item["key"]: item for item in dataset["series"][0]["readouts"]}
+        ref_keys = {"density", "atoms", "effective_temperature", "cold_spot", "heater"}
+        for key in ref_keys:
+            assert readouts[key].get("group") == "reference"
+            # Guard 3: reference items carry no validity status/reason (R1-protected items stay primary).
+            assert "status" not in readouts[key] and "reason" not in readouts[key]
+        for key, item in readouts.items():
+            if key not in ref_keys:
+                assert item.get("group") != "reference"
