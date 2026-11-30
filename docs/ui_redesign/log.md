@@ -2,6 +2,16 @@
 
 최신이 위. 항목 = 날짜 · 단계 · 한 일 · 측정/검증 · 남은 일·주의.
 
+## 2026-12-01 · 정보 계층 공용 컴포넌트 적용 (3a·4a단계, D22)
+
+⟦AI⟧ 채택된 R1–R6([D22](decisions.md#d22))를 공용 컴포넌트(`gabes_ui/format.py`, `readout.py`, `spectral_compare.js/css`)에 적용했다.
+- R1: `spectral_compare` 상시 반복 문장(`Each curve retains…`, `Derived from each complete scan…`, 패널 정의 `panel.note`, `sc-profile-note`)을 툴팁(`title`) 및 접힌 `Calculation conditions and scope`로 이동. 조건부 경고(`sc-scope-note`, `sc-sample-reasons`, `sc-sample-status`, `item.reason`) 유지.
+- R2: `sc-samples` 표에서 단일 관측량/동일 표본 좌표일 때 상수 열(`Observable`, `Sample`) 숨김(캡션·`.mc-loc`에 1회 표기).
+- R3: `.sc-metric h4`(보통·muted) / `.sc-metric p`(굵게·수치 강조)로 강조 계층 정정(기존 테마 토큰만 사용, D21 색·명도 무변경).
+- R4: `format.py` `display_number`/`normalize_zero`(4유효숫자·`−0→0`, 내보내기·복사 원본 유지), `readout.py` 비근사 `power_gain` 4자리, `spectral_compare.js` `formatSig4`/`cleanZero`.
+- R6: `Map` 모드에서 상단 `Full range` 중복 개요 숨김.
+- 검증: UI·SABES·spectral 29개 파일 **527 passed** + R4 단위 테스트 **77 passed**; `ui_audit --tag post_anti_slop` (`pre_anti_slop` 대비 데스크톱 첫 그래프 상단 `lambda` 836→602 px·1st screen True, `rydberg_eit` 899→664 px, `magneto` 648→633 px, `psr` 574→560 px; 모바일 14–235 px 상승). 계산 경로 무변경, OD 전용 UI 미접촉.
+
 ## 2026-12-01 · 정보 계층 규칙 R1–R6 채택 (2단계, D22)
 
 사용자 결정("규칙은 지금, 적용은 조율", R1 제안대로 채택, R4 유효숫자 4자리, R2·R3·R5·R6 채택)을 [D22](decisions.md#d22)로 확정하고 `gabes_ui/DESIGN.md`와 `docs/checklist.json`(`ui-anti-ai-slop-information-hierarchy`, `in_progress`)에 반영했다. ⟦AI⟧ 문서 전용 커밋이며 UI 코드·계산 경로 변경 없음. 3–4단계 공용 컴포넌트 적용은 Codex OD와 허브 클레임 조율 후 진행.

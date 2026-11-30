@@ -1,27 +1,56 @@
-"""Number-display rules for controls and readouts (docs/ui_redesign/decisions.md D4)."""
+"""Number-display rules for controls and readouts (docs/ui_redesign/decisions.md D4, D7, D22)."""
 import math
 import re
 
 _MAX_DECIMALS = 6
 _DEFAULT_EXTRA = 2
+_DISPLAY_SIG_FIGS = 4
 _NUMERIC_TEXT = re.compile(r"^\s*[+\-−]?(?:\d|\.\d)")
+_SUPERSCRIPTS = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 
-def power_gain_text(value, digits):
+def normalize_zero(value):
+    """Normalize negative zero (-0.0) to +0.0 without altering small nonzero numbers (D22 R4)."""
+    if value is None or not math.isfinite(value):
+        return value
+    return 0.0 if value == 0.0 else float(value)
+
+
+def display_number(value, digits=_DISPLAY_SIG_FIGS):
+    """Format a displayed numeric value to ``digits`` significant figures with -0 -> 0 (D22 R4).
+
+    Display-only helper; JSON/CSV export and copy paths must keep full precision.
+    """
+    if value is None or not math.isfinite(value):
+        return "unavailable"
+    clean = normalize_zero(value)
+    if clean == 0.0:
+        return "0"
+    if abs(clean) < 1e-3 or abs(clean) >= 1e5:
+        text = f"{clean:.{digits - 1}e}"
+    else:
+        text = f"{clean:.{digits}g}"
+    if "e" not in text:
+        return text.replace("-", "−")
+    mantissa, exponent = text.split("e")
+    return f"{mantissa.replace('-', '−')} × 10{str(int(exponent)).translate(_SUPERSCRIPTS)}"
+
+
+def power_gain_text(value, digits=_DISPLAY_SIG_FIGS):
     """Significant figures for a dimensionless gain, including weak outputs."""
     if value is None or not math.isfinite(value):
         return "unavailable"
-    if value == 0:
+    clean = normalize_zero(value)
+    if clean == 0.0:
         return "0"
-    if abs(value) < 0.001:
-        text = f"{value:.{digits - 1}e}"
+    if abs(clean) < 0.001:
+        text = f"{clean:.{digits - 1}e}"
     else:
-        text = f"{value:.{digits}g}"
+        text = f"{clean:.{digits}g}"
     if "e" not in text:
         return text
     mantissa, exponent = text.split("e")
-    superscripts = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
-    return f"{mantissa} × 10{str(int(exponent)).translate(superscripts)}"
+    return f"{mantissa} × 10{str(int(exponent)).translate(_SUPERSCRIPTS)}"
 
 
 def decimals(value):

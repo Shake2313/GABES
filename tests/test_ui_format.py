@@ -3,7 +3,7 @@ import pytest
 
 from gabes import schemes
 from gabes.schemes.base import ParamSpec
-from gabes_ui.format import decimals, looks_numeric, slider_format
+from gabes_ui.format import decimals, display_number, looks_numeric, normalize_zero, power_gain_text, slider_format
 
 
 def _spec(default, vmin, vmax, step, fmt=None):
@@ -51,3 +51,17 @@ def test_every_registered_numeric_slider_formats_its_default():
 ])
 def test_looks_numeric(text, numeric):
     assert looks_numeric(text) is numeric
+
+
+def test_r4_display_number_and_negative_zero_normalization():
+    import math
+    assert math.copysign(1.0, normalize_zero(-0.0)) == 1.0
+    assert display_number(-0.0) == "0"
+    assert display_number(0.0) == "0"
+    assert display_number(0.233078) == "0.2331"
+    assert display_number(-1.10614) == "−1.106"
+    assert display_number(7115000000.0) == "7.115 × 10⁹"
+    assert display_number(1.4564e-14) == "1.456 × 10⁻¹⁴"
+    assert display_number(float("nan")) == "unavailable"
+    assert power_gain_text(-0.0) == "0"
+    assert power_gain_text(88.9297, 4) == "88.93"

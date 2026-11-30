@@ -45,7 +45,7 @@ def present_metrics(metrics, *, scheme_name, raw=None):
             metric["approximate"] = True
             metric["help"] = "Qualitative model estimate; quantitative gain claim unsupported. " + str(metric.get("help") or "")
         if metric.get("quantity") == "power_gain":
-            metric["value"] = power_gain_text(metric["numeric_value"], 3 if metric.get("approximate") else 6)
+            metric["value"] = power_gain_text(metric["numeric_value"], 3 if metric.get("approximate") else 4)
             if metric["value"] == "unavailable":
                 metric.pop("approximate", None)
         elif metric.get("quantity") == "intensity_difference_noise_db":
