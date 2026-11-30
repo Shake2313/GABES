@@ -197,3 +197,21 @@ def test_caption_restores_physics_symbols():
         "F=2 → F&#x27;=1, QWP=0.0°, I=0.80 mW/cm²")
     assert caption_html("beta decay <b>") == "beta decay &lt;b&gt;"
     assert caption_html(None) == ""
+
+
+def test_r3_readout_css_gives_values_stronger_weight_than_muted_labels():
+    from gabes_ui.paths import asset_text
+
+    css = asset_text("ui/gabes.css")
+    label_block = css.split(".g-cell-label {", 1)[1].split("}", 1)[0]
+    value_block = css.split(".g-cell-value {", 1)[1].split("}", 1)[0]
+    assert "color: var(--g-muted);" in label_block
+    assert "font-weight: 400;" in label_block
+    assert "font-weight: 600;" in value_block
+
+
+def test_legacy_approximate_gain_uses_r4_display_number():
+    metric = dict(label="Seed gain G_s", value="0.00014564")
+    shown, = present_metrics([metric], scheme_name="fwm", raw={})
+    assert shown["approximate"] is True
+    assert shown["value"] == "1.46 × 10⁻⁴"

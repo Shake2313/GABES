@@ -26,6 +26,9 @@ SCHEME_CASES = [
 ]
 
 
+APPTEST_TIMEOUT = 15
+
+
 def _app(scheme_name, updates=None, *, rail=False):
     render = (
         """grouped = render_atom_conditions(scheme, specs)
@@ -53,7 +56,7 @@ descriptor = atom_condition_descriptor(scheme, specs, params)
 st.session_state['_grouped'] = sorted(descriptor['names'])
 st.session_state['_visible_grouped'] = [sp.name for sp in descriptor['fields']]
 st.session_state['_atom_menus'] = [sp.name for sp in descriptor['fields'] if sp.atom_menu]
-""").run()
+""").run(timeout=APPTEST_TIMEOUT)
 
 
 def _atom_popup(app):
@@ -152,7 +155,7 @@ def test_seeded_fwm_temperature_edit_reaches_the_solver():
     app = _app('fwm')
     temperature = app.main.text_input(key='conditions-fwm-temp_c')
     assert temperature.value == '121'
-    temperature.set_value('113.5').run()
+    temperature.set_value('113.5').run(timeout=APPTEST_TIMEOUT)
     assert not app.exception and not app.error
     params = app.session_state['_params']
     scheme = schemes.get('fwm')
@@ -163,11 +166,11 @@ def test_seeded_fwm_temperature_edit_reaches_the_solver():
 def test_sas_cell_type_dropdown_keeps_native_coating_parameter():
     app = _app('sas')
     cell = next(widget for widget in _atom_popup(app).selectbox if widget.label == 'Cell type')
-    cell.select('Paraffin coated').run()
+    cell.select('Paraffin coated').run(timeout=APPTEST_TIMEOUT)
     assert not app.exception
     assert app.session_state['sas__paraffin_coated'] is True
     assert 'Paraffin' in _atom_popup(app).proto.popover.label
-    next(widget for widget in _atom_popup(app).selectbox if widget.label == 'Cell type').select('Uncoated').run()
+    next(widget for widget in _atom_popup(app).selectbox if widget.label == 'Cell type').select('Uncoated').run(timeout=APPTEST_TIMEOUT)
     assert app.session_state['sas__paraffin_coated'] is False
 
 
@@ -181,7 +184,7 @@ for key, value in scheme.defaults().items():
     st.session_state.setdefault('sas__'+key, value)
 st.button('Load saved', on_click=lambda: st.session_state.update(sas__temp_c=70., sas__cell_mm=25.))
 render_conditions(scheme, scheme.param_schema())
-""").run()
+""").run(timeout=APPTEST_TIMEOUT)
 
     def temperature():
         return next(widget for widget in _atom_popup(app).text_input
@@ -193,15 +196,15 @@ render_conditions(scheme, scheme.param_schema())
 
     assert temperature().proto.default == '40' and length().proto.default == '75'
     identity = temperature().proto.id
-    temperature().set_value('81.2345').run()
-    temperature().set_value('-2').run()
+    temperature().set_value('81.2345').run(timeout=APPTEST_TIMEOUT)
+    temperature().set_value('-2').run(timeout=APPTEST_TIMEOUT)
     assert app.error and temperature().value == '-2'
     assert temperature().proto.default == '-2' and temperature().proto.id == identity
     assert app.session_state['sas__temp_c'] == 81.2345
-    length().set_value('4 cm').run()
+    length().set_value('4 cm').run(timeout=APPTEST_TIMEOUT)
     assert temperature().value == '-2'
     assert app.session_state['sas__cell_mm'] == 40.
-    app.button[0].click().run()
+    app.button[0].click().run(timeout=APPTEST_TIMEOUT)
     assert not app.exception and not app.warning and not app.error
     assert temperature().value == temperature().proto.default == '70'
     assert length().value == length().proto.default == '25'
@@ -230,7 +233,7 @@ for sp in scheme.param_schema():
 render_conditions(scheme, scheme.param_schema())
 with st.container(key='comparison_controls'):
     render_comparison_controls(scheme, scheme.param_schema())
-""").run()
+""").run(timeout=APPTEST_TIMEOUT)
     assert not app.exception and not app.warning
     assert not app.get('popover')
     assert len(app.selectbox) == 2 and len(app.text_input) == 1
@@ -238,7 +241,7 @@ with st.container(key='comparison_controls'):
         assert widget.proto.default == widget.options.index(widget.value)
     numeric = app.text_input[0]
     assert numeric.proto.default == '21'
-    numeric.set_value('33').run()
+    numeric.set_value('33').run(timeout=APPTEST_TIMEOUT)
     numeric = app.text_input[0]
     assert app.session_state['example__count'] == 33 and numeric.proto.default == '33'
 

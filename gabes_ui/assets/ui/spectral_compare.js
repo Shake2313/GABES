@@ -64,6 +64,12 @@ function cleanZero(value) {
   return (typeof value === 'number' && value === 0) ? 0 : value;
 }
 
+export function cleanInputNumber(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+  const v = cleanZero(value);
+  return v === 0 ? '0' : String(Number(v.toPrecision(12)));
+}
+
 export function formatSig4(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return format(value, 4);
   const v = cleanZero(value);
@@ -344,8 +350,8 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     axisChoice.value=selection.condition_axis || 'parameter';
     q('.sc-axis-label').hidden=selection.display_mode!=='map' || !d.condition_axes?.length;
     for(const button of q('.sc-display-switch').querySelectorAll('button')){button.setAttribute('aria-pressed',String(button.dataset.view===selection.display_mode));if(button.dataset.view==='map')button.disabled=d.series.length<2;}
-    freq.value=String(cleanZero(selection.x));freq.min=domain[0];freq.max=domain[1];
-    from.value=cleanZero(selection.window[0]);to.value=cleanZero(selection.window[1]);
+    freq.value=cleanInputNumber(selection.x);freq.min=domain[0];freq.max=domain[1];
+    from.value=cleanInputNumber(selection.window[0]);to.value=cleanInputNumber(selection.window[1]);
     const body=q('.sc-samples tbody');body.replaceChildren();
     const reasons=new Set();
     const rawRows=[];
@@ -437,7 +443,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       const index=nearestSample(grid,selection.x);
       for(const svg of graphs.querySelectorAll('svg'))if(svg._navigation && !svg._navigation.summary && svg._navigation.kind!=='condition-map')previewMarkers(svg,selection.window,index);
       q('.sc-map svg')?._navigation.mark(selection);
-      root.dataset.gesture='preview';q('.mc-loc').textContent='Preview · '+format(selection.x,8)+' '+d.axis.unit;
+      root.dataset.gesture='preview';q('.mc-loc').textContent='Preview · '+formatCoord(selection.x,gridMinStep([grid]))+' '+d.axis.unit;
     },
     commit(drag,e){
       if(drag.action==='condition')entry.restoreFocus=true;

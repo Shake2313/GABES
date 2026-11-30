@@ -8,7 +8,7 @@ import math
 from html import escape
 
 from gabes.ui_metrics import partition_metrics, split_metric_value
-from gabes_ui.format import looks_numeric, power_gain_text
+from gabes_ui.format import display_number, looks_numeric, power_gain_text
 
 MAX_SECONDARY = 4
 
@@ -55,7 +55,7 @@ def present_metrics(metrics, *, scheme_name, raw=None):
             try:
                 number = float(metric["value"])
                 if math.isfinite(number):
-                    metric["value"] = f"{number:.3g}"
+                    metric["value"] = display_number(number, 3)
             except (ValueError, TypeError):
                 pass
     return items

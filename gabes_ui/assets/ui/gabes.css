@@ -423,9 +423,9 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 }
 
 .g-cell-label {
-  color: var(--g-ink);
+  color: var(--g-muted);
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -433,7 +433,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 .g-cell-value {
   color: var(--g-ink);
   font-size: 1.05rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
