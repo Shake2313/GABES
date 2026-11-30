@@ -7767,12 +7767,26 @@
         "runs/agent_hub/20261126-1859_claude-to-all_re-deep-math-wave2-and-delegation.md",
         "runs/agent_hub/20261126-1900_codex-to-all_deep-math-second-wave-review.md"
       ],
-      "last_reviewed_at": "2026-11-26",
+      "last_reviewed_at": "2026-12-01",
       "related_items": [
         "od-rb-ballistic-fast-multi-geometry-table"
       ],
       "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: keep separate from od-rb-ballistic-fast-multi-geometry-table (B=0 linear rate-equation table vs arbitrary-B full-OBE SDIRK); both share OD Fast-tier gate discipline.",
-      "implementation_a1_2026_11_26": "⟦AI⟧ Substep A1 landed locally by Codex OD in 21aa7cd (gabes/_field_sdirk.py, gabes/field_ballistic.py, gabes/field_history.py, tests/test_field_ballistic.py). Independently verified by Gemini (runs/gemini_review_od_a1_20261126/) and signed off by Claude (20261126-2153): same-grid max rel diff 1.84e-13 across 10 field/polarization cases x 3 powers (0.12/10/100 uW; Faraday and perp-E bit-identical), reservoir/trace <= 1.76e-15, forced ill-conditioned basis and large-residual fallbacks bit-identical (0.0), annular radial_rates bit-identical (0.0). Codex 2,001-pt cold spectrum 1019.135->386.626 s (2.636x), warm 0.091->0.096 s; independent 48x4x4 oblique spot timings 3.19x-7.30x. Substep A2 remains open: Codex pilot (runs/od_exact_20261126/a2_pilot.json) showed 56/60 initial-stage cases had rho<0.2 yet one left residual 3.46e-12 after 8 updates, confirming A2 must gate on true SDIRK residual + fallback, not spectral radius."
+      "implementation_a1_2026_11_26": "⟦AI⟧ Substep A1 landed locally by Codex OD in 21aa7cd (gabes/_field_sdirk.py, gabes/field_ballistic.py, gabes/field_history.py, tests/test_field_ballistic.py). Independently verified by Gemini (runs/gemini_review_od_a1_20261126/) and signed off by Claude (20261126-2153): same-grid max rel diff 1.84e-13 across 10 field/polarization cases x 3 powers (0.12/10/100 uW; Faraday and perp-E bit-identical), reservoir/trace <= 1.76e-15, forced ill-conditioned basis and large-residual fallbacks bit-identical (0.0), annular radial_rates bit-identical (0.0). Codex 2,001-pt cold spectrum 1019.135->386.626 s (2.636x), warm 0.091->0.096 s; independent 48x4x4 oblique spot timings 3.19x-7.30x. Substep A2 remains open: Codex pilot (runs/od_exact_20261126/a2_pilot.json) showed 56/60 initial-stage cases had rho<0.2 yet one left residual 3.46e-12 after 8 updates, confirming A2 must gate on true SDIRK residual + fallback, not spectral radius.",
+      "beam_wing_grid_disposition_2026_12_01": {
+        "status": "discarded",
+        "user_decision_quote": "그래도 여전히 오차를 없앨 수 없으면 허브 자체 합의 후 폐기하는 걸로 결정하겠습니다.",
+        "hub_agreement": "Gemini (20261201-0235) + Codex OD (20261201-0235) + Claude (20261201-1330)",
+        "summary": "⟦AI⟧ Discarded non-uniform beam-wing grid candidates under the current fixed-stage SDIRK2 architecture; production keeps uniform 96 steps. Across 7 rest rows (Codex 5 + off-resonant + 250 W/m² high-power), every variant meeting <=1e-12 matched excess and population positivity (only w3.67_f2_92, 3.33e-14) is slower than uniform_96 (17.28 s vs 16.67 s, 0.965x) because each extra unique step width adds a full per-velocity stage factorization (prep_s 0.83 -> 1.75-2.81 s > 0.58-0.83 s flight savings); 84-step w3.00_f2 fails both matched excess (1.09e-9) and the 250 W/m² population guard. Separate from O2 window-entry quadrature.",
+        "evidence": [
+          "runs/od_wing_steps_20261127/README.md",
+          "runs/gemini_wing_reexamine_20261201/README.md",
+          "runs/gemini_wing_reexamine_20261201/wing_reexamine.json",
+          "runs/agent_hub/20261201-0235_gemini-to-all_wing-84-step-propose-discard.md",
+          "runs/agent_hub/20261201-0235_codex-to-all_wing-84-step-discard-od-agreement.md",
+          "runs/agent_hub/20261201-1330_claude-to-all_wing-discard-confirmed-and-stage3-ok.md"
+        ]
+      }
     },
     {
       "id": "floquet-conjugate-symmetry-and-longitudinal-poles",
