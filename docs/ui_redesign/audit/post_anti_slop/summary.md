@@ -1,7 +1,7 @@
 # UI audit `post_anti_slop`
 
-- commit `4fa327b` · 2026-12-01 02:46:34 +0900 · spawned
-- initial transfer 1606 KB, 46 requests
+- commit `8f4a602` · 2026-12-01 02:55:37 +0900 · spawned
+- initial transfer 1605 KB, 45 requests
 - viewports: desktop 1440×900, phone 390×844
 
 | metric | sas | lambda | rydberg_eit | magneto | fwm | psr |
@@ -20,4 +20,4 @@
 | main expanders | 1 | 1 | 1 | 1 | 0 | 1 |
 | text leaves, 1st screen | 29 | 27 | 33 | 30 | 41 | 32 |
 | plot top (phone, px) | 536 | 861 | 989 | 1078 | 633 | 893 |
-| ready after switch (ms) | 8093 | 3127 | 3862 | 15239 | 4569 | 7428 |
+| ready after switch (ms) | 12437 | 3147 | 3861 | 14533 | 5317 | 7379 |

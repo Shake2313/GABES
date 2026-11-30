@@ -1,11 +1,11 @@
 {
  "tag": "post_anti_slop",
- "git_head": "4fa327b",
- "created": "2026-12-01 02:46:34 +0900",
+ "git_head": "8f4a602",
+ "created": "2026-12-01 02:55:37 +0900",
  "url_mode": "spawned",
  "meta": {
-  "transfer_kb": 1606,
-  "requests": 46
+  "transfer_kb": 1605,
+  "requests": 45
  },
  "schemes": {
   "sas": {
@@ -13,7 +13,7 @@
    "title": "Absorption spectroscopy (OD / SAS)",
    "n_main_controls": 6,
    "n_advanced_controls": 11,
-   "ready_ms_desktop": 8093,
+   "ready_ms_desktop": 12437,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -70,7 +70,7 @@
    "title": "Λ coherence (EIT / AT / CPT)",
    "n_main_controls": 10,
    "n_advanced_controls": 6,
-   "ready_ms_desktop": 3127,
+   "ready_ms_desktop": 3147,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -127,7 +127,7 @@
    "title": "Rydberg-EIT electrometry",
    "n_main_controls": 12,
    "n_advanced_controls": 24,
-   "ready_ms_desktop": 3862,
+   "ready_ms_desktop": 3861,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -184,7 +184,7 @@
    "title": "Magneto-optics",
    "n_main_controls": 13,
    "n_advanced_controls": 18,
-   "ready_ms_desktop": 15239,
+   "ready_ms_desktop": 14533,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [
@@ -241,7 +241,7 @@
    "title": "Four-wave mixing (Squeezing / Biphoton)",
    "n_main_controls": 18,
    "n_advanced_controls": 4,
-   "ready_ms_desktop": 4569,
+   "ready_ms_desktop": 5317,
    "sidebar_roundtrip_desktop": true,
    "desktop": {
     "viewport": [
@@ -299,7 +299,7 @@
    "title": "Polarization squeezing (PSR)",
    "n_main_controls": 12,
    "n_advanced_controls": 3,
-   "ready_ms_desktop": 7428,
+   "ready_ms_desktop": 7379,
    "sidebar_roundtrip_desktop": "N/A",
    "desktop": {
     "viewport": [

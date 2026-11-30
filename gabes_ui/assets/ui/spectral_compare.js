@@ -55,16 +55,50 @@ export function stackedCurves(curves, window) {
     ylim:[lo,hi+Math.max(0,curves.length-1)*step],scaleStep};
 }
 
+const _SUP = {'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+function toSup(exp) {
+  return String(Number(exp)).split('').map(ch => _SUP[ch] || ch).join('');
+}
+
 function cleanZero(value) {
   return (typeof value === 'number' && value === 0) ? 0 : value;
 }
 
-function formatSig4(value) {
+export function formatSig4(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return format(value, 4);
   const v = cleanZero(value);
   if (v === 0) return '0';
-  if (Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3) return v.toExponential(3).replaceAll('-', '−');
+  if (Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3) {
+    const [m, e] = v.toExponential(3).split('e');
+    return m.replaceAll('-', '−') + ' × 10' + toSup(e);
+  }
   return format(v, 4).replaceAll('-', '−');
+}
+
+export function formatCoord(value, minStep=0) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return format(value, 4);
+  const v = cleanZero(value);
+  if (v === 0) return '0';
+  const digits = (minStep > 0 && Number.isFinite(minStep))
+    ? Math.min(12, Math.max(4, Math.ceil(Math.log10(Math.abs(v) / minStep)) + 1))
+    : 4;
+  return format(v, digits).replaceAll('-', '−');
+}
+
+export function gridMinStep(grids, samples=[]) {
+  let step = Infinity;
+  for (const xs of grids) {
+    for (let i = 1; i < xs.length; i++) {
+      const d = Math.abs(xs[i] - xs[i - 1]);
+      if (d > 0 && d < step) step = d;
+    }
+  }
+  const finite = samples.filter(Number.isFinite).sort((a, b) => a - b);
+  for (let i = 1; i < finite.length; i++) {
+    const d = Math.abs(finite[i] - finite[i - 1]);
+    if (d > 0 && d < step) step = d;
+  }
+  return Number.isFinite(step) ? step : 0;
 }
 
 function readable(value, unit='', status='') {
@@ -225,7 +259,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       for(const curve of curves){const i=curve.condition_ids?.indexOf(selection.series_id);if(i>=0 && Number.isFinite(curve.y[i]))selected.push({...curve,x:[curve.x[i]],y:[curve.y[i]],label:'Selected condition · '+curve.label,markers:true,point_kind:'selected',legend:false});}
       const objective=curves.find(c=>c.condition_id===panel.optimum_series_id);
       if(objective && panel.goal){const valid=objective.y.map((y,i)=>({x:objective.x[i],y})).filter(p=>Number.isFinite(p.y));
-        if(valid.length){const best=valid.reduce((a,b)=>(panel.goal==='min'?b.y<a.y:b.y>a.y)?b:a);selected.push({...objective,x:[best.x],y:[best.y],label:'Best sampled condition · '+formatSig4(best.x)+' '+block.axis.unit,markers:true,point_kind:'optimum'});}}
+        if(valid.length){const best=valid.reduce((a,b)=>(panel.goal==='min'?b.y<a.y:b.y>a.y)?b:a);const bestStep=gridMinStep([objective.x]);selected.push({...objective,x:[best.x],y:[best.y],label:'Best sampled condition · '+formatCoord(best.x,bestStep)+' '+block.axis.unit,markers:true,point_kind:'optimum'});}}
       curves=[...curves,...selected];
     }
     const stacking=!overview && panel.stackable && separate ? stackedCurves(curves,window) : null;
@@ -302,7 +336,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       if(pObj?.note)button.title=pObj.note;
     }
     q('.sc-profiles').hidden=!d.profiles?.length;
-    const note=q('.sc-profile-note');note.textContent='';note.hidden=true;
+    const note=q('.sc-profile-note');note.textContent=profile()?.note || '';note.hidden=!note.textContent;
     for(const option of d.optional_overlays || []){const input=q('input[data-overlay="'+option.key+'"]');input.checked=(selection.overlays || []).includes(option.key);input.parentElement.hidden=Boolean(option.profiles && !option.profiles.includes(profile()?.key));}
     q('.sc-optimum').hidden=!profile()?.inspect_optimum || !Number.isFinite(d.series.find(row=>row.id===selection.series_id)?.optimum?.x);
     conditionLegend();
@@ -312,23 +346,28 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     for(const button of q('.sc-display-switch').querySelectorAll('button')){button.setAttribute('aria-pressed',String(button.dataset.view===selection.display_mode));if(button.dataset.view==='map')button.disabled=d.series.length<2;}
     freq.value=String(cleanZero(selection.x));freq.min=domain[0];freq.max=domain[1];
     from.value=cleanZero(selection.window[0]);to.value=cleanZero(selection.window[1]);
-    q('.mc-loc').textContent=d.axis.tick_labels?.[Math.round(selection.x)] || formatSig4(selection.x)+' '+d.axis.unit;
     const body=q('.sc-samples tbody');body.replaceChildren();
     const reasons=new Set();
-    const rowEntries=[];
+    const rawRows=[];
     for(const panel of visiblePanels().filter(panel=>q('.sc-all-values input').checked || panel.key===selection.panel_key))for(const curve of panelCurves(d,panel,selection.overlays || [],selection.series_id)){
       const point=curveSample(curve,grid,selection.x);
-      const xText=point.x==null?(curve.unavailable_reason?'—':'outside scan'):(d.axis.tick_labels?.[Math.round(point.x)] || formatSig4(point.x));
-      const valText=readable(point.y,panel.unit==='1'?'':panel.unit,point.y==null?curve.unavailable_reason:'');
-      rowEntries.push({curve,panel,point,xText,valText});
+      rawRows.push({curve,panel,point});
     }
-    const uniqueX=new Set(rowEntries.map(e=>e.xText));
-    const uniqueObs=new Set(rowEntries.map(e=>e.panel.y_label));
-    const hideX=rowEntries.length>0 && uniqueX.size===1;
+    const coordStep=gridMinStep([grid,...rawRows.map(e=>e.curve.x)],rawRows.map(e=>e.point.x));
+    q('.mc-loc').textContent=d.axis.tick_labels?.[Math.round(selection.x)] || formatCoord(selection.x,coordStep)+' '+d.axis.unit;
+    const rowEntries=rawRows.map(({curve,panel,point})=>({
+      curve,panel,point,
+      rawXKey:point.x==null?(curve.unavailable_reason?'__unavail__':'__outside__'):String(cleanZero(point.x)),
+      xText:point.x==null?(curve.unavailable_reason?'—':'outside scan'):(d.axis.tick_labels?.[Math.round(point.x)] || formatCoord(point.x,coordStep)),
+      valText:readable(point.y,panel.unit==='1'?'':panel.unit,point.y==null?curve.unavailable_reason:''),
+    }));
+    const uniqueRawX=new Set(rowEntries.map(e=>e.rawXKey));
+    const uniqueObs=new Set(rowEntries.map(e=>e.panel.key));
+    const hideX=rowEntries.length>0 && uniqueRawX.size===1;
     const hideObs=rowEntries.length>0 && uniqueObs.size===1;
     q('.sc-sample-x').hidden=hideX;
     q('.sc-obs-col').hidden=hideObs;
-    q('.sc-samples caption').textContent=hideObs ? 'Nearest native sample · '+[...uniqueObs][0] : 'Nearest native sample';
+    q('.sc-samples caption').textContent=hideObs ? 'Nearest native sample · '+rowEntries[0].panel.y_label : 'Nearest native sample';
     for(const {curve,panel,point,xText,valText} of rowEntries){
       const row=element('tr');
       row.append(element('td',curve.label));
@@ -342,7 +381,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     }
     const scopeNotes=q('.sc-sample-reasons');scopeNotes.replaceChildren();
     for(const reason of reasons)scopeNotes.append(element('p',reason));
-    q('output').textContent='Selected '+formatSig4(selection.x)+' '+d.axis.unit+'. '+body.textContent;
+    q('output').textContent='Selected '+formatCoord(selection.x,coordStep)+' '+d.axis.unit+'. '+body.textContent;
     conditionReadouts();
     if(preview){
       q('.sc-map svg')?._navigation.mark(selection);

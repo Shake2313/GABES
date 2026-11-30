@@ -284,3 +284,36 @@ assert.deepEqual(sampleWarningIntervals([{x:[0,1]}]),[]);
     result = subprocess.run([node, "--input-type=module"], input=script,
                             text=True, encoding="utf-8", capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr[-4000:]
+
+
+def test_r4_coordinate_precision_preserves_offset_native_grids_in_node():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js required for spectral_compare formatter tests")
+    from gabes_ui.component_runtime import spectrum_component_js
+
+    source = spectrum_component_js("spectral_compare.js")
+    url = "data:text/javascript;base64," + base64.b64encode(source.encode("utf-8")).decode()
+    script = r"""
+import assert from 'node:assert/strict';
+import {formatSig4, formatCoord, gridMinStep} from 'MODULE';
+// R4 values: 4 significant digits, -0 -> 0, scientific notation aligned with Python display_number
+assert.equal(formatSig4(-0), '0');
+assert.equal(formatSig4(0), '0');
+assert.equal(formatSig4(0.233078), '0.2331');
+assert.equal(formatSig4(-1.10614), '−1.106');
+assert.equal(formatSig4(1.4564e-14), '1.456 × 10⁻¹⁴');
+assert.equal(formatSig4(7115000000), '7.115 × 10⁹');
+// Two native grids offset by less than 4-sig-fig resolution (1.12598 vs 1.12612)
+const g1 = [1.10, 1.12598, 1.15];
+const g2 = [1.10, 1.12612, 1.15];
+const step = gridMinStep([g1, g2], [1.12598, 1.12612]);
+assert.ok(step > 0 && step <= 0.00014 + 1e-12, 'minStep should resolve offset: ' + step);
+const c1 = formatCoord(1.12598, step);
+const c2 = formatCoord(1.12612, step);
+assert.notEqual(c1, c2, 'offset grids must not collapse to identical coordinate labels');
+assert.equal(formatCoord(-0, step), '0');
+""".replace("MODULE", url)
+    result = subprocess.run([node, "--input-type=module"], input=script,
+                            text=True, encoding="utf-8", capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stderr[-4000:]
