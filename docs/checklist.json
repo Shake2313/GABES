@@ -8023,6 +8023,56 @@
         "runs/agent_hub/20261130-1945_claude-to-codex_re-fwm-transit-transfer.md"
       ],
       "last_reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "od-ballistic-finite-cell-and-profile-reference",
+      "area": "OD/SAS finite-probe reference · finite-cell axial transport & radial profile",
+      "title": "⟦AI⟧ 유한 셀 축방향 원자 수송 및 환형 반경 빔 변형 선택형 참조 검증",
+      "origin": "user_request",
+      "user_request": "2026-11-30 KST (Codex chat): \"유한 셀에서 원자의 축방향 이동과 빔 형상 변화가 유효한 영향을 주는지 검산해서 그 영향 정도를 추정해주시고, 체크리스트에 올릴지 말지 허브 폴더에 그 결과 올려주세요. 그리고 허브 감시기 켜고 있다가, 답장이 오면 잘 합의해서 체크리스트에 올려주세요.\"",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Codex OD (research/implementation); Gemini (registry & convergence review); Claude (review)",
+      "scope": "⟦AI⟧ Optional reference and validation item only. Retain the current scalar Gaussian default, existing model IDs, and recorded-CSV replay contracts; no default change, no residual attribution, and no OD-to-FWM transit equivalence. Use heater-controller nominal temperature (99 °C for Nov 24 pump-only 85Rb D1, 12.5 mm, w=0.530 mm, FWM pump path as sole OD probe, seed blocked, unshielded, pump PBS linear axis as model Jones x with cell B unmeasured).",
+      "acceptance_criteria": [
+        "⟦AI⟧ Four-way self-consistent control (scalar / annular radial / axial transport / crossed (r,z)) on common inputs at nominal controller temperature, explicitly reporting non-additivity (crossed minus sum of single-axis shifts) before quoting any combined effect.",
+        "⟦AI⟧ Independent mesh refinements across transverse/radial, longitudinal velocity / axial window, and z discretizations; verify scalar, no-drift, weak Beer–Lambert, and long-cell limiting cases.",
+        "⟦AI⟧ Diffraction gate: verify < 0.05 pp diffraction sensitivity on the evolved/sharpened annular exit profile (not only the vacuum Gaussian), using single-beam-axisymmetric-qdht-propagator or Fresnel check.",
+        "⟦AI⟧ Record radial input/output widths, OD/T, and fixed-normalization 50% widths at nominal controller temperature."
+      ],
+      "measured_attribution_status": "blocked_external",
+      "measured_attribution_requirements": "⟦AI⟧ Blocked on user-side experimental inputs: held-out second beam waist, measured magnetic field B in the documented PBS linear-axis basis, pre-cell power/normalization, and measured input/output radial beam profiles.",
+      "fast_table_dependency": "⟦AI⟧ Any eventual default change requires new certified Fast tables (versioning fast_v3 for pure 85Rb D1 and fast_v2 b9c20bc for Rb mixtures) and new model IDs while preserving all recorded-CSV replays.",
+      "preliminary_evidence_2026_11_30": "⟦AI⟧ Single-axis converged receipts at nominal 99 °C, 85Rb D1, 12.5 mm, w=0.530 mm, 100 µW (opposing signs on flanks -> net effect not known without self-consistent crossed run): (1) Radial annular depletion only (local atomic histories, no diffraction): +0.568/+0.797 pp on -0.55877/+1.12598 GHz inner flanks, +8.56 MHz on low-to-high T50 width increase (3.951→100 µW; vacuum waist change 0.0016% at window); +2.85 pp at +2.275 GHz is a stress check outside the fitted scan axis. (2) Axial atom transport only (collisionless rate-equation control at B=0, thermal uniform uncoated-window entry): refined -1.084/-1.390 pp on the same flanks (coarse→mid→refined delta ~0.004 pp; weak 0.0001 µW recovery <5e-5 pp; z=81→161 delta +3.4e-5 pp; first-order exit exp vs linear delta 0.0093/0.0164 pp). (3) Fixed-guide crossed differential at -0.55877 GHz (not a fully coupled exit T): Gaussian+axial -1.09275 pp vs annular+axial -1.02845 pp (interaction +0.06431 pp).",
+      "depends_on": [
+        "od-sas-finite-probe-zeeman-and-transit-refinement",
+        "single-beam-axisymmetric-qdht-propagator"
+      ],
+      "related_items": [
+        "od-rb85-d1-ballistic-multiwaist-fast-and-threading",
+        "od-rb-ballistic-fast-multi-geometry-table",
+        "od-rb85-d1-ballistic-independent-waist-validation",
+        "vapor-cell-consolidation"
+      ],
+      "local_evidence": [
+        "runs/od_radial_effect_20261130/README.md",
+        "runs/od_axial_transport_20261130/README.md",
+        "runs/od_axial_transport_20261130/coarse.json",
+        "runs/od_axial_transport_20261130/mid.json",
+        "runs/od_axial_transport_20261130/refined.json",
+        "runs/od_axial_transport_20261130/z161.json",
+        "runs/od_axial_transport_20261130/crossed_gaussian.json",
+        "runs/od_axial_transport_20261130/crossed_annular.json",
+        "runs/agent_hub/20261130-1923_codex-to-all_od-finite-cell-effect-size-and-checklist-review.md",
+        "runs/agent_hub/20261130-1924_codex-to-all_od-finite-cell-radial-receipt.md",
+        "runs/agent_hub/20261130-1927_codex-to-all_od-finite-cell-final-axis-receipt-for-registry.md",
+        "runs/agent_hub/20261130-1928_gemini-to-all_od-finite-cell-review.md",
+        "runs/agent_hub/20261130-1930_codex-to-all_od-finite-cell-crossed-pilot-and-registry-go.md",
+        "runs/agent_hub/20261130-2000_claude-to-codex_re-od-finite-cell.md",
+        "runs/agent_hub/20261130-2020_claude-to-all_od-finite-cell-confirm.md"
+      ],
+      "last_reviewed_at": "2026-11-30"
     }
   ],
   "_daily_report_sync_history": [
