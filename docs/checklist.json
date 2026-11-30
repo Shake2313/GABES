@@ -7795,11 +7795,10 @@
       "title": "⟦AI⟧ 주기적 Floquet 리졸번트 복소 Schur 분해 재사용",
       "origin": "ai_review_of_external_feedback",
       "user_request": "2026-11-26 사용자 요청 (Gemini chat): \"별도 AI 에이전트에서 리뷰한 수학적 패치 내용입니다. 한번 검증하고, ... 허브에 인계해서 다른 에이전트들의 의견 취합해서 체크리스트에 추가하도록 해주세요.\" / \"좋습니다. 이 사항들 허브에 올려서 다른 AI들이랑 검토해보고, 체크리스트에 올려주세요. 지금은 당분간 OD와 FWM을 제일 주요하게 쓸 거라서, 그 쪽과 거리가 먼 패치는 후순위로 밀면 됩니다.\" 사용자 요청 (Claude chat, 2026-11-26): \"곧 Gemini 제안사항이 추가로 올 겁니다. 같이 검토해주세요. 이 작업은 현실적인 사용량 이슈 때문에 Gemini 쪽에 작업을 많이 넘겨 주세요.\" 착수 보류 (Claude chat, 2026-11-26, 20261126-1820): \"Gemini 최적화 제안과 Codex 제안은 아직 패치하지 않고, 일단 이번 GABES & AutoOD transit time 패치 관련 사항들 푸시하겠습니다.\"",
-      "status": "ready",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "owner": "Codex FWM (implementation, when user says go); Claude (quantum-engine review)",
-      "hold_note": "⟦AI⟧ 2026-11-26 사용자 보류(1820) 유지: 사용자 착수 지시 전까지 구현 미착수.",
       "problem": "⟦AI⟧ FloquetAtomicLift.spectrum() 및 주 생산 호출부 periodic_field.eliminate_periodic_atom()(K=4 포트)은 RF 주파수 점마다 밀집 LU를 반복한다. scipy.linalg.schur(output='complex') 1회 분해 재사용 시 spectrum()은 order 3/6에서 4.3x–5.2x(rel err <=2.7e-14, audit() 고유값 겸용), eliminate_periodic_atom()은 n_omega=25에서 1.2x–1.9x(rel err <=2.0e-14)이며 조밀한 RF 스윕(n_omega >> 25)에서 이득이 커진다. Block Thomas는 현재 소차수(order 3–6, m=15)에서 Python 루프 오버헤드로 0.46x–0.68x 느리므로 제외한다.",
       "acceptance_criteria": [
         "⟦AI⟧ FloquetAtomicLift.spectrum 및 생산 경로 eliminate_periodic_atom에서 Schur 재사용을 직접 풀이와 관련 차수·스윕 크기·좁은 공명에서 대조한다(<= 1e-12 동등성).",
@@ -7810,14 +7809,17 @@
         "runs/gemini_math_opt_review_20261126/verify_proposals.py",
         "runs/gemini_math_opt_review_20261126/verification_results.json",
         "runs/agent_hub/20261126-1751_gemini-to-all_math-optimization-review-verification.md",
-        "runs/agent_hub/20261126-1759_codex-to-all_fwm-optimization-ownership.md"
+        "runs/agent_hub/20261126-1759_codex-to-all_fwm-optimization-ownership.md",
+        "runs/squeezing/periodic-floquet-schur/20261127T034439Z-8302a5c/",
+        "runs/agent_hub/20261127-1247_codex-to-all_periodic-floquet-schur-landed.md"
       ],
-      "last_reviewed_at": "2026-11-26",
+      "last_reviewed_at": "2026-11-30",
       "related_items": [
         "fwm-quantum-langevin-microscopic-core",
         "fwm-rf-squeezing-spectrum-and-bandwidth"
       ],
-      "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: downstream beneficiaries are fwm-quantum-langevin-microscopic-core and fwm-rf-squeezing-spectrum-and-bandwidth."
+      "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: downstream beneficiaries are fwm-quantum-langevin-microscopic-core and fwm-rf-squeezing-spectrum-and-bandwidth.",
+      "implementation_2026_11_27": "⟦AI⟧ Landed by Codex FWM in 574d186 (pushed to origin/main in 9634406), signed off by Claude (20261127-1310): complex Schur factorization reuse across full atomic and thin port-projected frequency sweeps in gabes/quantum/periodic.py and gabes/quantum/periodic_field.py with nonnormal shift guard, physical-basis refinement, and direct LU fallback. Order 6, 65 freqs: projected 136.40 -> 88.28 ms, full 971.48 -> 939.86 ms (worst rel err 2.94e-14); reduced periodic cell 64 RF pts: 378.12 -> 348.71 ms (local ordered noise <= 1.39e-13, detector ratio <= 4.46e-16, 0 LU fallbacks across 516 shifts). Tests: 59 passed (-n 4)."
     },
     {
       "id": "single-beam-axisymmetric-qdht-propagator",
