@@ -130,35 +130,54 @@ def test_complex_table_requires_explicit_finite_weak_node(intensities, values):
         ComplexSusceptibilityTable(intensities, values)
 
 
-@pytest.mark.parametrize(("isotope", "line"), [
-    ("Rb87", "D1"), ("Rb85", "D1"), ("Rb87", "D2"), ("Rb85", "D2"),
+@pytest.mark.parametrize(("isotope", "line", "detuning", "intensity", "temp_c"), [
+    ("Rb87", "D1", 0.0, 1000.0, 120.0),
+    ("Rb85", "D1", -300.0, 200.0, 99.0),
+    ("Rb87", "D2", 500.0, 10.0, 50.0),
+    ("Rb85", "D2", 0.0, 50.0, 70.0),
 ])
-def test_pole_maxwell_mean_matches_direct_velocity_quadrature(isotope, line):
+def test_pole_maxwell_mean_untruncated_matches_dense_quadrature(isotope, line, detuning, intensity, temp_c):
     from gabes import nonlinear_response as nr
-    from gabes.optical_bloch import solve_optical_pump
 
-    detuning, intensity, temp_c, reset, density = 600., 5000., 90., 3e5, 1e16
-    fast = nr._maxwell_mean(isotope, line, detuning, intensity, temp_c=temp_c,
-                            ground_relaxation_hz=reset, density_m3=density,
-                            velocity_order=3, cutoff_sigma=5., legacy=False)
-    atom = magneto_multilevel.build_multilevel_atom(isotope, line)
-    centroid = magneto_multilevel.component_centroid_mhz(atom)
-    shifts, weights, _ = magneto_multilevel.velocity_quadrature(
-        atom, centroid + detuning, temp_c + 273.15, order=3, cutoff_sigma=5.)
-    chi_ref = 0j
-    exc_ref = 0.0
-    for shift, weight in zip(shifts, weights, strict=True):
-        vel = float(shift * 1e6 * constants.C_LIGHT / atom.frequency_hz)
-        st = solve_optical_pump(isotope, line, detuning, intensity_mw_cm2=intensity / 10.,
-                                velocity_m_s=vel, temp_c=temp_c, ground_relaxation_hz=reset,
-                                density_m3=density, jones_xy=(1., 0.), solver="full",
-                                include_atomic_state=False)
-        chi_ref += weight * st["chi_probe"]
-        exc_ref += weight * st["excited_fraction"]
-    np.testing.assert_allclose(fast["chi"], chi_ref, rtol=1e-12, atol=1e-20)
-    assert fast["excited_fraction"] == pytest.approx(exc_ref, rel=1e-12, abs=1e-14)
-    assert fast["alpha_per_m"] == pytest.approx(
-        2 * np.pi * atom.frequency_hz / constants.C_LIGHT * chi_ref.imag, rel=1e-12)
+    untrunc = nr._maxwell_mean(isotope, line, detuning, intensity, temp_c=temp_c,
+                               ground_relaxation_hz=1e3, velocity_order=6, cutoff_sigma=6., legacy=False)
+    assert untrunc["model_id"] == "rb_dline_maxwell_full_obe_v2"
+    assert untrunc["conditions"]["velocity_measure"] == "untruncated one-dimensional Maxwell distribution"
+    assert untrunc["omitted_maxwell_probability"] == 0.0
+
+    # Compare against dense discrete quadrature (order=24, cutoff=9 sigma) via forced fallback
+    orig = nr.pole_doppler.AffineShiftSystem.residues
+
+    def _force_discrete(self, t):
+        raise np.linalg.LinAlgError("force dense discrete reference")
+
+    nr.pole_doppler.AffineShiftSystem.residues = _force_discrete
+    try:
+        dense = nr._maxwell_mean(isotope, line, detuning, intensity, temp_c=temp_c,
+                                 ground_relaxation_hz=1e3, velocity_order=24, cutoff_sigma=9., legacy=False)
+    finally:
+        nr.pole_doppler.AffineShiftSystem.residues = orig
+    assert dense["conditions"]["velocity_measure"] == "conditional finite-tail Maxwell distribution (discrete fallback)"
+    np.testing.assert_allclose(untrunc["chi"], dense["chi"], rtol=1e-12, atol=1e-20)
+    assert untrunc["excited_fraction"] == pytest.approx(dense["excited_fraction"], rel=1e-12, abs=1e-14)
+
+
+@pytest.mark.parametrize(("isotope", "line"), [("Rb87", "D1"), ("Rb85", "D2")])
+def test_zero_drive_untruncated_matches_exact_complex_voigt(isotope, line):
+    from gabes import nonlinear_response as nr
+
+    detuning, temp_c, reset, density = -450.0, 70.0, 1e5, 1e16
+    res = nr._maxwell_mean(isotope, line, detuning, 0.0, temp_c=temp_c,
+                           ground_relaxation_hz=reset, density_m3=density, legacy=False)
+    assert res["model_id"] == "rb_dline_maxwell_full_obe_v2"
+    assert res["conditions"]["velocity_measure"] == "untruncated one-dimensional Maxwell distribution"
+    assert res["omitted_maxwell_probability"] == 0.0
+    iso_obj = species.ISOTOPES[isotope]
+    man = species.build_manifold(iso_obj, line)
+    axis = np.array([detuning + res["conditions"]["reference_centroid_mhz"]]) * species.MHZ
+    alpha, real = linear_hyperfine.species_complex_voigt(axis, man, density, temp_c + 273.15, man.gamma + 2 * reset)
+    expected = real[0] + 1j * alpha[0] / man.k_vec
+    np.testing.assert_allclose(res["chi"], expected, rtol=1e-12, atol=1e-20)
 
 
 def test_pole_maxwell_mean_falls_back_cleanly_on_pole_failure(monkeypatch):
@@ -166,7 +185,7 @@ def test_pole_maxwell_mean_falls_back_cleanly_on_pole_failure(monkeypatch):
 
     ref = nr._maxwell_mean("Rb87", "D1", 400., 250., temp_c=70.,
                            ground_relaxation_hz=2e5, density_m3=1e16,
-                           velocity_order=3, cutoff_sigma=5., legacy=False)
+                           velocity_order=12, cutoff_sigma=8., legacy=False)
 
     def fail_residues(self, t):
         raise np.linalg.LinAlgError("forced pole failure")
@@ -174,6 +193,8 @@ def test_pole_maxwell_mean_falls_back_cleanly_on_pole_failure(monkeypatch):
     monkeypatch.setattr(pole_doppler.AffineShiftSystem, "residues", fail_residues)
     fallback = nr._maxwell_mean("Rb87", "D1", 400., 250., temp_c=70.,
                                 ground_relaxation_hz=2e5, density_m3=1e16,
-                                velocity_order=3, cutoff_sigma=5., legacy=False)
+                                velocity_order=12, cutoff_sigma=8., legacy=False)
+    assert fallback["model_id"] == "rb_dline_maxwell_full_obe_v1"
+    assert fallback["conditions"]["velocity_measure"] == "conditional finite-tail Maxwell distribution (discrete fallback)"
     np.testing.assert_allclose(fallback["chi"], ref["chi"], rtol=1e-12, atol=1e-20)
     assert fallback["excited_fraction"] == pytest.approx(ref["excited_fraction"], rel=1e-12, abs=1e-14)

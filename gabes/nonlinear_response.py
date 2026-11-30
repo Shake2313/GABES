@@ -6,11 +6,12 @@ transverse atomic transport, buffer gas and magnetic fields are not modeled.
 """
 from copy import deepcopy
 from dataclasses import replace
-from math import erfc, sqrt
+from math import erfc, pi, sqrt
 from time import perf_counter
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
+from scipy.special import wofz
 
 from . import constants, core, magneto_multilevel, pole_doppler, species
 from ._arrays import readonly_float_array
@@ -29,32 +30,36 @@ MODEL_ID = "rb87_d1_maxwell_full_obe_mean_v1"
 _POLE_GUARD_RTOL = 1e-9
 
 
-def _zero_drive_maxwell_mean(atom, detuning, shifts, weights, density, reset):
-    """Exact analytic zero-drive susceptibility averaged on the supplied velocity nodes."""
+def _zero_drive_maxwell_mean(atom, detuning, sigma_mhz, density, reset):
+    """Exact analytic zero-drive susceptibility on the untruncated 1D Maxwell distribution."""
     n_ground = len(atom.ground)
     centroid = magneto_multilevel.component_centroid_mhz(atom)
-    laser_mhz = centroid + detuning - shifts
-    # Sum_{g,e} |d_0[g,e]|^2 / (-(laser + E_g - E_e)*MHZ - i*(Gamma/2 + reset)) / n_ground
+    laser_mhz = centroid + detuning
     hwhm = atom.gamma / 2.0 + reset
+    sigma_rad = float(sigma_mhz) * species.MHZ
     d0_sq = np.abs(atom.dipoles[0]) ** 2
     chi_sum = 0j
     for ground_slice, energy in zip(atom.ground_slices, atom.ground_energy_mhz):
         line_weights = np.sum(d0_sq[ground_slice, :], axis=0)
-        det = (laser_mhz[:, None] + energy - atom.excited_energy_mhz[None, :]) * species.MHZ
-        denom = -det - 1j * hwhm
-        chi_sum += np.sum(weights[:, None] * (line_weights[None, :] / (n_ground * denom)))
+        det0 = (laser_mhz + energy - atom.excited_energy_mhz) * species.MHZ
+        if sigma_rad > 0.0:
+            z = (det0 + 1j * hwhm) / (sqrt(2.0) * sigma_rad)
+            mean_inv = (1j * sqrt(pi / 2.0) / sigma_rad) * wofz(z)
+        else:
+            mean_inv = -1.0 / (det0 + 1j * hwhm)
+        chi_sum += np.sum(line_weights * mean_inv / n_ground)
     prefactor = density * atom.dipole_sq / (constants.EPS_0 * constants.HBAR)
     return complex(prefactor * chi_sum)
 
 
 def _pi_mirror_pole_maxwell_mean(isotope, line, atom, detuning, rabi, density,
-                                 reset, shifts, weights):
-    """Exact discrete-measure Maxwell average via M-even pi-frame pole_doppler.
+                                 reset, shifts, weights, sigma_mhz):
+    """Untruncated 1D Gaussian Maxwell average via M-even pi-frame pole_doppler.
 
-    Reproduces the fixed quadrature nodes/weights (pole_doppler.discrete_mean)
-    with a direct-solve guard at representative nodes. Falls back to batched
-    reduced real solves across all velocity nodes if the pole decomposition
-    fails or misses the guard.
+    Uses ``PoleResidues.gaussian_mean(0, sigma_rad)`` with a 3-node direct-solve
+    guard on the supplied quadrature nodes. Falls back to batched reduced real
+    solves over the finite-tail discrete quadrature if the pole decomposition
+    fails or misses the guard; returns ``(chi, excited_fraction, health, used_untruncated)``.
     """
     model = _pi_mirror_model(isotope, line)
     centroid = magneto_multilevel.component_centroid_mhz(atom)
@@ -76,6 +81,7 @@ def _pi_mirror_pole_maxwell_mean(isotope, line, atom, detuning, rabi, density,
     readouts = np.vstack([w_chi, model.w_exc.astype(complex)])
     shift_rads = np.ascontiguousarray(shifts * species.MHZ, dtype=float)
     weight_arr = np.ascontiguousarray(weights, dtype=float)
+    sigma_rad = float(sigma_mhz) * species.MHZ
 
     def _direct_check_nodes(indices):
         health = dict(trace_error=0., hermiticity_error=0., min_eigenvalue=1.,
@@ -96,11 +102,6 @@ def _pi_mirror_pole_maxwell_mean(isotope, line, atom, detuning, rabi, density,
         return direct_out, health
 
     # Runtime pole-quality guard on up to 3 representative nodes (edges + nearest to rest).
-    # Because discrete_mean evaluates scalar readouts directly from (lam, res, c0) without
-    # forming x(D_j) on all velocity nodes, solving every node for a full residual would forfeit
-    # the pole speedup. Checking 3 nodes directly catches ill-conditioned/defective eigenbases V
-    # (which corrupt the rational function globally) at ~0.1 ms cost; 1e-9 matches the physicality
-    # residual gate and is 1000x tighter than the repo's standard 1e-6 pole guard.
     n_shifts = len(shift_rads)
     mid_idx = int(np.argmin(np.abs(shift_rads)))
     guard_idx = sorted(set((0, mid_idx, n_shifts - 1)))
@@ -124,16 +125,17 @@ def _pi_mirror_pole_maxwell_mean(isotope, line, atom, detuning, rabi, density,
                     guard_ok = False
                     break
             if guard_ok:
-                means = residues.discrete_mean(shift_rads, weight_arr)[0]
+                means = (residues.gaussian_mean(0.0, sigma_rad)[0]
+                         if sigma_rad > 0.0 else residues.value_at(0.0)[0])
                 if np.all(np.isfinite(means)):
-                    return complex(means[0]), float(means[1].real), health
+                    return complex(means[0]), float(means[1].real), health, True
     except (ValueError, np.linalg.LinAlgError):
         pass
 
-    # Fallback: exact batched reduced real solve over every velocity node
+    # Fallback: exact batched reduced real solve over the finite-tail discrete quadrature
     direct_all, health = _direct_check_nodes(list(range(n_shifts)))
     means = weight_arr @ direct_all
-    return complex(means[0]), float(means[1].real), health
+    return complex(means[0]), float(means[1].real), health, False
 
 
 def _maxwell_mean(isotope, line, detuning_mhz, intensity_w_m2, *, temp_c=70.,
@@ -147,10 +149,12 @@ def _maxwell_mean(isotope, line, detuning_mhz, intensity_w_m2, *, temp_c=70.,
     s^-1, despite the inherited ``_hz`` suffix, and acts on the full density
     operator. Density is this isotope's number density in m^-3.
 
-    ``velocity_order`` is Gauss-Legendre nodes per resonance-centered interval,
-    not the total velocity count. The shared quadrature normalizes its finite
-    Maxwell tail to unity. Cutoff and order convergence are deliberately
-    unassessed here: callers must compare independently refined quadratures.
+    ``velocity_order`` and ``cutoff_sigma`` define the resonance-centered
+    quadrature used by ``legacy=True``, by the 3-node pole-quality guard, and
+    by the discrete-quadrature fallback. When ``legacy=False`` and the pole
+    guard passes (or ``intensity == 0``), the average is evaluated analytically
+    over the untruncated 1D Maxwell distribution via ``PoleResidues.gaussian_mean``
+    (or Faddeeva ``wofz`` at zero drive), with ``omitted_maxwell_probability == 0``.
     ``chi`` is dimensionless, passive Im(chi)>0, and alpha=k*Im(chi) in m^-1.
     Only integrated means and state-health extrema are retained.
     """
@@ -208,13 +212,14 @@ def _maxwell_mean(isotope, line, detuning_mhz, intensity_w_m2, *, temp_c=70.,
         wave_number = 2 * np.pi * frequency_hz / constants.C_LIGHT
         with core.blas_single_thread():
             if intensity == 0.:
-                chi_val = _zero_drive_maxwell_mean(atom, detuning, shifts, weights, density, reset)
+                chi_val = _zero_drive_maxwell_mean(atom, detuning, sigma, density, reset)
                 exc_val = 0.0
                 health = dict(trace_error=0., hermiticity_error=0., min_eigenvalue=0.,
                               steady_state_relative_residual=0.)
+                used_untruncated = True
             else:
-                chi_val, exc_val, health = _pi_mirror_pole_maxwell_mean(
-                    isotope, line, atom, detuning, rabi, density, reset, shifts, weights)
+                chi_val, exc_val, health, used_untruncated = _pi_mirror_pole_maxwell_mean(
+                    isotope, line, atom, detuning, rabi, density, reset, shifts, weights, sigma)
         mean = {
             "chi_probe": complex(chi_val),
             "alpha_per_m": float(wave_number * chi_val.imag),
@@ -235,24 +240,39 @@ def _maxwell_mean(isotope, line, detuning_mhz, intensity_w_m2, *, temp_c=70.,
             "emission_secularization": "final Fg and q resolved, excited F coherent",
             "susceptibility_basis": "finite-drive induced polarization" if intensity > 0 else "zero-drive linear-probe limit",
         }
+    if legacy:
+        velocity_measure = "conditional finite-tail Maxwell distribution"
+        omitted_prob = erfc(cutoff / sqrt(2.))
+        model_id = MODEL_ID
+        conv_status = "fixed quadrature; order and cutoff unassessed"
+    elif used_untruncated:
+        velocity_measure = "untruncated one-dimensional Maxwell distribution"
+        omitted_prob = 0.0
+        model_id = "rb_dline_maxwell_full_obe_v2"
+        conv_status = "exact untruncated Gaussian pole/Faddeeva mean; 3-node direct guard passed"
+    else:
+        velocity_measure = "conditional finite-tail Maxwell distribution (discrete fallback)"
+        omitted_prob = erfc(cutoff / sqrt(2.))
+        model_id = "rb_dline_maxwell_full_obe_v1"
+        conv_status = "discrete quadrature fallback; order and cutoff unassessed"
     conditions.update(
         intensity_w_m2=intensity, polarization="x-linear", doppler=True,
         velocity_distribution="independent one-dimensional Maxwell classes",
-        velocity_measure="conditional finite-tail Maxwell distribution",
+        velocity_measure=velocity_measure,
         velocity_sigma_m_s=float(sigma * 1e6 * constants.C_LIGHT / frequency_hz),
         detuning_reference="upper-ground-F line-strength centroid; positive is blue",
         spatial_response="local steady state; no transverse transport")
     health["solver_status"] = "all sampled velocity steady states physical"
     return dict(
-        model_id=MODEL_ID if legacy else "rb_dline_maxwell_full_obe_v1",
+        model_id=model_id,
         chi=complex(mean["chi_probe"]),
         alpha_per_m=float(mean["alpha_per_m"]),
         excited_fraction=float(mean["excited_fraction"]),
         polarization_xy_c_m2=mean["polarization_xy_c_m2"],
         conditions=conditions, diagnostics=health, class_count=len(weights),
         weight_sum=float(weights.sum()), velocity_order=int(velocity_order),
-        cutoff_sigma=cutoff, omitted_maxwell_probability=erfc(cutoff / sqrt(2.)),
-        convergence=dict(assessed=False, status="fixed quadrature; order and cutoff unassessed"),
+        cutoff_sigma=cutoff, omitted_maxwell_probability=omitted_prob,
+        convergence=dict(assessed=False, status=conv_status),
         elapsed_seconds=perf_counter() - started)
 
 
@@ -318,7 +338,7 @@ def solve_rb_mean(frequency, intensity_w_m2, *, rb85_fraction=species.RB85.abund
     if density > 0:
         for isotope, fraction in composition.components:
             detuning = frequency.detuning_mhz(isotope, reference="upper_ground_centroid")
-            key = ("rb_dline_maxwell_full_obe_v1", isotope, frequency.line,
+            key = ("rb_dline_maxwell_full_obe_v2", isotope, frequency.line,
                    detuning, intensity, temperature, reset, density,
                    int(velocity_order), cutoff, frequency.absolute_hz)
             result = None if component_cache is None else component_cache.get(key)
@@ -343,20 +363,28 @@ def solve_rb_mean(frequency, intensity_w_m2, *, rb85_fraction=species.RB85.abund
                 health[key] = reducer(health[key], result["diagnostics"][key])
     health["solver_status"] = ("all sampled isotope/velocity states physical" if components
                                else "zero density; no atomic states sampled")
+    all_untruncated = bool(components) and all(
+        v.get("omitted_maxwell_probability", 1.0) == 0.0 for v in components.values()
+    )
     k = 2*np.pi/frequency.wavelength_m
-    return dict(model_id="rb_mixture_dline_maxwell_full_obe_v1", chi=complex(chi),
+    return dict(model_id="rb_mixture_dline_maxwell_full_obe_v2" if all_untruncated else "rb_mixture_dline_maxwell_full_obe_v1",
+        chi=complex(chi),
         alpha_per_m=float(k*chi.imag), excited_fraction=float(excited),
         polarization_xy_c_m2=polarization, components=components, diagnostics=health,
         conditions=dict(frequency=frequency.as_dict(), rb85_fraction=float(rb85_fraction),
             density_m3=float(density), isotope_density_m3={iso: fraction*density
                 for iso, fraction in composition.components}, intensity_w_m2=intensity,
             temp_c=temperature, ground_relaxation_hz=reset, polarization="x-linear",
+            velocity_measure=("untruncated one-dimensional Maxwell distribution" if all_untruncated
+                              else "conditional finite-tail Maxwell distribution"),
             spatial_response="local steady state; no transverse transport",
             carrier_wavevector="physical laser frequency for Doppler and propagation"),
         class_count=sum(value["class_count"] for value in components.values()),
         velocity_order=int(velocity_order), cutoff_sigma=cutoff,
-        omitted_maxwell_probability=erfc(cutoff/sqrt(2.)),
-        convergence=dict(assessed=False, status="fixed quadrature; order and cutoff unassessed"),
+        omitted_maxwell_probability=0.0 if all_untruncated else erfc(cutoff/sqrt(2.)),
+        convergence=dict(assessed=False,
+                         status=("exact untruncated Gaussian pole/Faddeeva mean; 3-node direct guard passed"
+                                 if all_untruncated else "fixed quadrature; order and cutoff unassessed")),
         elapsed_seconds=perf_counter()-started)
 
 

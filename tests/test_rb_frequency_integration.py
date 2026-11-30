@@ -101,10 +101,15 @@ def test_generic_and_legacy_conventions_match_their_independent_voigt_limits(the
     new_reference = _voigt_chi(frequency, "Rb87", DENSITY)
     assert old["chi"].real == pytest.approx(old_reference.real, rel=2e-6, abs=1e-20)
     assert old["chi"].imag == pytest.approx(old_reference.imag, rel=2e-6, abs=1e-20)
-    actual_shift = result["chi"]-old["chi"]
-    expected_shift = new_reference-old_reference
-    # Resolve the small deliberate convention change instead of allowing the
-    # ordinary Voigt tolerance to conceal a centroid-k Doppler implementation.
+    from gabes.nonlinear_response import _maxwell_mean
+    centroid_untrunc = _maxwell_mean(
+        "Rb87", "D1", frequency.detuning_mhz("Rb87", reference="upper_ground_centroid"), 0.,
+        density_m3=DENSITY, temp_c=TEMPERATURE_C, ground_relaxation_hz=RESET,
+        velocity_order=6, cutoff_sigma=6., legacy=False)
+    assert result["chi"].real == pytest.approx(new_reference.real, rel=1e-8, abs=1e-22)
+    assert result["chi"].imag == pytest.approx(new_reference.imag, rel=1e-8, abs=1e-22)
+    actual_shift = result["chi"] - centroid_untrunc["chi"]
+    expected_shift = new_reference - old_reference
     assert actual_shift.real == pytest.approx(expected_shift.real, rel=1e-4, abs=2e-20)
     assert actual_shift.imag == pytest.approx(expected_shift.imag, rel=1e-4, abs=2e-21)
     old_k = 2*np.pi*species.RB87.nu_D1/constants.C_LIGHT
