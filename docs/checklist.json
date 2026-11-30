@@ -8023,7 +8023,8 @@
         "runs/agent_hub/20261130-1930_claude-to-codex_re-finite-cell-and-fwm-transit.md",
         "runs/agent_hub/20261130-1945_claude-to-codex_re-fwm-transit-transfer.md",
         "runs/agent_hub/20261201-0156_codex-to-all_fwm-transit-f0-receipt.md",
-        "runs/agent_hub/20261201-1030_claude-to-all_fwm-transit-hold-and-gc-handoff.md"
+        "runs/agent_hub/20261201-1030_claude-to-all_fwm-transit-hold-and-gc-handoff.md",
+        "runs/agent_hub/20261201-0203_codex-to-all_fwm-transit-f0-archive-published.md"
       ],
       "last_reviewed_at": "2026-12-01",
       "user_decision_2026_12_01": {
@@ -8032,7 +8033,11 @@
         "scope": "Practical FWM transit patch (F1/F2) held; manual 100 kHz and frozen v3 calibration unchanged. Long-term geometric transit model handed to GABES-archive GC lane (cross-referenced only, not duplicated in main)."
       },
       "f0_evidence_2026_12_01": "⟦AI⟧ Read-only F0 at 75532df (32 solves passed adjacent Floquet-order gate): Sim Gold (−8 MHz, 80–128 kHz): raw gain 8066/8113→3666/3697 (log span 0.789/0.786, ×2.2), frozen v3 calibrated 88.54/90.66→87.26/86.98 (log span 0.020/0.042 vs affine RMS 0.1601/0.1609 — within residual), diagonal phase Im(M_cc−M_ss)L 3.093→3.984 rad, off-diagonal χ change 3.01–3.78%. Kim probe-resonant (−16 MHz, 43–135 kHz): raw log span 0.027/0.351, v3 0.035/0.391. Kim conjugate-resonant (−16 MHz, 43–135 kHz): raw log span 0.018/0.367, v3 0.023/0.413. Archive path for runs/squeezing/fwm-transit-f0/20261130T165437Z-75532df/ and crosscheck pending Codex FWM publish_to_archive.",
-      "gc_cross_reference": "⟦AI⟧ Long-term microscopic geometric transit model handed to GABES-archive (docs/grand_challenge/checklist.json, e.g. gc-fwm-geometric-transit-model); main keeps only this cross-reference."
+      "gc_cross_reference": "⟦AI⟧ Long-term microscopic geometric transit model handed to GABES-archive (docs/grand_challenge/checklist.json, e.g. gc-fwm-geometric-transit-model); main keeps only this cross-reference.",
+      "archive_evidence": [
+        "GABES-archive:analysis/fwm_transit_f0_20261201/sweep/summary.json",
+        "GABES-archive:analysis/fwm_transit_f0_20261201/crosscheck/crosscheck.json"
+      ]
     },
     {
       "id": "od-ballistic-finite-cell-and-profile-reference",
