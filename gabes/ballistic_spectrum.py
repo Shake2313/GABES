@@ -480,19 +480,128 @@ def _rb_components(conditions):
 
 def evaluate_rb_ballistic_spectrum(conditions, scan_rad_s, *, fidelity='reference'):
     """Single-beam per-isotope histories with one common attenuated Gaussian power."""
-    if fidelity not in ('reference', 'fast'):
-        raise ValueError('Choose reference or fast for an isotope-resolved history.')
+    if fidelity not in ('reference', 'fast', 'rb_fast_v1'):
+        raise ValueError('Choose reference, fast or rb_fast_v1 for an isotope-resolved history.')
     components = _rb_components(conditions)
     if len(components) == 1 and components[0][0].isotope == species.RB85 and conditions.line == 'D1':
         # Reuse the original reference and its certified Fast table on the complete old domain.
-        return evaluate_ballistic_spectrum(conditions, scan_rad_s, fidelity=fidelity)
-    result = _evaluate(conditions, scan_rad_s, _REFERENCE, fidelity, components=components,
-                       reuse_flights=fidelity == 'fast')
+        target = 'reference' if fidelity == 'rb_fast_v1' else fidelity
+        return evaluate_ballistic_spectrum(conditions, scan_rad_s, fidelity=target)
+    fallback_reason = None
     if fidelity == 'fast':
+        tabulated, fallback_reason = _evaluate_rb_mixture_fast(conditions, scan_rad_s, components)
+        if tabulated is not None:
+            return tabulated
+    result = _evaluate(conditions, scan_rad_s, _REFERENCE,
+                       'fast' if fidelity == 'rb_fast_v1' else fidelity,
+                       components=components, reuse_flights=fidelity in ('fast', 'rb_fast_v1'))
+    if fidelity == 'rb_fast_v1':
         method = ("Using reference trajectories with crossing-time reuse." if result.diagnostics['intensity_rows']
                   else "Using the analytical zero-power or zero-length limit.")
         result.diagnostics['fallback_reason'] = "No interpolated Fast table for this composition or line. " + method
+    elif fidelity == 'fast':
+        reason = fallback_reason or "Conditions outside the Rb mixture Fast validation range."
+        result.diagnostics['fallback_reason'] = reason + " Evaluated the reference with crossing-time reuse."
     return result
+
+
+def _evaluate_rb_mixture_fast(conditions, scan_rad_s, components):
+    """Evaluate an Rb D1/D2 mixture using the per-(isotope, line) fluence Fast tables, or return (None, reason)."""
+    if conditions.extra_homogeneous_fwhm_hz:
+        return None, "Extra homogeneous broadening is outside the mixture Fast table domain."
+    scan = np.asarray(scan_rad_s, dtype=float)
+    if scan.ndim != 1 or not len(scan) or not np.all(np.isfinite(scan)):
+        raise ValueError('A nonempty finite one-dimensional detuning axis is required.')
+    optics = components[0][0]
+    length = conditions.cell_mm * 1e-3
+    total_density = sum(part.density for part, _, _ in components)
+    column = length * total_density * conditions.line_strength
+    peak = beam.peak_intensity(conditions.probe_power_uw * 1e-6, optics.waist)
+    if peak == 0.0 or column == 0.0:
+        return _evaluate(conditions, scan, _REFERENCE, 'fast', components=components, reuse_flights=True), None
+
+    from ._rb_mixture_fast_table import lookup_mixture_component
+
+    lookups = []
+    for part, fraction, offset in components:
+        i_slice, nodes, weights, rest, prov = lookup_mixture_component(part, peak)
+        if rest is None:
+            return None, prov.get('rest_table_fallback_reason', 'Mixture Fast table lookup unavailable.')
+        lookups.append((part, fraction, offset, i_slice, nodes, weights, rest, prov))
+
+    intensity = lookups[0][3]
+    weak = np.zeros_like(scan)
+    table = np.zeros((len(intensity), len(scan)))
+    species_meta = []
+    for part, fraction, offset, i_slice, nodes, weights, rest, prov in lookups:
+        if len(i_slice) != len(intensity) or not np.allclose(i_slice, intensity, rtol=1e-12, atol=0.0):
+            return None, "Mixture Fast table intensity grids did not match across isotopes."
+        local_scan = scan - offset
+        part_weak = _weak(part, local_scan)
+        part_table = np.empty((len(intensity), len(scan)))
+        sigma = part.sigma
+        for start in range(0, len(scan), 512):
+            sl = slice(start, start + 512)
+            density = np.exp(-0.5 * ((local_scan[sl, None] - nodes) / sigma) ** 2) / (np.sqrt(2 * np.pi) * sigma)
+            part_table[:, sl] = part_weak[sl] + rest @ (density * weights).T
+        if not np.all(np.isfinite(part_table)) or np.any(part_table <= 0):
+            return None, "Mixture Fast thermal quadrature produced a nonpositive or nonfinite cross section."
+        weak += fraction * part_weak
+        table += fraction * part_table
+        species_meta.append(dict(isotope=part.isotope.name, line=part.line, fraction=fraction,
+                                 density_m3=part.density, optical_hwhm_rad_s=part.width,
+                                 centroid_offset_rad_s=offset, **prov))
+
+    od0 = weak * column
+    # Align the intensity-depletion knots to _REFERENCE's phase convention using
+    # a smooth log-log cubic spline (exact linear law below intensity[0], never extrapolating).
+    from scipy.interpolate import CubicSpline
+    ref_i = _intensity_nodes(peak, _REFERENCE)
+    kept = ref_i[ref_i <= intensity[-1] * (1.0 + 1e-12)]
+    if kept.size < 2 or kept[-1] < peak:
+        return None, "Reference intensity bracket exceeds the mixture Fast table upper knot."
+    if kept.size < ref_i.size and kept[-1] < intensity[-1]:
+        kept = np.append(kept, intensity[-1])
+    cs = CubicSpline(np.log(intensity), np.log(table), axis=0)
+    aligned = np.empty((len(kept), len(scan)))
+    below = kept < intensity[0]
+    if np.any(~below):
+        aligned[~below] = np.exp(cs(np.log(np.clip(kept[~below], intensity[0], intensity[-1]))))
+    if np.any(below):
+        aligned[below] = weak[None, :] + (table[0] - weak)[None, :] * (kept[below, None] / intensity[0])
+    if not np.all(np.isfinite(aligned)) or np.any(aligned <= 0):
+        return None, "Phase-aligned mixture Fast intensity table produced nonpositive or nonfinite values."
+    fine_intensity, fine_table = _refine_intensity(kept, aligned)
+    od = _deplete(weak, fine_intensity, fine_table, peak, column)
+    maximum_gradient = float(np.max(weak) * total_density * conditions.line_strength)
+    manifold = species.build_manifold(optics.isotope, optics.line)
+    rayleigh = probe_saturation.cell_to_rayleigh_ratio(length, optics.waist * 1e3, manifold.k_vec)
+    diagnostics = dict(
+        fidelity_requested='fast',
+        fidelity_used='fast',
+        rest_method='tabulated Rb mixture fluence reference trajectories',
+        propagation='local Gaussian-shaped transverse flux with axial power depletion',
+        physical_status='conditional Gaussian profile and local-axial propagation',
+        radial_profile_assumption='Gaussian at each plane; evolving annular deposition can deform the beam',
+        axial_history_assumption='local plane during each transverse crossing; axial flight through the absorption gradient omitted',
+        radial_and_axial_trajectories_validated=False,
+        peak_intensity_w_m2=peak,
+        intensity_rows=len(intensity),
+        max_weak_absorption_per_waist=maximum_gradient * optics.waist,
+        cell_length_to_rayleigh_range=rayleigh,
+        thermal_quadrature='analytical Voigt plus Gaussian-weighted common6 tabulated rest-frame excess',
+        rest_nodes=sum(len(item[4]) for item in lookups),
+        transverse_nodes=_REFERENCE.path_nodes,
+        isotopes=species_meta,
+        coherence_model='zero-field pi-polarized magnetic-sublevel populations; optical coherences adiabatically eliminated',
+        perturber_density='total elemental Rb',
+    )
+    if len(species_meta) == 1:
+        diagnostics.update({k: v for k, v in species_meta[0].items() if k.startswith('rest_')})
+    transmission = np.exp(-od)
+    for data in (transmission, od, od0):
+        data.setflags(write=False)
+    return BallisticSpectrum(transmission, od, od0, diagnostics), None
 
 
 def _evaluate(conditions, scan_rad_s, resolution, requested='reference', *,

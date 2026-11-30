@@ -122,7 +122,8 @@ def test_live_finite_transverse_trajectories_reduce_thermal_absorption(iso, line
 
 
 @pytest.mark.parametrize("medium,line", [(species.RB87.label, "D1"), ("Rb (natural)", "D2")])
-@pytest.mark.parametrize("model_id", ["od_rb_ballistic_history_v1", "od_rb_ballistic_history_fast_v1"])
+@pytest.mark.parametrize("model_id", ["od_rb_ballistic_history_v1", "od_rb_ballistic_history_fast_v1",
+                                      "od_rb_ballistic_history_fast_v2"])
 def test_public_contract_and_csv_recover_isotope_origin_and_history(medium, line, model_id):
     from gabes.od_measurement import export_comparison_csv, load_measurement, prepare_measurement_upload
     from gabes.od_model import evaluate_od, evaluate_od_display
@@ -159,3 +160,45 @@ def test_public_contract_and_csv_recover_isotope_origin_and_history(medium, line
     assert (replay.model_id, replay.species, replay.line, replay.rb85_fraction) == (
         c.model_id, c.species, c.line, c.rb85_fraction)
     np.testing.assert_array_equal(evaluate_od(replay, offsets).transmission, direct.transmission)
+
+
+def test_rb_mixture_fast_v2_accuracy_and_fast_v1_reference_replay():
+    from gabes._rb_mixture_fast_table import mixture_max_power_uw
+    from gabes.od_model import evaluate_od_display
+
+    scan = 2 * np.pi * np.linspace(-4e9, 4e9, 201)
+    # 1. Recorded fast_v1 replays the pre-table reference-with-flight-reuse route
+    c_v1 = conditions("Rb (natural)", "D2", temp_c=79.0, probe_waist_mm=0.75, probe_power_uw=10.0,
+                      model_id="od_rb_ballistic_history_fast_v1")
+    c_ref = replace(c_v1, model_id="od_rb_ballistic_history_v1")
+    out_v1 = evaluate_od_display(c_v1, scan)
+    out_ref = evaluate_od_display(c_ref, scan)
+    assert out_v1.diagnostics["fidelity_used"] == "reference"
+    np.testing.assert_allclose(out_v1.transmission, out_ref.transmission, rtol=1e-12, atol=1e-13)
+    np.testing.assert_allclose(out_v1.optical_depth, out_ref.optical_depth, rtol=1e-12, atol=1e-13)
+
+    # 2. Live fast_v2 uses tabulated multi-geometry fluence tables and agrees within 2e-4
+    c_v2 = replace(c_v1, model_id="od_rb_ballistic_history_fast_v2")
+    out_v2 = evaluate_od_display(c_v2, scan)
+    assert out_v2.diagnostics["fidelity_used"] == "fast"
+    assert out_v2.diagnostics["rest_method"] == "tabulated Rb mixture fluence reference trajectories"
+    assert float(np.max(np.abs(out_v2.transmission - out_ref.transmission))) <= 2e-4
+    assert float(np.max(np.abs(out_v2.optical_depth - out_ref.optical_depth))
+                 / np.max(np.abs(out_ref.optical_depth))) <= 2e-4
+
+    # 3. Domain guards: extra_homogeneous_fwhm_hz != 0, out-of-range waist, and over-cap power fall back
+    for bad in (
+        replace(c_v2, extra_homogeneous_fwhm_hz=1e6),
+        replace(c_v2, probe_waist_mm=4.0),
+        replace(c_v2, probe_power_uw=mixture_max_power_uw(0.75, 79.0 + 273.15) * 1.1),
+    ):
+        fb = evaluate_od_display(bad, scan[:3])
+        assert fb.diagnostics["fidelity_used"] == "reference"
+        assert "fallback_reason" in fb.diagnostics
+
+    # 4. Pure Rb85 D1 keeps its Part B (fast_v3) route untouched
+    c85 = conditions(species.RB85.label, "D1", temp_c=99.0, probe_waist_mm=1.06, probe_power_uw=10.0,
+                     model_id="od_rb85_d1_ballistic_history_fast_v3")
+    out85 = evaluate_od_display(c85, scan[:5])
+    assert out85.diagnostics["fidelity_used"] == "fast"
+    assert out85.diagnostics["rest_method"] == "tabulated multi-waist fluence reference trajectories"

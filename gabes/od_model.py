@@ -137,8 +137,10 @@ MODELS = {model.model_id: model for model in (
                        "sampled D2 steady cross sections differ from full OBE by up to 0.45% on inner wings "
                        "and 1.76% at a line core; individual flight photon counts can differ by 17.5%. "
                        "These comparisons do not bound exit transmission.")
-      for model_id, label in zip(RB_HISTORY_MODELS, ("Rb isotope-resolved beam-crossing history",
-                                                     "Rb isotope-resolved beam-crossing history (Fast)"))),
+      for model_id, label in zip(RB_HISTORY_MODELS, (
+          "Rb isotope-resolved beam-crossing history",
+          "Recorded Rb isotope-resolved beam-crossing history (direct trajectories with crossing-time reuse)",
+          "Rb isotope-resolved beam-crossing history (Fast, multi-geometry fluence tables)"))),
     ODModel(FIELD_HISTORY_REFERENCE, "Rb beam-crossing history with a static field and Jones polarization",
             "implemented", True, engine="ballistic", per_line_self_broadening=True, total_rb_perturbers=True,
             accuracy="Uniform, uncoated, buffer-free Rb D1 or D2 with a static magnetic field and a fixed "

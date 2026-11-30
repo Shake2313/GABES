@@ -1077,8 +1077,9 @@ def test_versioned_geometry_csv_checks_rate_and_restores_preset(workspace):
 
 @pytest.mark.parametrize("model,fidelity", [
     ("od_rb85_d1_ballistic_history_v1", "od_rb_ballistic_history_v1"),
-    ("od_rb85_d1_ballistic_history_fast_v1", "od_rb_ballistic_history_fast_v1"),
-    ("od_rb85_d1_ballistic_history_fast_v2", "od_rb_ballistic_history_fast_v1"),
+    ("od_rb85_d1_ballistic_history_fast_v1", "od_rb_ballistic_history_fast_v2"),
+    ("od_rb85_d1_ballistic_history_fast_v2", "od_rb_ballistic_history_fast_v2"),
+    ("od_rb85_d1_ballistic_history_fast_v3", "od_rb_ballistic_history_fast_v2"),
 ])
 def test_editable_pure_history_preset_changes_scope_without_rewriting_original(model, fidelity):
     from gabes import species
