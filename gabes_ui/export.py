@@ -1,6 +1,6 @@
 """Result export: arrays, parameters and provenance behind one render.
 
-Moved out of streamlit_app.py (docs/ui_redesign/plan.md P2). The bundle is
+Moved out of streamlit_app.py (UI redesign stage P2). The bundle is
 built only when a download is clicked (deferred `download_button` data), so
 an ordinary rerun no longer serialises every raw array.
 """

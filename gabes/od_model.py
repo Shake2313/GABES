@@ -1,6 +1,6 @@
 """Pump-free single-beam OD contract for the theory plot, OD fitting and AutoOD.
 
-Decision D20 (docs/ui_redesign/decisions.md): the OD-fit view computes with the
+Decision D20 (the gabes-ui-design skill): the OD-fit view computes with the
 pump off, while the theory view keeps its pump settings. One evaluator returns
 transmission at exactly the requested optical frequencies, so a plotted scan
 and fit residuals sample the same function.

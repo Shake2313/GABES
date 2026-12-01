@@ -32,9 +32,9 @@ policy below are recorded in `docs/checklist.json`
 - `README.md`: user-facing basics, architecture, physics conventions and traps.
   Read the section your task needs, not the whole file. Before FWM physics work,
   read **FWM conventions** and **Traps**.
-- `docs/ui_redesign/README.md`: front-end plan, decisions, dev log and metrics.
-  Read it, or use the `gabes-ui-design` skill, before touching layout or styling
-  in `streamlit_app.py` or `gabes_ui/`.
+- Front-end design rules, UI decisions and redesign status: the `gabes-ui-design`
+  skill. Use it before touching layout or styling in `streamlit_app.py` or
+  `gabes_ui/`.
 - `docs/checklist.json`: deferred and planned work and every user decision,
   pending or recorded. Put deferred work there, not in code TODOs. It holds
   product items only; the Grand Challenge registry is in `GABES-archive`.

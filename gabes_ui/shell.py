@@ -2,7 +2,7 @@
 
 The bar carries what a scheme is, not how it is tuned: the scheme switcher,
 About, the regime/mode switch (or, for schemes without one, the recommended
-default sets) and the two links out (docs/ui_redesign/decisions.md D8).
+default sets) and the two links out (the gabes-ui-design skill, decision D8).
 """
 import base64
 

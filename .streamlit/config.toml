@@ -1,6 +1,6 @@
 [theme]
 base = "light"
-# Tokens mirror gabes_ui/theme.py (docs/ui_redesign/decisions.md D2).
+# Tokens mirror gabes_ui/theme.py (the gabes-ui-design skill, decision D2).
 primaryColor = "#0284C7"
 backgroundColor = "#F5F7FA"
 secondaryBackgroundColor = "#FFFFFF"

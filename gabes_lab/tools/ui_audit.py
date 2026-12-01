@@ -3,14 +3,14 @@ GABES UI audit — layout metrics and first-screen screenshots per scheme.
 
 Drives a headless Chromium-family browser (Edge / Chrome) over the DevTools
 protocol with tornado's websocket client, which Streamlit already depends on,
-so the audit needs no extra packages. The UI redesign (docs/ui_redesign/)
-records one run per phase and compares them.
+so the audit needs no extra packages. Each UI change records one run per tag
+under runs/ui_audit/ (local) and compares them; see the gabes-ui-design skill.
 
 Usage
     python -m gabes_lab.tools.ui_audit --tag baseline            # spawns Streamlit on a free port
     python -m gabes_lab.tools.ui_audit --tag p1 --url http://localhost:8501
     python -m gabes_lab.tools.ui_audit --compare baseline p1     # markdown diff table
-    python -m gabes_lab.tools.ui_audit --sabes --tag sabes --output-dir runs/ui_audit
+    python -m gabes_lab.tools.ui_audit --sabes --tag sabes
 
 DOM contract the redesign must keep (or update here in the same commit):
   * stApp carries Streamlit's data-test-script-state attribute;
@@ -47,7 +47,7 @@ from gabes_lab.blocks.paths import REPO_ROOT
 from gabes_lab.blocks.provenance import git
 
 REPO = REPO_ROOT
-AUDIT_ROOT = REPO / "docs" / "ui_redesign" / "audit"
+AUDIT_ROOT = REPO / "runs" / "ui_audit"
 DESKTOP = dict(width=1440, height=900, deviceScaleFactor=1, mobile=False)
 MOBILE = dict(width=390, height=844, deviceScaleFactor=1, mobile=True)
 
@@ -648,7 +648,7 @@ def compare(tag_a, tag_b, output_dir=AUDIT_ROOT):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--tag", help="output folder under docs/ui_redesign/audit/")
+    ap.add_argument("--tag", help="output folder under runs/ui_audit/")
     ap.add_argument("--url", help="audit an already running app instead of spawning one")
     ap.add_argument("--browser", help="Edge/Chrome executable")
     ap.add_argument("--compare", nargs=2, metavar=("TAG_A", "TAG_B"))

@@ -3,7 +3,7 @@
 `.streamlit/config.toml` repeats the few values Streamlit's own widgets need
 (primary, background, text, border); everything GABES draws itself reads
 these tokens, either as CSS custom properties (`--g-<name>`) or directly when
-it renders into an isolated iframe. Rationale: docs/ui_redesign/decisions.md D2.
+it renders into an isolated iframe. Rationale: the gabes-ui-design skill, decision D2.
 """
 from .paths import asset_text
 

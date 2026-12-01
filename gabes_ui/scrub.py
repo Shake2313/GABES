@@ -1,4 +1,4 @@
-"""ScrubField — the precise numeric knob (docs/ui_redesign/decisions.md D3).
+"""ScrubField — the precise numeric knob (the gabes-ui-design skill, decision D3).
 
 One row per knob: the label expands its help on demand, the value is a
 spinbutton you can drag, type into or step with the keyboard, and a 3 px track

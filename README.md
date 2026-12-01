@@ -225,7 +225,7 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   navigate-only knobs like the FWM two-photon detuning update instantly).
 - `gabes_ui/` — UI package: design tokens, controls, plot components, assets
   (`gabes_ui/assets/`) and the SABES screen (`gabes_ui/sabes/`, opened with
-  `?app=sabes`). Package map and rules: `gabes_ui/DESIGN.md`.
+  `?app=sabes`). Package map, rules and status: `gabes-ui-design` skill (`gabes_ui/DESIGN.md` points to it).
 - `sabes/` — SABES apparatus model: beamline, instruments, detection and the
   optical-table layout geometry.
 - Retired legacy entry points and artifacts live under `archive/` in

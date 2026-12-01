@@ -7,7 +7,7 @@ What can be pinned here is the Python side and the shipped frontend contract:
 spec construction, package data being present, and the postMessage protocol the
 hand-written frontend must implement. The click round-trip itself is a browser
 behaviour and was verified interactively against the running app -- see
-docs/SABES/optical_table_ui_plan.md.
+GABES-archive:docs/SABES/optical_table_ui_plan.md.
 """
 import re
 from pathlib import Path

@@ -1,5 +1,5 @@
 /* GABES stylesheet. Colours and fonts come from --g-* tokens that
-   gabes_ui/theme.py prepends (docs/ui_redesign/decisions.md D2).
+   gabes_ui/theme.py prepends (the gabes-ui-design skill, decision D2).
 
    Streamlit internals targeted here (re-check after a Streamlit upgrade):
    stAppViewContainer, stHeader, stToolbar, stDecoration, stStatusWidget,

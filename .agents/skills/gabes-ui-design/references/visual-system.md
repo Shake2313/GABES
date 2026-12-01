@@ -1,0 +1,93 @@
+# Visual system
+
+Source decisions: D1-D4, D7-D10, D12, D21, D22 (`decisions.md`).
+
+## Shell
+
+- Layout B "Instrument console" (D1): top bar (brand, scheme switcher, About,
+  regime/mode, Guide, SABES), main-screen Conditions and Atom popovers (D17,
+  D18), plot first, readout strip, then More.
+- The sidebar and variable sliders are being reduced. New or reworked schemes
+  put their conditions in the main-screen Conditions popover with values and
+  units, and beam powers as direct numeric input (D17).
+- Streamlit 1.54 is the design basis (`st.components.v2`, `st.popover`,
+  `segmented_control`). After a version bump, re-measure with ui_audit.
+
+## Colour and type (D2; tokens in `gabes_ui/theme.py`)
+
+- IBM Plex Sans for UI text, IBM Plex Mono (tabular) for hero numbers, slider
+  values and ticks. Ribbon values use Plex Sans tabular. Status strings use Sans
+  unless they start with a digit (D7).
+- Neutral cool-grey surface, one accent, two status colours. muted text keeps
+  AA contrast on white.
+- Forbidden in the app: gradient washes, left-border accent cards, per-group
+  colour dots, chrome emoji. The static User Guide keeps its decoration (D12).
+- D21 (AutoOD-style tone-on-tone colours and subtle gradients) is the agreed
+  long-term direction, but the exact base/accent values, brightness steps and
+  gradient surfaces wait for a user decision. Until then D2 holds. Do not
+  change colour or brightness tokens.
+- matplotlib keeps DejaVu Sans; axis strings stay ASCII (plot layout lock).
+
+## Reduction rule (D4)
+
+Ask: "must the user see this every moment while turning a knob?"
+- Keep: controls, key metrics, the plot.
+- Merge duplicates (title = scheme switcher, plot title = rail values).
+- Attach verdicts to their evidence: a status chip sits next to its value; the
+  evidence metrics open from the chip.
+- One action away: captions and references (About), data overlay, export,
+  tables, diagnostics, heavy scans (More), Advanced inline in each group.
+- Delete decoration, "use arrows" hints, fixed-height iframe gaps, trailing
+  zeros.
+- A new element replaces at least one element or shows only conditionally.
+
+## Information hierarchy R1-R6 (D22, adopted 2026-12-01)
+
+D22 extends D4 and D7; it reverses neither.
+
+- R1: no always-on definitions or explanations in the normal state; move them
+  to a tooltip, Advanced or the Guide (one action away). Conditional warnings
+  stay on the main screen: readout validity, extrapolation or calibration
+  changes, unsupported or missing reasons.
+- R2: do not repeat an already-selected condition or axis in column or axis
+  titles.
+- R3: bold only for section titles and key numbers, with existing tokens.
+- R4: on-screen numbers use 4 significant digits and show `-0` as `0`. JSON,
+  CSV and copy keep full precision. ⟦AI⟧ implementation refinement: grid-identifying coordinates (`Sample`
+  column, `.mc-loc`, optimum coordinates) keep
+  `max(4, ceil(log10(|x|/dx_min)) + 1)` digits, and the decision to hide a
+  `Sample` column uses the raw coordinates.
+- R5: separate key controls and observables from reference values and cell
+  constants.
+- R6: never stack the same physical quantity twice vertically.
+
+## Number display (D7, D9, D22)
+
+- Slider digits = max(step digits, min(default digits, step digits + 2)); an
+  explicit `format` wins. Readouts follow R4 through `gabes_ui.format`
+  (`display_number`, `normalize_zero`).
+- A typed value that the display format would not round-trip is shown in full
+  (ScrubField never hides exact input by rounding).
+- Units are parsed in Python only (`gabes_ui.units`).
+
+## Interaction
+
+- ScrubField (D3, D9): spinbutton; drag (Shift x0.1), click/Enter to type with
+  units, keys, clamp notice, a dot when the value differs from default (click
+  restores). One gesture = one rerun; navigate-only knobs stream every 125 ms.
+- Graph gestures preview in the browser and commit once at the end; ranges and
+  readout lines move freely; a custom range clears the preset mark (D17).
+- Conditions apply without an Apply button; numbers commit on Enter or blur.
+  Shared dropdowns close typing search but keep arrow keys and Enter (D17).
+- Help opens from the label by hover, keyboard and touch (D21 note).
+
+## Layout facts (D8, D10)
+
+- Plot titles leave the image and become a muted caption in the card head;
+  PNG/JSON export keeps the title (D4).
+- Readout strip: status chips, hero metrics, up to 4 secondary cells,
+  "+N more" popover.
+- CSS injection: `st.markdown(<style>...<span class=gabes-style-anchor>)`;
+  `st.html` style-only blocks do not apply in 1.54.
+- Portrait desktop (1080x1920): do not fill spare vertical space; spectra keep
+  their aspect ratio.

@@ -3,7 +3,7 @@
 Views as underline tabs (only the selected figure is drawn), the popped figure
 title as a caption, experimental CSV overlay in a side panel, and the tables,
 diagnostics and heavy extra views behind the More pills
-(docs/ui_redesign/decisions.md D8).
+(the gabes-ui-design skill, decision D8).
 
 PLOT_LOCK protects process-wide Matplotlib state for GABES and SABES. The
 callers hold it for observables that build figures. This module holds it for

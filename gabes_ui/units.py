@@ -1,4 +1,4 @@
-"""Unit-aware parsing for typed numeric entry (docs/ui_redesign/decisions.md D3).
+"""Unit-aware parsing for typed numeric entry (the gabes-ui-design skill, decision D3).
 
 The ScrubField sends the raw text a person typed and lets Python turn it into a
 number, so there is exactly one parser to reason about and to test — the

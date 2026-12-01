@@ -27,7 +27,7 @@ Magneto tests using these: `tests/test_magneto_fast_solver.py`, `tests/test_magn
 ## AutoOD 0.2.2 spectra (OD-fit port, M0)
 
 ⟦AI⟧ `autood_baseline_0_2_2/spectra.npz` freezes AutoOD output for the D20 port
-(`docs/ui_redesign/od_sas_experimental_csv_port.md`). It is generated, not copied:
+(`GABES-archive:docs/ui_redesign/od_sas_experimental_csv_port.md`). It is generated, not copied:
 `python -m gabes_lab.tools.autood_baseline_fixture` runs the AutoOD source at tag
 `baseline-0.2.2-src` (commit `1bd66154c36a…` in the sibling `AutoOD` repository) on its pinned
 GABES snapshot `8846193ffcef…`, with Numba disabled as in the shipped executable. Theory adapter

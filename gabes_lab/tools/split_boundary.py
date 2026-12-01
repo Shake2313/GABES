@@ -66,12 +66,9 @@ RULES: list[tuple[str, str, str]] = [
     ("analysis/squeezing/variable_audit/*.py", MAIN, "reusable squeezing scanner"),
     ("analysis/**", ARCHIVE, "dated analysis records"),
     # Documents: user/developer docs stay; dated research and reports go.
-    ("docs/ui_redesign/**", MAIN, "UI design hub"),
     ("docs/Userguide/**", MAIN, "user guide source"),
     ("docs/repo_restructure/**", MAIN, "split hub"),
     ("docs/papers/**", MAIN, "latest scientific editions (R4)"),
-    ("docs/SABES/design_rules.md", MAIN, "SABES design rules"),
-    ("docs/SABES/optical_table_ui_plan.md", MAIN, "SABES table UI plan"),
     ("docs/checklist.json", MAIN, "work registry"),
     ("docs/**", ARCHIVE, "dated research, reports and evidence"),
     ("output/**", ARCHIVE, "generated outputs"),

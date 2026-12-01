@@ -370,17 +370,17 @@
   "_ui_figure_research_2026_11_05": {
     "provenance": "⟦AI⟧ User requested browser-based figure research for Rydberg and Lambda graph design.",
     "status": "stages-1-to-3-implemented-stages-4-5-pending",
-    "source": "docs/ui_redesign/audit/rydberg_lambda_figures_2026_11_05.md",
-    "design_proposal": "docs/ui_redesign/three_scheme_view_proposal_2026_11_05.md",
+    "source": "GABES-archive:docs/ui_redesign/audit/rydberg_lambda_figures_2026_11_05.md",
+    "design_proposal": "GABES-archive:docs/ui_redesign/three_scheme_view_proposal_2026_11_05.md",
     "proposal_scope": "User explicitly requested stages 1 common map/selection, 2 Lambda views, and 3 Rydberg EIT/AT maps, power/temperature analysis and finite-IF sensitivity. Stages 4-5 remain pending.",
     "evidence": "Six papers, fourteen figures visually inspected via publisher figure viewers and Chrome PDF.",
     "recommendation": "Linked 2D maps, native 1D cuts, and performance trends; reuse existing arrays and sweeps before adding physics.",
     "implementation": "Stages 1-3 implemented: common maps/selection/scans/export, Lambda views, and Rydberg native spectra and conditional finite-IF sensitivity. Existing scientific calculations/defaults preserved. Magneto stage 4 and integration stage 5 remain pending.",
-    "stage_1_evidence": "docs/ui_redesign/audit/common_map_stage1_2026_11_05.md",
+    "stage_1_evidence": "GABES-archive:docs/ui_redesign/audit/common_map_stage1_2026_11_05.md",
     "stage_2_implementation": "Lambda: EIT/AT native maps, power/Rabi display coordinates, T/OD and dispersion cuts, existing-extractor AT peak positions, CPT contrast/FWHM/quality panels, ground-relaxation and beam-angle comparisons, and optical Delta-p x Delta-c maps with two-photon resonance guide. No solver or original numerical defaults changed.",
-    "stage_2_evidence": "docs/ui_redesign/audit/lambda_stage2_2026_11_05.md",
+    "stage_2_evidence": "GABES-archive:docs/ui_redesign/audit/lambda_stage2_2026_11_05.md",
     "stage_3_implementation": "Rydberg: EIT probe-power map and residual comparison; AT RF spectra, native transmission peaks and field estimates; probe/coupling/linked-or-separated-temperature/RF-detuning/IF controls; client Spectra/Sensitivity profiles, actual IF response and wrapped phase, PSN/total ASD, opacity scenarios, and separate inspected vs sampled-optimum points. Sparse Doppler response retains its own coordinates and gaps. No solver, physical presets or 801-point optical grids changed.",
-    "stage_3_evidence": "docs/ui_redesign/audit/rydberg_stage3_2026_11_05.md"
+    "stage_3_evidence": "GABES-archive:docs/ui_redesign/audit/rydberg_stage3_2026_11_05.md"
   },
   "_scientific_publication_policy": {
     "policy": "docs/grand_challenge/publication_policy.md",
@@ -679,7 +679,7 @@
       "title": "AutoOD 실험 OD 피팅과 단일 빔 Rb 모델을 GABES에 통합",
       "origin": "human_request",
       "source_documents": [
-        "docs/ui_redesign/od_sas_experimental_csv_port.md"
+        "GABES-archive:docs/ui_redesign/od_sas_experimental_csv_port.md"
       ],
       "user_request": "2026-11-20 사용자 요청. AutoOD의 CSV 비교 기능·디자인 규약을 GABES에 이식하는 기조를 설계. CSV 보기는 OD만 계산하고 펌프 변수는 숨기며 이론 보기로 돌아가면 원래 값을 복원. 두 보기의 목적을 이름에 드러내고, 더 세밀한 AutoOD 모델은 적용 조건에서 GABES 공용 경로로 통합.",
       "implementation_2026_11_20": "⟦AI⟧ M0 계약: gabes/od_model.py(ODConditions·od_fit_conditions·evaluate_od·모델 ID 등록·주파수 기준), tests/test_od_model.py, AutoOD baseline-0.2.2-src(1bd6615) 출력 fixture tests/fixtures/autood_baseline_0_2_2/spectra.npz와 생성기 gabes_lab/tools/autood_baseline_fixture.py. 약한 프로브 경로는 SAS 해를 그대로 호출(비트 동일), 유한 프로브는 사유와 함께 거부. Exact + FWHM 2γₜ/2π가 AutoOD 0 µW 세 사례를 최대 |ΔT| 3.8×10⁻¹⁵로 재현. 기존 호출 경로는 바뀌지 않음. 1단계: ProjectedProbe에 resolution=\"magnetic_pi\"(AutoOD ZeemanProbe 이식, 기본 hyperfine은 대체 적분 포함 비트 동일)와 od_model._rate_model_scan·_rate_model_tables·_rate_model_on_axis(AutoOD _full_rb_scan·_population_response·calculate 이식). Numba 끔에서 fixture 6개 스펙트럼 비트 동일, 켬에서 |ΔT| ≤ 6.2×10⁻¹⁴(GABES Numba 커널 몫). 아직 evaluate_od에 연결하지 않음(요청 축 의존성 때문, 2단계). 수치 분기 기록: ProjectedProbe의 실패 행 대체 적분이 두 가지(hyperfine은 strip 격자+FFT, magnetic_pi는 AutoOD의 Gauss-Legendre 패널), 정상 상태 직접 해도 두 가지(투영 OBE vs 결맞음 소거 rate식). 각 호출의 현재 값을 고정했고 통합은 사용자 결정 대기. magnetic_pi 대체 적분은 같은 모드의 극점 경로와 ≤3×10⁻⁸(이식한 AutoOD 테스트). 2단계: evaluate_od가 od_weak_exact_voigt_transit_v1(U1, Exact + FWHM 2γₜ/2π)과 od_finite_rb_mf_rate_v1(유한 파워)을 명시 모델 ID로 지원. rate 모델의 비선형 표는 조건으로 정해지는 AutoOD 축(2,001점)에 한 번 만들어 캐시하고, 요청 주파수마다 약한 흡수·보간·전파를 따로 계산한다. AutoOD 축에서는 1단계와 비트 동일, 다른 축에서는 요청 구성과 무관하게 비트 동일. 표 범위 밖(끝단 비율 ≤4×10⁻⁵)은 불포화로 둔다. 1,200점 비용: 새 온도 0.5–0.95 s, 오프셋·길이·line_strength 변경 0.07–0.08 s. 기본값은 아직 바꾸지 않음(M2, U2 대기). 피팅 연결: od_transmission·fit_od_spectrum·od_fit_unavailable이 evaluate_od_display(SAS 표시 축, rad/s)를 호출하고 model_id를 받는다. model_id 없으면 기존 동작·메시지·비트 동일, 유한 프로브는 rate 모델 명시 시 허용. 합성 100 µW 자연 Rb D₂(75 mm, 57.3 °C, 600점, σ=0.001) 온도·오프셋 피팅 47.6 s(전역 65+국소 48회, 표 재구성 98회), T 57.304±0.003 °C·오프셋 12.45±0.03 MHz(참값 57.3·12.5) — 제안 예산 ≤60 s 이내. M2a: SAS 숨은 파라미터 od_model(모델 세트 pre_d20·d20 또는 명시 모델 ID). 기본 pre_d20, 키 없음·None도 pre_d20, 저장 설정 이주는 pre_d20, 키가 없으면 해 캐시 키에서 제외. d20: 약한 프로브 Exact→transit(U1), 유한 프로브 rate 범위 안→rate(U2, 같은 캐시 표·방사 차수 96), 펌프 켬 Exact→배경 Voigt와 보정 Lorentzian에 γₜ(U3, sas_pumped_exact_voigt_transit_v1). 범위 밖 유한 프로브는 2준위(겹쳐 그리기만). 명시 ID는 펌프 끔 해를 고정하고 나머지는 그 ID의 세트를 따른다. 잘못된 값은 ODModelSettingError로 화면 오류. 기본값 기준 10개 영역(펌프·약한/Legacy·유한·Cs·완충가스·파라핀·87Rb·분할 셀) 원시 배열·표시 판독 비트 동일. M2b(값 변경): od_model 기본값 d20, cache_version 17. None은 현재 기본값(새 세션과 동일), 키 없음은 pre_d20(이전 저장·코드 호환). pre_d20→d20 변화(최대 |ΔT|): 펌프 기본 0.5 mW D1 40 °C 4.02×10⁻³(U3; 위상 688.8→687.5 mrad, 서브도플러 FWHM 18.86→18.93 MHz), 87Rb D2 펌프 1.2 mW 2.33×10⁻³, 약한 D1 40 °C 1.86×10⁻⁴, 약한 D2 90 °C 12.5 mm 1.85×10⁻³, 유한 100 µW D2 25 °C 75 mm 0.212(2준위→rate, 실효 τ 0.96→0.97), 유한 50 µW D1 60 °C 0.147(실효 τ 11.98→10.81); Legacy·Cs 불변. 순수 85Rb D1 SAS 정량 내보내기: 선폭 14.702→14.774 MHz, 잠금 기울기 0.05065→0.04993 /MHz. 빔 평균 비교(순수 동위원소 D₂ 선 중심, 25 °C, 75 mm, 반경 1 mm, OD₀ 1.1–1.8, 0.1/0.5/2 mW): rate−OBE 투과율 |ΔT| ≤ 1.84×10⁻³, 실효 OD ≤ +1.21 %(85Rb F=2→3′ 2 mW); 100 µW는 ≤ 6.1×10⁻⁴·0.19 %. RATE_MODEL_ACCURACY와 SAS About에 반영. 테스트: 특정 구모델 검증은 od_model=pre_d20 고정, 기본값 검증은 d20 기대값으로 갱신. 11-23 Codex 검토 반영: ODConditions.from_params가 기본값 병합 후에도 키 없음을 유지(pre_d20; 이전에는 병합된 d20이 들어가 스킴과 달랐음, 0·100 µW 쌍 테스트), 범위 밖 명시 모델은 ODModelSettingError(화면 오류), 정확도 문구는 엄격 상한(국소 1.62 %, 투과율 1.85×10⁻³·실효 OD 1.21 %, 100 µW 6.1×10⁻⁴·0.20 %). fit_od_spectrum(progress=None): 매 목적함수 평가 후 ODFitProgress(stage global/local, 누적 평가 수, 최소 0.5·Σr²) 호출, False 반환 시 ODFitCancelled; 콜백 생략 시 결과 동일.",
@@ -718,7 +718,7 @@
       ],
       "source_documents": [
         "README.md#experimental-csv-comparison-od--sas",
-        "docs/ui_redesign/od_sas_experimental_csv_port.md"
+        "GABES-archive:docs/ui_redesign/od_sas_experimental_csv_port.md"
       ],
       "implementation": "⟦AI⟧ 기존 공용 채널 판별기를 재사용한다. 모호한 취득은 파형 3개를 확인하고 수동 선택한다. 빠른 정렬을 시작점으로 원본 X의 고정 구간에서 주파수와 선택한 모델 변수를 함께 추정한다. 상대 검출기 신호의 이득·오프셋은 모델 조건부이며 절대 투과율은 고정한다. Preview/Apply 분리, 식별 불가 시 적용 차단. GABES의 D₂ 파워 상한 100 µW·고정 빔 반지름 및 기존 보정 피팅을 유지한다.",
       "verification": "⟦AI⟧ 실측 CH2 트리거·CH1 SAS·CH3 OD, 취득점 2,000개 중 [630, 1385)의 755개 원시 전압이 기존 정규화 자료 및 웹 Standard/Origin 재입력과 모두 동일. AutoOD D₂ 샷 노이즈 CSV의 고정 1,129점에서 50 °C·30 µW로 시작해 54.5979 °C·37.3342 µW를 복원했다. 참값은 54.6 °C·37.4 µW. 상대 신호의 직선 구간은 주파수축을 식별할 수 없어 적용을 차단한다."
@@ -767,7 +767,7 @@
       "title": "⟦AI⟧ 통합한 유한 프로브 Rb OD 모델의 추정 변수별 검증·공개",
       "origin": "ai_execution_of_human_request",
       "source_documents": [
-        "docs/ui_redesign/od_sas_experimental_csv_port.md"
+        "GABES-archive:docs/ui_redesign/od_sas_experimental_csv_port.md"
       ],
       "status": "done",
       "web_verification_2026_11_23": "⟦AI⟧ 화면이 실제 피팅에 사용하는 펌프 없는 모델로 선택지를 계산한다. ⁸⁵Rb 분율은 사용자 지정 혼합물, 출력은 D₂ 율방정식 모델에서 공개한다. 고정 반경과 I₀·표준오차를 표시하고 식별된 결과만 명시적으로 적용한다. Chrome의 잡음을 포함한 160점 D₂ 합성 CSV(참값 25 µW, 분율 0.56, 반경 1 mm)에서 24.9991 µW와 0.559979를 회수했다. Apply 뒤 실제 입력값이 바뀌고 D₁으로 옮기면 분율 선택만 남았다. AppTest에서 100 µW 상한 도달 시 적용이 비활성화됐다.",
@@ -796,8 +796,8 @@
       "title": "실험 CSV 통합 후 GABES 전반에 카드와 옅은 그라데이션 도입",
       "origin": "human_request",
       "source_documents": [
-        "docs/ui_redesign/od_sas_experimental_csv_port.md",
-        "docs/ui_redesign/decisions.md#d21"
+        "GABES-archive:docs/ui_redesign/od_sas_experimental_csv_port.md",
+        "GABES-archive:docs/ui_redesign/decisions.md#d21"
       ],
       "user_request": "2026-11-20 사용자 결정. AutoOD의 약한 그라데이션·카드 기조를 GABES 색상으로 통일하고 전체 화면 개편은 CSV 통합이 잘 들어간 이후에 진행.",
       "status": "parked",
@@ -821,9 +821,9 @@
       "origin": "ai_review_of_external_feedback",
       "user_request": "2026-11-23 사용자 요청. Gemini 독립 디자인 검수 결과를 인계하며, 확인하고 진행 중인 작업과 겹치지 않도록 체크리스트에 추가하라고 지시.",
       "source_documents": [
-        "docs/ui_redesign/anti_ai_slop_review_2026_11_23.md",
-        "docs/ui_redesign/decisions.md#d4",
-        "docs/ui_redesign/decisions.md#d7",
+        "GABES-archive:docs/ui_redesign/anti_ai_slop_review_2026_11_23.md",
+        "GABES-archive:docs/ui_redesign/decisions.md#d4",
+        "GABES-archive:docs/ui_redesign/decisions.md#d7",
         "gabes_ui/DESIGN.md"
       ],
       "status": "in_progress",
@@ -856,9 +856,9 @@
       },
       "local_evidence": [
         "runs/agent_hub/20261201-1131_claude-to-gemini_anti-slop-rules-adopted.md",
-        "docs/ui_redesign/audit/post_anti_slop/stage4_receipt.md",
-        "docs/ui_redesign/audit/post_anti_slop/summary.md",
-        "docs/ui_redesign/audit/post_anti_slop/metrics.json"
+        "GABES-archive:docs/ui_redesign/audit/post_anti_slop/stage4_receipt.md",
+        "GABES-archive:docs/ui_redesign/audit/post_anti_slop/summary.md",
+        "GABES-archive:docs/ui_redesign/audit/post_anti_slop/metrics.json"
       ]
     },
     {
@@ -964,7 +964,7 @@
     },
     {
       "id": "sabes-profiler-design-contract",
-      "area": "docs/ui_redesign/ + docs/SABES/ + gabes_ui/sabes/ design contract",
+      "area": "GABES-archive:docs/ui_redesign/ + GABES-archive:docs/SABES/ + gabes_ui/sabes/ design contract",
       "title": "⟦AI⟧ 광로 클릭 중심 시안과 표시 계약 확정",
       "origin": "ai_execution_of_human_request",
       "program": "sabes-profiler-completion",
@@ -4079,9 +4079,9 @@
         "docs/fwm_experiment_2026_10_22/README.md",
         "analysis/fwm_experiment_20261022/README.md",
         "analysis/fwm_experiment_20261022/gain_profile.json",
-        "docs/SABES/apparatus_patch_2026_10_21/README.md",
-        "docs/SABES/design_rules.md",
-        "docs/ui_redesign/audit/sabes_readout_20261022/summary.md",
+        "GABES-archive:docs/SABES/apparatus_patch_2026_10_21/README.md",
+        "GABES-archive:docs/SABES/design_rules.md",
+        "GABES-archive:docs/ui_redesign/audit/sabes_readout_20261022/summary.md",
         "sabes/bridge.py",
         "sabes/session_export.py",
         "sabes_page.py"
@@ -4179,7 +4179,7 @@
         "docs/squeezing_report/squeezing_report_history.md",
         "AGENTS.md",
         "docs/fwm_experiment_2026_10_22/README.md",
-        "docs/SABES/apparatus_patch_2026_10_21/README.md",
+        "GABES-archive:docs/SABES/apparatus_patch_2026_10_21/README.md",
         "sabes/calibration.py"
       ],
       "last_reviewed_at": "2026-10-23",
@@ -4272,8 +4272,8 @@
         "docs/squeezing_report/squeezing_report_history.md",
         "AGENTS.md",
         "docs/fwm_experiment_2026_10_22/README.md",
-        "docs/SABES/apparatus_patch_2026_10_21/README.md",
-        "docs/SABES/apparatus_research_2026_10_21/user_confirmations_review.md"
+        "GABES-archive:docs/SABES/apparatus_patch_2026_10_21/README.md",
+        "GABES-archive:docs/SABES/apparatus_research_2026_10_21/user_confirmations_review.md"
       ],
       "priority": "P1",
       "effort": "large",
@@ -7187,7 +7187,7 @@
       "problem": "⟦AI⟧ Consolidation candidate 16 (survey 2026-10-29). gabes_ui/sabes/page.py (1,316 lines) carries its own CSS and controls and uses shared gabes_ui modules in only three imports, so SABES drifts from the GABES design system.",
       "acceptance_criteria": [
         "⟦AI⟧ Styling comes from gabes_ui.theme tokens; controls, number formatting and plot cards use the shared gabes_ui components where an equivalent exists; SABES-specific pieces stay in gabes_ui/sabes with a reason.",
-        "⟦AI⟧ Follow gabes_ui/DESIGN.md, docs/ui_redesign/README.md and docs/SABES/design_rules.md; report gabes_lab/tools/ui_audit.py before/after metrics and screenshots of each SABES tab.",
+        "⟦AI⟧ Follow gabes_ui/DESIGN.md, GABES-archive:docs/ui_redesign/README.md and GABES-archive:docs/SABES/design_rules.md; report gabes_lab/tools/ui_audit.py before/after metrics and screenshots of each SABES tab.",
         "⟦AI⟧ SABES readouts and exports unchanged (AppTest at the defaults); gabes_ui keeps no physics."
       ]
     },
@@ -8142,6 +8142,56 @@
         "runs/agent_hub/20261130-2020_claude-to-all_od-finite-cell-confirm.md"
       ],
       "last_reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "ui-p4-readout-contract",
+      "area": "gabes/schemes/ + gabes_ui/",
+      "title": "⟦AI⟧ P4 readout contract: tier/attach_to/evidence tagging across schemes",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P2",
+      "status": "ready",
+      "evidence_paths": [
+        "GABES-archive:docs/ui_redesign/plan.md#L123-L130"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ Document base.py readout contract (tier, attach_to, evidence; D5) and tag all 5 schemes (SAS: Doppler FWHM + phase + resolution chip; FWM: 3 cells + secondary row; Rydberg/magneto/lambda same rules).",
+        "⟦AI⟧ Remove magneto regime emoji labels, shorten long choice labels (ux-copy), promote figure-title derived values (e.g. Rydberg Omega_c) to detail metrics and settle caption retention (D8), and place status chips beside target values (attach_to).",
+        "⟦AI⟧ Strip <= 5 cells, all metrics reachable within <= 1 click, focused pytest + ui_audit.py p4 pass."
+      ]
+    },
+    {
+      "id": "ui-p5-polish-mobile-a11y-guide",
+      "area": "gabes_ui/ + streamlit_app.py + docs/Userguide/",
+      "title": "⟦AI⟧ P5 UI polish: 390px mobile, WCAG AA/ux-copy, optional dark theme, User Guide recapture",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P3",
+      "status": "ready",
+      "evidence_paths": [
+        "GABES-archive:docs/ui_redesign/plan.md#L138-L144"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ Phone 390px: plot top <= 360px, 2-column secondary metrics, compact Export row, 44px touch targets.",
+        "⟦AI⟧ WCAG AA accessibility audit and ux-copy cleanup (single-curve Export label 'primary: line N', long extra view names); optional dark theme (theme.dark.* + CSS tokens + matplotlib dataviz palette) if requested.",
+        "⟦AI⟧ Recapture 9 User Guide screenshots via docs/Userguide/build_static_guide.py and record final ui_audit.py comparison (note: SABES token alignment from L142 is already done via sabes-ui-shared-components)."
+      ]
+    },
+    {
+      "id": "sabes-optical-table-open-questions-and-pump-noise",
+      "area": "sabes/beamline.py + gabes_ui/sabes/",
+      "title": "⟦AI⟧ SABES optical-table open apparatus questions, unmodelled elements and residual pump noise",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P3",
+      "status": "blocked_external",
+      "evidence_paths": [
+        "GABES-archive:docs/SABES/optical_table_ui_plan.md#L63-L75",
+        "GABES-archive:docs/SABES/optical_table_ui_plan.md#L218-L235",
+        "GABES-archive:docs/SABES/optical_table_ui_plan.md#L288-L297",
+        "GABES-archive:docs/SABES/optical_table_ui_plan.md#L303-L304"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ Confirm with user: D-mirrors-to-focusing-lens distance (nominal 0.9 m; drives 9.6 vs 4 W/cm^2 photodiode linearity limit), Glan-Taylor position, and noise-eater placement/use (decorative vs clickable).",
+        "⟦AI⟧ Decide whether to add remaining unmodelled elements (optical isolators x2-3, MOPA input cylindrical lens, Rb-natural reference arm SAS trace) and residual pump noise via Ultra-fidelity pump-scatter kappa (synthesised instrument traces remain explicitly labelled per L218-L235; beamline order, virtual instruments and calibration campaign are already tracked separately)."
+      ]
     }
   ],
   "_daily_report_sync_history": [

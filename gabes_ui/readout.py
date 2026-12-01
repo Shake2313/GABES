@@ -1,4 +1,4 @@
-"""Readout strip, status chips and plot captions (docs/ui_redesign/decisions.md D4, D8).
+"""Readout strip, status chips and plot captions (the gabes-ui-design skill, decisions D4, D8).
 
 Pure string builders: Streamlit only receives the finished HTML, so the rules
 here are unit-tested without a running app.

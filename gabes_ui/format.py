@@ -1,4 +1,4 @@
-"""Number-display rules for controls and readouts (docs/ui_redesign/decisions.md D4, D7, D22)."""
+"""Number-display rules for controls and readouts (the gabes-ui-design skill, decisions D4, D7, D22)."""
 import math
 import re
 
