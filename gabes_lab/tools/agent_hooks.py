@@ -52,11 +52,6 @@ WRITE_TOOLS = {
 SHELL_TOOLS = {"Bash", "PowerShell", "shell", "exec_command", "local_shell", "run_command"}
 PATH_KEYS = ("file_path", "notebook_path", "path", "Path", "TargetFile", "AbsolutePath")
 
-# A shell write whose target is a protected path, within one command segment.
-_PROTECTED_TOKEN = r"[\"']?(?P<path>[^\s\"';&|]*(?:baseline_focused[\w.]*|tests/fixtures/[^\s\"';&|]+))"
-SHELL_WRITE = re.compile(
-    r"(?:>{1,2}\s*|\b(?:rm|mv|cp|del|Remove-Item|Move-Item|Copy-Item|Set-Content|Add-Content|"
-    r"Out-File|git\s+(?:checkout|restore|rm|mv))\b[^\n;&|]*?\s)" + _PROTECTED_TOKEN, re.I)
 BASELINE_RUN = re.compile(r"\bpython[\w.]*\b[^\n;&|]*\bcapture_baseline(?:\.py)?\b", re.I)
 FORCE_PUSH = re.compile(
     r"\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*?(\s--force(?![-\w])|\s-[a-zA-Z]*f[a-zA-Z]*\b|\s\+[^\s]+)")
@@ -162,6 +157,45 @@ def _strip_heredocs(command: str) -> str:
     return _HEREDOC.sub("<<heredoc", command)
 
 
+_SEGMENT = re.compile(r"[\n;&|]+")
+_REMOVERS = {"rm", "del", "remove-item", "mv", "move-item", "set-content", "add-content",
+             "out-file", "rmdir", "unlink", "truncate"}
+_COPIERS = {"cp", "copy-item"}
+_GIT_WRITERS = {"rm", "mv", "checkout", "restore"}
+_GIT_OPTION_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree"}
+
+
+def _shell_targets(text: str) -> list[str]:
+    """Paths a shell command writes, moves or removes (a copy's source is only read)."""
+    targets = []
+    for segment in _SEGMENT.split(text.replace("\\", "/")):
+        targets += re.findall(r">{1,2}\s*[\"']?([^\s\"';&|>]+)", segment)
+        words = [w.strip("\"'") for w in re.sub(r">{1,2}\s*\S+", " ", segment).split()]
+        while words and ("=" in words[0] or words[0] in {"sudo", "command", "&"}):
+            words.pop(0)
+        if not words:
+            continue
+        verb = words[0].lower()
+        if verb == "git":
+            rest, i = [], 1
+            while i < len(words):
+                if words[i] in _GIT_OPTION_WITH_VALUE:
+                    i += 2
+                    continue
+                rest.append(words[i])
+                i += 1
+            rest = [w for w in rest if not w.startswith("-")]
+            if rest and rest[0] in _GIT_WRITERS:
+                targets += rest[1:]
+            continue
+        args = [w for w in words[1:] if not w.startswith("-")]
+        if verb in _REMOVERS:
+            targets += args
+        elif verb in _COPIERS and args:
+            targets.append(args[-1])
+    return targets
+
+
 def _is_powershell(name: str, command: str) -> bool:
     return name == "PowerShell" or bool(POWERSHELL_HEAD.search(command))
 
@@ -186,8 +220,7 @@ def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | Non
                 return ("tests/capture_baseline.py rewrites the FWM compatibility baseline. "
                         "It needs a recorded user decision; ask the user to run it or to set "
                         "GABES_HOOK_ALLOW=protected.")
-            for match in SHELL_WRITE.finditer(shell_text.replace("\\", "/")):
-                rel = _relative(match.group("path"))
+            for rel in map(_relative, _shell_targets(shell_text)):
                 if "baseline_focused" in rel or _protected(rel, adds=False):
                     return ("This command may change the FWM baseline or a sealed test fixture. "
                             "Ask the user first (AGENTS.md -> Unified engine).")
@@ -334,7 +367,7 @@ def reply(event_name: str, agent: str, reason: str | None) -> int:
         if event_name == "stop":
             body = {"decision": "continue", "reason": reason} if reason else {"decision": "stop"}
         else:
-            body = {"decision": "deny", "reason": reason} if reason else {"decision": "allow"}
+            body = {"decision": "deny", "reason": reason} if reason else {"decision": "ask"}
         sys.stdout.write(json.dumps(body))
         return 0
     if reason:
