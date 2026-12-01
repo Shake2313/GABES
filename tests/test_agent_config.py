@@ -104,7 +104,7 @@ def test_user_escape_allows_protected_edits(monkeypatch):
      0, '"decision": "deny"'),
     ("claude", {"tool_name": "Bash", "tool_input": {"command": "ls"}}, 0, ""),
     ("antigravity", {"toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}},
-     0, '"decision": "ask"'),
+     0, '"decision": "allow"'),
 ])
 def test_hook_script_replies_in_each_agent_format(agent, event, code, stdout):
     proc = subprocess.run([sys.executable, str(HOOK), "pre-tool", "--agent", agent],

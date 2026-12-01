@@ -367,7 +367,7 @@ def reply(event_name: str, agent: str, reason: str | None) -> int:
         if event_name == "stop":
             body = {"decision": "continue", "reason": reason} if reason else {"decision": "stop"}
         else:
-            body = {"decision": "deny", "reason": reason} if reason else {"decision": "ask"}
+            body = {"decision": "deny", "reason": reason} if reason else {"decision": "allow"}
         sys.stdout.write(json.dumps(body))
         return 0
     if reason:
