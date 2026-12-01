@@ -15,6 +15,8 @@
 | `pipelines/squeezing/` | 85Rb D1 이중 Λ FWM squeezing 스캐너. 결과는 `runs/squeezing/<scan>/`. |
 | `tools/` | 개발 도구: `ui_audit`(화면 측정), `benchmark_psr_thermal`·`benchmark_psr_propagation`, 저장소 관리 `split_boundary`·`migration_manifest`, AutoOD 기준 fixture 생성 `autood_baseline_fixture`. |
 
+- [SAS 피크 기반 스캔 주파수 보정](../docs/sas_frequency_calibration.md)
+
 - `python -m gabes_lab.tools.single_beam_ui_audit`: SABES 단일 빔 UI의 실제 원자 계산·카메라 이동·seed 선택·데스크톱/모바일 검사. 캡처·상호작용 기록은 `runs/ui_audit/single_beam_live/`. 최초 계산 수 분 소요 가능.
 
 ## 블록
