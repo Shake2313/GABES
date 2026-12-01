@@ -7,10 +7,9 @@ description: >
   that reaches the best achievable squeezing (the η-limited floor 10·log10(1−η) in
   the lossless limit; raised by in-cell loss at the default full/Ultra fidelity). Use this
   whenever the user wants to scan/optimize FWM squeezing vs detuning and
-  temperature, find the cheapest or most robust squeezing operating point, locate
-  the efficient frontier / floor-reaching minimum temperature, reproduce the
-  ξ(Δ,T) squeezing study, or check whether a computed squeezing value agrees with
-  theory or is a coding/numerical error (the η-floor guardrail is still applied).
+  temperature, find the cheapest or most robust squeezing operating point,
+  reproduce the ξ(Δ,T) study, or check whether a computed squeezing value is
+  physical or a coding/numerical error (the η-floor guardrail still applies).
   Triggers on "최효율점", "efficient frontier", "floor 도달 최저온도/최저이득",
   "squeezing 동작점 최적화", "squeezing 최대치", "ξ(Δ,T)", "OPD/온도 스캔",
   "is this squeezing physical", and similar — even if the user does not name this
@@ -62,7 +61,7 @@ it is the recommended operating regime.
 The work is done by the bundled script. From the repo root:
 
 ```bash
-python .claude/skills/fwm-squeezing-frontier/scripts/scan_squeezing_frontier.py
+python .agents/skills/fwm-squeezing-frontier/scripts/scan_squeezing_frontier.py
 ```
 
 The default grid covers OPD -3.5 to +3.0 GHz and 60 to 150 °C, with 81

@@ -69,7 +69,7 @@
     - `manifest`: Split Manifest. 리허설 commit-map으로 확인함(재작성 195, 제외 11).
   - ⟦AI⟧ AGENTS.md 초안 두 벌. 분리 전 GC 세션이 지금 AGENTS.md를 쓰므로 S3·S4에서 교체함.
     - [`AGENTS.main.md`](AGENTS.main.md): GC 절을 빼고 아카이브 안내, fixture 규칙, 크기 감시를 넣음.
-    - [`AGENTS.archive.md`](AGENTS.archive.md): GC 절, engine submodule, R8, docs/papers 갱신 절차. Codex 검토 필요.
+    - [`AGENTS.archive.md`](https://github.com/Shake2313/GABES-archive/blob/main/docs/agents_archive_split_draft_2026_11_11.md) (2026-12-01 아카이브로 이동·개명): GC 절, engine submodule, R8, docs/papers 갱신 절차. Codex 검토 필요.
   - ⟦AI⟧ **S3 실행 순서 (runbook):**
     0. 선행 조건: Codex GC 작업 착지(473017f·0fab129 완료), 작업트리 깨끗, 검증용 사본 정리(2026-11-11 삭제 완료), `AGENTS.archive.md` Codex 검토.
     1. 마지막 문서 커밋:

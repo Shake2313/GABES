@@ -1,0 +1,372 @@
+"""Shared lifecycle hooks for the coding agents in this repository.
+
+One script serves Claude Code (`.claude/settings.json`), Codex
+(`.codex/hooks.json`) and Antigravity (`.agents/hooks.json`). Only the event
+reading and the reply format differ per agent; the rules are the same.
+
+    python gabes_lab/tools/agent_hooks.py pre-tool --agent claude|codex|antigravity
+    python gabes_lab/tools/agent_hooks.py stop     --agent claude|codex|antigravity
+
+pre-tool blocks, before the tool runs (user decision 2026-12-01):
+  * edits to the FWM compatibility baseline and to existing byte copies in
+    tests/fixtures/, and running tests/capture_baseline.py (value changes need
+    a recorded user decision, AGENTS.md -> Unified engine);
+  * `git push --force` / `-f` / `+ref` (`--force-with-lease` stays allowed);
+  * PowerShell text writes whose text carries non-ASCII characters (CP949,
+    AGENTS.md -> Text encoding). Path segments of the repository and home
+    folder are ignored, since the repository path itself is non-ASCII.
+stop runs the tests related to the changed Python files and sends the agent
+back with the failure output when they fail.
+
+Escapes for the user, set in their own environment:
+  GABES_HOOK_ALLOW=protected   allow the baseline/fixture/force-push guard
+  GABES_HOOK_SKIP_TESTS=1      skip the stop-time tests
+
+Standard library only: hooks run before any environment is checked, and gabes /
+gabes_ui must not depend on this file.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS = ("claude", "codex", "antigravity")
+
+PROTECTED_FILES = ("tests/baseline_focused.npz", "tests/baseline_focused_manifest.json")
+FIXTURE_DIR = "tests/fixtures/"
+
+WRITE_TOOLS = {
+    "Edit", "Write", "MultiEdit", "NotebookEdit",              # Claude Code
+    "apply_patch",                                              # Codex
+    "write_file", "edit_file", "write_to_file", "replace_file_content",  # Antigravity
+}
+SHELL_TOOLS = {"Bash", "PowerShell", "shell", "exec_command", "local_shell", "run_command"}
+PATH_KEYS = ("file_path", "notebook_path", "path", "Path", "TargetFile", "AbsolutePath")
+
+# A shell write whose target is a protected path, within one command segment.
+_PROTECTED_TOKEN = r"[\"']?(?P<path>[^\s\"';&|]*(?:baseline_focused[\w.]*|tests/fixtures/[^\s\"';&|]+))"
+SHELL_WRITE = re.compile(
+    r"(?:>{1,2}\s*|\b(?:rm|mv|cp|del|Remove-Item|Move-Item|Copy-Item|Set-Content|Add-Content|"
+    r"Out-File|git\s+(?:checkout|restore|rm|mv))\b[^\n;&|]*?\s)" + _PROTECTED_TOKEN, re.I)
+BASELINE_RUN = re.compile(r"\bpython[\w.]*\b[^\n;&|]*\bcapture_baseline(?:\.py)?\b", re.I)
+FORCE_PUSH = re.compile(
+    r"\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*?(\s--force(?![-\w])|\s-[a-zA-Z]*f[a-zA-Z]*\b|\s\+[^\s]+)")
+PS_TEXT_WRITE = re.compile(
+    r"\b(Set-Content|Add-Content|Out-File|New-Item)\b|\[(System\.)?IO\.File\]::(Write|Append)", re.I)
+PS_REDIRECT = re.compile(r"(?<![<>=-])>{1,2}(?!&)")
+POWERSHELL_HEAD = re.compile(r"^\s*(&\s*)?[\"']?(powershell|pwsh)(\.exe)?\b", re.I)
+NON_ASCII = re.compile(r"[^\x00-\x7f]")
+
+
+# ---------------------------------------------------------------- events
+
+def read_event(stream=None) -> dict:
+    raw = (stream or sys.stdin.buffer).read()
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="replace")
+    try:
+        event = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        event = {}
+    return event if isinstance(event, dict) else {}
+
+
+def tool_call(event: dict, agent: str) -> tuple[str, dict]:
+    if agent == "antigravity":
+        call = event.get("toolCall") or {}
+        return str(call.get("name", "")), dict(call.get("args") or {})
+    return str(event.get("tool_name", "")), dict(event.get("tool_input") or {})
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _strings(item)
+
+
+def _command_text(tool_input: dict) -> str:
+    for key in ("command", "CommandLine", "cmd"):
+        value = tool_input.get(key)
+        if isinstance(value, str):
+            return value
+        if isinstance(value, list):
+            return " ".join(map(str, value))
+    return "\n".join(_strings(tool_input))
+
+
+def _relative(path: str) -> str:
+    text = path.replace("\\", "/")
+    try:
+        candidate = Path(path)
+        if candidate.is_absolute():
+            text = candidate.resolve().relative_to(ROOT.resolve()).as_posix()
+    except (ValueError, OSError):
+        pass
+    return text[2:] if text.startswith("./") else text
+
+
+def _write_targets(name: str, tool_input: dict) -> list[tuple[str, bool]]:
+    """(repository-relative path, adds a new file) for each file a write touches."""
+    targets = []
+    for key in PATH_KEYS:
+        value = tool_input.get(key)
+        if isinstance(value, str) and value:
+            targets.append((_relative(value), False))
+    if name == "apply_patch" or not targets:
+        for text in _strings(tool_input):
+            for verb, path in re.findall(r"^\*\*\* (Add|Update|Delete) File: (.+)$", text, re.M):
+                targets.append((_relative(path.strip()), verb == "Add"))
+    return targets
+
+
+# ---------------------------------------------------------------- rules
+
+def _protected(rel: str, adds: bool) -> bool:
+    if rel in PROTECTED_FILES:
+        return True
+    if rel.startswith(FIXTURE_DIR) and rel != FIXTURE_DIR + "README.md":
+        return not adds and (ROOT / rel).exists()
+    return False
+
+
+def _strip_known_paths(command: str, cwd: str | None) -> str:
+    segments = set()
+    for base in (ROOT, Path.home(), Path(cwd) if cwd else None):
+        if base is None:
+            continue
+        segments.update(part for part in base.parts if NON_ASCII.search(part))
+    for part in sorted(segments, key=len, reverse=True):
+        command = command.replace(part, "")
+    return command
+
+
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+
+
+def _strip_heredocs(command: str) -> str:
+    """Drop bash here-document bodies: their text is data, not commands."""
+    return _HEREDOC.sub("<<heredoc", command)
+
+
+def _is_powershell(name: str, command: str) -> bool:
+    return name == "PowerShell" or bool(POWERSHELL_HEAD.search(command))
+
+
+def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | None:
+    """Return the reason to block this tool call, or None to let it run."""
+    allow_protected = os.environ.get("GABES_HOOK_ALLOW", "") == "protected"
+    if name in WRITE_TOOLS and not allow_protected:
+        for rel, adds in _write_targets(name, tool_input):
+            if _protected(rel, adds):
+                return (f"{rel} is a sealed record or the FWM compatibility baseline. "
+                        "Changing it is a value change that needs a user decision recorded in "
+                        "docs/checklist.json (AGENTS.md -> Unified engine). Ask the user; they "
+                        "can run it themselves or set GABES_HOOK_ALLOW=protected.")
+    if name in SHELL_TOOLS:
+        command = _command_text(tool_input)
+        if not command:
+            return None
+        shell_text = command if _is_powershell(name, command) else _strip_heredocs(command)
+        if not allow_protected:
+            if BASELINE_RUN.search(shell_text):
+                return ("tests/capture_baseline.py rewrites the FWM compatibility baseline. "
+                        "It needs a recorded user decision; ask the user to run it or to set "
+                        "GABES_HOOK_ALLOW=protected.")
+            for match in SHELL_WRITE.finditer(shell_text.replace("\\", "/")):
+                rel = _relative(match.group("path"))
+                if "baseline_focused" in rel or _protected(rel, adds=False):
+                    return ("This command may change the FWM baseline or a sealed test fixture. "
+                            "Ask the user first (AGENTS.md -> Unified engine).")
+            if FORCE_PUSH.search(shell_text):
+                return ("Force push rewrites shared history and cannot be undone here. "
+                        "Ask the user; --force-with-lease is allowed.")
+        if _is_powershell(name, command):
+            writes = PS_TEXT_WRITE.search(command) or PS_REDIRECT.search(command)
+            if writes and NON_ASCII.search(_strip_known_paths(command, cwd)):
+                return ("PowerShell writes CP949 here and breaks non-ASCII text. Write the text "
+                        "with Python and encoding='utf-8' instead (AGENTS.md -> Text encoding).")
+    return None
+
+
+# ---------------------------------------------------------------- stop
+
+SOURCE_DIRS = ("gabes/", "gabes_ui/", "gabes_lab/", "sabes/")
+
+
+def changed_python_files() -> list[str]:
+    out = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "status", "--porcelain=v1", "-z",
+         "--untracked-files=all"],
+        cwd=ROOT, capture_output=True, check=False).stdout.decode("utf-8", "replace")
+    files, entries = [], out.split("\0")
+    i = 0
+    while i < len(entries):
+        entry = entries[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        status, path = entry[:2], entry[3:]
+        if status[0] in "RC":
+            i += 1  # skip the rename source
+        if path.endswith(".py") and "D" not in status and (ROOT / path).exists():
+            files.append(path)
+    return sorted(set(files))
+
+
+def related_tests(changed: list[str], limit: int = 12) -> list[str]:
+    tests_dir = ROOT / "tests"
+    all_tests = sorted(p for p in tests_dir.glob("test_*.py"))
+    direct, by_name, by_import = set(), set(), set()
+    texts: dict[Path, str] = {}
+    for rel in changed:
+        if rel.startswith("tests/") and Path(rel).name.startswith("test_"):
+            direct.add(rel)
+            continue
+        if not (rel.startswith(SOURCE_DIRS) or rel == "streamlit_app.py"):
+            continue
+        stem = Path(rel).stem
+        if stem == "__init__":
+            stem = Path(rel).parent.name
+            module = Path(rel).parent.as_posix().replace("/", ".")
+        else:
+            module = rel[:-3].replace("/", ".")
+        package, _, leaf = module.rpartition(".")
+        pattern = re.compile(
+            rf"\b{re.escape(module)}\b|from\s+{re.escape(package)}\s+import\s+[^\n]*\b{re.escape(leaf)}\b"
+            if package else rf"\bimport\s+{re.escape(module)}\b|from\s+{re.escape(module)}\b")
+        for test in all_tests:
+            name = test.stem[len("test_"):]
+            if name == stem or name.startswith(stem + "_"):
+                by_name.add(test.relative_to(ROOT).as_posix())
+            text = texts.setdefault(test, test.read_text(encoding="utf-8", errors="replace"))
+            if pattern.search(text):
+                by_import.add(test.relative_to(ROOT).as_posix())
+    chosen = sorted(direct | by_name)
+    extra = sorted(by_import - set(chosen))
+    if len(chosen) + len(extra) <= limit:
+        chosen += extra
+    return chosen
+
+
+def _state_path() -> Path:
+    out = subprocess.run(["git", "rev-parse", "--git-path", "gabes_agent_hooks"], cwd=ROOT,
+                         capture_output=True, check=False).stdout.decode("utf-8", "replace").strip()
+    base = (ROOT / out) if out else ROOT / ".git" / "gabes_agent_hooks"
+    return base / "stop_state.json"
+
+
+def _fingerprint(changed: list[str], tests: list[str]) -> str:
+    digest = hashlib.sha256()
+    for rel in sorted(set(changed) | set(tests)):
+        digest.update(rel.encode("utf-8"))
+        path = ROOT / rel
+        digest.update(path.read_bytes() if path.exists() else b"<missing>")
+    return digest.hexdigest()
+
+
+def run_stop(event: dict, agent: str) -> str | None:
+    """Return failing-test output to send the agent back, or None to let it stop."""
+    if os.environ.get("GABES_HOOK_SKIP_TESTS") == "1":
+        return None
+    changed = changed_python_files()
+    tests = related_tests(changed)
+    if not tests:
+        return None
+    key = _fingerprint(changed, tests)
+    state_file = _state_path()
+    try:
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    again = bool(event.get("stop_hook_active") or event.get("continuationActive"))
+    if state.get("key") == key:
+        if state.get("passed") or again:
+            return None  # unchanged since the last run; the agent already saw a failure
+        return state.get("output")
+    cmd = [sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", *tests]
+    if len(tests) > 1 and importlib.util.find_spec("xdist") is not None:
+        cmd[4:4] = ["-n", "4", "--dist", "loadgroup"]
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    try:
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=540, env=env)
+        if proc.returncode == 3 and "-n" in cmd:
+            # pytest-xdist cannot start its workers under some shells (Git Bash):
+            # an internal error, not a test failure. Run in one process instead.
+            del cmd[4:8]
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=540, env=env)
+    except subprocess.TimeoutExpired:
+        return None  # too slow for a stop hook; the gabes-validation skill decides
+    text = (proc.stdout + proc.stderr).decode("utf-8", "replace")
+    passed = proc.returncode in (0, 5)
+    tail = "\n".join(text.strip().splitlines()[-60:])
+    output = None if passed else (
+        f"Tests related to the changed Python files fail ({' '.join(tests)}):\n{tail}\n"
+        "Fix them, or tell the user why the failure is unrelated to this work "
+        "(another session's changes share this worktree).")
+    try:
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps({"key": key, "passed": passed, "output": output}),
+                              encoding="utf-8")
+    except OSError:
+        pass
+    return output
+
+
+# ---------------------------------------------------------------- replies
+
+def reply(event_name: str, agent: str, reason: str | None) -> int:
+    """Write the agent-specific reply and return the exit code."""
+    if agent == "antigravity":
+        if event_name == "stop":
+            body = {"decision": "continue", "reason": reason} if reason else {"decision": "stop"}
+        else:
+            body = {"decision": "deny", "reason": reason} if reason else {"decision": "allow"}
+        sys.stdout.write(json.dumps(body))
+        return 0
+    if reason:
+        sys.stderr.write(reason + "\n")
+        return 2
+    if agent == "codex" and event_name == "stop":
+        sys.stdout.write("{}")  # Codex requires JSON from Stop on exit 0
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="GABES agent hooks")
+    parser.add_argument("event", choices=("pre-tool", "stop"))
+    parser.add_argument("--agent", choices=AGENTS, required=True)
+    args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+    event = read_event()
+    try:
+        if args.event == "pre-tool":
+            name, tool_input = tool_call(event, args.agent)
+            reason = check_tool(name, tool_input, event.get("cwd"))
+        else:
+            reason = run_stop(event, args.agent)
+    except Exception as exc:  # a broken hook must not block work
+        sys.stderr.write(f"gabes agent hook error ignored: {exc!r}\n")
+        reason = None
+    return reply(args.event, args.agent, reason)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

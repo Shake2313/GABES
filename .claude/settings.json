@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Edit(./tests/baseline_focused.npz)",
+      "Write(./tests/baseline_focused.npz)",
+      "Edit(./tests/baseline_focused_manifest.json)",
+      "Write(./tests/baseline_focused_manifest.json)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "python \"$CLAUDE_PROJECT_DIR/gabes_lab/tools/agent_hooks.py\" pre-tool --agent claude",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "python \"$CLAUDE_PROJECT_DIR/gabes_lab/tools/agent_hooks.py\" stop --agent claude",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

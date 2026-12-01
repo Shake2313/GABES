@@ -1,0 +1,25 @@
+{
+  "gabes-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "^(run_command|write_file|edit_file|write_to_file|replace_file_content)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ../gabes_lab/tools/agent_hooks.py pre-tool --agent antigravity",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "gabes-stop-tests": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python ../gabes_lab/tools/agent_hooks.py stop --agent antigravity",
+        "timeout": 600
+      }
+    ]
+  }
+}

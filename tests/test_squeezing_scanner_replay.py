@@ -20,7 +20,7 @@ from gabes_lab.pipelines.squeezing import (
 @pytest.fixture
 def frontier(monkeypatch):
     root = Path(__file__).resolve().parents[1]
-    path = root / ".claude/skills/fwm-squeezing-frontier/scripts/scan_squeezing_frontier.py"
+    path = root / ".agents/skills/fwm-squeezing-frontier/scripts/scan_squeezing_frontier.py"
     spec = importlib.util.spec_from_file_location("frontier_replay", path)
     scanner = importlib.util.module_from_spec(spec)
     monkeypatch.syspath_prepend(str(root))

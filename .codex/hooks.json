@@ -1,0 +1,30 @@
+{
+  "description": "GABES shared agent hooks; see gabes_lab/tools/agent_hooks.py and AGENTS.md.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$(git rev-parse --show-toplevel)/gabes_lab/tools/agent_hooks.py\" pre-tool --agent codex",
+            "commandWindows": "python gabes_lab/tools/agent_hooks.py pre-tool --agent codex; exit $LASTEXITCODE",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$(git rev-parse --show-toplevel)/gabes_lab/tools/agent_hooks.py\" stop --agent codex",
+            "commandWindows": "python gabes_lab/tools/agent_hooks.py stop --agent codex; exit $LASTEXITCODE",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

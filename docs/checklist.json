@@ -1,4 +1,22 @@
 {
+  "_agent_instruction_provenance_2026_12_01": {
+    "provenance": "User request 2026-12-01 (Claude chat): approved restructure steps 1-5 of the agent-instruction diagnosis, the three proposed hooks, and moving the dated source lines out of AGENTS.md into this checklist.",
+    "moved_from_agents_md": {
+      "gabes_lab_section": "User request, 2026-11-09: document the consolidated layout and block usage so agents stop rewriting the same helpers; a guide, not an iron rule. Now the gabes-lab-blocks skill.",
+      "unified_engine": "User policy, 2026-11-04: GABES's original purpose is to develop the many calculations of atomic optics in one integrated system, so that the code is consistent. This is the main development direction. Procedure now in the gabes-consolidation skill; the 1e-12 relative tolerance is user decision 2026-11-04.",
+      "grand_challenge_and_practical_fwm": "User policy, 2026-10-22: Grand Challenge and GABES FWM have distinct purposes. Source: https://github.com/Shake2313/GABES-archive/blob/pre-split-2026-11-09/docs/fwm_experiment_2026_10_22/README.md",
+      "change_scoped_validation": "User policy, 2026-10-23: reduce costly regression runs for minor patches, omit unrelated GC checks, and consolidate validation across development turns. It replaced an earlier unconditional full-suite requirement. Parallel pytest (-n 4 --dist loadgroup) is user decision 2026-11-27. Details now in the gabes-validation skill.",
+      "internal_text_provenance": "User policy, 2026-10-13: keep supplementary verification text brief and separate direct user requests and registered goals from AI-added interpretations with the ⟦AI⟧ marker. Details: https://github.com/Shake2313/GABES-archive/blob/pre-split-2026-11-09/docs/grand_challenge/internal_provenance.md",
+      "agents_md_single_source": "AGENTS.md is the single instruction source; CLAUDE.md only imports it (commit e4fbd7a)."
+    },
+    "decisions_2026_12_01": [
+      "Skills: .agents/skills/ is the source (Agent Skills standard, read by Codex and Antigravity); .claude/skills/ is a generated copy (gabes_lab/tools/sync_agent_skills.py, checked by tests/test_agent_config.py). Copy instead of symlink because the working copy is on a Google Drive volume on Windows.",
+      "Hooks approved: (a) stop runs the tests related to changed Python files and sends the agent back on failure; (b) block PowerShell text writes with non-ASCII text; (c) block edits to the FWM baseline files and existing tests/fixtures files, and the baseline capture script. One script, gabes_lab/tools/agent_hooks.py, wired in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.",
+      "Deny rules (Claude Code): force push and baseline edits. The hook enforces the same for Codex and Antigravity.",
+      "Branch policy: worktree sessions may use their own branch, merged into main and deleted when done."
+    ],
+    "open_verification": "⟦AI⟧ Codex and Antigravity runtime loading of .agents/skills and their hook files is confirmed from vendor documentation only; verification requested in runs/agent_hub (2026-12-01). Antigravity: hook working directory, exit-code handling and the PreToolUse 'allow' decision are undocumented."
+  },
   "_sabes_profiler_completion_plan_2026_11_17": {
     "provenance": "사용자 직접 요청 2026-11-17: 빔 프로파일러 UI 완성까지의 계획을 수립하고 체크리스트에 반영.",
     "user_requirements": [

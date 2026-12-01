@@ -17,11 +17,12 @@ __pycache__/
 .streamlit/secrets.toml
 st.log
 .venv/
-# Claude Code: share project skills and the preview launch config; keep
+# Claude Code: share the skill mirror, hooks/deny rules and the preview launch config; keep
 # personal settings and temporary files local.
 .claude/*
 !.claude/skills/
 !.claude/launch.json
+!.claude/settings.json
 references/*
 !references/fwm_experiments/
 !references/psr_experiments/

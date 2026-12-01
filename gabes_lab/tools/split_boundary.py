@@ -88,7 +88,8 @@ RULES: list[tuple[str, str, str]] = [
     ("tools/**", MAIN, "developer tools"),
     ("tests/**", MAIN, "product tests"),
     (".claude/**", MAIN, "Claude Code project skills and preview launch config"),
-    (".agents/**", MAIN, "agent skills"),
+    (".agents/**", MAIN, "shared agent skills and Antigravity hooks"),
+    (".codex/**", MAIN, "Codex project hooks"),
     (".impeccable/**", MAIN, "UI critique records"),
     ("*", MAIN, "root files"),
 ]

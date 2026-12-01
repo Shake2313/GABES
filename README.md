@@ -22,7 +22,8 @@ observables. A fix or a better method then lands once and reaches every scheme,
 and two schemes cannot disagree because each implemented the same physics in its
 own way.
 
-Consolidating the remaining duplicates is the main line of development.
+The consolidation program that removed the existing duplicates closed in
+November 2026; new physics uses the shared modules from the start.
 Refactors keep results unchanged. Choosing between duplicated values, conventions
 or measures changes results, so each choice is a separate user decision recorded
 in `docs/checklist.json`. Working rules: [AGENTS.md → Unified engine](AGENTS.md#unified-engine-development-principle).
@@ -180,6 +181,11 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
     (CG-branched decay + transit-time relaxation) and the Zeeman-resolved
     `level_structure(isotope, line)` (signed dipoles C_q, Σ_q C_q†C_q = I) that
     `magneto_multilevel` builds on.
+  - Other shared modules: `beam.py` (beam power to intensity, field and Rabi
+    frequency, wave-vector geometry), `pole_doppler.py` (exact velocity-class
+    reduction by poles and residues), `lineshape.py` (line-width extractors),
+    `report.py` (readout tables), `collisions.py` (D-line pressure and density
+    coefficients) and `kernels.py` (optional Numba solve kernels).
   - `observables.py` — gain, squeezing, legacy twin-beam coincidence, calibrated biphoton statistics, absorption / OD / dispersion.
   - `plot_style.py` — the shared figure palette plus `apply_gabes_plot_style`,
     which pins its own font stack on every figure it styles. Figure text carries
@@ -222,8 +228,8 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   `?app=sabes`). Package map and rules: `gabes_ui/DESIGN.md`.
 - `sabes/` — SABES apparatus model: beamline, instruments, detection and the
   optical-table layout geometry.
-- `archive/` — retired legacy entry points and artifacts, kept in GABES-archive
-  since the split (not in main): the early `AutoOD/` calculator, the
+- Retired legacy entry points and artifacts live under `archive/` in
+  GABES-archive since the split, not in main: the early `AutoOD/` calculator, the
   `fwm_obe.py` compatibility shim and its generated
   `fwm_double_lambda_gain_squeezing.png`.
   The standalone AutoOD desktop app lives in a sibling `AutoOD/` project and
@@ -727,7 +733,7 @@ Floquet scan remains a separate diagnostic.
 5. **OD is the pump-off limit of the Absorption (OD/SAS) scheme.** Pump power = 0
    → linear Doppler-broadened absorption; raising it burns the SAS sub-Doppler
    features on the *same* spectrum. For ⁸⁵Rb D1 the pump-off limit reproduces the
-   normalization-corrected AutoOD calculator (`archive/AutoOD/`): the scale uses
+   normalization-corrected retired AutoOD calculator (GABES-archive `archive/AutoOD/`): the scale uses
    the CRC vapor-pressure density (Rb) and C_F²·|d|²/[2(2I+1)] normalization
    (`species.line_integrated_alpha`, `species.cf2`/`reduced_dipole_sq`). The old
    **single 2-level** OD model is kept as an internal validation primitive
@@ -926,7 +932,8 @@ product to both arms after propagation through the cell.
 
 - **Streamlit Community Cloud** (easiest), or Render/Railway/Fly/Cloud Run via Docker.
 - Live app: https://gabes-app.streamlit.app (Streamlit Community Cloud, `Shake2313/GABES` `main`, `streamlit_app.py`, Python 3.14).
-- Free tier = weak CPU → 6 s recompute slower. Real bottleneck = CPU, not host.
+- The free tier has a weak CPU, so recomputes are slower than on a desktop. The
+  bottleneck is CPU, not the host.
 - Git remote: `github.com/Shake2313/GABES` (public). gh acct `Shake2313`.
   Repo name ≠ folder name. Research records and Grand Challenge evidence:
   `github.com/Shake2313/GABES-archive` (private), split from this repository on
