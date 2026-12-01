@@ -155,7 +155,7 @@ correction because its domain is uncertified (AGENTS practical FWM rule).
   with `gabes_lab.blocks.publish_to_archive` (destination
   `analysis/fast_tier/<scheme>/`). Update the checklist item with commits,
   gate result and what stays uncertified.
-- Validation scope follows AGENTS "Change-scoped validation": the gate, the
+- Validation scope follows the `gabes-validation` skill: the gate, the
   scheme's focused tests and its callers (SABES for FWM). A full suite is for
   shared-engine changes.
 

@@ -39,9 +39,9 @@ of copying it.
    - It needs a user decision recorded in `docs/checklist.json`.
    - It lands in its own commit.
    - It recaptures the affected baselines, for example
-     `tests/baseline_focused.npz` with `tests/capture_baseline.py`. The agent
-     hooks block that capture and edits to the baseline. The user runs it, or
-     sets `GABES_HOOK_ALLOW=protected` for the session.
+     `tests/baseline_focused.npz` with `tests/capture_baseline.py`, in the
+     same commit. The agent hooks ask the user before that capture runs and
+     block direct edits to the baseline files.
 
 ## ⟦AI⟧ Rules
 

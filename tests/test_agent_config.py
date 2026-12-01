@@ -64,7 +64,7 @@ def test_hook_configs_call_the_shared_script():
     ("apply_patch", {"command": "*** Begin Patch\n*** Add File: tests/fixtures/new.py\n"}, False),
     ("edit_file", {"Path": "tests/baseline_focused.npz", "Target": "a"}, True),
     ("Edit", {"file_path": "gabes/core.py"}, False),
-    ("Bash", {"command": "python tests/capture_baseline.py"}, True),
+    ("Bash", {"command": "python tests/capture_baseline.py"}, False),
     ("Bash", {"command": "cp x tests/baseline_focused.npz"}, True),
     ("Bash", {"command": "python -m pytest -q tests/test_regression.py"}, False),
     ("Bash", {"command": "python - <<'EOF'\nx = 'running capture_baseline needs a decision'\nEOF"}, False),
@@ -92,6 +92,19 @@ def test_pre_tool_rules(name, tool_input, blocked, monkeypatch):
     assert (hooks.check_tool(name, tool_input) is not None) is blocked
 
 
+@pytest.mark.parametrize("command, asks", [
+    ("python tests/capture_baseline.py", True),
+    ("cd x && python3 tests/capture_baseline.py", True),
+    ("python -m pytest -q tests/test_regression.py", False),
+    ("python - <<'EOF'\nx = 'running capture_baseline needs a decision'\nEOF", False),
+])
+def test_baseline_capture_asks_the_user(command, asks, monkeypatch):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+    assert (hooks.approval_reason("Bash", {"command": command}) is not None) is asks
+    monkeypatch.setenv("GABES_HOOK_ALLOW", "protected")
+    assert hooks.approval_reason("Bash", {"command": command}) is None
+
+
 def test_user_escape_allows_protected_edits(monkeypatch):
     monkeypatch.setenv("GABES_HOOK_ALLOW", "protected")
     assert hooks.check_tool("Edit", {"file_path": "tests/baseline_focused.npz"}) is None
@@ -105,6 +118,13 @@ def test_user_escape_allows_protected_edits(monkeypatch):
     ("claude", {"tool_name": "Bash", "tool_input": {"command": "ls"}}, 0, ""),
     ("antigravity", {"toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}},
      0, '"decision": "allow"'),
+    ("claude", {"tool_name": "Bash", "tool_input": {"command": "python tests/capture_baseline.py"}},
+     0, '"permissionDecision": "ask"'),
+    ("antigravity", {"toolCall": {"name": "run_command",
+                                  "args": {"CommandLine": "python tests/capture_baseline.py"}}},
+     0, '"decision": "ask"'),
+    ("codex", {"tool_name": "Bash", "tool_input": {"command": "python tests/capture_baseline.py"}},
+     2, ""),
 ])
 def test_hook_script_replies_in_each_agent_format(agent, event, code, stdout):
     proc = subprocess.run([sys.executable, str(HOOK), "pre-tool", "--agent", agent],
@@ -113,7 +133,8 @@ def test_hook_script_replies_in_each_agent_format(agent, event, code, stdout):
     assert proc.returncode == code, proc.stderr
     assert stdout in proc.stdout.decode("utf-8")
     if code == 2:
-        assert "push" in proc.stderr.decode("utf-8").lower()
+        err = proc.stderr.decode("utf-8").lower()
+        assert "push" in err or "capture_baseline" in err
 
 
 def test_stop_selects_tests_by_name_and_import():

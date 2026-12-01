@@ -43,7 +43,7 @@ Everything except Δ and T is held at the Sim et al. reference operating point
 - **Legacy (ideal):** the global maximum of ξ is **meaningless** — it is always the
   detection floor `10·log10(1−η)`, and the entire high-gain region maps onto it as a
   broad degenerate **plateau**, so "the maximum" is an arbitrary plateau-edge
-  coordinate (see `analysis/squeezing_report.tex`).
+  coordinate (see `GABES-archive:analysis/squeezing_report.tex`).
 - **Ultra (full model):** in-cell propagation loss raises the achievable floor to
   `~1−η·e^(−OD)`, which grows with T (OD). So there is no plateau — ξ(T) has a
   **genuine minimum** (low T is gain-limited, high T is loss-limited), and `ξ_opt`
@@ -112,7 +112,7 @@ default is **ultra** — the complete propagation physics this engine can model:
 | Gaussian beam-overlap profile | Reduces effective gain (≈1.0 at the reference geometry). |
 | Zeeman `lumped_strength_correction` (24-level CG diagnostic) | Rescales coupling (≈1.0 at the reference point). |
 | Pump scatter | Adds source-referred noise in the default Ultra readout. |
-| **Density/T-dependent collisional decoherence** (`fwm.collisional_atom`, applied inside `compute_spectrum`'s χ̄ solve at **every** fidelity, not just Ultra) | Rb self-broadening of the optical coherence + ground-Raman collisions grow with T; best achievable squeezing now peaks near 121-131 °C and **worsens** at higher T instead of improving monotonically with density — an additional, physical high-T penalty on top of the in-cell-loss one. |
+| **Density/T-dependent collisional decoherence** (`fwm.collisional_atom`, applied inside `compute_spectrum`'s χ̄ solve at **every** fidelity, not just Ultra) | Rb self-broadening of the optical coherence + ground-Raman collisions grow with T; best achievable squeezing peaks near 121-131 °C and **worsens** at higher T instead of improving monotonically with density — an additional, physical high-T penalty on top of the in-cell-loss one. |
 
 The scan solves each (OPD, T) point once and uses the engine noise to select
 the best trusted two-photon detuning at the requested efficiency. The
@@ -157,7 +157,7 @@ Read the verdict this way:
   `compute_spectrum`'s native kwargs. If that anchor has moved, the script exits
   with instructions; then open `tests/test_regression.py`, find the current
   optimum config, and pass `--p-pump/--p-probe/--line-strength` (or update the
-  script's `load_reference`). Note: `line_strength` is now a dimensionless
+  script's `load_reference`). Note: `line_strength` is a dimensionless
   **residual** (anchor value `1.0`); the physical macroscopic scale
   (`fwm.physical_coupling_norm` = `p_F/[2(2I+1)]` × pure-85Rb CRC density) lives
   inside `compute_spectrum`, so the anchor's `1.0` is correct — not a missing
@@ -173,8 +173,10 @@ Read the verdict this way:
   so the frontier result is numerically pristine (unlike the old plateau-edge
   maximum at the cap, `G_s ≈ 3.75e4`).
 - **Analysis only.** The FWM baseline is bit-locked (`tests/baseline_focused.npz`
-  at rtol 1e-9). Do **not** edit FWM physics for this; if you must, the baseline
-  has to be recaptured (`python tests/capture_baseline.py`).
+  at rtol 1e-9). Do **not** edit FWM physics for this. A physics change is a
+  value change: after the user decides it, recapture the baseline in the same
+  commit (`python tests/capture_baseline.py`; the agent hooks ask the user
+  first).
 - **Twin-beam gap gate (`GAP_MIN`/`GAP_MAX` = `[0.5, 1.5]`).** The ideal noise
   `S_ideal=(G_s−G_c)²/(G_s+G_c)` (`observables.ideal_twin_beam_noise`) is the exact
   bound only where `G_s−G_c=1` (a genuine two-mode parametric amplifier). Off the

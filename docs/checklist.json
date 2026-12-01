@@ -13,7 +13,8 @@
       "Skills: .agents/skills/ is the source (Agent Skills standard, read by Codex and Antigravity); .claude/skills/ is a generated copy (gabes_lab/tools/sync_agent_skills.py, checked by tests/test_agent_config.py). Copy instead of symlink because the working copy is on a Google Drive volume on Windows.",
       "Hooks approved: (a) stop runs the tests related to changed Python files and sends the agent back on failure; (b) block PowerShell text writes with non-ASCII text; (c) block edits to the FWM baseline files and existing tests/fixtures files, and the baseline capture script. One script, gabes_lab/tools/agent_hooks.py, wired in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.",
       "Deny rules (Claude Code): force push and baseline edits. The hook enforces the same for Codex and Antigravity.",
-      "Branch policy: worktree sessions may use their own branch, merged into main and deleted when done."
+      "Branch policy: worktree sessions may use their own branch, merged into main and deleted when done.",
+      "Baseline capture (user decision 2026-12-01, Claude chat, approving the proposal that agents capture after a user-approved value change): running tests/capture_baseline.py no longer blocks; the hook raises the agent's approval prompt (Claude Code, Antigravity). Codex hooks cannot ask, so Codex stays blocked. Direct edits to the baseline files stay blocked."
     ],
     "open_verification": "⟦AI⟧ Codex and Antigravity runtime loading of .agents/skills and their hook files is confirmed from vendor documentation only; verification requested in runs/agent_hub (2026-12-01). Antigravity: hook working directory, exit-code handling and the PreToolUse 'allow' decision are undocumented."
   },

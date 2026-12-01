@@ -19,8 +19,11 @@ policy below are recorded in `docs/checklist.json`
 - **Hooks**: one script, `gabes_lab/tools/agent_hooks.py`, wired in
   `.claude/settings.json`, `.codex/hooks.json` and `.agents/hooks.json`.
   - Before a tool runs, it blocks force pushes, edits to the FWM baseline and to
-    existing `tests/fixtures/` copies, running `tests/capture_baseline.py`, and
-    PowerShell text writes that carry non-ASCII text.
+    existing `tests/fixtures/` copies, and PowerShell text writes that carry
+    non-ASCII text.
+  - Running `tests/capture_baseline.py` raises the agent's approval prompt; the
+    user's approval there lets the agent recapture the baseline for a value
+    change the user decided. Codex hooks cannot ask, so Codex stays blocked.
   - At stop, it runs the tests related to the changed Python files.
   - The user can lift a guard with `GABES_HOOK_ALLOW=protected` or
     `GABES_HOOK_SKIP_TESTS=1` in their own environment. Do not set these yourself.

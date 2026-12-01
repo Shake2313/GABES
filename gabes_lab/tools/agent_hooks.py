@@ -9,12 +9,15 @@ reading and the reply format differ per agent; the rules are the same.
 
 pre-tool blocks, before the tool runs (user decision 2026-12-01):
   * edits to the FWM compatibility baseline and to existing byte copies in
-    tests/fixtures/, and running tests/capture_baseline.py (value changes need
-    a recorded user decision, AGENTS.md -> Unified engine);
+    tests/fixtures/ (value changes need a recorded user decision, AGENTS.md ->
+    Unified engine);
   * `git push --force` / `-f` / `+ref` (`--force-with-lease` stays allowed);
   * PowerShell text writes whose text carries non-ASCII characters (CP949,
     AGENTS.md -> Text encoding). Path segments of the repository and home
     folder are ignored, since the repository path itself is non-ASCII.
+pre-tool asks the user before running tests/capture_baseline.py: the agent's
+own approval prompt is the user's approval of that capture (user decision
+2026-12-01). Codex hooks cannot ask, so Codex keeps the block.
 stop runs the tests related to the changed Python files and sends the agent
 back with the failure output when they fail.
 
@@ -216,10 +219,6 @@ def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | Non
             return None
         shell_text = command if _is_powershell(name, command) else _strip_heredocs(command)
         if not allow_protected:
-            if BASELINE_RUN.search(shell_text):
-                return ("tests/capture_baseline.py rewrites the FWM compatibility baseline. "
-                        "It needs a recorded user decision; ask the user to run it or to set "
-                        "GABES_HOOK_ALLOW=protected.")
             for rel in map(_relative, _shell_targets(shell_text)):
                 if "baseline_focused" in rel or _protected(rel, adds=False):
                     return ("This command may change the FWM baseline or a sealed test fixture. "
@@ -232,6 +231,21 @@ def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | Non
             if writes and NON_ASCII.search(_strip_known_paths(command, cwd)):
                 return ("PowerShell writes CP949 here and breaks non-ASCII text. Write the text "
                         "with Python and encoding='utf-8' instead (AGENTS.md -> Text encoding).")
+    return None
+
+
+def approval_reason(name: str, tool_input: dict) -> str | None:
+    """Return why this tool call needs the user's approval, or None."""
+    if name not in SHELL_TOOLS or os.environ.get("GABES_HOOK_ALLOW", "") == "protected":
+        return None
+    command = _command_text(tool_input)
+    if not command:
+        return None
+    shell_text = command if _is_powershell(name, command) else _strip_heredocs(command)
+    if BASELINE_RUN.search(shell_text):
+        return ("tests/capture_baseline.py rewrites the FWM compatibility baseline. Approve "
+                "only for a value change the user has decided; record the decision in "
+                "docs/checklist.json and commit the new baseline with that change.")
     return None
 
 
@@ -361,8 +375,18 @@ def run_stop(event: dict, agent: str) -> str | None:
 
 # ---------------------------------------------------------------- replies
 
-def reply(event_name: str, agent: str, reason: str | None) -> int:
+def reply(event_name: str, agent: str, reason: str | None, ask: str | None = None) -> int:
     """Write the agent-specific reply and return the exit code."""
+    if ask and not reason:
+        if agent == "claude":
+            sys.stdout.write(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse", "permissionDecision": "ask",
+                "permissionDecisionReason": ask}}))
+            return 0
+        if agent == "antigravity":
+            sys.stdout.write(json.dumps({"decision": "ask", "reason": ask}))
+            return 0
+        reason = ask + " Codex hooks cannot ask: ask the user in chat to run it."
     if agent == "antigravity":
         if event_name == "stop":
             body = {"decision": "continue", "reason": reason} if reason else {"decision": "stop"}
@@ -389,16 +413,18 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, ValueError):
             pass
     event = read_event()
+    ask = None
     try:
         if args.event == "pre-tool":
             name, tool_input = tool_call(event, args.agent)
             reason = check_tool(name, tool_input, event.get("cwd"))
+            ask = None if reason else approval_reason(name, tool_input)
         else:
             reason = run_stop(event, args.agent)
     except Exception as exc:  # a broken hook must not block work
         sys.stderr.write(f"gabes agent hook error ignored: {exc!r}\n")
         reason = None
-    return reply(args.event, args.agent, reason)
+    return reply(args.event, args.agent, reason, ask)
 
 
 if __name__ == "__main__":
