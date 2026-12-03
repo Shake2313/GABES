@@ -284,7 +284,9 @@ transmitted probe from the waveforms and extracts the central part of the gate.
 **OD Channel...** shows the available scope traces. If the assignment is
 ambiguous, choose the transmitted probe there. A manual choice uses the full
 recording. Acquisition indices preserve individual readings when timestamps
-repeat. The detector voltage remains relative until calibrated.
+repeat. A row with detector readings and a missing timestamp keeps its index
+unused, so later samples retain their original indices. The detector voltage
+remains relative until calibrated.
 
 **Fast fitting** uses line shape to place the measurement on the current theory
 curve. For comparable placements it prefers the one nearest the current
@@ -334,9 +336,11 @@ initial alignment for the open file.
 
 Select a frequency in the spectrum to compare the theory sample with the nearest
 measured point. The detail view shows measured optical depth for absolute
-transmission. Gaps stay empty, including in the export. **Prepare comparison CSV**
-and **Download comparison CSV** save the original acquisition rows alongside
-the aligned display values, theory grid and calibration metadata.
+transmission. Noise correction, plots and comparison exports use the same
+measurement gaps. Rounded coordinates that switch to a coarser regular spacing
+stay connected. **Prepare comparison CSV** and **Download comparison CSV** save
+the original acquisition rows alongside the aligned display values, theory
+grid and calibration metadata.
 
 Reopening a GABES comparison CSV uses its recorded pump-off theory model with
 the current conditions. **Close CSV** restores the

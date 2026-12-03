@@ -234,6 +234,29 @@ def test_export_leaves_open_gap_blank_in_mhz_input(reverse):
     np.testing.assert_array_equal(restored.detuning, trace.detuning)
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_rounded_spacing_shares_segments_between_denoise_and_export(reverse):
+    x = np.r_[np.arange(1000) / 100, np.arange(100, 150) / 10, np.arange(160, 201) / 10]
+    spikes = np.searchsorted(x, [5., 14.5, 17.])
+    y = .8 + np.random.default_rng(1729).normal(0, .002, x.size)
+    y[spikes] = .2
+    upload = prepare_measurement_upload(paired_csv(x, y, ("frequency_MHz", "transmission")))
+    trace = load_measurement(upload, denoise=True)
+    boundary = x.searchsorted(16.)
+    assert gap_slices(trace) == (slice(0, boundary), slice(boundary, x.size))
+    assert len(trace.correction.smoothing_windows) == 2
+    np.testing.assert_array_equal(trace.raw[spikes], y[spikes])
+    assert np.all(trace.transmission[spikes] > .55)
+
+    alignment = AxisAlignment(reverse=reverse)
+    grid = np.sort(alignment.transform_x(np.array([0., 14.55, 15.5, 16.05, 20.]) * 1.e-3)[1:-1])
+    result = export_comparison_csv(upload, trace, grid, np.ones_like(grid),
+                                   alignment=alignment, metadata=META)
+    rows = csv.DictReader(io.StringIO(result.decode("utf-8-sig")))
+    key = "experiment_display_transmission_on_theory_grid"
+    assert [bool(next(rows)[key]) for _ in grid] == [True, False, True]
+
+
 def test_relative_quick_candidate_and_periodic_interference():
     tx, ty = theory()
     x = np.linspace(0., 1., 3841)
@@ -429,6 +452,28 @@ def test_automatic_scope_keeps_od_gate_and_acquisition_provenance():
     reopened = prepare_measurement_upload(export_comparison_csv(upload, trace, *theory(), metadata=META))
     assert reopened.metadata["scope"]["selected_samples"] == [422, 1178]
     assert reopened.metadata["scope"]["source_id"] == upload.sha256
+
+
+@pytest.mark.parametrize("channel,bounds", [(None, (422, 1178)), (1, (0, 1600))])
+def test_scope_missing_timestamp_preserves_acquisition_indices(channel, bounds):
+    time, signals = _scope_waveforms()
+    missing = [19, 491, 543, len(time) - 1]
+    time[missing] = np.nan
+    text = io.StringIO(newline="")
+    writer = csv.writer(text)
+    writer.writerow(("time", "CH1", "CH2", "CH3"))
+    writer.writerow(("s", "V", "V", "V"))
+    writer.writerows(zip(time, signals["trigger"], signals["od"], signals["sas"], strict=True))
+    upload = prepare_measurement_upload(text.getvalue().encode(), scope_channel=channel)
+    trace = load_measurement(upload, denoise=False)
+    indices = np.setdiff1d(np.arange(*bounds), missing)
+    assert upload.scope.od == 1
+    assert (upload.scope.start, upload.scope.stop, upload.scope.total) == (*bounds, len(time))
+    np.testing.assert_array_equal(trace.x, indices)
+    np.testing.assert_array_equal(trace.raw, signals["od"][indices])
+    reopened = prepare_measurement_upload(export_comparison_csv(upload, trace, *theory(), metadata=META))
+    assert reopened.metadata["scope"]["selected_samples"] == list(bounds)
+    np.testing.assert_array_equal(load_measurement(reopened, denoise=False).x, indices)
 
 
 def test_comparison_stream_reads_bounded_rows_and_preserves_hash():

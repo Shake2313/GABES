@@ -521,11 +521,14 @@ def load_measurement(upload, *, mode=None, x_unit=None, denoise=True, calibratio
 
 def gap_slices(trace):
     """Contiguous display/measurement slices; never interpolate across the open gaps."""
-    if trace.diagnostics.segment_count <= 1:
-        return (slice(0, len(trace.detuning)),)
-    boundaries = np.flatnonzero(np.diff(trace.detuning) > trace.diagnostics.gap_threshold) + 1
-    return tuple(slice(int(a), int(b)) for a, b in
-                 zip(np.r_[0, boundaries], np.r_[boundaries, len(trace.detuning)]))
+    boundaries = getattr(trace, "gap_starts", None)
+    if boundaries is None:
+        # Older constructed traces carry only the original spacing threshold.
+        boundaries = ()
+        if trace.diagnostics.segment_count > 1:
+            boundaries = np.flatnonzero(np.diff(trace.detuning) > trace.diagnostics.gap_threshold) + 1
+    edges = (0, *boundaries, len(trace.detuning))
+    return tuple(slice(int(a), int(b)) for a, b in zip(edges, edges[1:]))
 
 
 def export_comparison_csv(upload, trace, theory_x_ghz, theory_transmission, *,

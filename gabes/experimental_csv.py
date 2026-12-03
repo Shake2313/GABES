@@ -154,6 +154,8 @@ class ExperimentalCSV:
     import_diagnostics: CSVImportDiagnostics
     correction_diagnostics: CorrectionDiagnostics
     sweep_branches: tuple[SweepBranch, ...] = ()
+    # Native sample indices survive conversion to the display frequency unit.
+    gap_starts: tuple[int, ...] | None = None
 
     @property
     def x(self) -> np.ndarray:
@@ -340,6 +342,7 @@ def _load_measured_pairs(data, *, denoise, calibration_mode, dark_signal, refere
         import_diagnostics=imported,
         correction_diagnostics=correction,
         sweep_branches=sweep_branches,
+        gap_starts=tuple(part.start for part in segments[1:]),
     )
 
 
@@ -463,7 +466,18 @@ def _find_segments(
     q1, q3 = np.quantile(spacing, (0.25, 0.75))
     iqr = float(q3 - q1)
     threshold = float(max(8.0 * typical, q3 + 6.0 * iqr))
-    boundaries = np.flatnonzero(spacing > threshold) + 1
+    candidates = np.flatnonzero(spacing > threshold)
+    # Rounded coordinates can change cadence within one continuous scan.
+    # Reject a candidate if three consecutive steps on one side match it.
+    regular = np.zeros(candidates.size, dtype=bool)
+    offsets = np.arange(1, 4)
+    for direction in (-1, 1):
+        neighbors = candidates[:, None] + direction * offsets
+        valid = (neighbors[:, -1] >= 0) & (neighbors[:, -1] < spacing.size)
+        regular[valid] |= np.all(np.isclose(
+            spacing[neighbors[valid]], spacing[candidates[valid], None], rtol=0.2, atol=0.0,
+        ), axis=1)
+    boundaries = candidates[~regular] + 1
     starts = np.concatenate(([0], boundaries))
     stops = np.concatenate((boundaries, [x.size]))
     return (

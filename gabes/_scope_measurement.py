@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 import io
 from itertools import chain
+from math import isfinite
 import operator
 import re
 
@@ -95,12 +96,17 @@ def select_scope_input(header, text, payload, channel=None, source_id=None, *, m
         for row_number, row in enumerate(chain((first,), reader), start=2):
             if max_scope_rows is not None and row_number > max_scope_rows:
                 raise ExperimentalCSVError(f"CSV exceeds the {max_scope_rows:,}-row import limit.")
-            if np.isfinite(_number(row, time_col)):
-                yield tuple(_number(row, i) for i in columns)
+            timestamp = _number(row, time_col)
+            voltages = tuple(_number(row, i) for i in columns)
+            # Detector readings identify acquisition rows even without a timestamp.
+            if isfinite(timestamp) or any(map(isfinite, voltages)):
+                yield (timestamp, *voltages)
 
-    signals = np.fromiter(measurements(), dtype=np.dtype((np.float64, 3)))
-    if len(signals) < 2:
+    samples = np.fromiter(measurements(), dtype=np.dtype((np.float64, 1 + len(columns))))
+    timestamped = np.isfinite(samples[:, 0])
+    if timestamped.sum() < 2:
         raise ValueError("The scope file contains fewer than two timestamped samples.")
+    signals = samples[:, 1:]
     digest = sha256(payload).hexdigest()
     if source_id is not None and digest != source_id:
         channel = None  # The acquisition software replaced the file while it was open.
@@ -125,7 +131,7 @@ def select_scope_input(header, text, payload, channel=None, source_id=None, *, m
         od, sas, trigger = roles.od, roles.sas, roles.trigger
         selected = roles.retained_slice
     volts = signals[selected, od]
-    finite = np.isfinite(volts)
+    finite = timestamped[selected] & np.isfinite(volts)
     if np.count_nonzero(finite) < 2:
         raise ValueError("The selected scope channel contains fewer than two finite samples.")
     indices = selected.start + np.flatnonzero(finite)
