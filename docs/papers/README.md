@@ -17,8 +17,8 @@ development records and the publication policy are kept in the GABES research ar
 | File | Archive artifact | Archive source | SHA-256 |
 |---|---|---|---|
 | `squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.tex` | `87476483f4d18a9a…` |
-| `squeezing_analytic_reconstruction_v3.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v3.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v3.tex` | `6a3b86c49847963b…` |
-| `fwm_quotient_structure_v3.2.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v3.2.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v3.2_builder.py` | `7293b69e708b9521…` |
+| `squeezing_analytic_reconstruction_v3.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v3.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v3.tex` | `fd996ae6904477ae…` |
+| `fwm_quotient_structure_v3.2.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v3.2.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v3.2_builder.py` | `38304eb5aa00d899…` |
 
 To publish a new edition: build it in the archive, update its `current_publications.json`,
 then replace the file here and this table in the same main commit.
