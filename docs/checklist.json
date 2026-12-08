@@ -7477,6 +7477,66 @@
       "follow_up": "⟦AI⟧ 물리 개선과 AutoOD 배포는 docs/transit_time.md의 B·C 단계. 독립 실측과 사용자 결정에 따라 새 모델과 기본값 전환을 별도로 기록한다. 기존 분포형 OD 작업은 od-sas-finite-probe-zeeman-and-transit-refinement에서 관리한다."
     },
     {
+      "id": "automatic-transit-rate-unification",
+      "area": "Shared Gaussian transit and registered warm-vapor schemes",
+      "title": "스킴별 통과시간 자동 계산과 수동 기본값 퇴역",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P1",
+      "effort": "large",
+      "status": "in_progress",
+      "user_decision": "2026-12-08 KST: 통과시간 모델은 사용자 선택 없이 조건에 따라 자동 전환한다. FWM과 펌프가 켜진 SAS는 펌프 웨이스트, 펌프가 꺼진 OD는 프로브 웨이스트. Rydberg는 구형 근사를 퇴역하고 공통 방식으로 통합. PSR 기본 빔 크기는 문헌 기반 권장값을 사용한다. Ne 확산 확장과 전 스킴 Field-history Fast는 향후 과제다.",
+      "source_documents": [
+        "runs/agent_hub/20261208-2100_claude-to-codex_transit-unification-request.md",
+        "docs/transit_time.md",
+        "https://doi.org/10.1088/1367-2630/adb77c",
+        "https://doi.org/10.1103/PhysRevA.96.013835"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 지원되는 무완충 열증기 스킴은 공통 Gaussian 모델에 1/e² 반경·운동 온도·동위원소 질량을 전달하고 실제 적용한 모델과 율을 표시한다. 기존 인구 리셋·결맞음 감쇠·영역 교환 채널을 그대로 사용한다.",
+        "⟦AI⟧ 저장된 수치와 실험 보정 원조건은 명시적 재현 경로로 보존한다. 역사적 OD 모델 ID와 다른 셀 조건의 계산 의미를 보존한다.",
+        "⟦AI⟧ FWM·OD/SAS·Rydberg·PSR·Magneto별 기본 조건과 유효 범위를 기록하고, 기본값 변경을 대상으로 교차 스킴 회귀 검사를 완료한다."
+      ],
+      "rate_changes": {
+        "fwm": "⟦AI⟧ FWM 121 °C, 펌프 반경 530 µm에서 γₜ/2π 100 → 79.956 kHz. 2026-10-13 보정은 기존 훈련 조건을 기록하며 새 transit을 조건 변경으로 표시한다.",
+        "sas": "⟦AI⟧ OD/SAS 40 °C, 반경 1 mm에서 γₜ/2π 100 → 37.77 kHz(⁸⁵Rb)·37.34 kHz(⁸⁷Rb). 기본 Gaussian 피팅은 실험 입력인 동위원소 분율과 D₂ 프로브 파워를 고정하며, 기존 고정률 ID는 검증된 피팅 옵션을 보존한다.",
+        "rydberg": "⟦AI⟧ Rydberg 기준 직경 0.15 mm, 20 °C에서 γₜ/2π 0.153 → 0.487 MHz, EIT 폭 1.603 → 1.751 MHz.",
+        "psr": "⟦AI⟧ PSR 70 °C, 기본 반경 50 µm에서 1,000 → 4.91×10⁶ s⁻¹. 문헌 초점 크기를 일정 반경으로 쓰는 예시다. 기본 선택점의 균일 펌프 근사 적용 상태를 유지한다.",
+        "magneto": "⟦AI⟧ Magneto Hanle 프리셋 25 °C, 직경 2 mm, Ne 0 Torr에서 20,000 → 228,899 s⁻¹. 코팅 셀 Gaussian 출구율과 Λ의 기존 Gaussian 결맞음 감쇠는 유지한다."
+      },
+      "related_items": ["shared-transit-time-model", "field-history-fast-across-schemes", "buffer-gas-transit-diffusion-extension"]
+    },
+    {
+      "id": "field-history-fast-across-schemes",
+      "area": "Field-history interpolation and automatic transit dispatch",
+      "title": "스킴별 Field-history Fast 구축과 자동 기본 채택",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P2",
+      "effort": "research",
+      "status": "parked",
+      "user_decision": "2026-12-08 KST: 전 스킴의 field-history 고속 보간은 향후 과제로 둔다. 완료되면 적용 범위에서 Field-history Fast를 자동 기본 모델로 사용한다.",
+      "activation_trigger": "⟦AI⟧ 자동 Gaussian 통합을 마친 뒤 첫 대상 스킴의 비교 조건, 관측량 오차 및 응답 시간 기준을 정한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 현행 펌프 없는 OD field-history의 무충돌·단일 빔 기준을 확인한 후, 각 스킴의 실제 구동장·편광·관측량에 맞는 이력 기준을 검증한다.",
+        "⟦AI⟧ 보간 범위와 보류 검증점, 경계·특이점·런타임 기준을 기록한다. 자동 전환은 검증 조건 안에서만 실행하고, 범위 밖에서는 실제 적용 모델을 표시한다."
+      ]
+    },
+    {
+      "id": "buffer-gas-transit-diffusion-extension",
+      "area": "Magneto and Lambda transport in Ne-filled cells",
+      "title": "완충가스에서 빔 횡단·재진입 확산 검증 및 통합",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P2",
+      "effort": "research",
+      "status": "parked",
+      "user_decision": "2026-12-08 KST: 완충가스 확산 확장은 통과시간 통합과 독립인 후속 과제로 두고 이번에는 현행 가스 셀 모델을 유지한다.",
+      "activation_trigger": "⟦AI⟧ 우선 적용할 셀의 가스·압력·내경·벽 조건 및 실측 기준을 확보한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 기존 원통의 벽 확산과 스핀 파괴 모델을 검토하고, 빔 횡단·재진입과 벽 감쇠를 분리한다. Knudsen 범위와 무완충 극한을 검증한다.",
+        "⟦AI⟧ 관측량과 계수 불확실도를 비교한 후 검증 범위에 한해 자동 선택한다."
+      ],
+      "related_items": ["geometry-aware-buffer-relaxation-budget", "automatic-transit-rate-unification"]
+    },
+    {
       "id": "od-sas-finite-pump-finite-probe-joint-model",
       "area": "OD/SAS pump and probe model",
       "title": "Joint finite-pump and finite-probe OD/SAS reference",
