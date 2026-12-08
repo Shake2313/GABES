@@ -8,7 +8,7 @@ from .common import (
     PROBE_WAVELENGTH_NM, QE_DETECTOR, SEEDED_FLOQUET_ORDER, SEEDED_PHASE_ANGLE_DEG,
     SEEDED_POST_CELL_LOSS_PCT, SEEDED_REFERENCE_RESIDUAL, SIDE_CHOICES, SIDE_PLUS, TOPOLOGY_CS_BTW,
     TOPOLOGY_DIAMOND, TOPOLOGY_LABELS, TOPOLOGY_RB87_TELECOM, TPD_LIMIT_MHZ, WINDOW_GHZ, W_PROBE,
-    W_PUMP, normalize_fidelity,
+    W_PUMP, normalize_fidelity, seeded_transit,
 )
 from ..base import ExtraView, ParamSpec, Preset, Scheme
 from ...fwm_gain_calibration import (
@@ -32,7 +32,6 @@ from ...biphoton_evidence import biphoton_output_evidence
 from .seeded import branch_center_GHz
 from ... import detection, fwm_gain_closure, fwm_measured_gain, observables
 from ...fwm_quadrature import experimental_quadrature_phase_scan
-from ...transit import rate_from_hz_over_2pi, rate_from_khz_over_2pi
 import numpy as np
 
 
@@ -40,7 +39,7 @@ class FWMScheme(Scheme):
     name = "fwm"
     cluster = "D — Wave mixing"
     title = "Four-wave mixing (Squeezing / Biphoton)"
-    cache_version = "fwm-v35-zeeman-response-v2"
+    cache_version = "fwm-v35-zeeman-response-v2-gaussian-transit"
     defaults_version = "fwm-experimental-jasperse-v4"
     cache_observables = True
     supports_headless_observables = True
@@ -72,6 +71,7 @@ class FWMScheme(Scheme):
     def migrate_default_params(self, params):
         replay_flags = ("gain_closure_enabled", "legacy_gain_calibration_fixture")
         migrated = {k: v for k, v in params.items() if k not in self.retired_squeezing_controls}
+        migrated.pop("transit_rate_khz", None)
         migrated.pop("resolution", None)  # D25: saved UI settings use the default solver.
         for name in replay_flags:
             if name in migrated and not isinstance(migrated[name], bool):
@@ -130,10 +130,6 @@ class FWMScheme(Scheme):
                       1.0, 100.0, 0.5, "mm", visible_if=seeded,
                       help="Vapor-cell length L. Enters the Maxwell-Bloch "
                            "propagation exp(M·L), so it recomputes the gain."),
-            ParamSpec("transit_rate_khz", "Transit rate", "Cell", 100.0,
-                      1.0, 1000.0, 1.0, "kHz", visible_if=seeded, advanced=True,
-                      advanced_group="Model provenance",
-                      help="Atom replacement rate; 100 kHz is an inherited estimate."),
             ParamSpec("pump_mw", "Pump power", "Beams", 600.0,
                       50.0, 1200.0, 10.0, "mW", visible_if=seeded),
             ParamSpec("probe_uw", "Seed power", "Beams", 8.0,
@@ -156,7 +152,7 @@ class FWMScheme(Scheme):
                       W_PUMP * 1e6, 50.0, 2000.0, 10.0, "µm",
                       visible_if=seeded,
                       help="Pump 1/e² radius at the cell; sets pump intensity and "
-                           "spatial overlap."),
+                           "spatial overlap and transit reset."),
             ParamSpec("probe_waist_um", "Seed waist", "Beams",
                       W_PROBE * 1e6, 50.0, 2000.0, 10.0, "µm",
                       visible_if=seeded,
@@ -426,7 +422,6 @@ class FWMScheme(Scheme):
                     gain_calibration_model=MODEL_LAB_CURRENT,
                     jasperse_loss_pct=0.0,
                     loss_pct=SEEDED_POST_CELL_LOSS_PCT,
-                    transit_rate_khz=100.0,
                     eom_residual_carrier_uw=0.0,
                     eom_other_sidebands_uw=0.0,
                     pump_waist_um=W_PUMP * 1e6, probe_waist_um=W_PROBE * 1e6,
@@ -580,9 +575,13 @@ class FWMScheme(Scheme):
             raise ValueError(
                 "probe_uw and seed_wanted_sideband_uw disagree; use one "
                 "wanted-sideband power at the bridge boundary")
+        T = params["temp_c"] + 273.15
+        w_pump = params.get("pump_waist_um", W_PUMP * 1e6) * 1e-6
+        transit_rate, transit_model = seeded_transit(
+            T, w_pump, params.get("transit_rate_khz"), legacy_hz_first=True)
         return dict(
             D_GHz=params["opd"],
-            T=params["temp_c"] + 273.15,
+            T=T,
             P_pump=params["pump_mw"] * 1e-3,
             P_probe=wanted_seed_uw * 1e-6,
             line_strength=params["line_strength"],
@@ -591,7 +590,7 @@ class FWMScheme(Scheme):
             zeeman_participation_penalty=params.get(
                 "zeeman_participation_penalty", 1.0),
             L=params["cell_mm"] * 1e-3,
-            w_pump=params.get("pump_waist_um", W_PUMP * 1e6) * 1e-6,
+            w_pump=w_pump,
             w_probe=params.get("probe_waist_um", W_PROBE * 1e6) * 1e-6,
             qe=(params.get("qe_pct", QE_DETECTOR * 100.0) / 100.0
                 if params.get("legacy_gain_calibration_fixture", False) else 1.0),
@@ -613,8 +612,8 @@ class FWMScheme(Scheme):
             enforce_floquet_convergence=True,
             response_method=res["response_method"],
             _sparse_pole_schur=fidelity in (FIDELITY_FAST, FIDELITY_BALANCED),
-            # Hz first: this path historically rounds 2π·(x·1e3), not (2π·x)·1e3.
-            transit_rate=rate_from_hz_over_2pi(params.get("transit_rate_khz", 100.0) * 1e3),
+            transit_rate=transit_rate,
+            transit_model=transit_model,
             eom_residual_carrier_power=(
                 params.get("eom_residual_carrier_uw", 0.0) * 1e-6),
             eom_other_sidebands_power=(
@@ -1161,7 +1160,8 @@ class FWMScheme(Scheme):
             f"| Displayed readout scope | {certification} |\n"
             + readout_audit
             + f"| Transit reset γ_t / 2π | "
-            f"{raw.get('transit_reset_rate_rad_s', np.nan)/(2*np.pi*1e3):.3f} kHz |\n"
+            f"{raw.get('transit_reset_rate_rad_s', np.nan)/(2*np.pi*1e3):.4g} kHz · "
+            f"{raw.get('transit_model', 'unavailable')} |\n"
             f"| Combined residual coupling | "
             f"{raw.get('combined_line_strength_residual', raw.get('line_strength_residual', float('nan'))):.4f}× |\n"
             f"| Effective coupling scale | {raw.get('effective_line_strength', float('nan')):.4f} |\n"
@@ -1700,15 +1700,19 @@ class FWMScheme(Scheme):
         def _compute_full(params):
             fidelity = normalize_fidelity(params.get("resolution", FIDELITY_FAST))
             fidelity_settings = FWM_FIDELITY[fidelity]
+            T = params["temp_c"] + 273.15
+            w_pump = params.get("pump_waist_um", W_PUMP * 1e6) * 1e-6
+            transit_rate, transit_model = seeded_transit(
+                T, w_pump, params.get("transit_rate_khz"))
             return fwm.full_spectrum(
-                params["opd"], params["temp_c"] + 273.15,
+                params["opd"], T,
                 params["pump_mw"], params["probe_uw"], params["line_strength"],
                 params["loss_pct"], L=params["cell_mm"] * 1e-3,
                 mode_overlap_penalty=params.get("mode_overlap_penalty", 1.0),
                 polarization_penalty=params.get("polarization_penalty", 1.0),
                 zeeman_participation_penalty=params.get(
                     "zeeman_participation_penalty", 1.0),
-                w_pump=params.get("pump_waist_um", W_PUMP * 1e6) * 1e-6,
+                w_pump=w_pump,
                 w_probe=params.get("probe_waist_um", W_PROBE * 1e6) * 1e-6,
                 qe=(params.get("qe_pct", QE_DETECTOR * 100.0) / 100.0
                     if params.get("legacy_gain_calibration_fixture", False) else 1.0),
@@ -1725,7 +1729,8 @@ class FWMScheme(Scheme):
                 velocity_cutoff=fidelity_settings["velocity_cutoff"],
                 velocity_measure="exact",
                 response_method=fidelity_settings["response_method"],
-                transit_rate=rate_from_khz_over_2pi(params.get("transit_rate_khz", 100.0)),
+                transit_rate=transit_rate,
+                transit_model=transit_model,
                 eom_residual_carrier_power=(
                     params.get("eom_residual_carrier_uw", 0.0) * 1e-6),
                 eom_other_sidebands_power=(

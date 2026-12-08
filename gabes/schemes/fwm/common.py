@@ -1,6 +1,6 @@
 """FWM model constants, settings, atomic definitions and claim metadata."""
 from ...constants import OMEGA_HF
-from ... import atoms, beam, constants, core, detection, hyperfine, species
+from ... import atoms, beam, constants, core, detection, hyperfine, species, transit
 from dataclasses import dataclass
 import numpy as np
 
@@ -560,7 +560,22 @@ def seeded_atomic_solver_provenance(*, floquet_order=SEEDED_FLOQUET_ORDER,
     }
 
 
-def seeded_parameter_provenance(*, line_strength, transit_rate,
+FIXED_TRANSIT_MODEL = "Fixed-rate transit"
+PUMP_WAIST_TRANSIT_MODEL = "Gaussian pump-waist transit"
+
+
+def seeded_transit(T, w_pump, legacy_rate_khz=None, *, legacy_hz_first=False):
+    """Return the seeded reset rate in s^-1 and its source label."""
+    if legacy_rate_khz is None:
+        rate = transit.gaussian_transit_rate_s(w_pump, T, constants.MASS_85RB)
+        return rate, PUMP_WAIST_TRANSIT_MODEL
+    # Preserve each ingress's rounding order for explicit historical replay.
+    if legacy_hz_first:
+        return transit.rate_from_hz_over_2pi(legacy_rate_khz * 1e3), FIXED_TRANSIT_MODEL
+    return transit.rate_from_khz_over_2pi(legacy_rate_khz), FIXED_TRANSIT_MODEL
+
+
+def seeded_parameter_provenance(*, line_strength, transit_rate, transit_model=None,
                                 pump_scatter_kappa=HARDENED_PUMP_SCATTER_KAPPA,
                                 coupling_factors=None, pump_scatter_applied=False):
     """Provenance ledger; sweep ranges are illustrative, not uncertainties."""
@@ -590,7 +605,7 @@ def seeded_parameter_provenance(*, line_strength, transit_rate,
         "gamma_transit": {
             "value_rad_s": float(transit_rate),
             "value_hz": float(transit_rate) / (2.0 * np.pi),
-            "source": "inherited transit/residual floor",
+            "source": transit_model or "inherited transit/residual floor",
             "calibration_status": "independent fit unavailable",
             "illustrative_sweep_hz": (90e3, 100e3, 110e3),
             "range_kind": "illustrative sensitivity sweep; not an uncertainty interval",
