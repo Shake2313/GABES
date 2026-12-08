@@ -63,7 +63,7 @@ class PSRScheme(Scheme):
     supports_headless_observables = True
     model_comparison_parameter = "calculation"
     workspace_inputs = ("intensity_mw_cm2", "obe_intensity_mw_cm2")
-    cache_version = "psr-longitudinal-langevin-rf-v1"
+    cache_version = "psr-longitudinal-langevin-rf-v2"
 
     def atom_conditions(self, params):
         fixed = ({} if params.get("calculation", CONDITIONAL) == CONDITIONAL else
@@ -97,10 +97,11 @@ class PSRScheme(Scheme):
                       unit="°", visible_if=full, advanced=True),
             ParamSpec("obe_velocity_m_s", "Axial atomic velocity", "Atomic", 0., -600., 600., .1,
                       unit="m/s", visible_if=single, help="Positive velocity follows the light and lowers the frequency seen by the atom."),
-            ParamSpec("prop_velocity_model", "Velocity distribution", "Atomic", "single",
+            ParamSpec("prop_velocity_model", "Velocity distribution", "Atomic", "thermal",
                       choices=("single", "thermal"), choice_labels={"single": "Single velocity", "thermal": "Maxwell thermal"},
                       visible_if=propagated,
-                      help="Thermal propagation repeats the converged velocity integral along the cell and can take several minutes."),
+                      help="Maxwell thermal averages the local response and noise over axial atomic velocities. "
+                           "Single velocity uses the specified axial velocity throughout the cell."),
             ParamSpec("prop_velocity_m_s", "Axial atomic velocity", "Atomic", 0., -600., 600., .1,
                       unit="m/s", visible_if={**propagated, "prop_velocity_model": "single"}),
             ParamSpec("propagation_accuracy", "Length integration", "Numerics", "Balanced",
@@ -154,7 +155,8 @@ class PSRScheme(Scheme):
 
 The pump intensity and Jones polarization evolve along the cell. Each segment
 recomputes the saturated atomic response and both ordered Langevin noise kernels,
-using a single axial velocity or independent Maxwell classes. The segments use
+averaged over independent Maxwell velocity classes by default. Single velocity
+uses the specified axial velocity throughout the cell. The segments use
 the shared field propagation and composition engines. Noise is measured in the
 polarization orthogonal to the actual output carrier. Length refinement and,
 for a thermal medium, local velocity convergence must pass before noise is shown.

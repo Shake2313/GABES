@@ -29,6 +29,8 @@ is available and in NumPy otherwise.  :func:`residues_many` pools the
 eigenproblems of several systems, so small scan batches still run in parallel.
 :class:`ShiftInvertSystem` expands about a regular detuning instead of
 eliminating the S-null block, for systems where that block alone is singular.
+:class:`AffinePoleSystem` evaluates the coordinates of a complex, multiple-RHS
+system at arbitrary detunings for readouts that are nonlinear in the state.
 :func:`floquet_real_form` builds the real system for a finite-Floquet steady
 state whose couplings are adjoint partners.
 """
@@ -294,13 +296,88 @@ def residues_many(requests):
     return out
 
 
-def _pooled_rows(fn, rows):
+def _pooled_rows(fn, rows, *, minimum_chunk=_MIN_EIG_CHUNK):
     """``fn(slice)`` over row chunks on the shared pool (LAPACK releases the GIL)."""
-    chunk = max(_MIN_EIG_CHUNK, math.ceil(rows / _POOL_WORKERS))
+    chunk = max(minimum_chunk, math.ceil(rows / _POOL_WORKERS))
     parts = [slice(i, min(i + chunk, rows)) for i in range(0, rows, chunk)]
     if len(parts) <= 1 or _POOL_WORKERS == 1:
         return [fn(part) for part in parts]
     return list(_pool().map(fn, parts))
+
+
+class AffinePoleSystem:
+    """Pole expansion of ``(matrix - D * slope) x = rhs`` with complex RHS columns.
+
+    Pass the square slope matrix or its diagonal as a vector. The slope must
+    be invertible on its nonzero support and the complementary matrix block
+    must be invertible. Values retain the full solution at each requested node
+    so callers can integrate products of correlated velocity-dependent terms.
+    """
+
+    def __init__(self, matrix, slope, rhs):
+        matrix, slope, rhs = map(np.asarray, (matrix, slope, rhs))
+        dtype = np.result_type(matrix, slope, rhs, np.float64)
+        matrix, slope, rhs = (item.astype(dtype, copy=False) for item in (matrix, slope, rhs))
+        if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
+            raise ValueError("matrix must be square")
+        size = matrix.shape[0]
+        diagonal = slope.shape == (size,)
+        if not diagonal and slope.shape != matrix.shape:
+            raise ValueError("slope must be square or a diagonal of matching size")
+        if rhs.ndim != 2 or rhs.shape[0] != size:
+            raise ValueError("rhs must have one row per system coordinate")
+        self._shape = rhs.shape
+        support = (slope != 0 if diagonal else
+                   np.any(slope != 0, axis=0) | np.any(slope != 0, axis=1))
+        r, n = np.flatnonzero(support), np.flatnonzero(~support)
+        self._poles = np.empty(0, dtype=np.complex128)
+        if not r.size:
+            self._constant = np.linalg.solve(matrix, rhs)
+            return
+
+        solved = np.linalg.solve(matrix[np.ix_(n, n)],
+                                 np.column_stack((matrix[np.ix_(n, r)], rhs[n])))
+        lift, constant = solved[:, :r.size], solved[:, r.size:]
+        lower = matrix[np.ix_(r, n)]
+        reduced = np.column_stack((matrix[np.ix_(r, r)] - lower @ lift, rhs[r] - lower @ constant))
+        reduced = (reduced / slope[r, None] if diagonal else
+                   np.linalg.solve(slope[np.ix_(r, r)], reduced))
+        self._poles, vectors = np.linalg.eig(reduced[:, :r.size])
+        # A defective or nearly defective eigenspace can represent a regular
+        # solve as cancellation between large residues. Let callers use LU.
+        projected = np.linalg.solve(vectors,
+                                    np.column_stack((reduced[:, r.size:], np.eye(r.size))))
+        self._coefficients = projected[:, :rhs.shape[1]]
+        inverse = projected[:, rhs.shape[1]:]
+        condition = np.linalg.norm(vectors, np.inf) * np.linalg.norm(inverse, np.inf)
+        if not np.isfinite(condition) or condition > 1e8:
+            raise np.linalg.LinAlgError("ill-conditioned affine pole eigenvectors")
+        # Lift each pole mode once, independently of the number of sampled
+        # detunings. Both support and null coordinates then use one product.
+        self._modes = np.empty((size, r.size), dtype=vectors.dtype)
+        self._modes[r], self._modes[n] = vectors, -lift @ vectors
+        self._constant = np.zeros(rhs.shape, dtype=constant.dtype)
+        self._constant[n] = constant
+
+    def values(self, nodes):
+        """Return solution columns with shape ``(nodes, coordinates, rhs)``."""
+        nodes = np.asarray(nodes, dtype=np.float64)
+        if nodes.ndim != 1 or not np.isfinite(nodes).all():
+            raise ValueError("nodes must be a finite one-dimensional array")
+        if not self._poles.size:
+            return np.broadcast_to(self._constant, (nodes.size, *self._shape)).copy()
+
+        delta = self._poles[:, None] - nodes
+        scale = np.maximum(np.abs(self._poles[:, None]), np.abs(nodes))
+        if np.any(np.abs(delta) <= 32 * np.finfo(float).eps * scale):
+            raise np.linalg.LinAlgError("a detuning node is numerically singular in the pole expansion")
+        weighted = (self._coefficients[:, None, :] / delta[:, :, None]).reshape(
+            self._poles.size, nodes.size * self._shape[1])
+        output = (self._modes @ weighted).reshape(self._shape[0], nodes.size, self._shape[1])
+        output += self._constant[:, None, :]
+        if not np.isfinite(output).all():
+            raise np.linalg.LinAlgError("non-finite affine pole expansion")
+        return output.transpose(1, 0, 2)
 
 
 class ShiftInvertSystem:

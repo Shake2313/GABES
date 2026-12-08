@@ -17,7 +17,7 @@ from gabes_ui.export import build_export_payload, collect_view_plot_payloads
 def propagated_case():
     scheme = schemes.get("psr")
     params = dict(scheme.defaults(), calculation=psr_rf.PROPAGATED_RF_MODEL,
-                  obe_intensity_mw_cm2=12.5, obe_detuning_mhz=400.,
+                  prop_velocity_model="single", obe_intensity_mw_cm2=12.5, obe_detuning_mhz=400.,
                   obe_azimuth_deg=18., obe_ellipticity_deg=10., temp_c=40.,
                   cell_mm=25., relaxation_hz=1e5, rf_frequency_mhz=.4,
                   isotope="Rb85", line="D2", obe_velocity_m_s=500., excess_noise_per_od=11.)
@@ -126,11 +126,13 @@ def test_unconverged_path_is_a_diagnostic_profile_without_noise(propagated_case,
 
 def test_propagated_zero_input_and_zero_length():
     scheme = schemes.get("psr")
-    params = dict(scheme.defaults(), calculation=psr_rf.PROPAGATED_RF_MODEL)
+    params = dict(calculation=psr_rf.PROPAGATED_RF_MODEL)
     raw = scheme.compute(dict(params, obe_intensity_mw_cm2=0.))
+    assert raw["velocity_model"] == "thermal"
     assert "bright input carrier" in raw["unavailable_reason"]
     assert not scheme.headless_observables(raw, params)["psr_readout"]["selected_point"]["available"]
     raw = scheme.compute(dict(params, cell_mm=0.))
     view = scheme.headless_observables(raw, params)
     np.testing.assert_allclose(view["psr_readout"]["spectrum"]["minimum_db"], 0., atol=1e-12)
-    assert raw["output_intensity_mw_cm2"] == pytest.approx(params["obe_intensity_mw_cm2"])
+    assert raw["velocity_model"] == "thermal"
+    assert raw["output_intensity_mw_cm2"] == pytest.approx(scheme.defaults()["obe_intensity_mw_cm2"])

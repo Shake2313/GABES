@@ -31,6 +31,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-08 · PSR propagated RF defaults to Maxwell thermal (D24).
 - 2026-12-01 · Design hub moved into this skill; `docs/ui_redesign/` and
   `docs/SABES/` archived (D23).
 - 2026-12-01 · D22 stages 3b, 3c, 4 (`12430d5`, `ce244b3`, `e09cfce`): R3

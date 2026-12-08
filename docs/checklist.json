@@ -367,6 +367,10 @@
     "s4_validation": "docs/psr/s4_benchmark.json",
     "s4_numerical_scope": "Local Maxwell kernel/cutoff checks plus accumulated output checks on a fixed candidate mean path. This is an empirical error estimate, not a rigorous fully coupled velocity/z bound."
   },
+  "_psr_thermal_velocity_default_2026_12_08": {
+    "user_request": "PSR 스킴이 기본적으로 단일 속도군 모델을 씁니다. thermal을 쓰면 수 분 정도 걸리기 때문인데, 이미 다른 스킴에서 쓴 극점-잔류 속도 평균 방법을 PSR에 이식해서 thermal을 빠르게 만든 뒤 기본값으로 바꿔주세요.",
+    "implementation": "⟦AI⟧ 전파 RF 모델의 Velocity distribution 기본값은 Maxwell thermal. 균일·전파 thermal RF에 같은 격자의 극점–잔류 적분을 적용하고 두 순서의 저장고 잡음과 유한 절단·수렴 판정을 유지."
+  },
   "_comment": "⟦AI⟧ GABES work registry. Daily-report reconciliation2026-10-19 covers55reports after08-07. Historical completed contracts and the FWM/SABES reconstruction remain scoped; current review evidence and explicit P1/P2/P3 followups are linked below.",
   "_ui_figure_research_2026_11_05": {
     "provenance": "⟦AI⟧ User requested browser-based figure research for Rydberg and Lambda graph design.",

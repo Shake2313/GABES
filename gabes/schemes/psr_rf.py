@@ -90,7 +90,8 @@ def compute_rf(params):
             quadrature = deepcopy(result["convergence"])
             quadrature["history"] = [{k: entry[k] for k in
                 ("interval_order", "cutoff_sigma", "class_count", "weight_sum", "elapsed_seconds",
-                 "omitted_maxwell_probability")} for entry in result["history"]]
+                 "omitted_maxwell_probability", "integration_method", "direct_block_evaluations")}
+                for entry in result["history"]]
             raw.update(model_id=result["model_id"],
                        velocity_quadrature=quadrature,
                        thermal_performance=deepcopy(result["performance"]),

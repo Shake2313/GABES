@@ -10,11 +10,12 @@ from time import perf_counter
 
 import numpy as np
 
-from . import constants, magneto_multilevel, species
+from . import constants, core, magneto_multilevel, species
 from .psr_conventions import _unit_jones
 from .psr_full_obe import solve_psr_pump
 from .psr_homodyne import psr_homodyne_readout
 from .psr_spectrum import psr_local_generator, psr_uniform_transfer
+from .psr_thermal_poles import ThermalPoleResponse
 from .quantum.contracts import AnalysisFrequencyAxis
 from .quantum.traveling import LocalNambuGenerator
 
@@ -51,17 +52,11 @@ def _kernel_difference(old, new, rtol, atol):
     return dict(passed=all(c["max_scaled"] <= 1 for c in checks.values()), checks=checks)
 
 
-def _integrate(detuning_mhz, rf, inputs, order, cutoff, extra_shifts, method):
-    atom = magneto_multilevel.build_multilevel_atom("Rb87", "D1")
-    centroid = magneto_multilevel.component_centroid_mhz(atom)
-    shifts, weights, sigma = magneto_multilevel.velocity_quadrature(
-        atom, centroid+detuning_mhz, inputs["temp_c"]+273.15,
-        order=order, cutoff_sigma=cutoff, extra_shifts_mhz=extra_shifts)
+def _integrate_classes(detuning_mhz, rf, inputs, shifts, weights, atom, method):
     totals = None
     mean = None
     health = dict(trace_error=0., hermiticity_error=0., min_eigenvalue=1.,
                   steady_state_relative_residual=0.)
-    start = perf_counter()
     for shift, weight in zip(shifts, weights):
         velocity = shift*1e6*constants.C_LIGHT/atom.frequency_hz
         pump = solve_psr_pump(detuning_mhz, velocity_m_s=velocity, **inputs)
@@ -84,6 +79,27 @@ def _integrate(detuning_mhz, rf, inputs, order, cutoff, extra_shifts, method):
                                     *totals, local.reservoir_names)
     if not averaged.audit()["passed"]:
         raise ValueError("Maxwell-averaged response failed the local commutator or diffusion audit")
+    return averaged, mean, health, conditions
+
+
+def _integrate(detuning_mhz, rf, inputs, grid, atom, order, cutoff, method, pole):
+    shifts, weights, sigma = grid
+    start = perf_counter()
+    fallback = reused = 0
+    if pole is not None:
+        try:
+            with core.blas_single_thread():
+                averaged, mean, health, fallback, reused = pole.integrate(shifts, weights)
+            conditions = deepcopy(pole.pump["conditions"])
+            integration = "pole_residue"
+        except (np.linalg.LinAlgError, FloatingPointError):
+            averaged, mean, health, conditions = _integrate_classes(
+                detuning_mhz, rf, inputs, shifts, weights, atom, "optimized")
+            integration = "quadrature_fallback"
+    else:
+        averaged, mean, health, conditions = _integrate_classes(
+            detuning_mhz, rf, inputs, shifts, weights, atom, method)
+        integration = method
     for key in ("velocity_m_s", "effective_detuning_mhz"):
         conditions.pop(key, None)
     conditions.update(velocity_distribution="independent one-dimensional Maxwell classes",
@@ -92,24 +108,29 @@ def _integrate(detuning_mhz, rf, inputs, order, cutoff, extra_shifts, method):
     mean.update(model_id=PUMP_MODEL_ID, conditions=conditions, diagnostics=health)
     mean["diagnostics"]["solver_status"] = "all sampled velocity steady states physical"
     for key in ("chi_probe", "alpha_per_m", "excited_fraction"):
-        mean[key] = mean[key].item()
+        mean[key] = np.asarray(mean[key]).item()
     return dict(local=averaged, pump_state=mean, interval_order=order, cutoff_sigma=cutoff,
                 class_count=len(weights), weight_sum=float(weights.sum()),
                 elapsed_seconds=perf_counter()-start,
+                integration_method=integration, direct_block_evaluations=fallback,
+                reused_class_nodes=reused,
                 omitted_maxwell_probability=erfc(cutoff/sqrt(2.)))
 
 
 def solve_psr_thermal(detuning_mhz, rf_hz, *, intensity_mw_cm2=.1, temp_c=70.,
                       ground_relaxation_hz=1000., density_m3=None, velocity_order=4,
                       max_order=10, rtol=.005, atol_per_m=1e-6, cutoff_sigma=6.,
-                      tail_sigma=7., max_classes=3000, method="optimized", reference=False,
+                      tail_sigma=7., max_classes=3000, method="pole_residue", reference=False,
                       jones_xy=(1., 0.)):
     """Bounded thermal integration with kernel refinement and a cutoff check.
 
     ``reference=True`` evaluates exactly ``velocity_order`` once. It is a direct
-    quadrature reference, with convergence explicitly unassessed. ``method``
-    selects the independently verified atomic implementation, not a physical
-    approximation. The adaptive path increases interval order by two until
+    quadrature reference, with convergence explicitly unassessed. The default
+    pole-residue path uses the same nodes and weights as ``optimized`` and
+    reuses unweighted response at identical nodes across consecutive grids.
+    Each grid still runs its own direct sentinels and uses its own Maxwell
+    weights and convergence checks. ``direct`` retains the
+    separate reference RF contraction. The adaptive path increases order until
     every complex kernel component and mean polarization meet the tolerances,
     then evaluates the extended cutoff at the accepted order. The common
     finite-cutoff distribution is normalized as in velocity_quadrature.
@@ -123,8 +144,8 @@ def solve_psr_thermal(detuning_mhz, rf_hz, *, intensity_mw_cm2=.1, temp_c=70.,
     rf = AnalysisFrequencyAxis.from_hz(rf_hz).omega_rad_s/(2*np.pi)
     if not len(rf) or not np.any(rf > 0) or not np.allclose(rf, -rf[::-1], rtol=1e-12, atol=1e-9):
         raise ValueError("a symmetric signed RF axis is required")
-    if method not in ("direct", "optimized"):
-        raise ValueError("method must be direct or optimized")
+    if method not in ("direct", "optimized", "pole_residue"):
+        raise ValueError("method must be direct, optimized or pole_residue")
     for value, label, minimum in ((velocity_order, "velocity_order", 2),
                                   (max_order, "max_order", 2), (max_classes, "max_classes", 1)):
         if isinstance(value, bool) or not np.isfinite(value) or int(value) != value or value < minimum:
@@ -138,7 +159,17 @@ def solve_psr_thermal(detuning_mhz, rf_hz, *, intensity_mw_cm2=.1, temp_c=70.,
     inputs = dict(intensity_mw_cm2=intensity_mw_cm2, temp_c=temp_c,
                   ground_relaxation_hz=ground_relaxation_hz, density_m3=density_m3, jones_xy=_unit_jones(jones_xy).copy())
     # Validate physical inputs before potentially many class solves.
-    solve_psr_pump(detuning_mhz, **inputs)
+    pump = solve_psr_pump(detuning_mhz, **inputs)
+    pole, setup_fallback = None, False
+    if method == "pole_residue":
+        method = "optimized"
+        if not reference and pump["conditions"]["rabi_rad_s"] > 0:
+            try:
+                with core.blas_single_thread():
+                    pole = ThermalPoleResponse(pump, rf)
+                method = "pole_residue"
+            except (np.linalg.LinAlgError, FloatingPointError):
+                setup_fallback = True
     atom = magneto_multilevel.build_multilevel_atom("Rb87", "D1")
     centroid = magneto_multilevel.component_centroid_mhz(atom)
     # The extreme sidebands bracket the RF-resonant region. Every RF component
@@ -149,12 +180,12 @@ def solve_psr_thermal(detuning_mhz, rf_hz, *, intensity_mw_cm2=.1, temp_c=70.,
     status = "unassessed direct quadrature" if reference else "maximum interval order reached"
     def evaluate(order, cutoff):
         nonlocal used
-        shifts, _, _ = magneto_multilevel.velocity_quadrature(
+        grid = magneto_multilevel.velocity_quadrature(
             atom, centroid+detuning_mhz, float(temp_c)+273.15, order=order,
             cutoff_sigma=cutoff, extra_shifts_mhz=extra)
-        if used+len(shifts) > max_classes:
+        if used+len(grid[0]) > max_classes:
             return None
-        result = _integrate(detuning_mhz, rf, inputs, order, cutoff, extra, method)
+        result = _integrate(detuning_mhz, rf, inputs, grid, atom, order, cutoff, method, pole)
         used += result["class_count"]
         history.append(result)
         return result
@@ -184,6 +215,8 @@ def solve_psr_thermal(detuning_mhz, rf_hz, *, intensity_mw_cm2=.1, temp_c=70.,
     converged = bool(not reference and comparison and comparison["passed"]
                      and tail_comparison and tail_comparison["passed"])
     final = history[-1]
+    integration_methods = [entry["integration_method"] for entry in history]
+    direct_classes = sum(entry["class_count"] for entry in history if entry["integration_method"] != "pole_residue")
     arrays_bytes = sum(a.nbytes for entry in history for a in
                       (entry["local"].drift, entry["local"].noise_greater_by_reservoir,
                        entry["local"].noise_lesser_by_reservoir))
@@ -193,11 +226,17 @@ def solve_psr_thermal(detuning_mhz, rf_hz, *, intensity_mw_cm2=.1, temp_c=70.,
                                  interval_order=final["interval_order"], cutoff_sigma=final["cutoff_sigma"],
                                  omitted_maxwell_probability=final["omitted_maxwell_probability"],
                                  requested_cutoff_sigma=cutoff_sigma, extended_cutoff_sigma=tail_sigma,
+                                 integration_methods=integration_methods,
+                                 direct_block_evaluations=sum(entry["direct_block_evaluations"] for entry in history),
+                                 direct_velocity_classes=direct_classes,
                                  estimate_kind="successive quadrature differences, not a rigorous error bound"),
                 performance=dict(method=method, elapsed_seconds=perf_counter()-started,
                                  class_evaluations=used, max_class_evaluations=max_classes,
+                                 reused_class_nodes=sum(entry["reused_class_nodes"] for entry in history),
+                                 pole_setup_fallback=setup_fallback,
                                  retained_integral_bytes=arrays_bytes,
-                                 atomic_storage="one velocity class; full atomic arrays are not retained"))
+                                 atomic_storage=("one velocity grid of four-port kernels and pump states for reuse"
+                                                 if pole is not None else "one full velocity class at a time")))
 
 
 def thermal_convergence(result, length_m, *, detection_efficiency=1.):

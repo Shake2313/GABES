@@ -385,6 +385,12 @@ def _linear_coherence_per_half_rabi(atom, excitation, laser_mhz, reset_rate):
     return coherence
 
 
+def _induced_susceptibilities(atom, coherence, density):
+    """P_q / (epsilon0 * |E|), also for an undriven circular component."""
+    prefactor = density * atom.dipole_sq / (constants.EPS_0 * constants.HBAR)
+    return {q: prefactor * np.einsum("ge,eg->", atom.dipoles[q], coherence) for q in (-1, 1)}
+
+
 def solve_optical_pump(isotope, line, detuning_mhz, *, intensity_mw_cm2=0.1, jones_xy=(1., 0.),
                    velocity_m_s=0., temp_c=70., ground_relaxation_hz=1000., density_m3=None, solver="auto",
                        include_atomic_state=True, laser_frequency_hz=None):
@@ -488,9 +494,7 @@ def solve_optical_pump(isotope, line, detuning_mhz, *, intensity_mw_cm2=0.1, jon
     optical_eg = rho[n_ground:, :n_ground]
     coherence = (optical_eg / (0.5 * rabi) if intensity > 0 else
                  _linear_coherence_per_half_rabi(atom, excitation, laser_mhz, reset))
-    prefactor = density * atom.dipole_sq / (constants.EPS_0 * constants.HBAR)
-    # P_q / (epsilon0 * |E|), defined even when the incident E_q is absent.
-    induced = {q: prefactor * np.einsum("ge,eg->", atom.dipoles[q], coherence) for q in (-1, 1)}
+    induced = _induced_susceptibilities(atom, coherence, density)
     chi = {q: complex(induced[q] / circular[q]) if abs(circular[q]) > 1e-12 else None for q in (-1, 1)}
     chi_probe = sum(np.conj(circular[q]) * induced[q] for q in (-1, 1))
     induced_xy = circular_to_jones(induced[1], induced[-1])

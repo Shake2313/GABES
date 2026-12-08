@@ -1,4 +1,4 @@
-# UI decisions D1-D23 (digest)
+# UI decisions D1-D24 (digest)
 
 One line per decision. Code comments cite these numbers. The full text, with
 alternatives, scores and the user's words, is in
@@ -36,3 +36,4 @@ P0-P3 on 2026-09-23 but recorded no separate decision on them.
 | D21 | 2026-11-20 | User | Long-term AutoOD-style colours and tone-on-tone type with subtle gradients; canvases stay flat. Exact tokens, brightness steps and gradient surfaces wait for the user (checklist `gabes-ui-cards-gradients-after-csv`). D2 holds until then. |
 | D22 | 2026-12-01 | User | Information hierarchy R1-R6, adopted with "규칙은 지금, 적용은 조율", R4 = 4 significant digits. Extends D4 and D7 without reversing them. Rules: `visual-system.md`. Shared-file application is coordinated with the OD lane through the hub. |
 | D23 | 2026-12-01 | User | Design rules, decision digest and redesign status live in this skill; `docs/ui_redesign/` and `docs/SABES/` moved to GABES-archive; open plan items moved to `docs/checklist.json`; `gabes_ui/DESIGN.md` is a pointer. User: "스킬은 메모리 md를 가질 수 있으니, 리디자인 현황과 SABES 디자인 규칙도 한 스킬에서 관리하고 수정하면 좋을 것 같습니다." |
+| D24 | 2026-12-08 | User | The PSR propagated RF velocity distribution defaults to Maxwell thermal. User: "PSR 스킴이 기본적으로 단일 속도군 모델을 씁니다. thermal을 쓰면 수 분 정도 걸리기 때문인데, 이미 다른 스킴에서 쓴 극점-잔류 속도 평균 방법을 PSR에 이식해서 thermal을 빠르게 만든 뒤 기본값으로 바꿔주세요." |

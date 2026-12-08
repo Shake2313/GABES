@@ -138,8 +138,62 @@ def test_room_temperature_refinement_tail_and_independent_reference():
     assert result["performance"]["retained_integral_bytes"] < 100_000
 
 
-def test_elliptic_two_class_mean_polarization_and_kernels(monkeypatch):
+@pytest.mark.parametrize("force_tail_fallback", (False, True))
+def test_cutoff_reuses_only_matching_nodes_and_reweights_them(monkeypatch, force_tail_fallback):
     from gabes.psr_conventions import jones_from_angles
+    from gabes.psr_thermal_poles import ThermalPoleResponse, _VelocityBlock
+
+    inner = np.array([-20., -10., 0., 15., 35.])
+    base_nodes = np.r_[-50., inner, 60.]
+    tail_nodes = np.r_[-60., inner, 80.]
+    base_weights = np.array([1e-6, .1, .2, .3, .25, .149998, 1e-6])
+    tail_weights = base_weights.copy()
+    tail_weights[1:3] += (1e-5, -1e-5)
+
+    def grid(*args, cutoff_sigma, **kw):
+        if cutoff_sigma == 6.:
+            return base_nodes, base_weights, 200.
+        return tail_nodes, tail_weights, 200.
+
+    monkeypatch.setattr(magneto_multilevel, "velocity_quadrature", grid)
+    called = []
+    evaluate = ThermalPoleResponse._evaluate_nodes
+
+    def record(self, shifts):
+        called.append(shifts.copy())
+        return evaluate(self, shifts)
+
+    monkeypatch.setattr(ThermalPoleResponse, "_evaluate_nodes", record)
+    if force_tail_fallback:
+        values = _VelocityBlock.values
+
+        def reject_tail(self, shifts):
+            return self.direct_values(shifts) if shifts[-1] == tail_nodes[-1] else values(self, shifts)
+
+        monkeypatch.setattr(_VelocityBlock, "values", reject_tail)
+    inputs = dict(INPUTS, jones_xy=jones_from_angles(.23, .14))
+    result = solve_psr_thermal(400., RF, **inputs, velocity_order=2, max_order=4)
+    assert result["convergence"]["converged"]
+    assert [entry["reused_class_nodes"] for entry in result["history"]] == [0, 4, 0 if force_tail_fallback else 4]
+    if force_tail_fallback:
+        np.testing.assert_array_equal(called[-1], tail_nodes)
+        assert result["history"][-1]["direct_block_evaluations"] > 0
+    else:
+        np.testing.assert_array_equal(called[-1], [-60., 0., 80.])
+    assert result["performance"]["class_evaluations"] == 21
+
+    reference = solve_psr_thermal(400., RF, **inputs, velocity_order=4, max_order=4,
+                                  cutoff_sigma=7., tail_sigma=8., method="direct", reference=True)
+    for name in ("drift", "noise_greater_by_reservoir", "noise_lesser_by_reservoir"):
+        np.testing.assert_allclose(getattr(result["local"], name), getattr(reference["local"], name),
+                                   rtol=2e-11, atol=1e-12)
+    assert result["pump_state"]["chi_probe"] == pytest.approx(reference["pump_state"]["chi_probe"], abs=1e-18)
+
+
+@pytest.mark.parametrize("force_sparse_fallback", (False, True))
+def test_elliptic_two_class_mean_polarization_and_kernels(monkeypatch, force_sparse_fallback):
+    from gabes.psr_conventions import jones_from_angles
+    from gabes.pole_doppler import AffinePoleSystem
 
     atom = magneto_multilevel.build_multilevel_atom("Rb87", "D1")
     velocities = np.array([-35., 65.])
@@ -147,11 +201,16 @@ def test_elliptic_two_class_mean_polarization_and_kernels(monkeypatch):
     shifts = velocities*atom.frequency_hz/constants.C_LIGHT/1e6
     monkeypatch.setattr(magneto_multilevel, "velocity_quadrature",
                         lambda *a, **kw: (shifts, weights, 200.))
+    if force_sparse_fallback:
+        def ill_conditioned(*_):
+            raise np.linalg.LinAlgError("test rejected pole expansion")
+        monkeypatch.setattr(AffinePoleSystem, "values", ill_conditioned)
     jones = np.exp(.39j)*jones_from_angles(.23, .14)
-    result = solve_psr_thermal(400., RF, **INPUTS, jones_xy=jones,
+    rf = np.r_[RF[0], 0., RF[1]]
+    result = solve_psr_thermal(400., rf, **INPUTS, jones_xy=jones,
                                velocity_order=2, max_order=4)
     states = [solve_psr_pump(400., velocity_m_s=v, **INPUTS, jones_xy=jones) for v in velocities]
-    local = [psr_local_generator(state, RF, method="direct") for state in states]
+    local = [psr_local_generator(state, rf, method="direct") for state in states]
     for key in ("polarization_xy_c_m2", "chi_probe", "alpha_per_m"):
         expected = sum(w*state[key] for w, state in zip(weights, states))
         np.testing.assert_allclose(result["pump_state"][key], expected, rtol=2e-12, atol=0.)
@@ -160,6 +219,8 @@ def test_elliptic_two_class_mean_polarization_and_kernels(monkeypatch):
             sum(w*getattr(part, key) for w, part in zip(weights, local)), rtol=2e-11, atol=1e-12)
     np.testing.assert_array_equal(result["pump_state"]["conditions"]["jones_xy"], jones)
     assert result["convergence"]["converged"]
+    assert set(result["convergence"]["integration_methods"]) == {"pole_residue"}
+    assert bool(result["convergence"]["direct_block_evaluations"]) == force_sparse_fallback
     assert "polarization_vector" in result["convergence"]["order"]["checks"]
 
     # A transverse mean-polarization error must not be hidden by an unchanged

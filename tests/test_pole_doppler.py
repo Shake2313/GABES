@@ -9,6 +9,29 @@ from gabes.core import build_liouvillian, comm_super
 from gabes.schemes import fwm
 
 
+@pytest.mark.parametrize("diagonal", [True, False])
+def test_affine_pole_system_reconstructs_complex_solution_columns(diagonal):
+    rng = np.random.default_rng(721)
+    matrix = 4j*np.eye(6) + rng.normal(size=(6, 6))
+    rhs = rng.normal(size=(6, 3)) + 1j*rng.normal(size=(6, 3))
+    slope = np.diag([1j, 0., 0., -1j, 3j, 0.])
+    if not diagonal:
+        slope[0, 3] = .6
+    nodes = np.array([-2., -.24, .0, .65, 1.2])
+    system = pole_doppler.AffinePoleSystem(matrix, slope.diagonal() if diagonal else slope, rhs)
+    expected = np.linalg.solve(matrix - nodes[:, None, None] * slope,
+                               np.broadcast_to(rhs, (nodes.size, *rhs.shape)))
+    np.testing.assert_allclose(system.values(nodes), expected, rtol=2e-13, atol=2e-13)
+
+
+def test_affine_pole_system_rejects_defective_basis_and_sampled_pole():
+    with pytest.raises(np.linalg.LinAlgError, match="eigenvectors"):
+        pole_doppler.AffinePoleSystem([[2., 1.], [0., 2.]], [1., 1.], [[0.], [1.]])
+    system = pole_doppler.AffinePoleSystem(np.diag([2., 3.]), [1., 0.], [[2.], [3.]])
+    with pytest.raises(np.linalg.LinAlgError, match="singular"):
+        system.values([2.])
+
+
 def test_faddeeva_matches_scipy_in_the_upper_half_plane():
     special = pytest.importorskip("scipy.special")
     rng = np.random.default_rng(7)

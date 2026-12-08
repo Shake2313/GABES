@@ -980,12 +980,16 @@ streamlit run streamlit_app.py</pre>
       과잉 잡음 입력이 0이면 그 항을 생략한 조건의 예측입니다.</p>
     <p class="out"><b>Rb87 D1 steady state</b>는 한 원자 속도와 펌프 이조에서 16개 하위준위의 점유율과 국소 흡수를 계산합니다.
       <b>Rb87 D1 RF squeezing</b>은 선택한 단일 속도군과 균일한 얇은 셀에서 RF 분석 주파수에 따른 최소·최대 잡음과
-      최소 잡음의 검출 위상을 보여 줍니다.</p>
+      최소 잡음의 검출 위상을 보여 줍니다. <b>Rb87 D1 thermal RF squeezing</b>은 같은 균일 펌프 모델에서
+      원자 응답과 잡음을 Maxwell 속도 분포로 평균합니다.</p>
+    <p class="out"><b>Rb87 D1 propagated RF squeezing</b>은 셀을 따라 펌프의 세기와 편광이 변하는 과정을 계산합니다.
+      <b>Velocity distribution</b>의 기본값은 <b>Maxwell thermal</b>입니다. 한 축방향 속도로 계산하려면
+      <b>Single velocity</b>를 선택하세요.</p>
     <ol>
       <li><b>Conditions → Calculation</b>에서 계산 종류를 고릅니다. <b>Atom</b>에서 해당 모드가 지원하는
         원자·전이선·온도·셀 조건을 확인하고, 검출·잡음 가정은 옆 팝오버에서 선택합니다.
-        아래에 나타나는 <b>Carrier intensity</b> 또는 <b>Local pump intensity</b>는 직접 입력합니다.
-        세 계산의 가정과 가로축은 서로 다르므로 축 이름과 단위를 먼저 확인하세요.</li>
+        아래에 나타나는 <b>Carrier intensity</b> 또는 <b>Pump intensity</b>는 직접 입력합니다.
+        계산 모드에 따라 가정과 가로축이 달라집니다.</li>
       <li><b>Conditional squeezing</b>은 같은 원자 응답에 대해 가정한 과잉 잡음 <b>n<sub>ex</sub> = 0, 1, 2</b>와
         현재값을 비교합니다. 광학 이조별 최소·최대 잡음 또는 분석 위상별 두 직교 Stokes 잡음을 봅니다.
         <b>0 dB</b>는 해당 편광 사분면의 샷 잡음입니다. n<sub>ex</sub> = 0은 과잉 확산 항을 생략한 가정이며,

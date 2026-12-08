@@ -84,6 +84,39 @@ def _replacement_gram(replacement, observables, rho):
                  - np.outer(means_rho.conj(), means_target))
 
 
+def _packed_replacement_orders(replacement, observables, rho):
+    """Both ordered reset kernels for packed parity blocks at each velocity."""
+    rate, target = replacement
+    shapes = (*observables.shape[:-3], -1)
+    readout = observables.conj().reshape(shapes).swapaxes(-1, -2)
+    means_rho = np.einsum("...ipab,...pba->...i", observables, rho)
+    means_target = np.einsum("...ipab,pba->...i", observables, target)
+    correction = (means_target[..., :, None] * means_rho.conj()[..., None, :]
+                  + means_rho[..., :, None] * means_target.conj()[..., None, :])
+    # The mean subtraction is the same in both orderings. The other terms
+    # are Tr(Uj† (rho+target) Ui) and Tr(Uj† Ui (rho+target)).
+    density = (rho + target)[..., None, :, :, :]
+    greater = (density @ observables).reshape(shapes) @ readout
+    lesser = (observables @ density).reshape(shapes) @ readout
+    return rate*(greater-correction), rate*(lesser-correction)
+
+
+def _line_coupling(atom, density):
+    wave_number = 2*np.pi * atom.frequency_hz/constants.C_LIGHT
+    return density * atom.dipole_sq * wave_number/(2*constants.EPS_0*constants.HBAR)
+
+
+def _grouped_jumps(pump_state):
+    groups = {}
+    for channel in pump_state["reservoirs"].channels:
+        groups.setdefault(channel.kind, []).append(channel.operator)
+    return tuple(groups), [np.stack(operators) for operators in groups.values()]
+
+
+def _field_readout(operators):
+    return 1j * np.asarray(_SIGNS)[:, None] * operators.swapaxes(-1, -2).reshape(4, -1)
+
+
 def psr_local_generator(pump_state, rf_hz, *, method="direct"):
     """Return M, D greater and D lesser per metre in the retarded pump frame.
 
@@ -106,14 +139,9 @@ def psr_local_generator(pump_state, rf_hz, *, method="direct"):
     density = float(pump_state["conditions"]["density_m3"])
     if not np.isfinite(density) or density < 0:
         raise ValueError("finite nonnegative isotope number density required")
-    wave_number = 2*np.pi * atom.frequency_hz/constants.C_LIGHT
-    line_coupling = density * atom.dipole_sq * wave_number/(2*constants.EPS_0*constants.HBAR)
+    line_coupling = _line_coupling(atom, density)
     rho = pump_state["rho"]
-    channels = pump_state["reservoirs"].channels
-    groups = {}
-    for channel in channels:
-        groups.setdefault(channel.kind, []).append(channel.operator)
-    jumps = [np.stack(operators) for operators in groups.values()]
+    names, jumps = _grouped_jumps(pump_state)
     replacements = ([_replacement_distribution(group) for group in jumps]
                     if method == "optimized" else [None]*len(jumps))
     shape = (len(rf.omega_rad_s), 4, 4)
@@ -158,7 +186,7 @@ def psr_local_generator(pump_state, rf_hz, *, method="direct"):
                 lesser[source, index] = line_coupling * gram(resolved).T
             completed[float(omega)] = index
     local = LocalNambuGenerator(axis, _SIGNS, PSR_NAMBU_MODES, field_drift,
-                                greater, lesser, tuple(groups))
+                                greater, lesser, names)
     if not local.audit()["passed"]:
         raise ValueError("PSR microscopic response failed the commutator or ordered diffusion check")
     return local
