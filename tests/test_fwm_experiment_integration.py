@@ -291,7 +291,7 @@ def test_focused_lab_warp_uses_exact_gains_and_separate_curve_cache(selection):
     scheme = fwm.FWMScheme()
     params = next(p.values for p in scheme.presets() if p.name == "2026-10-13 experiment")
     params = dict(params, gain_calibration_model=selection, tpd=7.123,
-                  line_strength=0.74)  # lab calibration training residual
+                  line_strength=0.74, transit_rate_khz=100.0)  # lab fit controls
     model_id = lab.CURRENT_MODEL_ID
     raw = scheme.compute(params)
     original = {key: raw[key].copy() for key in ("G_s", "G_c", "T_canonical_small_signal")}

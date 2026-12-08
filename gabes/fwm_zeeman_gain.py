@@ -14,7 +14,6 @@ from pathlib import Path
 import numpy as np
 
 from . import constants, doppler, fwm_chi_gain as propagation, fwm_zeeman_response as atom
-from .transit import rate_from_khz_over_2pi
 from . import hyperfine, observables
 from .fwm_calibration_common import (
     cached_profile_loader, calibration_axis, literature_domain, literature_features,
@@ -55,20 +54,25 @@ def profile(*, method=DEFAULT_RESPONSE_METHOD):
 def context_from_params(params):
     """Offline physical/geometry context without solving the native atom."""
     from .schemes import fwm
+    from .schemes.fwm.common import seeded_transit
+
     settings = dict(fwm.FWMScheme().defaults(), **params)
     branch = int(settings.get("branch", -1))
     residual = settings["line_strength"]
     for key in ("mode_overlap_penalty", "polarization_penalty", "zeeman_participation_penalty"):
         residual *= settings.get(key, 1.)
-    return dict(D_GHz=float(settings["opd"]), temperature_K=float(settings["temp_c"])+273.15,
+    T = float(settings["temp_c"]) + 273.15
+    w_pump = float(settings["pump_waist_um"]) * 1e-6
+    transit_rate, transit_model = seeded_transit(T, w_pump, settings.get("transit_rate_khz"))
+    return dict(D_GHz=float(settings["opd"]), temperature_K=T,
         input_pump_power_W=float(settings["pump_mw"])*1e-3,
         input_seed_power_W=float(settings["probe_uw"])*1e-6,
-        w_pump_m=float(settings["pump_waist_um"])*1e-6, w_probe_m=float(settings["probe_waist_um"])*1e-6,
+        w_pump_m=w_pump, w_probe_m=float(settings["probe_waist_um"])*1e-6,
         cell_length_m=float(settings["cell_mm"])*1e-3, pump_probe_angle_deg=float(settings["seeded_angle_deg"]),
         branch=branch, raman_center_minus_GHz=fwm.branch_center_GHz(settings["opd"], -1),
         raman_center_plus_GHz=fwm.branch_center_GHz(settings["opd"], 1),
         combined_line_strength_residual=float(residual),
-        transit_reset_rate_rad_s=rate_from_khz_over_2pi(settings.get("transit_rate_khz", 100.)))
+        transit_reset_rate_rad_s=transit_rate, transit_model=transit_model)
 
 
 def atomic_inputs(raw, velocity_step, velocity_cutoff):

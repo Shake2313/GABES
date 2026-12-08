@@ -166,7 +166,7 @@ def test_live_atomic_solver_uses_frozen_correction_and_reports_training_node_dev
                   cell_mm=context["L"]*1e3, pump_waist_um=context["w_pump"]*1e6,
                   probe_waist_um=context["w_probe"]*1e6,
                   seeded_angle_deg=context["pump_probe_angle_deg"], resolution=fwm.FIDELITY_BALANCED,
-                  line_strength=0.74)  # lab calibration training residual
+                  line_strength=0.74, transit_rate_khz=100.0)  # lab fit controls
     observed = measured.observations()
     nodes = measured.internal_delta_mhz_from_eom(observed["eom_MHz"])
     raw = scheme.compute(params)
@@ -211,10 +211,11 @@ def test_live_atomic_solver_uses_frozen_correction_and_reports_training_node_dev
         exact_corrected = dense[key][rows] * coefficient
         assert exact_diagnostic["max_relative_error"][arm] == pytest.approx(
             np.max(np.abs(exact_corrected / observed_ratio - 1)))
-    changed_raw = scheme.compute(dict(params, pump_mw=350., temp_c=118.))
+    changed_raw = scheme.compute(dict(params, pump_mw=350., temp_c=118., transit_rate_khz=None))
     changed = practical.calibrate_spectrum(changed_raw, enabled=True, selected_delta_mhz=150.)
     assert changed["applied"] and changed["context_changed"]
     assert changed["selected_point"]["available"]
+    assert "transit_reset_rate_rad_s" in changed["changed_context_inputs"]
     assert changed["nominal_node_deviation"] is None
     assert changed["source_model_differences"] == nominal["source_model_differences"]
     assert not np.allclose(changed["G_s"], calibration["G_s"])
@@ -245,7 +246,7 @@ def test_refit_recovers_all_measured_points_on_direct_ultra_source_rows(model_id
     preset = next(p.values for p in scheme.presets() if p.name == "2026-10-13 experiment")
     raw = scheme.compute(dict(preset, resolution=fwm.FIDELITY_ULTRA, velocity_measure="exact",
                               legacy_coupling_fixture=historical,
-                              line_strength=0.74))  # lab calibration training residual
+                              line_strength=0.74, transit_rate_khz=100.0))  # lab fit controls
     obs = measured.observations()
     nodes = measured.internal_delta_mhz_from_eom(obs["eom_MHz"])
     arms = practical.profile(model_id=model_id)["arms"]

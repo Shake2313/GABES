@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from gabes import constants, fwm_chi_gain as optical, fwm_zeeman_gain as model
-from gabes import hyperfine, observables
+from gabes import hyperfine, observables, transit
 from gabes.schemes import fwm
 
 
@@ -49,7 +49,8 @@ def test_offline_context_never_runs_the_native_atom(monkeypatch):
     monkeypatch.setattr(fwm, "compute_spectrum", lambda *args, **kwargs: pytest.fail("native solve unnecessary"))
     context = model.context_from_params(dict(opd=-1., temp_c=89.))
     assert context["combined_line_strength_residual"] == fwm.SEEDED_REFERENCE_RESIDUAL
-    assert context["transit_reset_rate_rad_s"] == pytest.approx(2*np.pi*100e3)
+    expected = transit.gaussian_transit_rate_s(fwm.W_PUMP, 89. + 273.15, constants.MASS_85RB)
+    assert context["transit_reset_rate_rad_s"] == pytest.approx(expected)
     assert "G_s" not in context
 
 

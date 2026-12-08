@@ -861,9 +861,10 @@ def test_beam_geometry_knobs_default_to_the_legacy_constants():
     assert raw["response_estimator"]["solved_probe_points"] == raw["probe_axis_GHz"].size
     center = fwm.branch_center_GHz(params["opd"], -1)
     res = fwm.FWM_FIDELITY[fwm.FIDELITY_FAST]
-    # Compare using the fixed waist defaults and the dense pole implementation.
+    # Hold the reset rate constant when comparing the fixed waist defaults.
     fixed_geometry = fwm.compute_spectrum(
         params["opd"], T=params["temp_c"] + 273.15,
+        transit_rate=raw["transit_reset_rate_rad_s"],
         P_pump=params["pump_mw"] * 1e-3, P_probe=params["probe_uw"] * 1e-6,
         line_strength=params["line_strength"],
         L=params["cell_mm"] * 1e-3, qe=1.0, loss_frac=0.0,
