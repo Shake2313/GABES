@@ -7,7 +7,7 @@ import pytest
 
 matplotlib.use("Agg")
 
-from gabes import schemes
+from gabes import schemes, species, transit
 from gabes.schemes import psr_rf, psr_propagated
 from gabes_ui import controls
 from gabes_ui.export import build_export_payload, collect_view_plot_payloads
@@ -136,3 +136,20 @@ def test_propagated_zero_input_and_zero_length():
     np.testing.assert_allclose(view["psr_readout"]["spectrum"]["minimum_db"], 0., atol=1e-12)
     assert raw["velocity_model"] == "thermal"
     assert raw["output_intensity_mw_cm2"] == pytest.approx(scheme.defaults()["obe_intensity_mw_cm2"])
+
+def test_default_propagation_converges_with_gaussian_transit(monkeypatch):
+    # Keep the RF endpoints and selected bin while limiting test cost.
+    monkeypatch.setattr(psr_rf, "_RF_RATIOS", np.array([.1, 1., 10.]))
+    scheme = schemes.get("psr")
+    params = dict(scheme.defaults(), calculation=psr_rf.PROPAGATED_RF_MODEL)
+    raw = scheme.compute(params)
+    expected = transit.gaussian_transit_rate_s(
+        params["pump_waist_mm"] * 1e-3, params["temp_c"] + 273.15, species.RB87.mass)
+    assert raw["velocity_model"] == "thermal"
+    assert raw["transit"]["rate_s_inverse"] == pytest.approx(expected)
+    assert raw["unavailable_reason"] is None, raw["unavailable_reason"]
+    assert raw["thermal_convergence"]["passed"]
+    assert raw["propagation_velocity_convergence"]["passed"]
+    assert raw["propagation_convergence"]["passed"]
+    assert raw["transfer_audit"]["passed"]
+    assert scheme.headless_observables(raw, params)["psr_readout"]["selected_point"]["available"]
