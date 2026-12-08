@@ -28,6 +28,7 @@ from .. import rydberg_opacity as opacity
 from ..lineshape import (MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM,
                          MIN_SUBDOPPLER_SAMPLES_PER_FWHM, level_crossing)
 from ..report import derived_table
+from ..transit import gaussian_transit_rate_s
 from .base import ExtraView, ParamSpec, Scheme
 
 MHZ = 2 * np.pi * 1e6
@@ -42,11 +43,6 @@ RF_DIPOLE_STRETCHED_EA0 = 1326.257_243_451_434_3
 # the counter-propagating geometry the static model assumes.
 COUPLING_WAVELENGTH_NM = 481.0
 
-# --- Explicit compact-model optical/transit anchors ---
-# Transit-time broadening of the 5S-40D coherence: an atom crosses the beam in
-# ~d/v_mp. This phenomenological factor is not an independently validated
-# conversion between the reported beam diameter and the measured EIT width.
-TRANSIT_FACTOR = 0.6
 # Ω_P/2π [MHz] at 6 µW / 0.15 mm. Kept as a live model/calibration input:
 # Ju Fig. 2(b)'s ~1.6 MHz point occurs at low probe power, not at 6 µW.
 # No claim that this default reproduces the full measured power dependence.
@@ -114,7 +110,7 @@ class RydbergEITScheme(Scheme):
     caption = ("85Rb cascade EIT / microwave Autler-Townes electrometry. "
                "The static optical spectrum follows the 5S-5P-40D ladder; "
                "the 37 GHz RF leg dresses 40D-39F.")
-    cache_version = "rydberg-eit-v10-adaptive-doppler-fallback"
+    cache_version = "rydberg-eit-v11-gaussian-transit"
     defaults_version = "rydberg-eit-v7-optical-detunings"
     supports_headless_observables = True
     model_comparison_parameter = "lo_rabi_mhz"
@@ -226,10 +222,9 @@ class RydbergEITScheme(Scheme):
                            "the reference power reproduces Coupling Rabi."),
             ParamSpec("beam_diameter_mm", "Beam diameter", "Cell & beams",
                       r["beam_diameter_mm"], 0.05, 1.0, 0.01, "mm",
-                      help="Model beam diameter. Sets Ω_c, Ω_P ∝ 1/d (intensity ∝ "
-                           "P/d²) AND the transit-time broadening ∝ v_thermal/d — "
-                           "a tighter beam is brighter but transit-broadens the EIT. "
-                           "The Gold source does not specify a 1/e²/FWHM convention."),
+                      help="Model 1/e² intensity diameter. Sets Ω_c, Ω_P ∝ 1/d and the "
+                           "Gaussian transit rate. The Gold source leaves the diameter "
+                           "convention unspecified."),
             ParamSpec("cell_mm", "Cell length", "Cell & beams", r["cell_mm"],
                       1.0, 100.0, 0.5, "mm", recompute=False),
             ParamSpec(
@@ -624,14 +619,10 @@ class RydbergEITScheme(Scheme):
         return state.beam_path_density_m3()
 
     def _transit_rate_mhz(self, params):
-        """Transit-time broadening of the 5S–40D coherence /2π [MHz]: an atom
-        crosses the beam in ~d/v_mp, so the coherence decays at TRANSIT_FACTOR·
-        v_mp/d. Ties the beam diameter (and temperature) to the EIT linewidth —
-        the transit-limited regime Ju et al. report."""
-        T = self._temperature_state(params).effective_vapor_temp_c + 273.15
-        d = float(params.get("beam_diameter_mm", self._REF["beam_diameter_mm"]))
-        return beam.transit_broadening_mhz(
-            T, d, mass=constants.MASS_85RB, factor=TRANSIT_FACTOR)
+        """Gaussian transit contribution to 5S–40D dephasing, γₜ/(2π) in MHz."""
+        temperature_k = self._temperature_state(params).effective_vapor_temp_c + 273.15
+        diameter_mm = float(params.get("beam_diameter_mm", self._REF["beam_diameter_mm"]))
+        return gaussian_transit_rate_s(diameter_mm * 5e-4, temperature_k, constants.MASS_85RB) / MHZ
 
     def _scan_chi(self, atom, h_of, scan, probe, vapor, *, fallback_rows=None):
         """χ̄(scan) for one dephasing configuration: the v = 0 class when `vapor` is
@@ -1752,8 +1743,8 @@ class RydbergEITScheme(Scheme):
             atom_number_participation_fraction=float(params.get(
                 "atom_participation_fraction", self._REF["atom_participation_fraction"])),
             atom_number_scope="reporting only; independent of optical opacity",
-            model_scope=("scalar four-level cascade; anchored optical Rabi/transit "
-                         "model; reference balanced at the bare two-photon resonance; no held-out "
+            model_scope=("scalar four-level cascade with anchored optical Rabi and Gaussian transit; "
+                         "reference balanced at the bare two-photon resonance; no held-out "
                          "experimental validation"),
             doppler_mode=str(params.get("doppler", self._REF["doppler"])),
             scan_axis=self._scan_axis(params),
@@ -2268,8 +2259,8 @@ class RydbergEITScheme(Scheme):
             "full time-domain waveform/lock-in simulation.\n\n"
             "Probe (780 nm) and coupling (481 nm) powers drive Ω_P, Ω_c via √(P)/d "
             "intensity scaling (anchored), and the beam diameter also sets the "
-            "transit-time broadening. The probe anchor and transit factor have not "
-            "been jointly validated against the measured power-dependent line shapes. "
+            "Gaussian transit rate for the 5S–40D coherence. Measured power-dependent "
+            "line shapes are needed to validate the probe anchor and transit model together. "
             "Doppler on averages the full residual counter-propagating velocity shifts; "
             "off is a single-class approximation. Completely positive nested diagonal "
             "collapse operators model optical/RF dephasing. Independent probe and "

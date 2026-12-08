@@ -79,7 +79,7 @@ def test_microwave_at_splitting_tracks_lo_rabi():
         plt.close(view["figure"])
         # Optical peak pulling depends on the dephasing model. Its fractional
         # size is not a universal AT-field calibration constant.
-        assert 0 < split < lo
+        assert split == pytest.approx(lo, rel=.2)
         splits.append(split)
     assert splits[1] > splits[0]
 
@@ -131,7 +131,7 @@ def test_at_heroes_prioritize_total_and_psn_sensitivity():
 def test_detuned_at_promotes_informative_center_shift():
     sc = schemes.get("rydberg_eit")
     params = sc.recommended_defaults(sc.defaults())["AT electrometry"]
-    params["mw_detuning_mhz"] = 1.0  # resolved doublet under CP dephasing
+    params["mw_detuning_mhz"] = .5
     view = sc.headless_observables(sc.compute(params), params)
     heroes = [m for m in view["metrics"] if m.get("tier") == "hero"]
     assert [m["label"] for m in heroes] == [
@@ -197,12 +197,14 @@ def test_at_center_shift_tracks_microwave_detuning():
     plt.close(on_res["figure"])
     assert abs(center0) < 0.1
 
-    pos = dict(base, mw_detuning_mhz=1.0)
+    pos = dict(base, mw_detuning_mhz=.5)
     vp = sc.observables(sc.compute(pos), pos)
+    assert vp["rydberg_readout"]["at_validity"]["status"] == "resolved"
     cp = _metric_value(vp, "AT center shift")
     plt.close(vp["figure"])
-    neg = dict(base, mw_detuning_mhz=-1.0)
+    neg = dict(base, mw_detuning_mhz=-.5)
     vn = sc.observables(sc.compute(neg), neg)
+    assert vn["rydberg_readout"]["at_validity"]["status"] == "resolved"
     cn = _metric_value(vn, "AT center shift")
     plt.close(vn["figure"])
     # In this resolved regime positive detuning shifts the centroid negative.
