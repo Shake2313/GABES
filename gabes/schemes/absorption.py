@@ -22,7 +22,7 @@ import numpy as np
 
 from .. import atoms, beam, collisions, constants, doppler, hyperfine, observables, species
 from ..constants import GAMMA, K_VEC, OMEGA_D1
-from .. import affine_doppler, core
+from .. import affine_doppler, core, transit
 from ..linear_hyperfine import rb85_d1_alpha_faddeeva
 from ..lineshape import MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM, fwhm_halfmax, level_crossing
 from ..report import derived_table
@@ -380,6 +380,10 @@ LAMBDA_JOINT_MAXWELL = "Joint Maxwell (reference)"
 LAMBDA_MAX_ANGLE_MRAD = 20.0
 
 
+GROUND_FROM_BEAM = "Beam transit"
+GROUND_MANUAL = "Manual"
+
+
 class LambdaScheme(Scheme):
     cluster = "A — Absorption"
     cache_version = "physical-units-v10-adaptive-pole-fallback"
@@ -432,7 +436,7 @@ class LambdaScheme(Scheme):
         return self.mode or str(params.get("view", "eit")).lower()
 
     def atom_conditions(self, params):
-        fields = ("species", "line", "temp_c", "cell_mm", "buffer_ground_relax_khz")
+        fields = ("species", "line", "temp_c", "cell_mm")
         return dict(fields=tuple(name for name in fields if name not in self.comparison_input_names(params)),
                     line="line")
 
@@ -452,7 +456,7 @@ class LambdaScheme(Scheme):
                      "One Λ engine — the presets set textbook values for each."))
         specs += [
             ParamSpec("lambda_compare", "Compare", "Comparison", "Coupling power",
-                      choices=("Coupling power", "Ground relaxation", "Beam angle", "Detuning map"),
+                      choices=("Coupling power", "Beam angle", "Detuning map"),
                       recompute=False,
                       help="Compare one physical control. Detuning map uses Δp × Δc; other CPT views use δ = Δp − Δc."),
             ParamSpec("species", "Atom", "Atomic", "Rb (natural)",
@@ -483,11 +487,14 @@ class LambdaScheme(Scheme):
                       help="Ω_c/2π at the reference coupling power and beam diameter. "
                            "Power and diameter sliders scale the effective Ω_c.",
                       endpoints=("weak EIT", "strong AT")),
-            ParamSpec("buffer_ground_relax_khz", "Buffer ground relaxation", "Atomic",
-                      d["gg_khz"], 0.0, 2000.0, 1.0, "kHz",
-                      help="Ground-state coherence relaxation (buffer-gas collisions); "
-                           "sets the EIT/CPT linewidth floor. Same quantity as the "
-                           "magneto buffer ground relaxation."),
+            ParamSpec("ground_relax_source", "Ground relaxation", "Atomic", GROUND_FROM_BEAM,
+                      choices=(GROUND_FROM_BEAM, GROUND_MANUAL), advanced=True, hidden=True,
+                      help="Beam transit derives the ground-coherence relaxation from the "
+                           "coupling-beam diameter and temperature. Manual is an API override."),
+            ParamSpec("buffer_ground_relax_khz", "Manual ground relaxation", "Atomic",
+                      d["gg_khz"], 0.0, 2000.0, 1.0, "kHz", advanced=True, hidden=True,
+                      help="Ground-state coherence relaxation / 2π used only when the "
+                           "source is Manual; sets the EIT/CPT linewidth floor."),
             _collision_model_spec(),
             ParamSpec("ne_pressure_torr", "Ne buffer pressure", "Cell & beams", 0.0,
                       0.0, 200.0, 1.0, "Torr", advanced=True,
@@ -574,8 +581,7 @@ class LambdaScheme(Scheme):
               if Oc_mhz is None else Oc_mhz)
         Dc = (_mkey(params, "coupling_detuning_mhz", "coupling_detuning", gamma_mhz, 0.0)
               if Dc_mhz is None else Dc_mhz)
-        gg_khz = (_mkey(params, "buffer_ground_relax_khz", "gamma_gg", gamma_mhz * 1e3,
-                        self._DEF[m]["gg_khz"])
+        gg_khz = (self._ground_relax_khz(params, medium, m)
                   if gg_khz is None else gg_khz)
         gg = gg_khz / (gamma_mhz * 1e3)
         Oc_g = Oc / gamma_mhz
@@ -597,6 +603,21 @@ class LambdaScheme(Scheme):
             offsets = np.concatenate((-wings[::-1], np.linspace(-local, local, 301), wings))
         return (Dc_g + offsets) * medium["gamma"]
 
+    def _ground_relax_khz(self, params, medium, mode):
+        """Ground-coherence relaxation / 2π in kHz.
+
+        2026-12-08 user decision: ballistic Gaussian transit of the coupling beam
+        (1/e² radius = coupling diameter / 2) instead of a free rate. Buffer-gas
+        diffusion is not yet included; transit unification is a later change.
+        """
+        if params.get("ground_relax_source", GROUND_FROM_BEAM) == GROUND_MANUAL or (
+                "gamma_gg" in params and "buffer_ground_relax_khz" not in params):
+            return _mkey(params, "buffer_ground_relax_khz", "gamma_gg",
+                         medium["gamma_mhz"] * 1e3, self._DEF[mode]["gg_khz"])
+        diameter_mm = float(params.get("coupling_diameter_mm", LAMBDA_COUPLING_DIAMETER_REF_MM))
+        rate = transit.gaussian_transit_rate_s(diameter_mm * 5e-4, medium["T"], medium["mass"])
+        return rate / KHZ
+
     def compute(self, params):
         medium = _medium_from_params(params)
         gamma = medium["gamma"]
@@ -605,8 +626,7 @@ class LambdaScheme(Scheme):
         Oc_mhz = self._coupling_rabi_from_params(
             params, gamma_mhz, self._DEF[mode]["oc_mhz"])
         Dc_mhz = _mkey(params, "coupling_detuning_mhz", "coupling_detuning", gamma_mhz, 0.0)
-        gg_khz = _mkey(params, "buffer_ground_relax_khz", "gamma_gg", gamma_mhz * 1e3,
-                       self._DEF[mode]["gg_khz"])
+        gg_khz = self._ground_relax_khz(params, medium, mode)
         angle_mrad = float(params.get("beam_angle_mrad", 0.0))
         doppler_on = params.get("doppler", "off") == "on"
         model = params.get("angled_doppler_model", LAMBDA_AUTO_DOPPLER)

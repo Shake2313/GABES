@@ -29,7 +29,7 @@ def native_dataset(mode="EIT", comparison="Coupling power", **changes):
 
 
 @pytest.mark.parametrize("mode", ["EIT", "AT", "CPT"])
-@pytest.mark.parametrize("comparison", ["Coupling power", "Ground relaxation", "Beam angle", "Detuning map"])
+@pytest.mark.parametrize("comparison", ["Coupling power", "Beam angle", "Detuning map"])
 def test_all_views_use_native_grids_transmission_depth_and_dispersion(mode, comparison):
     scheme, params, data, source = native_dataset(mode, comparison, coupling_detuning_mhz=2.3)
     key = comparison_key(params)
@@ -128,7 +128,7 @@ def test_generated_condition_grids_preserve_one_exact_nonround_anchor():
 
 def test_new_comparison_axes_use_the_shared_incremental_row_adapter():
     scheme = schemes.get("lambda")
-    for comparison, value in [("Ground relaxation", 2.5), ("Beam angle", 3.), ("Detuning map", 4.2)]:
+    for comparison, value in [("Beam angle", 3.), ("Detuning map", 4.2)]:
         params = {**scheme.defaults(), "doppler": "off", "lambda_compare": comparison}
         key = comparison_key(params)
         calls = []
@@ -165,7 +165,6 @@ render_comparison_controls(scheme,scheme.param_schema())
 render_power_inputs(scheme,scheme.param_schema())
 ''').run()
     for choice, label, canonical, value in [
-        ("Ground relaxation", "Buffer ground relaxation (kHz)", "buffer_ground_relax_khz", "2.5"),
         ("Beam angle", "Beam angle mismatch (mrad)", "beam_angle_mrad", "3.2"),
         ("Detuning map", "Coupling detuning (MHz)", "coupling_detuning_mhz", "-4.1"),
         ("Coupling power", "Coupling power (mW)", "coupling_power_mw", "1.23")]:

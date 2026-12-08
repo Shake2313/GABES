@@ -5,8 +5,9 @@ from .. import __version__
 from ..model_comparison import condition_views, sample_values
 from ..lineshape import level_crossing
 
+# Ground relaxation is derived from the coupling beam (2026-12-08), so it is no
+# longer a comparison control.
 _COMPARE_KEYS = {"Coupling power": "coupling_power_mw",
-                 "Ground relaxation": "buffer_ground_relax_khz",
                  "Beam angle": "beam_angle_mrad", "Detuning map": "coupling_detuning_mhz"}
 
 
@@ -39,9 +40,6 @@ def _conditions(scheme, params, key):
     elif key == "coupling_detuning_mhz":
         half = max(2., min(20., float(params.get("coupling_rabi_mhz", 3.))))
         values = sorted(set(np.linspace(max(spec.vmin, current-half), min(spec.vmax, current+half), 9).tolist()+[current]))
-    elif key == "buffer_ground_relax_khz":
-        values = sorted({current, *[float(np.clip(v, spec.vmin, spec.vmax))
-                                   for v in (current/4, current*4, 1., 10.)]})
     else:
         values = sorted({0., 1., 5., 10., current})
     # Uniform/log grids can round their central anchor by an ulp. Keep one

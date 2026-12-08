@@ -371,7 +371,10 @@ def test_eit_transparency():
 
 def test_cpt_subnatural_dark_resonance():
     cpt = schemes.get("cpt")
-    raw = cpt.compute(_params(cpt, doppler="off"))
+    # Textbook solver check at the former 0.005 Gamma rate; the default now
+    # derives a faster ground relaxation from 1 mm beam transit.
+    raw = cpt.compute(_params(cpt, doppler="off", ground_relax_source="Manual",
+                              buffer_ground_relax_khz=0.005 * GMHZ * 1e3))
     x, _, T, _ = _curve(raw)
     ic = int(np.argmin(np.abs(x)))
     peak, floor = T[ic], T.min()

@@ -8219,6 +8219,19 @@
       "group": "C",
       "result_change": "Coated-cell gamma_out = Gaussian transit (transit.gaussian_transit_rate_s, Haupl et al. 2025 Eq. 8) with 1/e^2 radius = beam_diameter/2: 1.53e5 s^-1 at the defaults (was 5e4), 2.29e5 s^-1 for the NMOR preset (was 5e4). Density defaults to species.number_density at the cell temperature (about 7.5e9 cm^-3 for Rb85 at 20 C, was 4.5e9). beam_diameter_mm enters the solve for coated cells via solve_param_keys.",
       "follow_up": "Manual exit rate (gamma_out_source=Manual) and manual density stay as hidden API overrides; frozen 2026-10-30 speed fixtures replay them. The buffer-cell ground_relaxation_hz manual rate is left for the transit unification."
+    },
+    {
+      "id": "lambda-derived-ground-relaxation-2026-12-08",
+      "area": "gabes/schemes/absorption.py (LambdaScheme) + lambda_comparison.py",
+      "title": "Lambda: derive ground-coherence relaxation from coupling-beam transit",
+      "problem": "buffer_ground_relax_khz (57.5 kHz for EIT/AT, 28.75 kHz for CPT, set as fractions of Gamma) was a free knob labelled as buffer-gas collisions although the default Ne pressure is zero; it actually stands for transit relaxation, which follows from the coupling-beam diameter, temperature and mass.",
+      "user_decision": "2026-12-08 KST (chat with Claude): patch Lambda so it does not use this pseudo-free variable. Transit-model unification and the coupling-Rabi change are later, separate changes.",
+      "priority": "P1",
+      "effort": "small",
+      "status": "done",
+      "group": "C",
+      "result_change": "Ground relaxation / 2pi = transit.gaussian_transit_rate_s(coupling_diameter/2, T, medium mass) / 2pi: about 76.5 kHz for the EIT default (50 C, 1 mm; was 57.5) and about 73.5 kHz for AT and CPT (25 C; were 57.5 and 28.75). CPT default contrast falls accordingly. The 'Ground relaxation' comparison axis was removed because it is no longer a control.",
+      "follow_up": "Manual rate (ground_relax_source=Manual) and legacy gamma_gg inputs stay as hidden API overrides. Buffer-gas diffusion is not included yet; a nonzero Ne pressure still uses ballistic transit until the transit unification."
     }
   ],
   "_daily_report_sync_history": [
