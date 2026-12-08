@@ -10,7 +10,8 @@ from ..psr_propagation import MODEL_ID, solve_psr_propagation
 
 _LENGTH_SETTINGS = {
     "Quick": dict(segments=1, max_segments=8, rtol=.02, max_atomic_evaluations=12000),
-    "Balanced": dict(segments=2, max_segments=32, rtol=.005, max_atomic_evaluations=30000),
+    # The nominal Gaussian waist needs about 89,000 evaluations through 32 slices.
+    "Balanced": dict(segments=2, max_segments=32, rtol=.005, max_atomic_evaluations=100000),
     "Fine": dict(segments=4, max_segments=64, rtol=.001, max_atomic_evaluations=80000),
 }
 
