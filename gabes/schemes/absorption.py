@@ -388,7 +388,7 @@ RABI_MANUAL = "Manual"
 
 class LambdaScheme(Scheme):
     cluster = "A — Absorption"
-    cache_version = "physical-units-v10-adaptive-pole-fallback"
+    cache_version = "physical-units-v11-transit-provenance"
     defaults_version = "physical-units-v3"
     supports_headless_observables = True
     model_comparison_parameter = "coupling_power_mw"
@@ -624,15 +624,19 @@ class LambdaScheme(Scheme):
             offsets = np.concatenate((-wings[::-1], np.linspace(-local, local, 301), wings))
         return (Dc_g + offsets) * medium["gamma"]
 
+    @staticmethod
+    def _uses_manual_ground_relaxation(params):
+        return (params.get("ground_relax_source", GROUND_FROM_BEAM) == GROUND_MANUAL
+                or ("gamma_gg" in params and "buffer_ground_relax_khz" not in params))
+
     def _ground_relax_khz(self, params, medium, mode):
         """Ground-coherence relaxation / 2π in kHz.
 
         2026-12-08 user decision: ballistic Gaussian transit of the coupling beam
         (1/e² radius = coupling diameter / 2) instead of a free rate. Buffer-gas
-        diffusion is not yet included; transit unification is a later change.
+        diffusion is outside this model.
         """
-        if params.get("ground_relax_source", GROUND_FROM_BEAM) == GROUND_MANUAL or (
-                "gamma_gg" in params and "buffer_ground_relax_khz" not in params):
+        if self._uses_manual_ground_relaxation(params):
             return _mkey(params, "buffer_ground_relax_khz", "gamma_gg",
                          medium["gamma_mhz"] * 1e3, self._DEF[mode]["gg_khz"])
         diameter_mm = float(params.get("coupling_diameter_mm", LAMBDA_COUPLING_DIAMETER_REF_MM))
@@ -698,6 +702,9 @@ class LambdaScheme(Scheme):
                     omega0=medium["omega0"], dipole=medium["dipole"],
                     medium_label=medium["label"], line=medium["line"],
                     coupling_rabi_mhz=Oc_mhz, buffer_ground_relax_khz=gg_khz,
+                    ground_relaxation_source=("Historical explicit rate"
+                                              if self._uses_manual_ground_relaxation(params)
+                                              else "Gaussian coupling-beam transit"),
                     coupling_power_mw=float(params.get(
                         "coupling_power_mw", LAMBDA_COUPLING_POWER_REF_MW)),
                     coupling_diameter_mm=float(params.get(
@@ -809,7 +816,8 @@ class LambdaScheme(Scheme):
             ("Beam angle mismatch", f"{raw.get('beam_angle_mrad', 0.0):.3f} mrad"),
             ("Scalar residual k / k" if "scalar_chi_bar" in raw else "Residual two-photon k / k",
              f"{raw.get('two_photon_k_ratio', 0.0):.3e}"),
-            ("Buffer ground relax / 2π", f"{raw['buffer_ground_relax_khz']:.3f} kHz"),
+            ("Ground relaxation / 2π", f"{raw['buffer_ground_relax_khz']:.3f} kHz"),
+            ("Ground relaxation model", raw.get("ground_relaxation_source", "Unrecorded")),
             ("N", f"{raw['N']:.3e} /m³"),
         ]
         readout = dict(
@@ -817,6 +825,8 @@ class LambdaScheme(Scheme):
             dispersion=np.real(xphys), center_mhz=float(center),
             coupling_rabi_mhz=float(raw["coupling_rabi_mhz"]),
             coupling_power_mw=float(raw["coupling_power_mw"]),
+            ground_relaxation_source=raw.get("ground_relaxation_source", "Unrecorded"),
+            ground_relaxation_khz=float(raw["buffer_ground_relax_khz"]),
             regime=m, experimental_visibility="not assessed",
             window=window,
         )
