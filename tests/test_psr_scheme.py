@@ -8,7 +8,7 @@ import pytest
 
 matplotlib.use("Agg")
 
-from gabes import psr as atomic_psr, schemes
+from gabes import psr as atomic_psr, schemes, species, transit
 from gabes.schemes import psr as psr_scheme
 from gabes_ui.export import build_export_payload, collect_view_plot_payloads, to_json_primitive
 
@@ -110,8 +110,25 @@ def test_psr_is_a_separate_registered_scheme_with_readout_only_navigation():
     assert readout.isdisjoint(scheme.recompute_keys())
     assert all(not specs[name].recompute for name in readout)
     assert {"isotope", "line", "intensity_mw_cm2", "temp_c", "cell_mm",
-            "relaxation_hz", "doppler", "resolution", "finite_difference_deg"}.issubset(scheme.recompute_keys())
+            "pump_waist_mm", "doppler", "resolution", "finite_difference_deg"}.issubset(scheme.recompute_keys())
     assert scheme.defaults()["excess_noise_per_od"] == 0.0
+
+
+@pytest.mark.parametrize("calculation", [
+    psr_scheme.CONDITIONAL, psr_scheme.FULL_OBE, *psr_scheme.psr_rf.RF_MODELS,
+])
+def test_transit_rate_uses_active_isotope_and_pump_waist(calculation, monkeypatch):
+    scheme = psr_scheme.PSRScheme()
+    params = parameters(calculation=calculation, isotope="Rb85", temp_c=66., pump_waist_mm=.2)
+    active_isotope = "Rb85" if calculation == psr_scheme.CONDITIONAL else "Rb87"
+    expected = transit.gaussian_transit_rate_s(.2e-3, 339.15, species.ISOTOPES[active_isotope].mass)
+    monkeypatch.setattr(scheme, "_compute_at_transit_rate",
+                        lambda p: {"received_rate": p["relaxation_hz"]})
+    raw = scheme.compute(params)
+    assert raw["received_rate"] == pytest.approx(expected)
+    assert raw["transit"]["rate_s_inverse"] == raw["received_rate"]
+    assert scheme.compute(dict(params, relaxation_hz=1000.))["received_rate"] == 1000.
+    assert "relaxation_hz" not in scheme.migrate_default_params(dict(params, relaxation_hz=1000.))
 
 
 def test_navigation_does_not_enter_atomic_compute_calls(monkeypatch, atomic_case):
