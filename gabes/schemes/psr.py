@@ -4,10 +4,12 @@ from functools import lru_cache
 
 import numpy as np
 
+from .. import species, transit
 from ..psr import compute_psr_response
 from ..psr_conventions import jones_from_angles, measurement_conventions
 from ..psr_full_obe import solve_psr_pump
 from ..psr_noise import psr_gaussian_readout
+from ..report import derived_table
 from .base import ParamSpec, Scheme
 from . import psr_rf
 
@@ -17,6 +19,8 @@ DETUNING_VIEW = "Optical detuning"
 CONDITIONAL = "Conditional squeezing"
 FULL_OBE = "Rb87 D1 steady state"
 SCAN_LIMIT_MHZ = 1500.0
+# Zhang et al., Phys. Rev. A 96, 013835 (2017), Sec. II: 100 um 1/e^2 diameter.
+PUMP_WAIST_MM = 0.05
 _ATOMIC_INPUTS = (
     "isotope", "line", "intensity_mw_cm2", "temp_c", "cell_length_m",
     "ground_relaxation_hz", "doppler", "velocity_order", "ellipticity_step_deg", "density_m3",
@@ -63,7 +67,7 @@ class PSRScheme(Scheme):
     supports_headless_observables = True
     model_comparison_parameter = "calculation"
     workspace_inputs = ("intensity_mw_cm2", "obe_intensity_mw_cm2")
-    cache_version = "psr-longitudinal-langevin-rf-v2"
+    cache_version = "psr-longitudinal-langevin-rf-v2-gaussian-transit"
 
     def atom_conditions(self, params):
         fixed = ({} if params.get("calculation", CONDITIONAL) == CONDITIONAL else
@@ -112,8 +116,10 @@ class PSRScheme(Scheme):
                       visible_if={**propagated, "prop_velocity_model": "thermal"}),
             ParamSpec("temp_c", "Temperature", "Cell", 70., 20., 150., 1., unit="°C"),
             ParamSpec("cell_mm", "Cell length", "Cell", 75., 0., 200., 1., unit="mm", visible_if=squeezing),
-            ParamSpec("relaxation_hz", "Ground-state reset rate", "Cell", 1000., 10., 100000., 10.,
-                      unit="s⁻¹", help="Isotropic transit replacement; this rate has no 2π conversion."),
+            ParamSpec("pump_waist_mm", "Pump beam waist (1/e²)", "Light", PUMP_WAIST_MM,
+                      0.01, 10.0, 0.01, unit="mm",
+                      help="Gaussian intensity radius used for the transit reset. "
+                           "Uses one radius along the cell. The default is the focus radius in Zhang et al. (2017)."),
             ParamSpec("view", "Scan axis", "Readout", PHASE_VIEW,
                       choices=(PHASE_VIEW, DETUNING_VIEW), control="required_segmented", recompute=False, visible_if=weak),
             ParamSpec("rf_view", "Scan axis", "Readout", psr_rf.RF_VIEW,
@@ -232,6 +238,9 @@ develop the PSR squeezing mechanism;
 include the atomic noise needed for a microscopic prediction.
 """
 
+    def migrate_default_params(self, params):
+        return {key: value for key, value in params.items() if key != "relaxation_hz"}
+
     def _active_atomic_params(self, params):
         active = {}
         for spec in self.param_schema():
@@ -250,6 +259,21 @@ include the atomic noise needed for a microscopic prediction.
 
     def compute(self, params):
         p = dict(self.defaults(), **params)
+        rate = p.get("relaxation_hz")
+        if rate is None:
+            isotope = p["isotope"] if p["calculation"] == CONDITIONAL else "Rb87"
+            rate = transit.gaussian_transit_rate_s(
+                float(p["pump_waist_mm"]) * 1e-3, float(p["temp_c"]) + 273.15,
+                species.ISOTOPES[isotope].mass)
+            model = "Gaussian pump-waist transit"
+        else:
+            model = "Historical explicit reset"
+        p["relaxation_hz"] = float(rate)
+        result = self._compute_at_transit_rate(p)
+        result["transit"] = dict(model=model, rate_s_inverse=float(rate))
+        return result
+
+    def _compute_at_transit_rate(self, p):
         if p["calculation"] in psr_rf.RF_MODELS:
             result = psr_rf.compute_rf(p)
             result["active_params"] = self._active_atomic_params(p)
@@ -289,6 +313,17 @@ include the atomic noise needed for a microscopic prediction.
             velocity_order=order, ellipticity_step_deg=p["finite_difference_deg"])
 
     def observables(self, raw, params, include_figures=True):
+        view = self._observables_at_transit_rate(raw, params, include_figures)
+        if "transit" in raw:
+            applied = raw["transit"]
+            view["psr_readout"]["transit"] = dict(applied)
+            view["tables"].append(derived_table([
+                ("Transit model", applied["model"]),
+                ("Transit reset", f"{applied['rate_s_inverse']:.3g} s⁻¹"),
+            ]))
+        return view
+
+    def _observables_at_transit_rate(self, raw, params, include_figures):
         if raw.get("kind") == "psr_rf":
             return psr_rf.rf_view(raw, dict(self.defaults(), **params), include_figures)
         if raw.get("kind") == "psr_full_obe":

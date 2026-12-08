@@ -16,7 +16,8 @@ from gabes_ui.export import build_export_payload, collect_view_plot_payloads
 @pytest.fixture(scope="module")
 def thermal_case():
     scheme = schemes.get("psr")
-    params = dict(scheme.defaults(), calculation=psr_rf.THERMAL_RF_MODEL,
+    # A thin cell keeps the default Gaussian reset within the uniform-pump range.
+    params = dict(scheme.defaults(), calculation=psr_rf.THERMAL_RF_MODEL, cell_mm=5.,
                   isotope="Rb85", line="D2", obe_velocity_m_s=593.,
                   obe_azimuth_deg=29., obe_ellipticity_deg=12., excess_noise_per_od=11.)
     # Keep the same RF endpoints and resonance anchors as the 25-point UI,
@@ -83,6 +84,8 @@ def test_thermal_control_visibility_and_length_detection_cache(thermal_case, mon
     def forbidden(*args, **kwargs):
         raise AssertionError("length or downstream detection must reuse integrated atomic kernels")
     monkeypatch.setattr(psr_thermal, "solve_psr_thermal", forbidden)
+    thick = scheme.compute(dict(params, cell_mm=75.))
+    assert "Uniform-pump range exceeded" in thick["unavailable_reason"]
     short = scheme.compute(dict(params, cell_mm=0.))
     assert short["thermal_convergence"]["passed"]
     vacuum = scheme.headless_observables(short, params)["psr_readout"]
