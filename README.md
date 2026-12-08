@@ -723,7 +723,7 @@ Floquet scan remains a separate diagnostic.
    residual and three unit-default lab factors multiply the physical coupling.
    Vary a lab factor when a corresponding effective-coupling measurement is available. `mode_overlap_penalty` is an
    additional unresolved transverse mode-matching penalty and is separate from
-   Ultra's normalized axial crossing-angle profile. A post-hoc Manley–Rowe cap
+   the normalized axial crossing-angle profile. A post-hoc Manley–Rowe cap
    limits runaway power but is not a self-consistent depleted three-field solve.
    Absolute gain is therefore marked unsupported, and the dB curve remains a
    mean-field Squeezing indicator because atomic Langevin diffusion is absent.
@@ -825,10 +825,9 @@ Floquet scan remains a separate diagnostic.
   broadening and thermal transit-reset dissipator depend on T and density.
   Within one such table, Δ shifts the effective-detuning axis and T sets the
   Maxwell velocity weights.
-- The seeded app evaluates the compiled `N_F=3` response and a full-scan `N_F=2`
-  comparison on every recompute. Runtime therefore depends on solver detail and
-  grid size; the result is cached, and the two-photon-detuning slider only
-  navigates that cached curve.
+- The seeded app evaluates the `N_F=3` response and checks it against `N_F=2`
+  across the scan on every recompute. It caches the result for the two-photon
+  detuning readout.
 - The compiled Floquet grid checks the exact Hermiticity/adjoint identities
   before transforming to Hermitian operator coordinates. At every symmetric
   finite cutoff, `Q_-h = R_h.conj()` and the zero-harmonic Schur complement is
@@ -836,16 +835,13 @@ Floquet scan remains a separate diagnostic.
   general two-chain fallback and full adjacent-order audit remain available.
   See [the proof and performance validation](https://github.com/Shake2313/GABES-archive/blob/pre-split-2026-11-09/docs/ultra_performance.md) before
   reintroducing a redundant negative-chain solve for numerical rigor.
-- Squeezing **Fast/Balanced** solve the same finite-Floquet atomic model and Maxwell
-  measure without a per-velocity solve, with the shared Ultra readout and no
-  empirical atomic-gain correction in current production.
-  At fixed δ the velocity enters
+- Seeded FWM in GABES and SABES uses the Fast setting by default. The focused
+  scan uses sparse Schur products when Numba is available. At fixed δ the velocity enters
   only through `−Δ_eff·S_v`, so eliminating the shift-free coordinates makes each
   response an exact partial fraction in Δ_eff; the Maxwell sum is a cheap pole sum
   (`gabes/pole_doppler.py`), and the continuous Gaussian is a closed-form Faddeeva
-  function. Fast and Balanced solve at every displayed probe detuning and check
-  each row against the compiled kernel. The two-branch full probe-scan view
-  solves every displayed detuning with poles in both tiers. See
+  function. The focused and two-branch full scans evaluate the pole response at
+  every displayed probe detuning and check each row against a direct solve. See
   `analysis/fwm_lite/DEVLOG.md`.
 - The `gabes_lab/pipelines/squeezing` scanners use the same pole engine on their own velocity
   measures (`GABES_FWM_RESPONSE=maxwell_grid` restores the per-class grid).

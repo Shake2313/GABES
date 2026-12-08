@@ -105,7 +105,7 @@ def _cached_compute(scheme_name, recompute_items, cache_version):
         return schemes.get(scheme_name).compute(dict(recompute_items))
 
 
-@st.cache_data(show_spinner=False, max_entries=64)
+@st.cache_data(show_spinner=False, max_entries=64, hash_funcs={complex: repr})
 def _cached_observables(scheme_name, raw, param_items, cache_version):
     # Matplotlib's font/mathtext/layout caches are process-global. Streamlit can
     # briefly overlap reruns when sliders are moved quickly, so serialize figure

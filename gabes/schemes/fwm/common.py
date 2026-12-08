@@ -907,10 +907,9 @@ def collisional_atom(T, density=None, *, transit_rate=None):
 # =========================================================
 WINDOW_GHZ = 0.55          # half-width of the focused probe window around (−) Raman
 TPD_LIMIT_MHZ = 500.0
-# All seeded tiers integrate the untruncated Maxwell distribution and solve
-# each detuning in both the focused and full scans. Fast and Balanced use
-# sparse Schur products for the focused scan. Ultra uses the dense reference.
-# Labels estimate the reference (deployment) environment the earlier labels used.
+# Historical tier values are retained for explicit programmatic calls. All
+# use the same pole-residue Maxwell average. Fast and Balanced enable sparse
+# Schur products in the focused scan, while Ultra uses dense Schur products.
 FIDELITY_FAST = "Fast  (~1 s)"
 FIDELITY_BALANCED = "Balanced  (~2 s)"
 FIDELITY_ULTRA = "Ultra  (slow)"
@@ -947,7 +946,7 @@ _FIDELITY_LEGACY = {
 
 
 def normalize_fidelity(value):
-    """Map old saved labels onto current user-facing fidelity labels."""
+    """Resolve a historical tier label for programmatic calls."""
     if value in FWM_FIDELITY:
         return value
     return _FIDELITY_LEGACY.get(value, FIDELITY_FAST)

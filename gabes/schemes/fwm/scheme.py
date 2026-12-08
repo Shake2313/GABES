@@ -2,7 +2,7 @@
 from .. import fwm
 from .common import (
     BIPHOTON_MODELS, BIPHOTON_MODEL_LABELS, BIPHOTON_PREDICTIVE, CS_CHANNEL_795, CS_CHANNEL_917,
-    CS_CHANNEL_LABELS, DEFAULT_BRANCH, FIDELITY_BALANCED, FIDELITY_FAST, FIDELITY_LABELS,
+    CS_CHANNEL_LABELS, DEFAULT_BRANCH, FIDELITY_BALANCED, FIDELITY_FAST,
     FWM_FIDELITY, L_CELL,
     MODE_BIPHOTON, MODE_LABELS, MODE_SEEDED, PHASE_LEGACY, PHASE_ULTRA, PRED_V_FWHM_TOL,
     PROBE_WAVELENGTH_NM, QE_DETECTOR, SEEDED_FLOQUET_ORDER, SEEDED_PHASE_ANGLE_DEG,
@@ -72,6 +72,7 @@ class FWMScheme(Scheme):
     def migrate_default_params(self, params):
         replay_flags = ("gain_closure_enabled", "legacy_gain_calibration_fixture")
         migrated = {k: v for k, v in params.items() if k not in self.retired_squeezing_controls}
+        migrated.pop("resolution", None)  # D25: saved UI settings use the default solver.
         for name in replay_flags:
             if name in migrated and not isinstance(migrated[name], bool):
                 raise ValueError(f"{name} must be true or false.")
@@ -172,8 +173,8 @@ class FWMScheme(Scheme):
                            "outside its data range and after changing operating conditions."),
             ParamSpec("exact_readout_coordinates", "Exact source coordinates", "Numerics", False,
                       control="checkbox", recompute=False, advanced=True, visible_if=seeded,
-                      help="Evaluate the atomic response at the requested detunings. All tiers use these "
-                           "coordinates in both focused squeezing views with raw or 10/13 lab gains."),
+                      help="Evaluate the atomic response at the requested detunings. The focused "
+                           "squeezing views do this automatically with raw or 10/13 lab gains."),
             ParamSpec("gain_calibration_model", "Gain calibration model",
                       "Detection & scaling", MODEL_LAB_CURRENT,
                       choices=GAIN_CALIBRATION_MODELS, recompute=False,
@@ -246,7 +247,7 @@ class FWMScheme(Scheme):
                       advanced_group="Seeded coupling factorization",
                       help="One-sided effective-coupling penalty for unresolved "
                            "transverse pump-seed mode mismatch. Unity adds no penalty. "
-                           "This is separate from Ultra's normalized axial crossing-angle "
+                           "This is separate from the normalized axial crossing-angle "
                            "profile, so do not use it to count that geometry twice."),
             ParamSpec("polarization_penalty", "Additional polarization penalty",
                       "Detection & scaling", 1.0, 0.0, 1.0, 0.01, "×",
@@ -348,12 +349,6 @@ class FWMScheme(Scheme):
                            "upper bound and auto-refines finer until the biphoton "
                            "width converges (a coarse step aliases the velocity-"
                            "class coherent sum)."),
-            ParamSpec("resolution", "Solver detail", "Numerics", FIDELITY_FAST,
-                      choices=tuple(FWM_FIDELITY.keys()), advanced=True,
-                      choice_labels=FIDELITY_LABELS, visible_if=seeded,
-                      help="All tiers use the untruncated Maxwell average at every displayed probe "
-                           "detuning. Fast and Balanced accelerate the focused scan. Ultra uses "
-                           "the dense reference solver."),
             ParamSpec("floquet_order", "Floquet order", "Numerics",
                       SEEDED_FLOQUET_ORDER, choices=(3, 4, 5), advanced=True,
                       visible_if=seeded, hidden=True,
@@ -440,7 +435,6 @@ class FWMScheme(Scheme):
                     mode_overlap_penalty=1.0,
                     polarization_penalty=1.0,
                      zeeman_participation_penalty=1.0,
-                     resolution=FIDELITY_FAST,
                      floquet_order=SEEDED_FLOQUET_ORDER,
                      seeded_angle_deg=SEEDED_PHASE_ANGLE_DEG)
 
@@ -578,7 +572,7 @@ class FWMScheme(Scheme):
 
     def _seeded_compute_inputs(self, params):
         center = branch_center_GHz(params["opd"], -1)
-        fidelity = normalize_fidelity(params["resolution"])
+        fidelity = normalize_fidelity(params.get("resolution", FIDELITY_FAST))
         res = FWM_FIDELITY[fidelity]
         wanted_seed_uw = params["probe_uw"]
         alias_seed_uw = params.get("seed_wanted_sideband_uw", wanted_seed_uw)
@@ -993,12 +987,9 @@ class FWMScheme(Scheme):
             "pump_weak_response_reference_provenance", {})
         noncollinear_reference = raw.get(
             "noncollinear_doppler_reference_provenance", {})
-        solver_detail = FIDELITY_LABELS.get(
-            raw.get("model_fidelity"), raw.get("model_fidelity", "unavailable"))
         phase_rows = ""
         if raw.get("phase_detail", PHASE_LEGACY) != PHASE_LEGACY:
             phase_rows = (
-                f"| Solver detail | {solver_detail} |\n"
                 f"| Phase model | {raw['phase_detail']} |\n"
                 f"| Pump–seed angle | {raw['pump_probe_angle_deg']:.3f}° |\n"
                 f"| Operating Δk_z | {op.get('delta_k_z', np.nan):.3e} 1/m |\n"
@@ -1812,9 +1803,7 @@ class FWMScheme(Scheme):
                            "Literature-corrected power gain" if experimental_gains and literature_gain else
                            "Calibrated pump-off-reference gain" if experimental_gains else
                            "Atomic probe gain G_s" if measured_readouts else "Seed gain G_s")
-            stored_detail = full["minus"].get("model_fidelity", "unknown")
-            title = f"Solver detail: {FIDELITY_LABELS.get(stored_detail, stored_detail)}"
-            title += f",  {_seeded_noise_caption(params)}"
+            title = _seeded_noise_caption(params)
             if experimental_gains and literature_gain:
                 literature_metadata = next(iter(experimental_gains.values()))
                 title += (",  experimental Zeeman pump + chi propagation\n" if zeeman_gain else
@@ -1844,8 +1833,7 @@ class FWMScheme(Scheme):
 
         return [ExtraView(
             key="Full probe scan (−8 to 12 GHz, slow)",
-            description="Runs both Raman branches using the selected geometry and "
-                        "solver detail.",
+            description="Runs both Raman branches using the selected geometry.",
             compute=_compute_full, render=_render_full,
             render_with_params=True,
         ), self._finite_seed_angular_view()]

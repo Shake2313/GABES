@@ -50,7 +50,6 @@ from sabes.session_export import session_json
 SESSION_PREFIX = "_sabes_"
 SETTINGS_VERSION = "sabes-apparatus-20261016-v4"
 
-FIDELITIES = (fwm.FIDELITY_FAST, fwm.FIDELITY_ULTRA)
 FWM_READOUT_KEYS = (
     "experimental_gain_calibration", "gain_calibration_model",
     "jasperse_loss_pct", "seed_classical_rin_scaled",
@@ -178,7 +177,7 @@ def _cached_solve(solve_items, cache_version):
         return scheme.compute(params)
 
 
-@st.cache_data(show_spinner=False, max_entries=64)
+@st.cache_data(show_spinner=False, max_entries=64, hash_funcs={complex: repr})
 def _cached_observables(raw, param_items, cache_version):
     scheme = fwm.FWMScheme()
     with PLOT_LOCK:
@@ -221,7 +220,6 @@ def _defaults(profile=PAPER_PROFILE):
     for index, name in enumerate(ETALON_KEYS):
         values[name] = float(base.etalon_detune_ghz[index])
     values.pop("etalon_detune_ghz", None)
-    values["resolution"] = FIDELITIES[0]
     values["instrument"] = INSTRUMENTS[0]
     values["scope_mode"] = "Scan"
     values["use_recorded_waists"] = profile == LAB_PROFILE
@@ -378,12 +376,6 @@ def _render_sidebar(host):
     error = st.session_state.get(_key("_solver_error"))
     if error:
         st.sidebar.warning(error)
-
-    st.sidebar.selectbox(
-        "Model fidelity", FIDELITIES, key=_key("resolution"),
-        help="Fast is for exploring. Ultra is the anchored path and the only one "
-             "that carries the Gaussian crossing overlap — geometry optimisation "
-             "must use it.")
 
     st.sidebar.divider()
     st.sidebar.caption(
@@ -1071,11 +1063,10 @@ def render(host=None):
     settings, detection = _current()
     calibration = _session_calibration()
     _seed_transmission_state(calibration)
-    fidelity = st.session_state[_key("resolution")]
 
     # ---- Tier A: optics ----
     result = bridge.run(settings, calibration, detection, solve=False,
-                        resolution=fidelity, **_fwm_readout_settings())
+                        **_fwm_readout_settings())
     params = result.params
 
     # ---- Tier B: the solve ----

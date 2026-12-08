@@ -45,7 +45,7 @@ def test_defaults_cover_every_control_and_land_on_the_paper_point():
     # The generator control is an offset from the hyperfine splitting, and the
     # default offset is what produces the -8 MHz operating point.
     assert defaults["eom_offset_mhz"] == pytest.approx(8.0, abs=1e-6)
-    assert defaults["resolution"] in sabes_page.FIDELITIES
+    assert "resolution" not in defaults
     # The shared etalon knob is gone; each stage carries its own.
     assert "etalon_detune_ghz" not in defaults
     for name in sabes_page.ETALON_KEYS:
@@ -232,6 +232,9 @@ def test_solve_key_holds_only_recompute_knobs():
         assert essential in keys
     for readout in ("qe_pct", "after_cell_eff_pct", "loss_pct"):
         assert readout not in keys
+    assert "resolution" not in keys
+    legacy_key = bridge.solve_key(dict(params, resolution=fwm.FIDELITY_ULTRA))
+    assert dict(legacy_key)["resolution"] == fwm.FIDELITY_ULTRA
 
 
 def test_cached_solve_key_preserves_eom_audit_metadata():

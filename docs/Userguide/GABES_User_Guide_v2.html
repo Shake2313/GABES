@@ -1194,11 +1194,11 @@ streamlit run streamlit_app.py</pre>
       2-D non-collinear Doppler는 별도의 느린 기준 계산에만 있습니다.</p>
     <p><b>Intensity-difference noise [dB]</b>는 두 빔의 강도차 잡음을 샷 노이즈에 대해
       <b>10 log₁₀(NF)</b>로 표시합니다. 0 dB는 샷 노이즈, 음수는 그보다 낮은 잡음, 양수는 높은 잡음입니다.</p>
-    <p>Fast·Balanced·Ultra 모두 <b>Exact Maxwell</b>을 사용해 속도 분포 전체를 평균합니다.
+    <p>FWM 스퀴징 계산은 <b>Exact Maxwell</b>을 사용해 속도 분포 전체를 평균합니다.
       이전에 Historical 4σ나 Passive L1으로 저장한 설정을 불러와도 스퀴징 계산에는 Exact Maxwell과 Experimental Jasperse를 적용합니다.
-      Ultra에서 집중 창의 선택 이조와 10/13 보정의 원본 이조를 직접 평가하려면
-      <b>Exact source coordinates</b>를 켭니다. Fast와 Balanced는 같은 조건에서 이를 기본으로 수행합니다.
-      다른 보정 모델은 각 모델의 좌표 표본을 사용합니다. 판독표에는 사용한 원본 좌표와 검증 범위가 표시됩니다.</p>
+      집중 스퀴징 보기에서는 선택한 이조와 10/13 보정의 원본 이조에서 응답을 직접 계산합니다.
+      다른 보정 모델에는 <b>Exact source coordinates</b>를 켜서 요청한 이조에서 응답을 계산할 수 있습니다.
+      판독표에는 사용한 원본 좌표와 검증 범위가 표시됩니다.</p>
     <p>셀 출구와 검출기에서의 잡음 수치를 구별합니다. 셀 출구 값에는 셀 밖 광학 효율과 검출기 QE를
       적용하기 전의 조건이 들어갑니다. 검출기 값에는 두 효율을 적용합니다. 결과의 판독표에서 잡음 모형의 가정과 출처를 확인할 수 있습니다.</p>
     <p><b>Experimental Jasperse</b>는 두 빔의 이득과 가정한 셀 내 공통 손실로 분포 이득·손실 모형의 잡음을 계산합니다.

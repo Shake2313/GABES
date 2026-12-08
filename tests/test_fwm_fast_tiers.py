@@ -121,16 +121,18 @@ def test_adaptive_scan_needs_fewer_rows_and_stays_on_the_exact_curve():
     assert not any("interpolated" in reason for reason in exact["claim_gate"]["reasons"])
 
 
-def test_app_tiers_use_the_pole_response_on_the_ultra_display_axis():
+def test_default_and_legacy_tiers_share_the_exact_pole_response():
     scheme = fwm.FWMScheme()
     params = scheme.defaults()
-    fast = scheme.compute(dict(params, resolution=fwm.FIDELITY_FAST))
+    fast = scheme.compute(params)
     balanced = scheme.compute(dict(params, resolution=fwm.FIDELITY_BALANCED))
+    ultra = scheme.compute(dict(params, resolution=fwm.FIDELITY_ULTRA))
     center = fwm.branch_center_GHz(params["opd"], -1)
     ultra_axis = fwm.probe_scan_axis_GHz(
         params["opd"], 401, 0, None, center - fwm.WINDOW_GHZ, center + fwm.WINDOW_GHZ,
         branches=(-1,))
-    for raw in (fast, balanced):
+    for raw, tier in zip((fast, balanced, ultra), fwm.FWM_FIDELITY):
+        assert raw["model_fidelity"] == tier
         assert raw["response_estimator"]["method"] == fwm.RESPONSE_POLE
         assert raw["response_estimator"]["solved_probe_points"] == 401
         assert raw["response_estimator"]["interpolation"] == "none"
@@ -138,6 +140,7 @@ def test_app_tiers_use_the_pole_response_on_the_ultra_display_axis():
         np.testing.assert_array_equal(raw["probe_axis_GHz"], ultra_axis)
         for key in ("G_s", "G_c", "S_dB"):
             assert np.all(np.isfinite(raw[key]))
+            assert raw[key].tobytes() == fast[key].tobytes()
         assert raw["phase_detail"] == fwm.PHASE_ULTRA
         assert raw["hardened_noise"]["absorption_model"].startswith("analytic Voigt")
         view = scheme.observables(raw, params, include_figures=False)

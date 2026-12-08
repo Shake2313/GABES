@@ -5,7 +5,7 @@ import pytest
 
 from gabes import schemes
 from gabes.schemes.base import ParamSpec
-from gabes.schemes.fwm import FWMScheme
+from gabes.schemes.fwm import FIDELITY_ULTRA, FWMScheme
 from gabes.schemes.sas import AUTO_WEAK_PROBE, LEGACY_WEAK_PROBE
 from gabes_ui.defaults_store import (
     MAX_PAYLOAD_BYTES,
@@ -71,6 +71,13 @@ def test_fwm_legacy_migration_does_not_accept_unknown_or_invalid_inputs():
         }))
     with pytest.raises(DefaultValidationError):
         parse_default(scheme, dict(record, params={"gain_closure_enabled": "false"}))
+
+
+def test_fwm_saved_settings_drop_the_legacy_solver_tier():
+    scheme = FWMScheme()
+    expected = create_default(scheme, "Older settings", {"temp_c": 101.0})
+    raw = dict(expected, params=dict(expected["params"], resolution=FIDELITY_ULTRA))
+    assert parse_default(scheme, raw) == expected
 
 
 def test_sas_weak_probe_profile_is_replay_metadata():

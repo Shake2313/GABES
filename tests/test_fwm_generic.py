@@ -473,7 +473,7 @@ def test_fwm_ui_uses_short_labels_without_changing_stored_values():
     assert specs["mode"].choice_labels[fwm.MODE_SEEDED] == "Squeezing"
     assert specs["topology"].choice_labels == fwm.TOPOLOGY_LABELS
     assert specs["biphoton_model"].choice_labels == fwm.BIPHOTON_MODEL_LABELS
-    assert specs["resolution"].choice_labels == fwm.FIDELITY_LABELS
+    assert "resolution" not in specs
     assert specs["cs_channel"].choice_labels == fwm.CS_CHANNEL_LABELS
 
     assert specs["probe_uw"].label == "Seed power"
@@ -858,11 +858,12 @@ def test_beam_geometry_knobs_default_to_the_legacy_constants():
         fwm.SEEDED_DETECTION_EFFICIENCY_PCT)
 
     raw = scheme.compute(params)
+    assert raw["model_fidelity"] == fwm.FIDELITY_FAST
     assert raw["velocity_measure"] == "exact"
     assert raw["response_estimator"]["method"] == fwm.RESPONSE_POLE
     assert raw["response_estimator"]["solved_probe_points"] == raw["probe_axis_GHz"].size
     center = fwm.branch_center_GHz(params["opd"], -1)
-    res = fwm.FWM_FIDELITY[fwm.normalize_fidelity(params["resolution"])]
+    res = fwm.FWM_FIDELITY[fwm.FIDELITY_FAST]
     # Compare using the fixed waist defaults and the dense pole implementation.
     fixed_geometry = fwm.compute_spectrum(
         params["opd"], T=params["temp_c"] + 273.15,
@@ -876,7 +877,7 @@ def test_beam_geometry_knobs_default_to_the_legacy_constants():
         velocity_cutoff=res.get("velocity_cutoff", 3.0),
         phase_detail=res["phase_detail"],
         pump_probe_angle_deg=params["seeded_angle_deg"],
-        model_fidelity=fwm.normalize_fidelity(params["resolution"]),
+        model_fidelity=fwm.FIDELITY_FAST,
         response_method=fwm.RESPONSE_POLE,
         velocity_measure="exact", branch=-1)
     for key in ("probe_axis_GHz", "G_s", "G_c", "S_dB"):
@@ -962,7 +963,7 @@ def test_full_scan_preserves_probe_gain_for_incomplete_saved_pairs(calibrated, c
         full, {"experimental_gain_calibration": calibrated})
     try:
         gain_axis, noise_axis = fig.axes
-        assert gain_axis.get_title().startswith("Solver detail: Fast")
+        assert "Solver detail" not in gain_axis.get_title()
         assert "seed RIN a = 0 /Hz" in gain_axis.get_title()
         np.testing.assert_array_equal(gain_axis.lines[0].get_ydata(), probe)
         assert ("uncalibrated" in gain_axis.lines[0].get_label()) == calibrated

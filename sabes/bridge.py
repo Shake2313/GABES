@@ -406,7 +406,8 @@ def solve_key(params, scheme=None):
     readout updates instantly.
     """
     scheme = scheme or fwm.FWMScheme()
-    keys = set(scheme.recompute_keys()) | {"mode"} | set(SOLVE_AUDIT_KEYS)
+    # Explicit legacy FWM tier overrides still affect the solver implementation.
+    keys = set(scheme.recompute_keys()) | {"mode", "resolution"} | set(SOLVE_AUDIT_KEYS)
     return tuple(sorted((k, v) for k, v in params.items() if k in keys))
 
 
