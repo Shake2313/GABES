@@ -57,7 +57,7 @@ def test_all_views_use_native_grids_transmission_depth_and_dispersion(mode, comp
 
 
 def test_at_peak_positions_are_the_existing_extractor_samples_and_spacing():
-    _, _, data, source = native_dataset("AT", coupling_rabi_mhz=15.)
+    _, _, data, source = native_dataset("AT", coupling_power_mw=1.0, coupling_diameter_mm=2.05)
     assert data["display"]["condition_axis"] == "coupling_rabi"
     for row in data["series"]:
         peaks = [m["x"] for m in row["markers"] if m["label"].startswith("Absorption peak")]
@@ -66,7 +66,8 @@ def test_at_peak_positions_are_the_existing_extractor_samples_and_spacing():
         if peaks:
             assert all(p in row["x"] for p in peaks)
             assert peaks[1]-peaks[0] == metric["numeric_value"]
-    _, _, weak, _ = native_dataset("AT", coupling_rabi_mhz=.1)
+    _, _, weak, _ = native_dataset("AT", coupling_power_mw=1.0, coupling_rabi_source="Manual",
+                                   coupling_rabi_mhz=.1)
     current = next(row for row in weak["series"] if row["parameter"]["value"] == 1.)
     assert not any(m["label"].startswith("Absorption peak") for m in current["markers"])
 

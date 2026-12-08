@@ -35,7 +35,7 @@ def compare(mode, **changes):
 @pytest.mark.parametrize("mode", ["EIT", "AT", "CPT"])
 def test_native_grids_and_existing_metric_values_are_preserved(mode, monkeypatch):
     monkeypatch.setattr(plt, "subplots", lambda *args, **kwargs: pytest.fail("Unexpected figure"))
-    scheme, params, dataset, resolved, raws = compare(mode, cell_mm=1.0, temp_c=27.)
+    scheme, params, dataset, resolved, raws = compare(mode, cell_mm=1.0, temp_c=27., coupling_power_mw=1.0)
     assert len(resolved) == (2 if mode == "CPT" else 8)
     assert params["coupling_power_mw"] not in resolved
     assert dataset["varied"]["values"][0] == .25 and dataset["varied"]["values"][-1] == 4.
@@ -60,11 +60,12 @@ def test_native_grids_and_existing_metric_values_are_preserved(mode, monkeypatch
 
 
 def test_absorption_doublet_spacing_matches_existing_peak_extractor_and_input_reference():
-    _, _, dataset, _, _ = compare("AT", coupling_rabi_mhz=15.)
+    # 1 mW at 2.05 mm gives about 15 MHz from first principles.
+    _, _, dataset, _, _ = compare("AT", coupling_power_mw=1.0, coupling_diameter_mm=2.05)
     extracted = dataset["summary"]["series"][0]["observables"]["value"]
     reference = dataset["summary"]["series"][1]["observables"]["value"]
     np.testing.assert_allclose(extracted, reference, rtol=.03, atol=.1)
-    _, _, weak, _, _ = compare("AT", coupling_rabi_mhz=.1)
+    _, _, weak, _, _ = compare("AT", coupling_power_mw=1.0, coupling_rabi_source="Manual", coupling_rabi_mhz=.1)
     curve = next(c for c in weak["series"] if c["parameter"]["value"] == 1.)
     split = next(r for r in curve["readouts"] if r["key"] == "doublet_spacing")
     assert split["value"] is None and split["status"] == "unresolved"

@@ -251,21 +251,26 @@ def test_at_splitting_equals_coupling_rabi():
     for Oc in (6.0, 8.0, 12.0):
         Oc_mhz = Oc * GMHZ
         x, alpha, _, _ = _curve(at.compute(_params(
-            at, coupling_rabi_mhz=Oc_mhz, doppler="off")))
+            at, coupling_rabi_source="Manual", coupling_rabi_mhz=Oc_mhz, doppler="off")))
         xl = x[x < 0][np.argmax(alpha[x < 0])]
         xr = x[x > 0][np.argmax(alpha[x > 0])]
         assert abs((xr - xl) / Oc_mhz - 1.0) < 0.05
 
 
 def test_lambda_coupling_power_and_diameter_scale_rabi():
+    from gabes import species
     at = schemes.get("at")
-    base = _params(at, coupling_rabi_mhz=8.0 * GMHZ, coupling_power_mw=1.0,
-                   coupling_diameter_mm=1.0, doppler="off")
-    assert abs(at.compute(base)["coupling_rabi_mhz"] - 8.0 * GMHZ) < 1e-9
-    assert abs(at.compute(dict(base, coupling_power_mw=4.0))["coupling_rabi_mhz"]
-               - 16.0 * GMHZ) < 1e-9
-    assert abs(at.compute(dict(base, coupling_diameter_mm=2.0))["coupling_rabi_mhz"]
-               - 4.0 * GMHZ) < 1e-9
+    base = _params(at, coupling_power_mw=1.0, coupling_diameter_mm=1.0, doppler="off")
+    rabi = at.compute(base)["coupling_rabi_mhz"]
+    # Same first-principles conversion as FWM: 2P/(pi w^2), Gamma*sqrt(I/2Isat).
+    expected = species.pump_rabi_from_power(
+        1.0, 0.5, 2 * np.pi * 5.75e6, iso=species.RB85, line="D1") / (2 * np.pi * 1e6)
+    assert rabi == pytest.approx(expected, rel=1e-12)
+    assert rabi == pytest.approx(30.63, abs=0.01)
+    assert at.compute(dict(base, coupling_power_mw=4.0))["coupling_rabi_mhz"] == pytest.approx(2 * rabi, rel=1e-12)
+    assert at.compute(dict(base, coupling_diameter_mm=2.0))["coupling_rabi_mhz"] == pytest.approx(rabi / 2, rel=1e-12)
+    manual = dict(base, coupling_rabi_source="Manual", coupling_rabi_mhz=8.0 * GMHZ)
+    assert at.compute(manual)["coupling_rabi_mhz"] == pytest.approx(8.0 * GMHZ, abs=1e-12)
 
 
 def test_lambda_beam_angle_mismatch_broadens_warm_eit():
@@ -419,7 +424,8 @@ def test_lambda_unresolved_features_use_status_heroes():
     assert all("nan" not in str(m["value"]).lower() for m in eit_heroes)
 
     at = sc.recommended_defaults(sc.defaults())["AT"]
-    at.update(coupling_rabi_mhz=0.1, coupling_power_mw=0.01,
+    # Former anchor 0.1 MHz scaled by sqrt(0.01)/5 -> 0.002 MHz effective.
+    at.update(coupling_rabi_source="Manual", coupling_rabi_mhz=0.002, coupling_power_mw=0.01,
               coupling_diameter_mm=5.0, doppler="off")
     at_view = sc.headless_observables(sc.compute(at), at)
     at_heroes = [m for m in at_view["metrics"] if m.get("tier") == "hero"]

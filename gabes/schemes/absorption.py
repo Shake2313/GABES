@@ -382,6 +382,8 @@ LAMBDA_MAX_ANGLE_MRAD = 20.0
 
 GROUND_FROM_BEAM = "Beam transit"
 GROUND_MANUAL = "Manual"
+RABI_FROM_BEAM = "Beam power"
+RABI_MANUAL = "Manual"
 
 
 class LambdaScheme(Scheme):
@@ -408,12 +410,15 @@ class LambdaScheme(Scheme):
     }
 
     # Per-regime defaults converted from the old Gamma-unit controls into lab units.
+    # power_mw (2026-12-08): coupling power that gives roughly the former regime
+    # anchors (3, 8, 1 Gamma) from first principles for Rb D1 at 1 mm; oc_mhz is
+    # only the manual-override default.
     _DEF = {
-        "eit": dict(oc_mhz=3.0 * GAMMA_MHZ, gg_khz=0.01 * GAMMA_MHZ * 1e3,
+        "eit": dict(oc_mhz=3.0 * GAMMA_MHZ, gg_khz=0.01 * GAMMA_MHZ * 1e3, power_mw=0.32,
                     temp=50.0, cell=15.0, dopp="on"),
-        "at":  dict(oc_mhz=8.0 * GAMMA_MHZ, gg_khz=0.01 * GAMMA_MHZ * 1e3,
+        "at":  dict(oc_mhz=8.0 * GAMMA_MHZ, gg_khz=0.01 * GAMMA_MHZ * 1e3, power_mw=2.26,
                     temp=25.0, cell=3.0, dopp="off"),
-        "cpt": dict(oc_mhz=1.0 * GAMMA_MHZ, gg_khz=0.005 * GAMMA_MHZ * 1e3,
+        "cpt": dict(oc_mhz=1.0 * GAMMA_MHZ, gg_khz=0.005 * GAMMA_MHZ * 1e3, power_mw=0.04,
                     temp=25.0, cell=3.0, dopp="off"),
     }
 
@@ -469,24 +474,24 @@ class LambdaScheme(Scheme):
             ParamSpec("coupling_detuning_mhz", "Coupling detuning", "Detunings", 0.0,
                       -80.0, 80.0, 0.1, "MHz"),
             ParamSpec("coupling_power_mw", "Coupling power", "Fields",
-                      LAMBDA_COUPLING_POWER_REF_MW, 0.01, 50.0, 0.01, "mW",
-                      help="Lab-facing coupling-field power. The effective Ω_c is "
-                           "anchored by Coupling Rabi and scales as √P/d."),
+                      d["power_mw"], 0.01, 50.0, 0.01, "mW",
+                      help="Coupling-field power. Ω_c follows from the Gaussian peak "
+                           "intensity 2P/(πw²) and Ω = Γ√(I/2I_sat), as in FWM."),
             ParamSpec("coupling_diameter_mm", "Coupling beam diameter", "Fields",
                       LAMBDA_COUPLING_DIAMETER_REF_MM, 0.05, 5.0, 0.05, "mm",
-                      help="1/e² coupling-beam diameter used for the √(P/d²) "
-                           "Rabi scaling."),
+                      help="1/e² coupling-beam diameter; sets the peak intensity and "
+                           "the transit ground relaxation."),
             ParamSpec("beam_angle_mrad", "Beam angle mismatch", "Fields",
                       0.0, 0.0, LAMBDA_MAX_ANGLE_MRAD, 0.1, "mrad", advanced=True,
                       help="Included angle between probe and coupling beams. "
                            "At 0 mrad only the optical-frequency difference "
                            "contributes to the Raman Doppler width."),
-            ParamSpec("coupling_rabi_mhz", "Coupling Rabi (anchor)", "Fields", d["oc_mhz"],
-                      0.1, 120.0, 0.1, "MHz",
-                      advanced=True,
-                      help="Ω_c/2π at the reference coupling power and beam diameter. "
-                           "Power and diameter sliders scale the effective Ω_c.",
-                      endpoints=("weak EIT", "strong AT")),
+            ParamSpec("coupling_rabi_source", "Coupling Rabi", "Fields", RABI_FROM_BEAM,
+                      choices=(RABI_FROM_BEAM, RABI_MANUAL), advanced=True, hidden=True,
+                      help="Beam power derives Ω_c from power and diameter. Manual is an API override."),
+            ParamSpec("coupling_rabi_mhz", "Manual coupling Rabi", "Fields", d["oc_mhz"],
+                      0.1, 120.0, 0.1, "MHz", advanced=True, hidden=True,
+                      help="Ω_c/2π used only when the source is Manual."),
             ParamSpec("ground_relax_source", "Ground relaxation", "Atomic", GROUND_FROM_BEAM,
                       choices=(GROUND_FROM_BEAM, GROUND_MANUAL), advanced=True, hidden=True,
                       help="Beam transit derives the ground-coherence relaxation from the "
@@ -529,7 +534,7 @@ class LambdaScheme(Scheme):
         return dict(
             view=view, coupling_detuning_mhz=0.0,
             coupling_rabi_mhz=d["oc_mhz"], buffer_ground_relax_khz=d["gg_khz"],
-            coupling_power_mw=LAMBDA_COUPLING_POWER_REF_MW,
+            coupling_power_mw=d["power_mw"],
             coupling_diameter_mm=LAMBDA_COUPLING_DIAMETER_REF_MM,
             beam_angle_mrad=0.0,
             temp_c=d["temp"], cell_mm=d["cell"], doppler=d["dopp"],
@@ -538,13 +543,29 @@ class LambdaScheme(Scheme):
 
     @staticmethod
     def _coupling_rabi_from_params(params, gamma_mhz, default_mhz):
-        anchor = _mkey(params, "coupling_rabi_mhz", "coupling_rabi",
-                       gamma_mhz, default_mhz)
+        """Ω_c/2π in MHz.
+
+        2026-12-08 user decision: the same first-principles conversion as FWM
+        (species.pump_rabi_from_power: I = 2P/(πw²), Ω = Γ√(I/2I_sat) with the
+        line's I_sat) replaces the regime anchor scaled by √P/d. A manual value
+        stays as a hidden API override; legacy Gamma-unit ``coupling_rabi``
+        inputs are treated as manual.
+        """
+        if params.get("coupling_rabi_source", RABI_FROM_BEAM) == RABI_MANUAL or (
+                "coupling_rabi" in params and "coupling_rabi_mhz" not in params):
+            return _mkey(params, "coupling_rabi_mhz", "coupling_rabi", gamma_mhz, default_mhz)
+        medium = _medium_from_params(params)
+        if medium["key"] == LAMBDA_GENERIC:
+            isotope, line = species.RB85, "D1"
+        else:
+            components = species.SPECIES.get(medium["key"], [(species.RB85, 1.0)])
+            isotope, line = max(components, key=lambda c: c[1])[0], medium["line"]
         p = float(params.get("coupling_power_mw", LAMBDA_COUPLING_POWER_REF_MW))
         d = float(params.get("coupling_diameter_mm", LAMBDA_COUPLING_DIAMETER_REF_MM))
-        return beam.anchored_rabi_mhz(
-            anchor, p, LAMBDA_COUPLING_POWER_REF_MW,
-            diameter=d, ref_diameter=LAMBDA_COUPLING_DIAMETER_REF_MM)
+        if not (np.isfinite(d) and d > 0):
+            raise ValueError("Coupling beam diameter must be positive.")
+        omega = species.pump_rabi_from_power(p, 0.5 * d, medium["gamma"], iso=isotope, line=line)
+        return float(omega) / MHZ
 
     @staticmethod
     def _wave_numbers(medium):

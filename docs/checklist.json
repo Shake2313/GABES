@@ -8246,6 +8246,19 @@
       "result_change": "⟦AI⟧ Pump chi is the Maxwell average of the static pump state used by the weak chi (seeded_response.pump_mean_susceptibility), converted by observables.chi_phys with the same coupling, and added through observables.pump_refractive_mismatch (shared with fwm_zeeman_gain). Applies to every non-legacy phase detail; legacy fixed-k and legacy_mean_field_fixture keep vacuum-only mismatch. Sim Gold defaults: dk_pump -1899 /m (Zeeman path -1881); G_s at TPD -8 MHz 1.87e4 -> 1.27 (measured 13.9). 10/13 lab: ln(G_model/G_meas) mean/rms +5.63/6.74 -> -1.07/2.39, but the model peak moves from +16.5 to -58 MHz (measured +1.7).",
       "follow_up": "⟦AI⟧ The 10/13 lab calibration (fwm_lab_gain_refit_v3) was fitted on the vacuum-only model; the live source now reports source_model_differences=['phase_mismatch'] and the UI marks 'different source settings'. A refit on the new model is a separate decision. Records fitted before the decision replay with compute_spectrum(vacuum_phase_mismatch_fixture=True). Remaining model error: the lumped model now underestimates (Sim Gold G_s 1.27 vs 13.9; SABES twin beams about 12 uW, not measurable) and the 10/13 peak sits at -58 MHz vs +1.7 MHz; next diagnosis is peak position (light shift, TPD sign, lumped vs resolved pump chi) and density. The longitudinal three-carrier reference is unchanged. Engine change used by GC: archive pin.",
       "validation": "pytest -n 4: tests/test_fwm_*.py, test_squeezing_*, test_headless_observables, test_transit_fwm_ingress, test_sabes_*, test_regression, test_agent_config: 963 passed, 1 failed (test_fwm_chi_integration::test_generic_rail_uses_actual_chi_model, Streamlit AppTest 30 s timeout under load; passes alone twice). Other FWM-touching files: 492 passed before the SABES fix. Full suite not run."
+    },
+    {
+      "id": "lambda-first-principles-coupling-rabi-2026-12-08",
+      "area": "gabes/schemes/absorption.py (LambdaScheme)",
+      "title": "Lambda: coupling Rabi from beam power by the FWM conversion",
+      "problem": "Lambda scaled a regime anchor (3, 8 and 1 Gamma at the same 1 mW, 1 mm) by sqrt(P)/d, so the regime label, not the power, set Omega_c. FWM already converts power to Rabi from first principles.",
+      "user_decision": "2026-12-08 KST (chat with Claude): change the coupling Rabi in non-FWM schemes to the FWM conversion. Transit-model unification is a later, separate change.",
+      "priority": "P1",
+      "effort": "small",
+      "status": "done",
+      "group": "C",
+      "result_change": "Omega_c = species.pump_rabi_from_power(P, d/2, Gamma, iso, line) (I = 2P/(pi w^2), Omega = Gamma sqrt(I/2 I_sat), line-specific I_sat): 30.6 MHz at 1 mW, 1 mm for Rb D1. Regime default powers became 0.32, 2.26 and 0.04 mW (Omega_c/2pi 17.3, 46.0, 6.1 MHz; former anchors 17.25, 46.0, 5.75 MHz). Any non-default power or diameter now gives a different Omega_c than before, and species and line now change Omega_c through Gamma and I_sat.",
+      "follow_up": "Manual Rabi (coupling_rabi_source=Manual) and legacy Gamma-unit coupling_rabi inputs stay as hidden API overrides. Rydberg keeps its anchored coupling and probe Rabi: its coupling drives a Rydberg transition whose dipole is not a D-line I_sat, so the FWM conversion does not apply without a Rydberg radial matrix element."
     }
   ],
   "_daily_report_sync_history": [
