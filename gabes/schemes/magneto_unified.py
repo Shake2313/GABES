@@ -586,7 +586,9 @@ class UnifiedMagnetoScheme(Scheme):
         if raw.get("single_region_transit"):
             rows.append(("Gaussian transit reset", f"{conditions['ground_relaxation_hz']:.3g} s⁻¹"))
         elif raw["cell_type"] == PARAFFIN:
-            rows.append(("Light-region exit rate", f"{conditions['gamma_out_hz']:.3g} s⁻¹"))
+            model = ("Historical explicit rate" if p["gamma_out_source"] == EXIT_MANUAL
+                     else "Gaussian beam transit")
+            rows.append(("Light-region exit rate", f"{conditions['gamma_out_hz']:.3g} s⁻¹ · {model}"))
         if collision_report is not None:
             rows.extend([
                 ("Ne optical reference", collision_report["status"]),

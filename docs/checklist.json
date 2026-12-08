@@ -7503,6 +7503,7 @@
         "psr": "⟦AI⟧ PSR 70 °C, 기본 반경 50 µm에서 1,000 → 4.91×10⁶ s⁻¹. 문헌 초점 크기를 일정 반경으로 쓰는 예시다. 기본 선택점의 균일 펌프 근사 적용 상태를 유지한다.",
         "magneto": "⟦AI⟧ Magneto Hanle 프리셋 25 °C, 직경 2 mm, Ne 0 Torr에서 20,000 → 228,899 s⁻¹. 코팅 셀 Gaussian 출구율과 Λ의 기존 Gaussian 결맞음 감쇠는 유지한다."
       },
+      "validation": "⟦AI⟧ 통합 작업트리에서 전체 pytest 3428 통과, 1 건너뜀. 초기 실패 11건과 준비 오류 3건은 이전 OD 피팅 설정 및 PSR 균일 펌프 적용 범위를 전제로 한 테스트였다. 수정 뒤 OD 관련 137건 직렬·병렬 통과, PSR·Magneto 57건과 Lambda 41건 통과. 보호된 FWM 스냅샷 검증 통과. Claude 세션의 FWM·PSR 변경과 통합한 뒤 영향 범위를 다시 확인한다.",
       "related_items": ["shared-transit-time-model", "field-history-fast-across-schemes", "buffer-gas-transit-diffusion-extension"]
     },
     {
