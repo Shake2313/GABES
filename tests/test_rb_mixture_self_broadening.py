@@ -14,7 +14,8 @@ from gabes.schemes.sas import OD_MODEL_KEY, OD_MODELS_D2SB, RATE_MODEL_V3, SASSc
 def test_uniform_mixture_has_pure_elemental_widths_and_partial_absorber_counts(line, fraction):
     scheme = SASScheme()
     p = dict(scheme.defaults(), species="Rb (natural)", line=line, temp_c=150., cell_mm=2.,
-             scan_points=101, pump_power_mw=0., rb_composition="Custom", rb85_fraction=fraction)
+             scan_points=101, pump_power_mw=0., rb_composition="Custom", rb85_fraction=fraction,
+             od_transit_model="fixed")
     c = ODConditions.from_params(p)
     offsets = np.linspace(-4e9, 5e9, 201)
     # Single-isotope controls keep the original elementary response on the same frequency axis.
@@ -64,7 +65,8 @@ def test_measured_uniform_collision_partners_and_segmented_legacy_limit():
 ])
 def test_pumped_and_finite_mixtures_select_new_widths_only_for_the_new_set(changes, model):
     scheme = SASScheme()
-    p = dict(scheme.defaults(), temp_c=110., line="D2", cell_mm=12.5, scan_points=101, pump_power_mw=0.)
+    p = dict(scheme.defaults(), temp_c=110., line="D2", cell_mm=12.5, scan_points=101,
+             pump_power_mw=0., od_transit_model="fixed")
     p.update(changes)
     raw = scheme.compute(p)
     previous = scheme.compute(dict(p, od_model=OD_MODELS_D2SB))

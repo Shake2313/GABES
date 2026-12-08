@@ -247,13 +247,12 @@ class ODConditions:
 
         ``od_model`` holds a model set ("pre_d20", "d20", "d20_d2sb", "d20_ntotal") or an explicit model
         ID; the SAS scheme resolves it, so the evaluator and the plot agree.
-        Without the key the pre-D20 choice applies, so older settings replay,
-        exactly as in the SAS solve; the defaults merged below must not add it.
+        Missing model and transit settings continue to replay the old SAS defaults.
         """
-        missing_model = MODEL_KEY not in params
+        missing = {MODEL_KEY, OD_TRANSIT_KEY} - params.keys()
         params = {**SASScheme().defaults(), **od_fit_conditions(params)}
-        if missing_model:
-            params.pop(MODEL_KEY, None)
+        for key in missing:
+            params.pop(key)
         if params.get("species") not in species.SPECIES_ORDER:
             raise ODUnsupportedError("Choose a resolved Rb or Cs medium.")
         if params.get("cell_propagation", "Uniform") != "Uniform":
@@ -314,6 +313,7 @@ class ODConditions:
             ne_pressure_torr=self.ne_pressure_torr, paraffin_coated=self.paraffin_coated,
             cs_self_broadening_reference=self.cs_self_broadening_reference,
             cell_propagation="Uniform",
+            od_transit_model="fixed",
         )
         if self.optical_collision_model is not None:
             params["optical_collision_model"] = self.optical_collision_model

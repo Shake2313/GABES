@@ -11,7 +11,8 @@ from gabes.core import blas_single_thread
 from gabes.model_comparison import comparison_values, sample_values, same_grid
 from gabes.schemes.sas import (
     AUTO_WEAK_PROBE, BALLISTIC_FAST, BALLISTIC_FAST_TRANSIT, EXACT_WEAK_PROBE, FIELD_HISTORY_REFERENCE, FIELD_HISTORY_TRANSIT, GENERIC,
-    LEGACY_WEAK_PROBE, PUMPED_MAXWELL, RATE_MODEL_V3, RB_COMPOSITION_CUSTOM, RB_HISTORY_FAST, TWO_LEVEL_MODEL_V3,
+    GAUSSIAN_TRANSIT_NTOTAL_MODEL, LEGACY_WEAK_PROBE, PUMPED_MAXWELL, RB_COMPOSITION_CUSTOM,
+    RB_HISTORY_FAST, TWO_LEVEL_MODEL_V3,
 )
 
 
@@ -93,7 +94,7 @@ def test_mixed_rb_composition_isotope_absence_and_native_reference_do_not_confla
 def test_explicit_exact_mixed_comparison_uses_same_legacy_grid_for_both_curves():
     profile = EXACT_WEAK_PROBE
     conditions = dict(line="D2", temp_c=90., cell_mm=12.5, probe_power_uw=0.,
-                      scan_points=401, pump_power_mw=.01)
+                      scan_points=401, pump_power_mw=.01, od_transit_model="fixed")
     expected, _, _ = _compare(**conditions, weak_probe_profile=LEGACY_WEAK_PROBE)
     actual, solves, _ = _compare(**conditions, weak_probe_profile=profile)
     assert solves == [0.]
@@ -161,12 +162,14 @@ def test_automatic_pump_comparison_shares_exact_background_and_reuses_zero():
     rows = {row["power_mw"]: row for row in sweep["series"]}
     assert list(rows) == powers
     off = rows[0.]
+    assert off["transit_rate_model"] == "Gaussian probe beam"
     assert off["weak_probe_profile"]["applied"] == EXACT_WEAK_PROBE
     np.testing.assert_array_equal(off["transmission"], view["optical_readout"]["transmission"])
     assert rows[tiny]["weak_probe_profile"]["applied"] == EXACT_WEAK_PROBE
     np.testing.assert_array_equal(rows[tiny]["transmission"], off["transmission"])
     for pump in (0.01, 1e-10, .5):
         assert rows[pump]["weak_probe_profile"]["applied"] == PUMPED_MAXWELL
+        assert rows[pump]["transit_rate_model"] == "Gaussian pump beam"
         np.testing.assert_array_equal(
             rows[pump]["delta"], np.asarray(rows[pump]["transmission"]) - off["transmission"])
     assert np.max(np.abs(rows[1e-10]["delta"])) < 1e-6
@@ -213,7 +216,7 @@ def test_native_depth_survives_underflow_and_carries_finite_probe_scope():
     assert finite["varied"]["values"] == [0., .83]
     assert all(c["effective"] for c in finite["series"])
     off, on = finite["series"]
-    assert (off["probe_model"], on["probe_model"]) == (RATE_MODEL_V3, TWO_LEVEL_MODEL_V3)
+    assert (off["probe_model"], on["probe_model"]) == (GAUSSIAN_TRANSIT_NTOTAL_MODEL, TWO_LEVEL_MODEL_V3)
     assert np.max(np.abs(np.subtract(off["od0"], off["optical_depth"]))) > 1e-6
     assert np.max(np.abs(np.subtract(on["od0"], off["od0"]))) > 1e-6
     np.testing.assert_array_equal(on["od0"], current["optical_readout"]["od0"])

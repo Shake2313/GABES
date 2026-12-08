@@ -201,7 +201,17 @@ def test_fit_picker_filters_unavailable_estimates_as_conditions_change(workspace
     base = [spec[0] for spec in PARAMETERS.values()]
     fraction = CANDIDATE_PARAMETERS["rb85_fraction"][0]
     power = CANDIDATE_PARAMETERS["probe_power_uw"][0]
+    assert picker().options == base
+    app.session_state["sas__od_transit_model"] = "fixed"
+    app.run()
     assert picker().options == [*base, fraction, power]
+    picker().set_value(["offset_mhz", "rb85_fraction", "probe_power_uw"]).run()
+    app.session_state["sas__od_transit_model"] = "auto"
+    app.run()
+    assert picker().options == base and picker().value == ["offset_mhz"]
+
+    app.session_state["sas__od_transit_model"] = "fixed"
+    app.run()
     picker().set_value(["offset_mhz", "rb85_fraction", "probe_power_uw"]).run()
     app.selectbox(key="conditions-sas-line").select("D1").run()
     assert picker().options == [*base, fraction]
@@ -213,7 +223,7 @@ def test_fit_picker_filters_unavailable_estimates_as_conditions_change(workspace
 @pytest.mark.parametrize("at_bound", [False, True], ids=["joint-fit", "power-upper-bound"])
 def test_probe_intensity_and_custom_mixture_apply_only_after_identifiable_fit(workspace, monkeypatch, at_bound):
     from gabes import od_spectrum_fit as od
-    # The default set (d20_ntotal) fits with its rate model.
+    # The historical fixed-transit model carries the candidate identifiability test.
     from gabes.schemes.sas import SASScheme, RATE_MODEL_V3 as RATE_MODEL
     from gabes_ui.export import build_export_payload
 
@@ -236,6 +246,7 @@ def test_probe_intensity_and_custom_mixture_apply_only_after_identifiable_fit(wo
         app.session_state["sas__"+key] = truth[key]
     app.session_state["sas__probe_power_uw"] = 15.
     app.session_state["sas__rb85_fraction"] = initial_fraction
+    app.session_state["sas__od_transit_model"] = "fixed"
     app.run()
     app.button(key="sas_open_precise").click().run()
     keys = ["probe_power_uw"] if at_bound else ["probe_power_uw", "rb85_fraction"]
@@ -337,6 +348,7 @@ def test_running_fit_is_cancelled_without_publishing_a_partial_result(workspace,
 
     monkeypatch.setattr(od, "fit_od_spectrum", controlled_fit)
     app, exports, _, _ = workspace
+    app.session_state["sas__od_transit_model"] = "fixed"
     app.session_state["sas__probe_power_uw"] = 15.
     app.run()
     app.button(key="sas_open_precise").click().run()
@@ -628,7 +640,7 @@ def test_autood_source_metadata_does_not_override_the_active_gabes_model(workspa
     assert not app.error and not app.exception
     payload = exports[-1]["comparison_payload"]
     assert payload["input_metadata"]["model"] == "weak_probe_legacy"
-    assert payload["model"]["model_id"] == "od_weak_exact_voigt_transit_v3"
+    assert payload["model"]["model_id"] == "od_finite_rb_mf_gaussian_transit_v2"
     assert "experiment_frequency_reference" not in payload["model"]
 
 
@@ -652,8 +664,7 @@ def test_unusable_recorded_model_can_be_replaced_on_the_same_route(workspace, mo
     app.run()
     assert not app.error and not app.exception
     model = exports[-1]["comparison_payload"]["model"]
-    expected = "od_finite_rb_mf_rate_v3" if power else "od_weak_exact_voigt_transit_v3"
-    assert model["model_id"] == expected
+    assert model["model_id"] == "od_finite_rb_mf_gaussian_transit_v2"
 
 
 def test_history_bridge_refreshes_each_traversal_once_and_detaches(tmp_path):

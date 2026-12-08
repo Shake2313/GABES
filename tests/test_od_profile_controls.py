@@ -14,7 +14,7 @@ def _condition_table():
     params = dict(schemes.get("sas").defaults(), pump_power_mw=0., line="D2",
                   species=st.session_state.get("species", "Rb (natural)"),
                   rb_composition="Custom", probe_power_uw=20., probe_waist_mm=1.5,
-                  rb85_fraction=.7217)
+                  rb85_fraction=.7217, od_transit_model="fixed")
     preview, bounds = _condition_rows(st, params, st.session_state.setdefault("settings", {}))
     st.session_state["preview"] = preview
     st.session_state["bounds"] = bounds

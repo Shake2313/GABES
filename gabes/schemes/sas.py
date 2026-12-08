@@ -47,7 +47,7 @@ from .. import core
 from ..lineshape import (MIN_SUBDOPPLER_SAMPLES_PER_FWHM, subdoppler_feature,
                          subdoppler_refinement)
 from ..optical_pumping import steady_populations as _pump_pops
-from ..transit import rate_from_khz_over_2pi
+from ..transit import gaussian_transit_rate_s, rate_from_khz_over_2pi
 from ..report import derived_table
 from ..rydberg_experiment import effective_atom_number
 from .base import ExtraView, ParamSpec, Scheme
@@ -130,6 +130,7 @@ RB_MIXTURE_HISTORY_MODELS = (*RB_HISTORY_MODELS, FIELD_HISTORY_REFERENCE)
 BALLISTIC_FIDELITIES.update({RB_HISTORY_REFERENCE: "reference", RB_HISTORY_FAST_V1: "rb_fast_v1",
                              RB_HISTORY_FAST: "fast", FIELD_HISTORY_REFERENCE: "reference"})
 OD_TRANSIT_KEY = "od_transit_model"
+AUTO_TRANSIT = "auto"
 GAUSSIAN_TRANSIT = "gaussian_fwhm"
 RATE_MODELS = (RATE_MODEL, RATE_MODEL_V2, RATE_MODEL_V3, *GAUSSIAN_TRANSIT_MODELS)
 _EXPLICIT_OD_MODELS = {
@@ -169,8 +170,8 @@ def _temperatures(params):
     density n = n_sat(T_cold)·T_cold/T_Doppler that sets the absorption scale
     and the self-broadening (vapor_cell.cold_spot_limited_density). It follows
     the cell temperature unless ``constrain_doppler_temp`` is released.
-    Buffer-gas broadening is pressure-only here (no temperature enters), and the
-    transit rate stays a user knob; see `collisional-coefficient-provenance-and-
+    Buffer-gas broadening is pressure-only here (no temperature enters);
+    see `collisional-coefficient-provenance-and-
     pressure-shift` in docs/checklist.json.
 
     A params dict from before these knobs existed stays tied, so legacy calls
@@ -215,6 +216,25 @@ def _species_path_densities(isotope, cold_k, path_k, fraction, *, total_rb=False
 def _pump_is_driven(power_mw):
     # Match the mW-to-watts conversion before the Rabi calculation.
     return float(power_mw) * 1e-3 > 0.0
+
+
+def _automatic_transit(params):
+    # Explicit OD IDs and older sets retain their recorded transit contracts.
+    return (params.get(OD_TRANSIT_KEY) == AUTO_TRANSIT
+            and params.get(OD_MODEL_KEY, OD_MODELS_PRE_D20) in (None, OD_MODELS_DEFAULT))
+
+
+def _uses_pump_transit(params):
+    return (_automatic_transit(params) and _pump_is_driven(params.get("pump_power_mw", 0.0))
+            and float(params.get("ne_pressure_torr", 0.0)) == 0.0)
+
+
+def _beam_transit_rate_s(params, temperature_k, isotope, *, geometry):
+    if geometry:
+        waist_key = "waist_mm" if _pump_is_driven(params["pump_power_mw"]) else "probe_waist_mm"
+        return gaussian_transit_rate_s(float(params.get(waist_key, 1.0)) * 1e-3,
+                                       temperature_k, isotope.mass)
+    return rate_from_khz_over_2pi(float(params.get("transit_khz", 100.0)))
 
 
 def _weak_probe_profile(params):
@@ -280,7 +300,13 @@ def _od_model_setting(params, *, driven=None):
         transit = params.get(OD_TRANSIT_KEY, "fixed")
         if transit == "fixed":
             return value, None
-        if isinstance(transit, str) and transit in BALLISTIC_MODELS:
+        if transit == AUTO_TRANSIT:
+            if (driven or not _automatic_transit(params)
+                    or params.get("weak_probe_profile") == LEGACY_WEAK_PROBE
+                    or _rate_scope_reason(params, geometry=True)):
+                return value, None
+            model = _versioned_model(value, GAUSSIAN_TRANSIT_D20_MODEL, GAUSSIAN_TRANSIT_MODEL)
+        elif isinstance(transit, str) and transit in BALLISTIC_MODELS:
             model = BALLISTIC_MODELS[transit]
             if transit in (BALLISTIC_TRANSIT, BALLISTIC_FAST_TRANSIT):
                 # Older automatic selectors produced a spectrum only on pure 85Rb D1,
@@ -537,7 +563,7 @@ class SASScheme(Scheme):
     name = "sas"
     cluster = "A — Absorption"
     title = "Absorption spectroscopy (OD / SAS)"
-    cache_version = "22"           # Fast v2 uses the reference trajectory table
+    cache_version = "23"           # Beam geometry sets the default transit rate
     defaults_version = "5"         # µW probe control + expanded visibility
     supports_headless_observables = True
     model_comparison_parameter = "pump_power_mw"
@@ -666,22 +692,9 @@ class SASScheme(Scheme):
                            "the 1 mm waist used here. The model holds this waist "
                            "constant through the cell and assumes full output-beam "
                            "collection; check the Rayleigh range for small waists."),
-            ParamSpec(OD_TRANSIT_KEY, "Pump-off OD transit", "Atomic", "fixed",
-                      choices=("fixed", GAUSSIAN_TRANSIT, *BALLISTIC_MODELS),
-                      choice_labels={"fixed": "Fixed rate", GAUSSIAN_TRANSIT: "Gaussian beam (experimental)",
-                                     BALLISTIC_TRANSIT: "Beam-crossing history (reference)",
-                                     BALLISTIC_FAST_TRANSIT: "Beam-crossing history (Fast)",
-                                     FIELD_HISTORY_TRANSIT: "Beam-crossing history (static field)"},
-                      advanced=True,
-                      help="Turning on the pump uses the SAS transit relaxation rate for both comparison curves. "
-                           "Returning to zero pump restores the selected OD model. "
-                           "Gaussian beam estimates the replacement rate from the probe radius and kinetic "
-                           "temperature in uniform, uncoated, buffer-free Rb. Beam-crossing history follows "
-                           "each Rb isotope through a linearly polarized probe at zero field. "
-                           "The static-field option accepts a Jones polarization. "
-                           "The precomputed Fast table covers pure ⁸⁵Rb D1 at a 0.530 mm radius, 95–107 °C, up to 160 µW "
-                           "and a cell up to 12.5 mm long. Other histories use direct trajectories. The zero-field D2 "
-                           "history uses a population approximation; static-field D2 retains coherences."),
+            ParamSpec(OD_TRANSIT_KEY, "OD transit model", "Atomic", AUTO_TRANSIT,
+                      choices=(AUTO_TRANSIT, "fixed", GAUSSIAN_TRANSIT, *BALLISTIC_MODELS),
+                      hidden=True),
             *(ParamSpec(key, label, "Atomic", 0.0, low, high, step, unit,
                         advanced=True, help=help_text,
                         visible_if={OD_TRANSIT_KEY: FIELD_HISTORY_TRANSIT, "pump_power_mw": 0.0})
@@ -698,11 +711,7 @@ class SASScheme(Scheme):
                    "0° is linear, ±45° is circular. Positive ε gives positive S₃ = 2 Im(Eₓ* Eᵧ)."),
               )),
             ParamSpec("transit_khz", "Transit relaxation γ_t/2π", "Atomic", 100.0,
-                      5.0, 2000.0, 5.0, "kHz", advanced=True,
-                      help="Atoms leaving/entering the beam relax toward the thermal "
-                      "ground state — regularises hyperfine pumping. Smaller γ_t → "
-                      "stronger inverted crossovers. The experimental Gaussian OD model derives "
-                      "this rate from beam radius and kinetic temperature instead."),
+                      5.0, 2000.0, 5.0, "kHz", hidden=True),
             ParamSpec("line_strength", "Line-strength factor", "Detection & scaling", 1.0,
                       0.01, 2.0, 0.01, "", advanced=True, hidden=True, recompute=False,
                       help="Scale the optical readout, including absorption used in propagation. "
@@ -937,7 +946,8 @@ class SASScheme(Scheme):
     def migrate_default_params(self, params):
         # Saved snapshots without a profile predate the Exact Voigt default;
         # snapshots without an OD model predate the D20 model choices.
-        migrated = {"weak_probe_profile": LEGACY_WEAK_PROBE, OD_MODEL_KEY: OD_MODELS_PRE_D20, **params}
+        migrated = {"weak_probe_profile": LEGACY_WEAK_PROBE, OD_MODEL_KEY: OD_MODELS_PRE_D20,
+                    OD_TRANSIT_KEY: "fixed", **params}
         if migrated[OD_MODEL_KEY] == FIELD_HISTORY_REFERENCE:
             migrated[OD_TRANSIT_KEY] = FIELD_HISTORY_TRANSIT
         return migrated
@@ -961,6 +971,8 @@ class SASScheme(Scheme):
             model = _od_model_setting(params)[1]
         except ODModelSettingError:
             model = None
+        if model in GAUSSIAN_TRANSIT_MODELS or _uses_pump_transit(params):
+            keys = tuple(key for key in keys if key != "transit_khz")
         keys = tuple(key for key in keys if key not in FIELD_HISTORY_KEYS
                      or (model == FIELD_HISTORY_REFERENCE and key in params))
         if params.get("cell_propagation", "Uniform") == sas_axial.SEGMENTED:
@@ -996,7 +1008,9 @@ class SASScheme(Scheme):
             if cs_reference:
                 response = partial(response, cs_axial_reference=True)
             raw = sas_axial.compute(params, uniform=self._compute_species, components=components,
-                                    reference=reference, response=response)
+                                    reference=reference, response=response,
+                                    transit_rate=partial(_beam_transit_rate_s, params,
+                                                         geometry=_uses_pump_transit(params)))
             if cs_reference:
                 density = raw["axial_cell"]["density_m3"][reference.name]
                 raw["axial_cell"]["cs_self_fwhm_rad_s"] = (
@@ -1055,7 +1069,6 @@ class SASScheme(Scheme):
         model_set, explicit_model = _od_model_setting(params)
         use_history = explicit_model in BALLISTIC_FIDELITIES
         field_history = explicit_model == FIELD_HISTORY_REFERENCE
-        gt = 0.0 if use_history else rate_from_khz_over_2pi(params["transit_khz"])
         power, waist = params["pump_power_mw"], params["waist_mm"]
         probe_supported = (
             params["species"] in species.SPECIES_ORDER
@@ -1106,12 +1119,11 @@ class SASScheme(Scheme):
 
         built, omega_all = [], []
         dopp_fwhm, gamma_max, gamma_scan_max = 0.0, 0.0, 0.0
-        geometry_rates = None
-        if pump_free_model in GAUSSIAN_TRANSIT_MODELS:
-            from ..od_model import ODConditions
-            geometry_rates = ODConditions.from_params(params).transit_rates_s()
+        geometry = pump_free_model in GAUSSIAN_TRANSIT_MODELS or _uses_pump_transit(params)
+        transit_rates = {iso.name: 0.0 if use_history else _beam_transit_rate_s(
+            params, T_doppler, iso, geometry=geometry) for iso, _ in comps}
         for iso, weight in comps:
-            transit = gt if geometry_rates is None else geometry_rates[iso.name]
+            transit = transit_rates[iso.name]
             man = species.build_manifold(
                 iso, line, transit_rate=0.0 if paraffin_memory else transit)
             offset = 2 * np.pi * (man.nu0 - nu_ref)
@@ -1152,7 +1164,7 @@ class SASScheme(Scheme):
                               pump_atom=pump_atom, gamma_eff=gamma_eff, transit_rate=transit,
                               paraffin_memory=paraffin_memory,
                               pumped_maxwell=pumped_maxwell,
-                              probe_transit_hwhm=gt if pumped_transit else 0.0,
+                              probe_transit_hwhm=transit if pumped_transit else 0.0,
                               probe_saturation_max=probe_s0))
             omega_all.append(man.omega + offset)
         omega_all = np.concatenate(omega_all)
@@ -1181,7 +1193,7 @@ class SASScheme(Scheme):
                 pass   # the selected model supplies the weak-probe response below
             elif use_history or exact_weak_probe or transit_weak:
                 # U1: the transit rate adds gamma_t to the optical HWHM.
-                width = b["gamma_eff"] + 2.0 * gt if transit_weak else b["gamma_eff"]
+                width = b["gamma_eff"] + 2.0 * b["transit_rate"] if transit_weak else b["gamma_eff"]
                 component_alpha, component_chi_real = linear_hyperfine.species_complex_voigt(
                     scan, man, b["N"], T_doppler, width, offset=off)
             else:
@@ -1332,8 +1344,9 @@ class SASScheme(Scheme):
                              t1_reference_isotope="87Rb",
                              t1_reference_temperature_k=300.0,
                              t1_reference_doi="10.1063/1.4729925",
-                             assumed_cycle_rate_s_1=gt if paraffin_memory else None,
-                             cycle_rate_source="beam exchange uses the configured transit rate",
+                             assumed_cycle_rate_s_1=(next(iter(transit_rates.values()))
+                                                     if paraffin_memory else None),
+                             cycle_rate_source="Gaussian pump beam" if geometry else "Fixed-rate model",
                              calibration_status="semi-quantitative; cell specific T1 and geometry uncalibrated",
                              optical_throughput_loss_applied=False)
                         if paraffin_coated else None),
@@ -1346,8 +1359,10 @@ class SASScheme(Scheme):
                 result["field_history"] = dict(conditions=conditions.recorded_conditions(),
                                                offsets_hz=history.offsets_hz, transmission=history.transmission,
                                                od0=history.od0)
-        if geometry_rates is not None:
-            result["transit_rates_s"] = geometry_rates
+        if geometry or (_automatic_transit(params) and _pump_is_driven(power)):
+            result["transit_rates_s"] = transit_rates
+            result["transit_rate_model"] = ("Gaussian pump beam" if _pump_is_driven(power)
+                                            else "Gaussian probe beam") if geometry else "Fixed-rate model"
         if weak_profile is not None:
             result["weak_probe_profile"] = weak_profile
         if reference:
@@ -1630,6 +1645,7 @@ class SASScheme(Scheme):
             optical_readout["ballistic_diagnostics"] = raw["ballistic_diagnostics"]
         if "transit_rates_s" in raw:
             optical_readout["transit_rates_s"] = raw["transit_rates_s"]
+            optical_readout["transit_rate_model"] = raw["transit_rate_model"]
         if "optical_collisions" in raw:
             optical_readout["optical_collisions"] = raw["optical_collisions"]
             optical_readout["self_broadening_reference"] = raw.get("self_broadening_reference", {})
@@ -1758,7 +1774,7 @@ class SASScheme(Scheme):
                     f"{coating['t1_reference_temperature_k']:.0f} K "
                     f"(doi:{coating['t1_reference_doi']})")),
                 ("Beam exchange cycle rate", (
-                    f"{rate:.3g} s^-1 (configured transit rate)"
+                    f"{rate:.3g} s^-1 ({coating['cycle_rate_source']})"
                     if rate is not None else "inactive with pump off")),
                 ("Calibration scope", coating["calibration_status"]),
                 ("Coating throughput correction", "none"),
@@ -2394,9 +2410,10 @@ def _probe_saturation_metrics(raw, params, length_m):
     if "transit_rates_s" in raw:
         rates = ", ".join(f"{name}: {rate / (2 * np.pi * 1e3):.2f} kHz"
                           for name, rate in raw["transit_rates_s"].items())
-        return [dict(label="Transit γₜ/2π", value=rates, kind="status",
-                     help="Experimental Gaussian-beam estimate, per isotope, using the kinetic temperature "
-                          "and the intensity FWHM diameter (Häupl et al., Eq. 8).")]
+        model = raw["transit_rate_model"]
+        return [dict(label="Transit γₜ/2π", value=f"{model} · {rates}", kind="status",
+                     help=("Gaussian transit uses the kinetic temperature and the intensity FWHM diameter "
+                           "(Häupl et al., Eq. 8). In a segmented cell its rate follows the local temperature."))]
     if raw.get("probe_model") in RATE_MODELS:
         from ..od_model import RATE_MODEL_ACCURACY
         return [dict(label="Probe model", value="Magnetic-sublevel rate", kind="status",

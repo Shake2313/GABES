@@ -81,14 +81,14 @@ def test_fwm_saved_settings_drop_the_legacy_solver_tier():
 
 
 def test_sas_weak_probe_profile_is_replay_metadata():
-    from gabes.schemes.sas import PUMPED_MAXWELL, TRANSIT_WEAK_MODEL_V3, _weak_probe_profile
+    from gabes.schemes.sas import GAUSSIAN_TRANSIT_NTOTAL_MODEL, PUMPED_MAXWELL, _weak_probe_profile
     from gabes_ui.controls import param_visible
 
     scheme = schemes.get("sas")
     profile = next(spec for spec in scheme.param_schema() if spec.name == "weak_probe_profile")
     assert not param_visible(scheme.name, profile)
     defaults = dict(scheme.defaults(), pump_power_mw=0.0, scan_points=401)
-    assert scheme.compute(defaults)["probe_model"] == TRANSIT_WEAK_MODEL_V3
+    assert scheme.compute(defaults)["probe_model"] == GAUSSIAN_TRANSIT_NTOTAL_MODEL
     assert _weak_probe_profile(dict(defaults, pump_power_mw=0.5))["applied"] == PUMPED_MAXWELL
     saved = create_default(scheme, "Archive grid", dict(defaults, od_model="d20_d2sb", weak_probe_profile=LEGACY_WEAK_PROBE))
     restored = parse_default(scheme, dump_default(saved))["params"]

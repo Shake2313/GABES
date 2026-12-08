@@ -105,7 +105,7 @@ def test_rate_model_fit_uses_the_same_evaluator_at_finite_probe_power():
     y = od_transmission(x, params, offset_mhz=-8.4, model_id=rate)
     data = ODFitInput(x, y, np.full_like(x, 0.001), 0, x.size, "known test uncertainty")
     with pytest.raises(ValueError, match="weak-probe"):
-        fit_od_spectrum(data, params, free=("offset_mhz",))
+        fit_od_spectrum(data, dict(params, od_model="pre_d20"), free=("offset_mhz",))
     fit = fit_od_spectrum(data, params, free=("offset_mhz",), model_id=rate)
     assert fit["probe_model"] == rate and fit["probe_power_uw"] == 100.0
     assert fit["probe_power_role"] == "fixed_input"
@@ -238,7 +238,8 @@ def test_custom_isotope_fraction_is_recovered_with_the_weak_probe_model():
 
 def test_app_offers_the_fraction_and_d2_power_only():
     """User decision 2026-11-23: expose the isotope fraction and D2 probe power."""
-    base = dict(SASScheme().defaults(), species="Rb (natural)", pump_power_mw=0.0)
+    base = dict(SASScheme().defaults(), species="Rb (natural)", pump_power_mw=0.0,
+                od_transit_model="fixed")
     assert offered_fit_parameters(dict(base, probe_power_uw=0.0)) == PARAMETERS
     custom = offered_fit_parameters(dict(base, rb_composition="Custom", probe_power_uw=0.0))
     assert list(custom) == [*PARAMETERS, "rb85_fraction"]
