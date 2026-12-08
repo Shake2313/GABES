@@ -42,9 +42,19 @@ def light_region_exit_rate_s(params):
     """
     if params.get("gamma_out_source", EXIT_FROM_BEAM) == EXIT_MANUAL:
         return float(params["gamma_out_hz"])
+    return _beam_transit_rate_s(params)
+
+
+def _beam_transit_rate_s(params):
     return transit.gaussian_transit_rate_s(
         float(params["beam_diameter_mm"]) * 5e-4, float(params["temp_c"]) + 273.15,
         species.ISOTOPES[params["isotope"]].mass)
+
+
+def _uses_single_region_transit(params):
+    return (params.get("cell_type") == BUFFER
+            and float(params.get("ne_pressure_torr", 0.0)) == 0.0
+            and not params.get("legacy_buffer_transit_fixture", False))
 
 
 def _finite_amplitude_linearity(backend, fields, bias, axis):
@@ -175,7 +185,7 @@ class UnifiedMagnetoScheme(Scheme):
     caption = ("Rb D1/D2 Hanle transmission and nonlinear magneto-optical rotation, "
                "using a shared multihyperfine Budker-based model for magnetic-field "
                "and optical-detuning scans.")
-    cache_version = "budker-unified-v7-jones-frame-field"
+    cache_version = "budker-unified-v8-gaussian-transit"
     defaults_version = "budker-unified-v3-jones-frame-angle"
     supports_headless_observables = True
     model_comparison_parameter = "qwp_deg"
@@ -232,7 +242,7 @@ class UnifiedMagnetoScheme(Scheme):
                       choices=(buffer_relaxation.MANUAL_GROUND_RATE,
                                buffer_relaxation.QUENCHING_CYLINDER),
                       advanced=True, visible_if={"cell_type": BUFFER},
-                      help="The cylinder reference uses its lowest wall-diffusion mode. "
+                      help="Applies at positive Ne pressure. The cylinder reference uses its lowest wall-diffusion mode. "
                            "Select Manual rate to use an independently measured reset rate."),
             ParamSpec("buffer_radius_mm", "Cylinder inner radius", "Cell & beams",
                       0.0, 0.0, 100.0, 0.1, "mm", advanced=True, visible_if=cylinder,
@@ -275,7 +285,8 @@ class UnifiedMagnetoScheme(Scheme):
             ParamSpec("gamma_in_hz", "Dark-region return rate", "Atomic", 20., 0., 1000., 1., "s⁻¹", advanced=True, visible_if=paraffin),
             ParamSpec("wall_relaxation_hz", "Wall population-reset rate", "Atomic", 3., .01, 1000., .01, "s⁻¹", advanced=True, visible_if=paraffin),
             ParamSpec("ground_relaxation_hz", "Ground population-reset rate", "Atomic", 1., .01, 1e6, 1., "s⁻¹", advanced=True,
-                      help="Independent isotropic reset rate in the illuminated region; sets effective buffer/transit relaxation when dark exchange is absent."),
+                      help="Independent isotropic reset in a coated or Ne-filled cell. A single-region cell at zero Ne pressure uses the beam diameter and temperature."),
+            ParamSpec("legacy_buffer_transit_fixture", "Historical single-region reset", "Atomic", False, hidden=True),
             ParamSpec("pure_dephasing_hz", "Ground pure dephasing", "Atomic", 0., 0., 1e6, 1., "s⁻¹", advanced=True),
             ParamSpec("velocity_mixing", "Dark-region velocity mixing", "Atomic", "complete", choices=("complete", "none"),
                       advanced=True, visible_if=paraffin),
@@ -284,8 +295,7 @@ class UnifiedMagnetoScheme(Scheme):
                       help="Order per resonance-centered interval; velocity convergence is assessed separately."),
             ParamSpec("show_shot_noise", "Show shot noise", "Detection", True, control="checkbox", recompute=False, advanced=True),
             ParamSpec("beam_diameter_mm", "Effective beam diameter", "Detection", 3., .1, 20., .1, "mm", recompute=False, advanced=True,
-                      help="1/e² beam diameter. Sets the photon budget and, in a coated cell, the light-region "
-                           "exit rate (Gaussian transit)."),
+                      help="1/e² beam diameter. Sets the photon budget and the Gaussian transit rate."),
             ParamSpec("detection_efficiency", "Detection efficiency", "Detection", .8, .01, 1., .01, recompute=False, advanced=True),
             ParamSpec("noise_bandwidth_hz", "Noise bandwidth (ENBW)", "Detection", 1., .1, 1e6, .1, "Hz", recompute=False, advanced=True),
             ParamSpec("magnetic_signal_ft", "Small magnetic signal (RMS)", "Detection", 1., 0., 1e6, 1., "fT", recompute=False, advanced=True,
@@ -310,7 +320,7 @@ class UnifiedMagnetoScheme(Scheme):
                      "the resulting feature sign is calculated from the selected conditions.")
         return [
             Preset("Hanle", dict(regimes, cell_type=BUFFER, intensity_mw_cm2=.8, b_max_ut=5.,
-                   ground_relaxation_hz=2e4, pure_dephasing_hz=2e3,
+                   pure_dephasing_hz=2e3,
                    residual_transverse_b_ut=0.), help=help_text),
             Preset("NMOR", dict(regimes, intensity_mw_cm2=.7, b_max_ut=.2,
                    wall_relaxation_hz=1/.005,
@@ -339,6 +349,8 @@ class UnifiedMagnetoScheme(Scheme):
 
     def solve_param_keys(self, params):
         keys = super().solve_param_keys(params)
+        if _uses_single_region_transit(params):
+            return tuple(key for key in keys if key != "ground_relaxation_hz") + ("beam_diameter_mm",)
         if (params.get("cell_type") == BUFFER
                 and params.get("buffer_ground_model") == buffer_relaxation.QUENCHING_CYLINDER):
             return keys + ("cell_mm",)
@@ -377,13 +389,15 @@ class UnifiedMagnetoScheme(Scheme):
         phi = math.radians(float(p["transverse_field_angle_deg"]))
         transverse = float(p["residual_transverse_b_ut"])
         ground_f = (3 if p["isotope"] == "Rb85" else 2)-(p["ground_center"] == "lower")
+        single_region_transit = _uses_single_region_transit(p)
         conditions = dict(
             isotope=p["isotope"], line=p["line"], ground_f=int(ground_f),
             intensity_mw_cm2=float(p["intensity_mw_cm2"]), temp_c=float(p["temp_c"]),
             cell_length_m=RESPONSE_LENGTH_M,
             gamma_out_hz=light_region_exit_rate_s(p) if p["cell_type"] == PARAFFIN else 0.,
             gamma_in_hz=float(p["gamma_in_hz"]) if p["cell_type"] == PARAFFIN else 0.,
-            ground_relaxation_hz=float(p["ground_relaxation_hz"]),
+            ground_relaxation_hz=(_beam_transit_rate_s(p) if single_region_transit
+                                  else float(p["ground_relaxation_hz"])),
             wall_relaxation_hz=float(p["wall_relaxation_hz"]),
             pure_dephasing_hz=float(p["pure_dephasing_hz"]),
             velocity_mixing=p["velocity_mixing"], velocity_points=p["velocity_points"],
@@ -399,7 +413,8 @@ class UnifiedMagnetoScheme(Scheme):
             reference_reports["optical_collisions"] = effects.readout()
             conditions.update(elastic_hwhm=effects.optical_dephasing_rad_s,
                               optical_shift_mhz=reference_reports["optical_collisions"]["shift_mhz"])
-        if p["cell_type"] == BUFFER and p["buffer_ground_model"] == buffer_relaxation.QUENCHING_CYLINDER:
+        if (p["cell_type"] == BUFFER and not single_region_transit
+                and p["buffer_ground_model"] == buffer_relaxation.QUENCHING_CYLINDER):
             wall = "quenching" if p["buffer_wall"] == "Fully quenching" else "unspecified"
             budget = buffer_relaxation.cylinder_budget(
                 p["isotope"], "Ne", float(p["ne_pressure_torr"]), p["temp_c"] + 273.15,
@@ -422,6 +437,7 @@ class UnifiedMagnetoScheme(Scheme):
         return dict(valid=True, model="Budker multihyperfine", scan_axis=axis,
                     command_b_ut=command, physical_b_ut=fields, detunings_mhz=delta,
                     conditions=conditions, density_mode="manual", cell_type=p["cell_type"],
+                    single_region_transit=single_region_transit,
                     response_reference=dict(density_m3=RESPONSE_DENSITY_M3,
                                             cell_length_m=RESPONSE_LENGTH_M),
                     operating_field_index=center, linearity=linearity, backend=backend,
@@ -473,6 +489,8 @@ class UnifiedMagnetoScheme(Scheme):
                               "homogeneous intensity; longitudinal depletion omitted")
         cell_scope = ("coated-cell common dark reservoir" if raw["cell_type"] == PARAFFIN else
                       "effective single-region buffer/transit reset; pressure broadening and diffusion omitted")
+        if raw.get("single_region_transit"):
+            cell_scope = "Single-region cell with Gaussian beam transit"
         collision_report = raw.get("optical_collisions")
         relaxation_report = raw.get("buffer_relaxation")
         if collision_report is not None:
@@ -565,6 +583,10 @@ class UnifiedMagnetoScheme(Scheme):
             ("Optimum", optimum_status), ("Propagation", propagation_status)]
         if not show_noise:
             rows = [row for row in rows if row[0] != "Optimum"]
+        if raw.get("single_region_transit"):
+            rows.append(("Gaussian transit reset", f"{conditions['ground_relaxation_hz']:.3g} s⁻¹"))
+        elif raw["cell_type"] == PARAFFIN:
+            rows.append(("Light-region exit rate", f"{conditions['gamma_out_hz']:.3g} s⁻¹"))
         if collision_report is not None:
             rows.extend([
                 ("Ne optical reference", collision_report["status"]),

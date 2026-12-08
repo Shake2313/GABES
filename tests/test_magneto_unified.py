@@ -137,9 +137,9 @@ def test_both_axes_share_conditions_and_identical_operating_point(backend):
     assert backend[-1][1]["b_y_ut"] == pytest.approx(.001)
 
 
-def test_buffer_switch_keeps_manual_rates_until_opt_in(backend):
+def test_ne_buffer_switch_keeps_manual_rates_until_opt_in(backend):
     sc = UnifiedMagnetoScheme()
-    p = dict(sc.defaults(), cell_type=BUFFER, ground_relaxation_hz=4000.)
+    p = dict(sc.defaults(), cell_type=BUFFER, ne_pressure_torr=20., ground_relaxation_hz=4000.)
     raw = sc.compute(p)
     assert raw["conditions"]["gamma_out_hz"] == raw["conditions"]["gamma_in_hz"] == 0
     assert raw["conditions"]["ground_relaxation_hz"] == 4000.
@@ -147,6 +147,20 @@ def test_buffer_switch_keeps_manual_rates_until_opt_in(backend):
     assert "elastic_hwhm" not in raw["conditions"]
     scope = sc.headless_observables(raw, p)["magneto_readout"]["cell_scope"]
     assert "pressure broadening" in scope and "omitted" in scope
+
+
+def test_single_region_uses_gaussian_beam_transit_at_zero_ne_pressure(backend):
+    sc = UnifiedMagnetoScheme()
+    p = dict(sc.defaults(), cell_type=BUFFER, beam_diameter_mm=2.)
+    raw = sc.compute(p)
+    assert raw["single_region_transit"]
+    rate = raw["conditions"]["ground_relaxation_hz"]
+    assert rate == sc.compute(dict(p, cell_type=PARAFFIN))["conditions"]["gamma_out_hz"]
+    assert sc.compute(dict(p, beam_diameter_mm=4.))["conditions"]["ground_relaxation_hz"] == rate / 2
+    assert "beam_diameter_mm" in sc.solve_param_keys(p)
+    assert "ground_relaxation_hz" not in sc.solve_param_keys(p)
+    legacy = sc.compute(dict(p, ground_relaxation_hz=4000., legacy_buffer_transit_fixture=True))
+    assert legacy["conditions"]["ground_relaxation_hz"] == 4000.
 
 
 def test_optical_axis_uses_analytic_slopes_without_finite_difference_gaps(backend):
