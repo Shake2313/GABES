@@ -33,6 +33,7 @@ and one line under "Recent work". Open work itself is tracked in
 ## Recent work (newest first, keep 10)
 
 - 2026-12-09 · ⟦AI⟧ OD/SAS scope imports show detected and manual channels and offer AutoOD fit models.
+- 2026-12-08 · Transit follows beam and cell conditions; readouts show the applied model and rate.
 - 2026-12-08 · FWM and SABES use the Fast default with the solver tier control removed (D25).
 - 2026-12-08 · PSR propagated RF defaults to Maxwell thermal (D24).
 - 2026-12-01 · Design hub moved into this skill; `docs/ui_redesign/` and

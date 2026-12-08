@@ -566,7 +566,7 @@ streamlit run streamlit_app.py</pre>
   <h3>Advanced / numerics</h3>
   <p>
     고급 수치 설정은 기본적으로 접혀 있습니다. velocity step, scan points, Doppler on/off,
-    transit relaxation 같은 항목은 결과를 바꿀 수 있지만 처음부터 만질 필요는 없습니다. 먼저
+    같은 항목은 결과를 바꿀 수 있지만 처음부터 만질 필요는 없습니다. 먼저
     Default와 기본 노브로 모양을 본 뒤, 필요할 때만 펼쳐서 민감도를 확인하길 권합니다.
   </p>
 </section>
@@ -653,15 +653,15 @@ streamlit run streamlit_app.py</pre>
     주 결과로 표시됩니다.
   </p>
 
-  <h4>펌프를 끈 Rb 셀의 빔 통과시간</h4>
-  <p><b>Pump-off OD transit</b>의 기본값 <b>Fixed rate</b>에서는 γₜ/(2π)를 kHz로 정합니다.
-    <b>Gaussian beam (experimental)</b>을 선택하면 빔 세기의 1/e² 반경과 빔 경로의 운동 온도에서 동위원소별 교체율을 계산합니다.
-    예를 들어 ⁸⁵Rb, 99 °C, 반경 0.53 mm이면 교체시간은 2.05 µs입니다. 기본 100 kHz에서는 1.59 µs입니다.
-    이 선택지는 균일하고 코팅·완충기체가 없는 Rb 셀에서 선형 편광 단일 프로브를 쓸 때 적용합니다.</p>
+  <h4>OD/SAS의 자동 빔 통과시간</h4>
+  <p>균일한 무코팅·무완충 Rb 셀의 OD는 프로브의 1/e² 반경으로 동위원소별 Gaussian 교체율을 계산합니다.
+    펌프를 켠 무완충 SAS에서는 펌프 반경을 사용합니다. 예를 들어 ⁸⁵Rb, 99 °C, 반경 0.53 mm이면 교체시간은 2.05 µs입니다.
+    적용된 모델과 γₜ/(2π)는 계산 결과에서 확인합니다. 완충기체가 있는 조건은 기존 셀 모델로 계산합니다.</p>
 
   <h4 id="od-csv-fit">측정 CSV로 OD 스펙트럼 피팅하기</h4>
   <p><b>Absorption spectroscopy → Fit OD Data → Open CSV...</b>에서 측정 CSV(최대 10 MiB)나 Standard·Origin 비교 파일(최대 16 MiB)을 엽니다.
-    파일을 연 동안 펌프를 끈 조건으로 계산합니다. 전체 스펙트럼과 그 아래 투과율·광학 깊이 확대 그래프에서 같은 주파수 구간을 확인합니다.</p>
+    파일을 연 동안 펌프를 끈 조건으로 계산합니다. 전체 스펙트럼과 그 아래 투과율·광학 깊이 확대 그래프에서 같은 주파수 구간을 확인합니다.
+    기본 Gaussian 모델의 OD 피팅에서는 기존 검증 범위에 따라 동위원소 분율과 D₂ 프로브 파워를 실험 입력값으로 둡니다.</p>
   <ol class="body">
     <li><b>검출기 채널 확인.</b> 3·4채널 오실로스코프 파일을 열면 각 파형에서 트리거, SAS, 프로브 투과 신호를 찾아
       자동 판정한 OD 스캔 구간을 표시합니다. <b>OD Channel...</b>에서 전체 채널의 파형과 선택된 OD 채널을 확인하세요.
@@ -987,6 +987,8 @@ streamlit run streamlit_app.py</pre>
     <p class="out"><b>Rb87 D1 propagated RF squeezing</b>은 셀을 따라 펌프의 세기와 편광이 변하는 과정을 계산합니다.
       <b>Velocity distribution</b>의 기본값은 <b>Maxwell thermal</b>입니다. 한 축방향 속도로 계산하려면
       <b>Single velocity</b>를 선택하세요.</p>
+    <p class="out"><b>Pump beam waist (1/e²)</b>는 자동 통과 교체율에 쓰는 세기 반경입니다.
+      기본 0.05 mm는 문헌의 무완충 ⁸⁷Rb 빔 초점 반경이며, 계산은 셀 길이에 걸쳐 같은 입력 반경을 사용합니다.</p>
     <ol>
       <li><b>Conditions → Calculation</b>에서 계산 종류를 고릅니다. <b>Atom</b>에서 해당 모드가 지원하는
         원자·전이선·온도·셀 조건을 확인하고, 검출·잡음 가정은 옆 팝오버에서 선택합니다.
@@ -1132,7 +1134,7 @@ streamlit run streamlit_app.py</pre>
   <h3>데이터와 비교할 때</h3>
   <ul>
     <li>절대 진폭보다 먼저 <b>중심·폭·부호·branch·스케일링 추세</b>를 비교합니다.</li>
-    <li>실험에 있는 손실·검출 효율·잔류 자기장·buffer gas·transit relaxation을 가능한 범위에서 맞춥니다.</li>
+    <li>실험에 있는 손실·검출 효율·잔류 자기장·완충기체 압력·빔 반경을 가능한 범위에서 맞춥니다.</li>
     <li>계산이 실험을 설명하지 못하면, "코드가 틀렸다"보다 먼저 모델에 빠진 물리를 의심하는 편이 좋습니다.</li>
   </ul>
 
@@ -1190,6 +1192,8 @@ streamlit run streamlit_app.py</pre>
   </table>
   </div>
 
+  <p>씨앗형 FWM의 원자 교체율은 펌프의 1/e² 반경과 운동 온도로 자동 계산합니다.
+    <b>Model diagnostics</b>에 적용 모델과 γₜ/(2π)를 표시합니다.</p>
   <div class="callout warn" id="fwm-limits">
     <span class="tag">씨앗형 FWM 해석 범위</span>
     <p>기본 모델의 절대 이득은 정량 미지원입니다. production은 1-D finite-seed Floquet 경로이고,
