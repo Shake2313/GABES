@@ -11,6 +11,7 @@ from gabes.schemes.sas import (
     GAUSSIAN_TRANSIT, GAUSSIAN_TRANSIT_D20_MODEL, GAUSSIAN_TRANSIT_MODEL, GAUSSIAN_TRANSIT_NTOTAL_MODEL,
     OD_MODELS_D20, OD_MODELS_D2SB, OD_MODELS_NTOTAL, ODModelSettingError, RATE_MODEL, RATE_MODEL_V2, RATE_MODEL_V3, SASScheme,
 )
+from gabes.transit import gaussian_transit_rate_s
 
 
 @pytest.mark.parametrize("power_uw", [0., 25.])
@@ -97,3 +98,27 @@ def test_gaussian_weak_fit_recovers_temperature_and_reports_fitted_rates():
     assert fit["transit"]["rate_s_inverse"] == pytest.approx(ODConditions.from_params(truth).transit_rates_s())
     ref = SASScheme().projected_probe_reference(truth)
     assert ref["provenance"]["transit_rates_s"] == pytest.approx(fit["transit"]["rate_s_inverse"])
+def test_automatic_transit_uses_active_beam_without_a_free_control():
+    scheme = SASScheme()
+    specs = {spec.name: spec for spec in scheme.param_schema()}
+    assert specs["od_transit_model"].hidden and specs["transit_khz"].hidden
+    p = dict(scheme.defaults(), species=species.RB85.label, temp_c=40.0,
+             constrain_doppler_temp=False, doppler_temp_c=50.0,
+             waist_mm=0.53, probe_waist_mm=1.0, scan_points=101)
+    for pump_mw, radius_mm, label in ((0.5, 0.53, "pump"), (0.0, 1.0, "probe")):
+        active = dict(p, pump_power_mw=pump_mw)
+        raw = scheme.compute(active)
+        expected = gaussian_transit_rate_s(radius_mm * 1e-3, 323.15, species.RB85.mass)
+        assert raw["transit_rates_s"] == {species.RB85.name: pytest.approx(expected)}
+        assert raw["transit_rate_model"] == f"Gaussian {label} beam"
+        assert "transit_khz" not in scheme.solve_param_keys(active)
+
+
+def test_automatic_pumped_transit_preserves_ne_buffer_model():
+    scheme = SASScheme()
+    p = dict(scheme.defaults(), species=species.RB85.label, ne_pressure_torr=5.0,
+             scan_points=101)
+    auto = scheme.compute(p)
+    fixed = scheme.compute(dict(p, od_transit_model="fixed"))
+    assert auto["transit_rate_model"] == "Fixed-rate model"
+    np.testing.assert_array_equal(auto["alpha_unit"], fixed["alpha_unit"])

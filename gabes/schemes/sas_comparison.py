@@ -9,7 +9,7 @@ from .. import __version__
 from ..model_comparison import SCHEMA, condition_samples, condition_views, same_grid, sample_values
 from .sas import (
     EXACT_WEAK_PROBE, GEOMETRY_MODELS, LEGACY_WEAK_PROBE, OD_MODEL_KEY, OD_TRANSIT_KEY,
-    _od_model_setting, _pump_is_driven, _weak_probe_profile,
+    _automatic_transit, _od_model_setting, _pump_is_driven, _weak_probe_profile,
 )
 
 
@@ -70,9 +70,10 @@ def pump_power_comparison(scheme, params, *, resolve_raw, current_raw=None, curr
         raise ValueError("Choose finite, non-negative pump powers for the comparison.")
     positive_power = next((power for power in powers if _pump_is_driven(power)), None)
     preference = _od_model_setting(params, driven=False)[1]
-    use_sas_transit = positive_power is not None and preference in GEOMETRY_MODELS
+    use_sas_transit = (positive_power is not None and preference in GEOMETRY_MODELS
+                       and not _automatic_transit(params))
     if use_sas_transit:
-        # A pump-power difference needs the same transit prescription at both powers.
+        # Replay the historical same-rate comparison for explicitly selected OD models.
         sas_set, _ = _od_model_setting(params, driven=True)
         params = {**params, OD_MODEL_KEY: sas_set, OD_TRANSIT_KEY: "fixed"}
         if not _pump_is_driven(current):
@@ -148,6 +149,9 @@ def pump_power_comparison(scheme, params, *, resolve_raw, current_raw=None, curr
         if "ballistic_diagnostics" in readout:
             row["ballistic_diagnostics"] = readout["ballistic_diagnostics"]
             profile = None
+        if "transit_rates_s" in readout:
+            row["transit_rate_model"] = readout["transit_rate_model"]
+            row["transit_rates_s"] = readout["transit_rates_s"]
         if "axial_cell" in readout:
             axial = readout["axial_cell"]
             row["axial_cell"] = {key: axial[key] for key in (

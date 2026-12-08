@@ -29,6 +29,7 @@ from gabes import (  # noqa: E402
 from gabes.schemes.sas import (  # noqa: E402
     AUTO_WEAK_PROBE,
     EXACT_WEAK_PROBE,
+    GAUSSIAN_TRANSIT_NTOTAL_MODEL,
     PUMPED_MAXWELL,
     GENERIC,
     LEGACY_WEAK_PROBE,
@@ -338,7 +339,7 @@ def test_paraffin_provenance_is_visible_in_plots_and_headless_export():
         assert detail["assumed_cycle_rate_s_1"] > 0.0
         assert detail["optical_throughput_loss_applied"] is False
         assert "reference T1 = 25.1 ms" in rendered["figure"].axes[0].get_title()
-        assert any("configured transit rate" in table["markdown"] for table in headless["tables"])
+        assert any("Gaussian pump beam" in table["markdown"] for table in headless["tables"])
     finally:
         plt.close("all")
     pump_off = dict(params, pump_power_mw=0.0)
@@ -370,7 +371,7 @@ def test_pump_off_is_smooth_and_7_5():
     assert view["hero_count"] == 1
     assert [metric["label"] for metric in view["metrics"]] == [
         "Peak absorbance A10", "Peak optical depth tau",
-        "Gaussian Doppler FWHM", "Peak phase shift", "Weak-probe line profile",
+        "Gaussian Doppler FWHM", "Peak phase shift", "Transit γₜ/2π", "Weak-probe line profile",
     ]
     assert view["metrics"][0]["tier"] == "hero"
     broad = next(m for m in view["metrics"] if m["label"] == "Gaussian Doppler FWHM")
@@ -395,7 +396,7 @@ def test_hyperfine_pumping_enhances_crossover():
     Tco = []
     for gt in (2000.0, 100.0, 20.0):
         x, a, _ = _spectrum(species=RB85_KEY, line="D2", pump_power_mw=1.5,
-                            temp_c=30.0, cell_mm=50.0, transit_khz=gt)
+                            temp_c=30.0, cell_mm=50.0, transit_khz=gt, od_transit_model="fixed")
         i = int(np.argmin(np.abs(x - co)))
         Tco.append(observables.transmission(a, 0.05)[i])
     assert Tco[0] < Tco[1] < Tco[2]                   # smaller γ_t → stronger crossover
@@ -686,8 +687,7 @@ def test_default_weak_probe_uses_exact_maxwell_voigt(line, medium, monkeypatch):
         raw = SAS.compute(settings)
         for key in ("scan", "alpha_unit", "chi_real_unit"):
             np.testing.assert_array_equal(raw[key], exact[key])
-        # Default set d20_ntotal: Automatic and Exact both apply the transit Voigt.
-        assert raw["probe_model"] == "od_weak_exact_voigt_transit_v3"
+        assert raw["probe_model"] == GAUSSIAN_TRANSIT_NTOTAL_MODEL
         profile = raw["weak_probe_profile"]
         assert profile["requested"] == AUTO_WEAK_PROBE
         assert profile["applied"] == EXACT_WEAK_PROBE
@@ -758,7 +758,7 @@ def test_exact_voigt_mode_preserves_species_axes_and_both_quadratures(
     {"species": GENERIC},
 ], ids=["finite-probe", "coated", "neon", "axial", "measured-ne", "cs", "generic"])
 def test_ineligible_exact_voigt_is_reported_but_automatic_falls_back_quietly(changes):
-    params = _params(**{"pump_power_mw": 0.0, "scan_points": 401, **changes})
+    params = _params(**{"pump_power_mw": 0.0, "scan_points": 401, "od_transit_model": "fixed", **changes})
     legacy = SAS.compute(dict(params, weak_probe_profile=LEGACY_WEAK_PROBE))
     automatic = SAS.compute(params)
     exact = SAS.compute(dict(params, weak_probe_profile=EXACT_WEAK_PROBE))
@@ -778,7 +778,7 @@ def test_ineligible_exact_voigt_is_reported_but_automatic_falls_back_quietly(cha
 
 
 def test_pumped_velocity_sum_tends_to_explicit_legacy_at_zero_pump():
-    params = _params(line="D1", pump_power_mw=0.0, scan_points=401)
+    params = _params(line="D1", pump_power_mw=0.0, scan_points=401, od_transit_model="fixed")
     legacy = SAS.compute(dict(params, weak_probe_profile=LEGACY_WEAK_PROBE))
     exact = SAS.compute(params)
     with core.blas_single_thread():
@@ -994,7 +994,7 @@ def test_quantitative_export_requires_independent_sas_grid_convergence(pure_rb85
 
     from gabes_ui.export import build_export_payload
 
-    params = _params()
+    params = _params(od_transit_model="fixed")
     if pure_rb85:
         params.update(species=RB85_KEY, line="D1")
         params.update(SAS.recommended_defaults(params)["SAS default"])

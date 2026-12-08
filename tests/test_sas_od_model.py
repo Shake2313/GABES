@@ -7,8 +7,9 @@ import pytest
 from gabes import observables, species
 from gabes.od_model import TWO_PI, ODConditions, evaluate_od_display
 from gabes.schemes.sas import (
+    GAUSSIAN_TRANSIT_NTOTAL_MODEL,
     OD_MODEL_KEY, OD_MODELS_NTOTAL, OD_MODELS_D2SB, OD_MODELS_D20, OD_MODELS_PRE_D20, ODModelSettingError, PUMPED_MODEL,
-    PUMPED_TRANSIT_MODEL, RATE_MODEL, RATE_MODEL_V3, TRANSIT_WEAK_MODEL, TRANSIT_WEAK_MODEL_V3, SASScheme,
+    PUMPED_TRANSIT_MODEL, RATE_MODEL, TRANSIT_WEAK_MODEL, SASScheme,
     _collected_response,
 )
 
@@ -126,8 +127,8 @@ def test_scheme_and_evaluator_resolve_the_same_model_from_one_dictionary(probe_u
         assert ODConditions.from_params(p).model_id == scheme_model, setting
     assert SASScheme().compute(base)["probe_model"] == (
         "weak_probe_exact_maxwell_voigt" if probe_uw == 0.0 else "finite_power_2level_gaussian_propagation")
-    assert ODConditions.from_params(dict(base, **{OD_MODEL_KEY: None})).model_id == (
-        TRANSIT_WEAK_MODEL_V3 if probe_uw == 0.0 else RATE_MODEL_V3)
+    assert (ODConditions.from_params(dict(base, **{OD_MODEL_KEY: None})).model_id
+            == GAUSSIAN_TRANSIT_NTOTAL_MODEL)
 
 
 def test_a_valid_model_outside_its_scope_is_a_displayed_input_error():

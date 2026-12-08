@@ -5,7 +5,6 @@ import functools
 import numpy as np
 
 from .. import constants, observables, species, vapor_cell
-from ..transit import rate_from_khz_over_2pi
 from ..lineshape import subdoppler_feature
 
 class AxialInputError(ValueError):
@@ -97,7 +96,7 @@ def _interpolate_columns(axis, values, target):
 
 
 def _propagate(count, length, temp, gradient, field, field_span, params,
-               components, reference, response, scan, power, *, deplete, power_axis):
+               components, reference, response, scan, power, *, deplete, power_axis, transit_rate):
     edges = np.linspace(0., length, count + 1)
     centers = 0.5 * (edges[:-1] + edges[1:])
     normalized = centers / length - 0.5
@@ -121,14 +120,13 @@ def _propagate(count, length, temp, gradient, field, field_span, params,
     most_negative_pump_alpha = 0.0
     line = params["line"]
     waist = float(params["waist_mm"])
-    transit = rate_from_khz_over_2pi(float(params["transit_khz"]))
     neon = constants.neon_buffer_broadening(params.get("ne_pressure_torr", 0.))
     nu_reference = reference.line(line)[1]
-    prepared = [(isotope, species.build_manifold(isotope, line, transit_rate=transit))
-                for isotope, _ in components]
     line_strength = float(params["line_strength"])
     for index in range(count - 1, -1, -1):
         tk = temperature[index] + 273.15
+        prepared = [(isotope, species.build_manifold(isotope, line, transit_rate=transit_rate(tk, isotope)))
+                    for isotope, _ in components]
         values = []
         for node_power in power_axis if deplete else (power,):
             local = np.zeros((3, scan.size))
@@ -201,7 +199,7 @@ def _lamb_dip_depths(x, transmission, markers):
     return depths
 
 
-def compute(params, *, uniform, components, reference, response):
+def compute(params, *, uniform, components, reference, response, transit_rate):
     """Compose local SAS coefficients along z and report refinement evidence."""
     power = _finite(params["pump_power_mw"], "Pump power")
     length = 1e-3 * _finite(params.get("cell_mm", 75.), "Cell length")
@@ -246,7 +244,7 @@ def compute(params, *, uniform, components, reference, response):
     def evaluate(n, nodes, depletion):
         return _propagate(n, length, temperature, gradient, field, field_span, params,
                           components, reference, response, scan, power,
-                          deplete=depletion, power_axis=nodes * power)
+                          deplete=depletion, power_axis=nodes * power, transit_rate=transit_rate)
 
     base_axis = _POWER_COORDINATE
     fine_axis = np.sort(np.concatenate((base_axis, 0.5*(base_axis[1:] + base_axis[:-1]))))
