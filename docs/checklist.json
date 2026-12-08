@@ -8232,6 +8232,20 @@
       "group": "C",
       "result_change": "Ground relaxation / 2pi = transit.gaussian_transit_rate_s(coupling_diameter/2, T, medium mass) / 2pi: about 76.5 kHz for the EIT default (50 C, 1 mm; was 57.5) and about 73.5 kHz for AT and CPT (25 C; were 57.5 and 28.75). CPT default contrast falls accordingly. The 'Ground relaxation' comparison axis was removed because it is no longer a control.",
       "follow_up": "Manual rate (ground_relax_source=Manual) and legacy gamma_gg inputs stay as hidden API overrides. Buffer-gas diffusion is not included yet; a nonzero Ne pressure still uses ballistic transit until the transit unification."
+    },
+    {
+      "id": "fwm-pump-index-phase-mismatch-2026-12-08",
+      "area": "gabes/schemes/fwm/seeded.py + seeded_response.py + observables.py",
+      "title": "FWM seeded: add the pump refractive phase k_p Re(chi_pump) to the phase mismatch",
+      "problem": "The seeded Maxwell propagation used the vacuum/geometric mismatch 2k_p-(k_s+k_c)cos(theta) only. The pump's own refractive phase, which the parametric vertices carry as exp(+-2i*phi_pump), was absent; it existed only in the off-by-default Zeeman literature path. At Sim Gold it is about -1.9e3 /m against +247 /m geometric. ⟦AI⟧ Skeleton and validation-matrix diagnosis (hub 20261208-2003, 2021) ranked it as the dominant gain defect: without it the small-signal peak grows without bound with angle and Sim Gold G_s is 1.87e4 against a measured 13.9.",
+      "user_decision": "2026-12-08 KST (chat with Claude): 펌프 위상 항 도입 결정 (adopt the pump-phase term in the main model).",
+      "priority": "P1",
+      "effort": "small",
+      "status": "done",
+      "group": "C",
+      "result_change": "⟦AI⟧ Pump chi is the Maxwell average of the static pump state used by the weak chi (seeded_response.pump_mean_susceptibility), converted by observables.chi_phys with the same coupling, and added through observables.pump_refractive_mismatch (shared with fwm_zeeman_gain). Applies to every non-legacy phase detail; legacy fixed-k and legacy_mean_field_fixture keep vacuum-only mismatch. Sim Gold defaults: dk_pump -1899 /m (Zeeman path -1881); G_s at TPD -8 MHz 1.87e4 -> 1.27 (measured 13.9). 10/13 lab: ln(G_model/G_meas) mean/rms +5.63/6.74 -> -1.07/2.39, but the model peak moves from +16.5 to -58 MHz (measured +1.7).",
+      "follow_up": "⟦AI⟧ The 10/13 lab calibration (fwm_lab_gain_refit_v3) was fitted on the vacuum-only model; the live source now reports source_model_differences=['phase_mismatch'] and the UI marks 'different source settings'. A refit on the new model is a separate decision. Records fitted before the decision replay with compute_spectrum(vacuum_phase_mismatch_fixture=True). Remaining model error: the lumped model now underestimates (Sim Gold G_s 1.27 vs 13.9; SABES twin beams about 12 uW, not measurable) and the 10/13 peak sits at -58 MHz vs +1.7 MHz; next diagnosis is peak position (light shift, TPD sign, lumped vs resolved pump chi) and density. The longitudinal three-carrier reference is unchanged. Engine change used by GC: archive pin.",
+      "validation": "pytest -n 4: tests/test_fwm_*.py, test_squeezing_*, test_headless_observables, test_transit_fwm_ingress, test_sabes_*, test_regression, test_agent_config: 963 passed, 1 failed (test_fwm_chi_integration::test_generic_rail_uses_actual_chi_model, Streamlit AppTest 30 s timeout under load; passes alone twice). Other FWM-touching files: 492 passed before the SABES fix. Full suite not run."
     }
   ],
   "_daily_report_sync_history": [

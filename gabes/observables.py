@@ -24,8 +24,10 @@ def _gain_matrix_from_chi(chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
     ``dE/dz = +i k chi_phys E / 2`` and a passive diagonal response attenuates
     intensity as ``exp[-k Im(chi_phys) z]``.  Real susceptibility is present
     only in these diagonal terms; ``delta_k_z = 2*k_pump-k_probe-k_conj``
-    must be the vacuum/geometric mismatch and must not contain a refractive-
-    index correction.  With forward carriers ``exp[i(k*z-omega*t)]``, the
+    is the vacuum/geometric mismatch plus, optionally, the pump-index gauge
+    term of :func:`pump_refractive_mismatch`.  It must not contain the probe or
+    conjugate refractive index, which the diagonal terms already carry.  With
+    forward carriers ``exp[i(k*z-omega*t)]``, the
     symmetric amplitudes are ``(E_probe*exp[-i*delta_k*z/2],
     E_conj^* * exp[+i*delta_k*z/2])`` and their mismatch terms are therefore
     ``(-i*delta_k/2, +i*delta_k/2)``.
@@ -951,6 +953,17 @@ def absorption_coefficient(chi_bar, k, N_atoms, dipole=None, line_strength=None)
     """α = k · Im(χ_phys)  [1/m].  Returns (α, χ_phys)."""
     xp = chi_phys(chi_bar, N_atoms, dipole=dipole, line_strength=line_strength)
     return k * np.imag(xp), xp
+
+
+def pump_refractive_mismatch(k_pump, chi_pump_phys):
+    """Pump-index term ``k_p Re(chi_pump)`` [1/m] added to the vacuum mismatch.
+
+    A pump phase phi(z) multiplies the parametric vertices by exp(+-2i*phi).
+    Removing it from the vertices adds this term to ``2k_p-k_s-k_c`` and leaves
+    the probe and conjugate diagonal susceptibilities unchanged. The pump chi
+    must come from the same steady state as the weak chi.
+    """
+    return float(k_pump * np.real(chi_pump_phys))
 
 
 def transmission(alpha, L):

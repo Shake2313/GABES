@@ -565,6 +565,12 @@ sidebar controls and the plots follow `param_schema()` and the observables dict.
   atomic detuning is unchanged. `legacy_mean_field_fixture=True` restores the
   historical carrier/floor only for labelled snapshots.
   [Independent light-shift and gain-plane review](https://github.com/Shake2313/GABES-archive/blob/pre-split-2026-11-09/docs/grand_challenge/mean_gain_2026_10_15/README.md).
+- Phase mismatch = vacuum geometry `2k_p−(k_s+k_c)cosθ` **plus the pump index
+  `k_p Re χ_pump`** (decision 2026-12-08). χ_pump is the Maxwell average of the
+  same pump state as the weak χ. Probe and conjugate Re χ stay in the diagonal
+  Maxwell terms, never in Δk. At the Sim Gold point the pump term is about
+  −1.9×10³ m⁻¹ against +247 m⁻¹ geometric. Records fitted before the decision
+  replay with `vacuum_phase_mismatch_fixture=True`.
 - Beam waists = **1/e² radius** (paper convention), not diameter. They are sidebar
   knobs (`pump_waist_um`, `probe_waist_um`) whose defaults are the paper geometry
   530 / 330 µm; `W_PUMP` / `W_PROBE` remain as those defaults. The pump waist sets

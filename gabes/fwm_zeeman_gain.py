@@ -132,7 +132,7 @@ def pump_phase_mismatch(raw, mean_pump_state):
     physical = complex(observables.chi_phys(reduced, hyperfine.number_density(raw["temperature_K"]),
         dipole=constants.DIPOLE_D1, line_strength=float(residual)/3.))
     pump_k, _, _ = fwm.seeded_option_a_wavenumbers(raw["D_GHz"], np.array([raw["D_GHz"]]))
-    correction = float(pump_k*np.real(physical))
+    correction = observables.pump_refractive_mismatch(pump_k, physical)
     return correction, dict(pump_chi_real=float(physical.real), pump_chi_imag=float(physical.imag),
         pump_index_added_mismatch_per_m=correction, fixed_phase_coefficient=1.,
         formula="delta_k_effective=delta_k_vacuum+kp*Re(chi_pump); chi_pump from same steady state",

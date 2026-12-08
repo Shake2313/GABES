@@ -552,8 +552,10 @@ def test_seeded_phase_detail_modes_are_gated_by_resolution():
     assert fine["delta_k_z"] is not None
     assert fine["phase_segments"] > 1
     for result in (balanced, fine):
+        # Decision 2026-12-08: vacuum mismatch plus the pump-index term.
+        assert result["delta_k_z_pump_index"] < 0.0  # blue-detuned pump, n_p < 1
         np.testing.assert_allclose(result["delta_k_z"],
-                                   result["delta_k_z_vacuum"])
+                                   result["delta_k_z_vacuum"] + result["delta_k_z_pump_index"])
         _, expected_probe, expected_conj = fwm.seeded_option_a_wavenumbers(
             0.9, result["probe_axis_GHz"])
         np.testing.assert_allclose(result["k_probe_propagation_per_m"],
@@ -575,7 +577,8 @@ def test_fidelity_alias_and_ultra_tiny_grid():
     assert raw["delta_k_z"] is not None
     assert raw["phase_segments"] == fwm.ULTRA_PROPAGATION_SEGMENTS
     assert raw["ultra_phase_iterations"] == fwm.ULTRA_PHASE_ITERATIONS
-    np.testing.assert_allclose(raw["delta_k_z"], raw["delta_k_z_vacuum"])
+    np.testing.assert_allclose(raw["delta_k_z"],
+                               raw["delta_k_z_vacuum"] + raw["delta_k_z_pump_index"])
     assert raw["propagation_convention"].startswith("Option A")
     assert raw["ultra_dynamic_depletion"] is True
     assert raw["ultra_in_cell_loss_noise"] is False

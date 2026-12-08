@@ -282,20 +282,18 @@ def test_power_for_clearance_inverts_the_clearance_formula():
 
 
 def test_corrected_absolute_normalization_exposes_paper_power_mismatch(detector_ultra_scheme):
-    """Do not silently retune the inherited 0.74 scale to the paper power.
+    """Do not silently retune the coupling to the paper power.
 
-    Removing the duplicate ground-manifold population factor raises the current
-    approximate model's absolute gain far above the measured operating point.
-    Until the remaining microscopic response is rebuilt, this disagreement is a
-    model diagnostic rather than detector-clearance evidence for the experiment.
+    With the pump-index phase mismatch (2026-12-08) the current approximate
+    model's absolute gain falls below the measured operating point (G_s about
+    1.3 against 13.9), so the twin beams reach the detector at about 10 uW
+    instead of mW. Until the remaining response is rebuilt, this disagreement
+    is a model diagnostic, not detector-clearance evidence for the experiment.
     """
     result = bridge.run(resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme)
-    assert result.readout.total_power_w > 1.0e-3
-    assert result.readout.clearance_db > 15.0
-    assert result.readout.margin_above_electronic_db(
-        result.gain_referred_noise_db) > 8.0
-    assert result.readout.measurable
-    assert any("linearity limit" in w for w in result.warnings)
+    assert result.readout.total_power_w < 1.0e-4
+    assert not result.readout.measurable
+    assert not any("linearity limit" in w for w in result.warnings)
 
 
 def test_more_seed_power_buys_clearance_the_atoms_do_not_notice():
@@ -315,13 +313,19 @@ def test_more_seed_power_buys_clearance_the_atoms_do_not_notice():
     assert read.measurable
 
 
-def test_hard_focus_onto_the_diode_breaks_the_linearity_limit(detector_ultra_scheme):
-    """f=75/100 mm puts the twins far inside the Thorlabs 4 W/cm^2 limit."""
-    result = bridge.run(resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme)
-    probe = result.readout.arms[0]
+def test_hard_focus_onto_the_diode_breaks_the_linearity_limit():
+    """f=75/100 mm puts the twins far inside the Thorlabs 4 W/cm^2 limit.
+
+    Detector geometry only: the measured paper gains (14, 13) set the power,
+    so the check does not depend on the atomic model's absolute gain.
+    """
+    settings = SetupSettings()
+    chain = build_source_chain(settings)
+    read = detection.readout(detection.geometry(chain, settings), chain, (14.0, 13.0), settings)
+    probe = read.arms[0]
     assert probe.spot_radius_m < 50e-6
     assert probe.power_density_w_per_cm2 > 4.0
-    assert any("linearity limit" in w for w in result.warnings)
+    assert any("linearity limit" in w for w in read.warnings)
 
 
 @pytest.mark.parametrize("optics", [

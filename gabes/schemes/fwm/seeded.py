@@ -27,7 +27,9 @@ import copy
 import math
 import numpy as np
 from ...fwm_efficiency import dressed_cell_transmission
-from .seeded_response import finite_seed_angular_reference, pump_hamiltonian_at_Deff_zero
+from .seeded_response import (
+    finite_seed_angular_reference, pump_hamiltonian_at_Deff_zero, pump_mean_susceptibility,
+)
 from ...passive_readout import passive_l1_from_spectrum
 
 
@@ -211,6 +213,7 @@ def compute_spectrum(D_GHz, *,
                      legacy_gain_calibration_fixture=False,
                      legacy_mean_field_fixture=False,
                      legacy_coupling_fixture=False,
+                     vacuum_phase_mismatch_fixture=False,
                      measured_gain_calibration=False,
                      seed_input_assumption="",
                      excess_noise_model=None,
@@ -256,6 +259,7 @@ def compute_spectrum(D_GHz, *,
         if key not in {"pump_stark_fraction", "_readout_probe_points_GHz"}
         and (key != "extra_probe_points_GHz" or np.size(value))
         and (key != "_sparse_pole_schur" or value)
+        and (key != "vacuum_phase_mismatch_fixture" or value)
         and (key not in {"angular_transverse_order", "angular_transverse_cutoff"}
              or angular_transverse_order)})
     branch = _single_branch(branch, branches)
@@ -418,6 +422,21 @@ def compute_spectrum(D_GHz, *,
             for table in tables)
 
     phase_detail = (phase_detail or PHASE_LEGACY).lower()
+    # Pump refractive phase from the same pump steady state as the weak chi.
+    # Removing the pump phase from the parametric vertices adds k_p Re(chi_p)
+    # to the vacuum mismatch (decision 2026-12-08, docs/checklist.json).
+    # Legacy fixed-k, labelled legacy fixtures and
+    # ``vacuum_phase_mismatch_fixture`` (replay of records fitted before the
+    # decision) keep the vacuum-only form.
+    pump_chi_physical = None
+    delta_k_pump_index = 0.0
+    if (phase_detail != PHASE_LEGACY and not legacy_mean_field_fixture
+            and not vacuum_phase_mismatch_fixture):
+        pump_chi_physical = complex(observables.chi_phys(
+            pump_mean_susceptibility(Op_A, Op_B, atom_T, Delta_eff_axis, idx_lo, frac, weights,
+                                     **dipole_kwargs),
+            N_atoms, dipole=constants.DIPOLE_D1, line_strength=coupling_ls))
+        delta_k_pump_index = observables.pump_refractive_mismatch(k_pump_vac, pump_chi_physical)
     response_method = str(response_method)
     if response_method not in RESPONSE_METHODS:
         raise ValueError(f"response_method must be one of {RESPONSE_METHODS}")
@@ -493,7 +512,7 @@ def compute_spectrum(D_GHz, *,
                 k_conj_rows = k_conj_vac[rows]
                 delta_k_rows = seeded_phase_mismatch_z(
                     D_GHz, probe_axis_GHz[rows], angle_deg=pump_probe_angle_deg,
-                    legacy_centroid=legacy_mean_field_fixture)
+                    legacy_centroid=legacy_mean_field_fixture) + delta_k_pump_index
             if phase_detail == PHASE_ULTRA:
                 if kernels.available():
                     # Same closed-form steps and pump budget, compiled (steering only).
@@ -592,9 +611,10 @@ def compute_spectrum(D_GHz, *,
         delta_k_z_vacuum = seeded_phase_mismatch_z(
             D_GHz, probe_axis_GHz, angle_deg=pump_probe_angle_deg,
             legacy_centroid=legacy_mean_field_fixture)
-        delta_k_z = delta_k_z_vacuum
-        # Option A: frequency-specific bare k in the Maxwell matrix and vacuum /
-        # geometric mismatch only. Re(chi) remains in the diagonal response.
+        delta_k_z = delta_k_z_vacuum + delta_k_pump_index
+        # Option A: frequency-specific bare k in the Maxwell matrix, vacuum /
+        # geometric mismatch plus the pump-index gauge term. Probe and
+        # conjugate Re(chi) remain in the diagonal response.
         k_probe_prop = k_probe_vac
         k_conj_prop = k_conj_vac
         if phase_detail == PHASE_FINE:
@@ -881,11 +901,14 @@ def compute_spectrum(D_GHz, *,
         "pump_probe_angle_deg": pump_probe_angle_deg,
         "propagation_convention": (
             "legacy fixed-k" if phase_detail == PHASE_LEGACY
-            else "Option A: bare frequency-specific k plus vacuum mismatch"),
+            else "Option A: bare frequency-specific k plus vacuum mismatch"
+            + ("" if pump_chi_physical is None else " and pump-index phase")),
         "k_probe_propagation_per_m": k_probe_prop,
         "k_conjugate_propagation_per_m": k_conj_prop,
         "delta_k_z": delta_k_z,
         "delta_k_z_vacuum": delta_k_z_vacuum,
+        "delta_k_z_pump_index": delta_k_pump_index,
+        "pump_chi_physical": pump_chi_physical,
         "phase_segments": propagation_segments,
         "segment_absorption_od": segment_od,
         "ultra_phase_iterations": ultra_phase_iterations,
@@ -916,6 +939,8 @@ def compute_spectrum(D_GHz, *,
             "linewidth_hz": float(constants.GAMMA_2PI),
             "rb85_mass_kg": float(constants.MASS_85RB),
             "d1_excited_splitting_hz": float(constants.NU_EXCITED_HF_D1),
+            "phase_mismatch": ("vacuum" if pump_chi_physical is None
+                               else "vacuum plus pump index"),
         },
         "gain_closure": gain_closure,
         "floquet_order": floquet_order,

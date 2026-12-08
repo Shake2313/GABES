@@ -99,6 +99,7 @@ _FIT_CONTROLS = {
     "zeeman_participation_penalty": 1.0,
 }
 _GAIN_QUANTITY = "pump-on arm output / measured pump-off seed detector output"
+_FROZEN_PHASE_DEFAULT = {"phase_mismatch": "vacuum"}
 # The archived fit script builds the Balanced spectrum from the historical
 # solver. The exact measured-node identity is with the recorded input arrays.
 _FROZEN_SOURCE_MODEL = {
@@ -229,8 +230,11 @@ def evaluate(raw, delta_mhz, *, enabled=True, model_id=CURRENT_MODEL_ID):
     changed = _context_changes(raw)
     calibration_profile = profile(model_id=model_id)
     source_model = raw.get("gain_source_model")
+    # Records that predate the pump-index decision (2026-12-08) were fitted
+    # on the vacuum-only mismatch.
+    frozen_source = dict(_FROZEN_PHASE_DEFAULT, **calibration_profile["frozen_source_model"])
     source_model_differences = None if source_model is None else [
-        key for key, frozen_value in calibration_profile["frozen_source_model"].items()
+        key for key, frozen_value in frozen_source.items()
         if key in source_model and source_model[key] != frozen_value
         and not (model_id in (REFIT_MODEL_ID, CURRENT_MODEL_ID) and key == "scan_points"
                  and source_model[key] >= frozen_value)

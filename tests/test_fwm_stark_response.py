@@ -8,6 +8,7 @@ import pytest
 from gabes import constants, fwm_stark_response as stark
 from gabes.core import build_liouvillian, comm_super
 from gabes.schemes import fwm
+from gabes.schemes.fwm import seeded_response
 
 
 @pytest.fixture(scope="module")
@@ -123,9 +124,13 @@ def test_opt_in_matches_hamiltonian_counterfactual_and_backend(context, monkeypa
     assert actual["floquet_convergence"]["status"] == "CONVERGED"
     term = np.diag([0., metadata["counterterm_rad_s"], 0., 0.])
     original_static = fwm.static_hamiltonian_at_Deff_zero
+    original_pump = seeded_response.pump_hamiltonian_at_Deff_zero
     with monkeypatch.context() as patch:
         patch.setattr(fwm, "static_hamiltonian_at_Deff_zero", lambda *args, **kwargs:
                       original_static(*args, **kwargs)+term)
+        # The pump index comes from the same atom, so the pump state sees the term too.
+        patch.setattr(seeded_response, "pump_hamiltonian_at_Deff_zero", lambda *args, **kwargs:
+                      original_pump(*args, **kwargs)+term)
         expected = fwm.compute_spectrum(**context)
     for key in ("G_s", "G_c", "T_field_small_signal", "T_canonical_small_signal"):
         np.testing.assert_allclose(actual[key], expected[key], rtol=2e-11, atol=1e-12)
@@ -146,7 +151,7 @@ def test_recompute_context_keeps_original_args_and_mutable_copies(context):
     signature = inspect.signature(fwm.compute_spectrum).parameters
     omitted_defaults = {"extra_probe_points_GHz": (), "angular_transverse_order": 0,
                         "angular_transverse_cutoff": 5.0, "_readout_probe_points_GHz": (),
-                        "_sparse_pole_schur": False}
+                        "_sparse_pole_schur": False, "vacuum_phase_mismatch_fixture": False}
     assert set(saved) == set(signature) - {"pump_stark_fraction", *omitted_defaults}
     assert {key: signature[key].default for key in omitted_defaults} == omitted_defaults
     assert saved["branches"] == [-1]

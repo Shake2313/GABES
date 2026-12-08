@@ -133,7 +133,9 @@ def test_seeded_gain_budget_preserves_passive_absorption_and_labels_legacy_floor
 def test_ultra_gain_budget_distinguishes_depleted_propagation_from_final_cap():
     center = fwm.branch_center_GHz(0.9, -1)
     raw = fwm.compute_spectrum(
-        0.9, T=423.15, P_pump=0.6, P_probe=100e-6,
+        # 5 mW seed: with the pump-index mismatch (2026-12-08) the gain no
+        # longer reaches the 100 uW cap, so a larger seed lowers the cap.
+        0.9, T=423.15, P_pump=0.6, P_probe=5e-3,
         coarse_points=7, fine_points=0, scan_min=center-0.035, scan_max=center+0.035,
         phase_detail=fwm.PHASE_ULTRA, response_method=fwm.RESPONSE_POLE,
         velocity_step=5.0, velocity_cutoff=3.0)

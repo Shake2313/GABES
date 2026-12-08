@@ -178,7 +178,10 @@ def test_live_atomic_solver_uses_frozen_correction_and_reports_training_node_dev
     assert calibration["source_model"]["velocity_measure"] == "exact"
     assert calibration["source_model"]["dipole_normalization"] == "uniform-manifold-rms"
     assert calibration["source_model"]["scan_points"] > raw["probe_axis_GHz"].size
-    assert calibration["source_model_differences"] == nominal["source_model_differences"] == []
+    # The record was fitted on the vacuum-only mismatch, before the
+    # pump-index decision (2026-12-08); the live source reports that change.
+    assert calibration["source_model_differences"] == nominal["source_model_differences"] == [
+        "phase_mismatch"]
     assert calibration["profile"]["model_id"] == practical.CURRENT_MODEL_ID
     assert calibration["profile"]["model_id"] == practical.MODEL_ID
     assert not calibration["profile"]["independent_validation"]
@@ -251,7 +254,9 @@ def test_refit_recovers_all_measured_points_on_direct_ultra_source_rows(model_id
             fit["source_center_delta_mhz"] + fit["frequency_scale"] * (nodes-fit["measured_peak_delta_mhz"]))
         for arm, fit in arms.items()
     }
+    # Both records were fitted before the pump-index decision (2026-12-08).
     dense = fwm.compute_spectrum(**raw["stark_recompute_context"],
+                                 vacuum_phase_mismatch_fixture=True,
                                  extra_probe_points_GHz=np.unique(np.r_[*coordinates.values()]))
     assert dense["response_estimator"]["pole_guard_fallback_rows"] == 0
     evaluated = practical.evaluate(dense, nodes, model_id=model_id)

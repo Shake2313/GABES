@@ -53,6 +53,30 @@ def pump_hamiltonian_at_Deff_zero(Op_A, Op_B, transition_scales=TRANSITION_DIPOL
     return H
 
 
+def pump_mean_susceptibility(Op_A, Op_B, atom, Delta_eff_axis, idx_lo, frac, weights,
+                             transition_scales=TRANSITION_DIPOLE_SCALE):
+    """Maxwell-averaged reduced pump susceptibility ``<P_pump>/Omega_pump``.
+
+    It uses the static pump state of the weak Nambu response
+    (:func:`pump_hamiltonian_at_Deff_zero`, ``steady_state_batched``), so the
+    pump index and the weak chi come from one steady state. Both ground legs
+    radiate at the pump frequency, so their coherences add. The normalization
+    matches the weak chi: drive ``Omega*s/2``, readout ``s*rho[e,g]``.
+    ``idx_lo``, ``frac`` and ``weights`` are the solve's Doppler interpolation.
+    """
+    omega = float(Op_A)
+    if omega == 0.0:
+        return 0j
+    if not np.isclose(float(Op_B), omega, rtol=1e-12, atol=0.0):
+        raise ValueError("one pump field drives both ground legs; Op_A must equal Op_B")
+    L0 = build_liouvillian(pump_hamiltonian_at_Deff_zero(Op_A, Op_B, transition_scales), atom)
+    rho = steady_state_batched(L0, np.asarray(Delta_eff_axis, dtype=float), atom.S_v, N_LEVELS)
+    polarization = sum(_polarization_coherence(rho, ground, transition_scales)
+                       for ground in (G1, G2))
+    mean = doppler.apply_doppler_average(polarization[None, :], idx_lo, frac, weights)[0]
+    return complex(mean / omega)
+
+
 def pump_frame_to_seeded_harmonics(pump_state, n_f=1, branch=-1):
     """Reconstruct seeded-frame pump harmonics from the static pump state.
 
