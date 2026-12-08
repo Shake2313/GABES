@@ -5,7 +5,7 @@ import pytest
 from scipy.linalg import expm
 
 
-from gabes import atoms, core
+from gabes import atoms, constants, core, transit
 from gabes import rydberg_electrometry as electrometry
 from gabes.schemes import rydberg
 from gabes.schemes.rydberg import MHZ, RydbergEITScheme
@@ -40,6 +40,15 @@ def test_nested_projectors_impose_consistent_optical_and_rf_coherence_rates():
     for i, j, expected in [(0, 2, .3), (2, 3, .8), (0, 3, 1.1), (1, 2, .3), (1, 3, 1.1)]:
         np.testing.assert_allclose(-phase[i*4+j, i*4+j]/MHZ, expected, atol=1e-13)
     assert atom.dephasing == ()
+
+
+def test_gaussian_transit_uses_the_kinetic_temperature_and_beam_radius():
+    scheme = RydbergEITScheme()
+    params = parameters("EIT", temperature_model="Separated", heater_setpoint_c=65.,
+                        effective_temp_c=52., cold_spot_temp_c=31., beam_diameter_mm=.4)
+    raw = scheme.compute(params)
+    expected = transit.gaussian_transit_rate_s(.2e-3, 325.15, constants.MASS_85RB)
+    assert raw["transit_mhz"] * MHZ == pytest.approx(expected, rel=1e-15)
 
 
 @pytest.mark.parametrize("rate", [-1., float("nan"), float("inf")])
