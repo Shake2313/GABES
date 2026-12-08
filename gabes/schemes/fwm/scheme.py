@@ -225,31 +225,27 @@ class FWMScheme(Scheme):
             ParamSpec("loss_pct", "Loss after cell", "Detection & scaling",
                       SEEDED_POST_CELL_LOSS_PCT,
                       0.0, 50.0, 0.5, "%", visible_if=seeded, hidden=True, recompute=False),
-            ParamSpec("line_strength", "Inherited residual factor",
+            ParamSpec("line_strength", "Coupling residual factor",
                       "Detection & scaling", SEEDED_REFERENCE_RESIDUAL,
                       0.2, 5.0, 0.01, "×",
                       visible_if=seeded, advanced=True, hidden=True,
                       advanced_group="Seeded coupling factorization",
-                      help="Backward-compatible dimensionless residual. The physical "
-                           "dipole on each Rb85 D1 line uses its summed strength divided "
-                           "by the number of ground magnetic sublevels. "
-                           "The trace-normalized rho_ss supplies the manifold population "
-                           "exactly once. The inherited 0.74 residual has not been "
-                           "refitted after the normalization and Maxwell-convention "
-                           "corrections, so it does not anchor measured gain or squeezing. "
-                           "It remains separate "
-                           "because no measurements identify a unique split of 0.74 among "
-                           "overlap, polarization, and Zeeman participation; the three "
-                           "unit-default penalties below represent only additional loss "
-                           "relative to that anchored setup."),
+                      help="Dimensionless residual on the physical coupling, default 1.0 "
+                           "(no fit). The physical dipole on each Rb85 D1 line uses its "
+                           "summed strength divided by the number of ground magnetic "
+                           "sublevels, and the trace-normalized rho_ss supplies the "
+                           "manifold population exactly once. The inherited 0.74 fit was "
+                           "retired on 2026-12-08 because it predated the normalization "
+                           "and Maxwell-convention corrections. Kept only as an API "
+                           "override; the three unit-default penalties below represent "
+                           "one-sided extra coupling loss."),
             ParamSpec("mode_overlap_penalty", "Additional mode-overlap penalty",
                       "Detection & scaling", 1.0,
                       0.0, 1.0, 0.01, "×", visible_if=seeded, advanced=True,
                       hidden=True,
                       advanced_group="Seeded coupling factorization",
                       help="One-sided effective-coupling penalty for unresolved "
-                           "transverse pump-seed mode mismatch beyond what the 0.74 "
-                           "reference anchor already absorbs. Unity adds no penalty. "
+                           "transverse pump-seed mode mismatch. Unity adds no penalty. "
                            "This is separate from Ultra's normalized axial crossing-angle "
                            "profile, so do not use it to count that geometry twice."),
             ParamSpec("polarization_penalty", "Additional polarization penalty",

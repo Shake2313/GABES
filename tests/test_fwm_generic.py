@@ -720,9 +720,9 @@ def test_fwm_info_keeps_zeeman_diagnostic_scope_explicit():
     line_strength = next(
         sp for sp in scheme.param_schema() if sp.name == "line_strength")
     assert line_strength.hidden is True
-    assert "has not been refitted" in line_strength.help
-    assert "does not anchor measured gain or squeezing" in line_strength.help
-    assert "no measurements identify a unique split" in line_strength.help
+    assert "default 1.0" in line_strength.help
+    assert "0.74 fit was retired" in line_strength.help
+    assert "Kept only as an API override" in line_strength.help
 
     factors = {
         sp.name: sp for sp in scheme.param_schema()

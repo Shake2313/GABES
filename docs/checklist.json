@@ -8193,6 +8193,19 @@
         "⟦AI⟧ Confirm with user: D-mirrors-to-focusing-lens distance (nominal 0.9 m; drives 9.6 vs 4 W/cm^2 photodiode linearity limit), Glan-Taylor position, and noise-eater placement/use (decorative vs clickable).",
         "⟦AI⟧ Decide whether to add remaining unmodelled elements (optical isolators x2-3, MOPA input cylindrical lens, Rb-natural reference arm SAS trace) and residual pump noise via Ultra-fidelity pump-scatter kappa (synthesised instrument traces remain explicitly labelled per L218-L235; beamline order, virtual instruments and calibration campaign are already tracked separately)."
       ]
+    },
+    {
+      "id": "fwm-seeded-residual-unity-2026-12-08",
+      "area": "gabes/schemes/fwm/common.py + scheme.py",
+      "title": "Retire the inherited 0.74 FWM coupling residual; default to 1.0",
+      "problem": "SEEDED_REFERENCE_RESIDUAL = 0.74 was fitted on 2026-06-16 (4bd10fd) to one measured point (Sim et al. 2025, G_s ~ 14) and was never refitted after the normalization, Maxwell-sign, mismatch-sign and transit-reset corrections, so it no longer reproduced that point and had no physical source.",
+      "user_decision": "2026-12-08 KST (chat with Claude): change the FWM residual from 0.74 to 1.0 as part of retiring pseudo-free parameters.",
+      "priority": "P1",
+      "effort": "small",
+      "status": "done",
+      "group": "C",
+      "result_change": "Default seeded FWM gain rises (G_s x3.2 at 8 uW, x48 small-signal at the default operating point, measured 2026-12-08). Explicit line_strength inputs, the focused regression baseline and kernel tests that pass 0.74 are unchanged.",
+      "follow_up": "The 2026-10-13 lab gain calibration was trained at the 0.74 residual. At the new default it is still applied but reports context_changed; tests of the calibration pin line_strength=0.74. A refit at 1.0 is a separate user decision. Sealed gabes_lab pipeline scripts keep their recorded 0.74."
     }
   ],
   "_daily_report_sync_history": [

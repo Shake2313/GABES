@@ -219,7 +219,7 @@ def test_solver_and_parameter_provenance_do_not_claim_a_fit():
     assert "never velocity shifted" in noncollinear["lab_optical_beat"]
     for name in ("ell_s", "kappa", "gamma_transit"):
         assert "not an uncertainty interval" in provenance[name]["range_kind"]
-    assert "not refitted" in provenance["ell_s"]["calibration_status"]
+    assert "no fitted residual" in provenance["ell_s"]["calibration_status"]
 
 
 def test_direct_and_scheme_seeded_residual_defaults_are_identical():

@@ -61,7 +61,7 @@ def test_actual_dipole_prefactor_and_vacuum_geometry_are_counted_once(case, atom
     assert calls[0][0]["pump_power_W"] == 1.
     _, kp, kc = fwm.seeded_option_a_wavenumbers(case["D_GHz"], response["probe_axis_GHz"])
     factor = observables.chi_phys(1., hyperfine.number_density(case["temperature_K"]),
-        dipole=constants.DIPOLE_D1, line_strength=.74/3.)
+        dipole=constants.DIPOLE_D1, line_strength=fwm.SEEDED_REFERENCE_RESIDUAL/3.)
     expected = np.array([[[.5j*kp[0]*factor*chi[0, 0]-.5j*response["delta_k_z"][0],
                            .5j*kp[0]*factor*chi[0, 1]],
                           [-.5j*kc[0]*np.conj(factor*chi[1, 0]),

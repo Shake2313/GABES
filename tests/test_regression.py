@@ -232,7 +232,7 @@ def test_fwm_defaults_match_sim_preset():
                 "line_strength", "mode_overlap_penalty", "polarization_penalty",
                 "zeeman_participation_penalty"):
         assert defaults[key] == sim[key]
-    assert defaults["line_strength"] == 0.74
+    assert defaults["line_strength"] == 1.0
     assert defaults["floquet_order"] == fwm.SEEDED_FLOQUET_ORDER == 3
     assert defaults["mode_overlap_penalty"] == 1.0
     assert defaults["polarization_penalty"] == 1.0

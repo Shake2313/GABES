@@ -271,7 +271,9 @@ SCAN_START_STRIDE = 32              # initial display stride (401 points -> 14 n
 SCAN_TOLERANCE_RANGE_FRACTION = 0.05  # never looser than 5 % of the curve's own range
 SCAN_TOLERANCE_FLOOR_DB = 2e-3
 SCAN_TOLERANCE_FLOOR_LOG10_GAIN = 2e-4
-SEEDED_REFERENCE_RESIDUAL = 0.74
+# 2026-12-08 user decision: the inherited 0.74 fit was retired; unity is the
+# first-principles coupling (no fitted residual).
+SEEDED_REFERENCE_RESIDUAL = 1.0
 SEEDED_FLOQUET_ORDER = 3
 FLOQUET_COMPLEX_RTOL = 0.01
 FLOQUET_TRANSFER_ATOL = 1e-10
@@ -568,9 +570,9 @@ def seeded_parameter_provenance(*, line_strength, transit_rate,
     result = {
         "ell_s": {
             "value": float(line_strength),
-            "source": "inherited historical residual",
-            "calibration_status": "not refitted after normalization/sign corrections",
-            "illustrative_sweep": (0.666, 0.74, 0.814),
+            "source": "unity first-principles default (inherited 0.74 fit retired 2026-12-08)",
+            "calibration_status": "no fitted residual; unity means no calibration",
+            "illustrative_sweep": (0.9, 1.0, 1.1),
             "range_kind": "illustrative sensitivity sweep; not an uncertainty interval",
             "uncertainty_interval": None,
             "application": "scalar in macroscopic response",

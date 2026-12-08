@@ -689,9 +689,10 @@ pure-85Rb CRC fit (`hyperfine.number_density`), consistent with that path. The
 remaining seeded coupling is internally factorized (and hidden from the GABES UI) as
 `reference residual × additional mode-overlap penalty × additional polarization
 penalty × additional Zeeman-participation penalty`. The backward-compatible
-reference residual is `0.74`; it has not been refitted after the normalization,
-Maxwell-sign, mismatch-sign, and transit-reset corrections. The three lab-facing
-penalties default to `1.0`; no unsupported numerical split of `0.74` is implied.
+reference residual defaults to `1.0` (no fit). The inherited `0.74` fit was
+retired on 2026-12-08 because it predated the normalization, Maxwell-sign,
+mismatch-sign, and transit-reset corrections. The three lab-facing penalties
+also default to `1.0`; no unsupported numerical split of the residual is implied.
 They represent one-sided extra coupling loss relative to the inherited setup,
 not independently predicted overlap, Stokes purity, or population fractions.
 The finite-reference-field atomic solve defaults to `N_F=3` and compares every
@@ -712,7 +713,7 @@ All three seeded tiers use segmented propagation. The full 24-level Zeeman
 Floquet scan remains a separate diagnostic.
 
 1. **FWM gain is exponentially sensitive at high density.** At paper optimum
-   T=121 °C linear Maxwell-Bloch still over-amplifies. The `0.74` reference
+   T=121 °C linear Maxwell-Bloch still over-amplifies. The unit reference
    residual and three unit-default lab factors multiply the physical coupling.
    Vary a lab factor when a corresponding effective-coupling measurement is available. `mode_overlap_penalty` is an
    additional unresolved transverse mode-matching penalty and is separate from

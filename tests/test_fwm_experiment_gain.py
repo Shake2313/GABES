@@ -165,7 +165,8 @@ def test_live_atomic_solver_uses_frozen_correction_and_reports_training_node_dev
                   pump_mw=context["P_pump"]*1e3, probe_uw=context["P_probe"]*1e6,
                   cell_mm=context["L"]*1e3, pump_waist_um=context["w_pump"]*1e6,
                   probe_waist_um=context["w_probe"]*1e6,
-                  seeded_angle_deg=context["pump_probe_angle_deg"], resolution=fwm.FIDELITY_BALANCED)
+                  seeded_angle_deg=context["pump_probe_angle_deg"], resolution=fwm.FIDELITY_BALANCED,
+                  line_strength=0.74)  # lab calibration training residual
     observed = measured.observations()
     nodes = measured.internal_delta_mhz_from_eom(observed["eom_MHz"])
     raw = scheme.compute(params)
@@ -240,7 +241,8 @@ def test_refit_recovers_all_measured_points_on_direct_ultra_source_rows(model_id
     scheme = fwm.FWMScheme()
     preset = next(p.values for p in scheme.presets() if p.name == "2026-10-13 experiment")
     raw = scheme.compute(dict(preset, resolution=fwm.FIDELITY_ULTRA, velocity_measure="exact",
-                              legacy_coupling_fixture=historical))
+                              legacy_coupling_fixture=historical,
+                              line_strength=0.74))  # lab calibration training residual
     obs = measured.observations()
     nodes = measured.internal_delta_mhz_from_eom(obs["eom_MHz"])
     arms = practical.profile(model_id=model_id)["arms"]
