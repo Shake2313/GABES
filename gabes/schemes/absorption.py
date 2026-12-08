@@ -112,7 +112,7 @@ class ODScheme(Scheme):
                       0.01, 2.0, 0.01, "", help="Effective |d|² calibration knob. Single: "
                       "=1.0 reproduces the textbook 3λ²/2π cross-section. Hyperfine: "
                       "=1.0 uses the lifetime-derived dipole and thermal sublevel populations.",
-                      recompute=False),
+                      recompute=False, advanced=True, hidden=True),
             ParamSpec("doppler", "Doppler (vapor motion)", "Numerics", "on",
                       choices=("on", "off"), advanced=True),
             _collision_model_spec(),
@@ -497,7 +497,7 @@ class LambdaScheme(Scheme):
             ParamSpec("cell_mm", "Cell length", "Cell & beams", d["cell"], 0.5, 200.0, 0.5, "mm",
                       recompute=False),
             ParamSpec("line_strength", "Line-strength factor", "Detection & scaling", 1.0,
-                      0.01, 2.0, 0.01, "", advanced=True, recompute=False),
+                      0.01, 2.0, 0.01, "", advanced=True, hidden=True, recompute=False),
             ParamSpec("doppler", "Doppler (vapor motion)", "Numerics", d["dopp"],
                       choices=("on", "off"), advanced=True),
             ParamSpec("angled_doppler_model", "Angled Doppler model", "Numerics", LAMBDA_AUTO_DOPPLER,

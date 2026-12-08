@@ -382,7 +382,7 @@ class SinglePairMagnetoReference(Scheme):
                       help="Azimuth of the residual transverse field from the QWP-0 linear polarization axis.",
                       advanced_group="Systematics"),
             ParamSpec("line_strength", "Line-strength factor", "Detection & scaling", 1.0,
-                      0.01, 2.0, 0.01, "", recompute=False, advanced=True,
+                      0.01, 2.0, 0.01, "", recompute=False, advanced=True, hidden=True,
                       help="Calibration knob for effective optical depth (not a "
                            "physical experimental variable).",
                       advanced_group="Calibration"),

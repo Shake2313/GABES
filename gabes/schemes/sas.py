@@ -704,7 +704,7 @@ class SASScheme(Scheme):
                       "stronger inverted crossovers. The experimental Gaussian OD model derives "
                       "this rate from beam radius and kinetic temperature instead."),
             ParamSpec("line_strength", "Line-strength factor", "Detection & scaling", 1.0,
-                      0.01, 2.0, 0.01, "", advanced=True, recompute=False,
+                      0.01, 2.0, 0.01, "", advanced=True, hidden=True, recompute=False,
                       help="Scale the optical readout, including absorption used in propagation. "
                       "At a given local intensity, the atomic drive and populations are unchanged. "
                       "1.0 uses the thermal 85Rb D1 sublevel normalization at pump = 0."),
