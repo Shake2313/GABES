@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from .. import buffer_relaxation, collisions, magneto_multilevel, species
+from .. import buffer_relaxation, collisions, magneto_multilevel, species, transit
 from ..magneto_noise import magnetic_sensitivity, shot_noise_reference
 from ..plot_style import apply_gabes_plot_style
 from ..report import derived_table
@@ -30,6 +30,21 @@ BUFFER = "Buffer gas cell"
 LINEARITY_STEP_UT = 1e-6
 RESPONSE_DENSITY_M3 = 1e16
 RESPONSE_LENGTH_M = .1
+EXIT_FROM_BEAM = "Beam transit"
+EXIT_MANUAL = "Manual"
+
+
+def light_region_exit_rate_s(params):
+    """gamma_out in s^-1: ballistic Gaussian transit of the beam (1/e^2 radius = d/2).
+
+    2026-12-08 user decision: derived from beam diameter, temperature and isotope
+    mass instead of a free rate. A manual rate stays available only through the API.
+    """
+    if params.get("gamma_out_source", EXIT_FROM_BEAM) == EXIT_MANUAL:
+        return float(params["gamma_out_hz"])
+    return transit.gaussian_transit_rate_s(
+        float(params["beam_diameter_mm"]) * 5e-4, float(params["temp_c"]) + 273.15,
+        species.ISOTOPES[params["isotope"]].mass)
 
 
 def _finite_amplitude_linearity(backend, fields, bias, axis):
@@ -247,11 +262,16 @@ class UnifiedMagnetoScheme(Scheme):
                       help="Azimuth of the residual transverse field from the QWP-0 linear polarization axis."),
             ParamSpec("temp_c", "Temperature", "Cell & beams", 20., 0., 120., 1., "°C"),
             ParamSpec("cell_mm", "Cell length", "Cell & beams", 100., .5, 200., .5, "mm", recompute=False),
-            ParamSpec("density_mode", "Vapor density", "Cell & beams", "manual", choices=("manual", "vapor"), recompute=False, advanced=True),
+            ParamSpec("density_mode", "Vapor density", "Cell & beams", "vapor", choices=("manual", "vapor"), recompute=False, advanced=True,
+                      hidden=True, help="Vapor: saturated-vapor density at the cell temperature. Manual is an API override."),
             ParamSpec("density_cm3", "Manual isotope density", "Cell & beams", 4.5e9, 0., 1e12, 1e8, "cm⁻³",
-                      visible_if={"density_mode": "manual"}, recompute=False, advanced=True,
+                      visible_if={"density_mode": "manual"}, recompute=False, advanced=True, hidden=True,
                       help="Selected isotope density; abundance is not applied again."),
-            ParamSpec("gamma_out_hz", "Light-region exit rate", "Atomic", 5e4, 0., 2e5, 100., "s⁻¹", advanced=True, visible_if=paraffin),
+            ParamSpec("gamma_out_source", "Light-region exit rate", "Atomic", EXIT_FROM_BEAM, choices=(EXIT_FROM_BEAM, EXIT_MANUAL),
+                      advanced=True, hidden=True, visible_if=paraffin,
+                      help="Beam transit derives γ_out from beam diameter and temperature. Manual is an API override."),
+            ParamSpec("gamma_out_hz", "Manual light-region exit rate", "Atomic", 5e4, 0., 2e5, 100., "s⁻¹", advanced=True,
+                      hidden=True, visible_if=paraffin),
             ParamSpec("gamma_in_hz", "Dark-region return rate", "Atomic", 20., 0., 1000., 1., "s⁻¹", advanced=True, visible_if=paraffin),
             ParamSpec("wall_relaxation_hz", "Wall population-reset rate", "Atomic", 3., .01, 1000., .01, "s⁻¹", advanced=True, visible_if=paraffin),
             ParamSpec("ground_relaxation_hz", "Ground population-reset rate", "Atomic", 1., .01, 1e6, 1., "s⁻¹", advanced=True,
@@ -263,7 +283,9 @@ class UnifiedMagnetoScheme(Scheme):
             ParamSpec("velocity_points", "Velocity quadrature order", "Numerics", 6, 2, 20, 1, advanced=True,
                       help="Order per resonance-centered interval; velocity convergence is assessed separately."),
             ParamSpec("show_shot_noise", "Show shot noise", "Detection", True, control="checkbox", recompute=False, advanced=True),
-            ParamSpec("beam_diameter_mm", "Effective beam diameter", "Detection", 3., .1, 20., .1, "mm", recompute=False, advanced=True),
+            ParamSpec("beam_diameter_mm", "Effective beam diameter", "Detection", 3., .1, 20., .1, "mm", recompute=False, advanced=True,
+                      help="1/e² beam diameter. Sets the photon budget and, in a coated cell, the light-region "
+                           "exit rate (Gaussian transit)."),
             ParamSpec("detection_efficiency", "Detection efficiency", "Detection", .8, .01, 1., .01, recompute=False, advanced=True),
             ParamSpec("noise_bandwidth_hz", "Noise bandwidth (ENBW)", "Detection", 1., .1, 1e6, .1, "Hz", recompute=False, advanced=True),
             ParamSpec("magnetic_signal_ft", "Small magnetic signal (RMS)", "Detection", 1., 0., 1e6, 1., "fT", recompute=False, advanced=True,
@@ -279,7 +301,7 @@ class UnifiedMagnetoScheme(Scheme):
             density_mode="vapor", beam_diameter_mm=2., laser_detuning_mhz=-407.24,
             b_offset_ut=0., qwp_deg=0., scan_points=121,
             ground_relaxation_hz=1., pure_dephasing_hz=0.,
-            gamma_out_hz=8e4, gamma_in_hz=1e3, wall_relaxation_hz=1/.003,
+            gamma_in_hz=1e3, wall_relaxation_hz=1/.003,
             velocity_mixing="complete", doppler="on", transverse_field_angle_deg=90.,
         )
         # These are new-model starting rates in s^-1. The historical model's
@@ -291,7 +313,7 @@ class UnifiedMagnetoScheme(Scheme):
                    ground_relaxation_hz=2e4, pure_dephasing_hz=2e3,
                    residual_transverse_b_ut=0.), help=help_text),
             Preset("NMOR", dict(regimes, intensity_mw_cm2=.7, b_max_ut=.2,
-                   gamma_out_hz=5e4, wall_relaxation_hz=1/.005,
+                   wall_relaxation_hz=1/.005,
                    residual_transverse_b_ut=.02), help=help_text),
         ]
 
@@ -320,6 +342,9 @@ class UnifiedMagnetoScheme(Scheme):
         if (params.get("cell_type") == BUFFER
                 and params.get("buffer_ground_model") == buffer_relaxation.QUENCHING_CYLINDER):
             return keys + ("cell_mm",)
+        if (params.get("cell_type", PARAFFIN) == PARAFFIN
+                and params.get("gamma_out_source", EXIT_FROM_BEAM) == EXIT_FROM_BEAM):
+            return keys + ("beam_diameter_mm",)
         return keys
 
     def compute(self, params):
@@ -356,7 +381,7 @@ class UnifiedMagnetoScheme(Scheme):
             isotope=p["isotope"], line=p["line"], ground_f=int(ground_f),
             intensity_mw_cm2=float(p["intensity_mw_cm2"]), temp_c=float(p["temp_c"]),
             cell_length_m=RESPONSE_LENGTH_M,
-            gamma_out_hz=float(p["gamma_out_hz"]) if p["cell_type"] == PARAFFIN else 0.,
+            gamma_out_hz=light_region_exit_rate_s(p) if p["cell_type"] == PARAFFIN else 0.,
             gamma_in_hz=float(p["gamma_in_hz"]) if p["cell_type"] == PARAFFIN else 0.,
             ground_relaxation_hz=float(p["ground_relaxation_hz"]),
             wall_relaxation_hz=float(p["wall_relaxation_hz"]),

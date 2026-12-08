@@ -8206,6 +8206,19 @@
       "group": "C",
       "result_change": "Default seeded FWM gain rises (G_s x3.2 at 8 uW, x48 small-signal at the default operating point, measured 2026-12-08). Explicit line_strength inputs, the focused regression baseline and kernel tests that pass 0.74 are unchanged.",
       "follow_up": "The 2026-10-13 lab gain calibration was trained at the 0.74 residual. At the new default it is still applied but reports context_changed; tests of the calibration pin line_strength=0.74. A refit at 1.0 is a separate user decision. Sealed gabes_lab pipeline scripts keep their recorded 0.74."
+    },
+    {
+      "id": "magneto-derived-exit-rate-and-vapor-density-2026-12-08",
+      "area": "gabes/schemes/magneto_unified.py",
+      "title": "Magneto: derive the light-region exit rate from the beam and default to vapor density",
+      "problem": "gamma_out_hz (5e4 s^-1, presets 8e4 and 5e4) and the manual isotope density (4.5e9 cm^-3) were exposed as free knobs although both follow from inputs the scheme already has: beam diameter, temperature, isotope mass, and the saturated-vapor density.",
+      "user_decision": "2026-12-08 KST (chat with Claude): patch magneto so it does not use these pseudo-free variables. Transit-model unification across schemes is a later, separate change.",
+      "priority": "P1",
+      "effort": "small",
+      "status": "done",
+      "group": "C",
+      "result_change": "Coated-cell gamma_out = Gaussian transit (transit.gaussian_transit_rate_s, Haupl et al. 2025 Eq. 8) with 1/e^2 radius = beam_diameter/2: 1.53e5 s^-1 at the defaults (was 5e4), 2.29e5 s^-1 for the NMOR preset (was 5e4). Density defaults to species.number_density at the cell temperature (about 7.5e9 cm^-3 for Rb85 at 20 C, was 4.5e9). beam_diameter_mm enters the solve for coated cells via solve_param_keys.",
+      "follow_up": "Manual exit rate (gamma_out_source=Manual) and manual density stay as hidden API overrides; frozen 2026-10-30 speed fixtures replay them. The buffer-cell ground_relaxation_hz manual rate is left for the transit unification."
     }
   ],
   "_daily_report_sync_history": [

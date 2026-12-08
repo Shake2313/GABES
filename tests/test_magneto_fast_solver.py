@@ -91,6 +91,8 @@ def test_retained_complex_mode_matches_frozen_backend(reference_at_current_groun
 @pytest.mark.parametrize("name,params", list(small_scheme_cases().items()))
 def test_physical_readout_snr_masks_and_best_detuning_match_frozen_scheme(
         name, params, reference_at_current_ground_g):
+    # The frozen cases predate the derived exit rate; replay their manual rate.
+    params = dict(params, gamma_out_source="Manual")
     report = compare_scheme_case(params)
     if name == "biased_transverse":
         _check_biased_transverse_roundoff_null(params, report)

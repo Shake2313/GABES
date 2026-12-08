@@ -100,7 +100,7 @@ def test_transmission_linearity_noise_and_status_follow_display_density(monkeypa
     monkeypatch.setattr(unified.magneto_multilevel, "multilevel_response", _physical_response)
     scheme = UnifiedMagnetoScheme()
     params = dict(scheme.defaults(), scan_axis=OPTICAL_SCAN, detuning_points=5,
-                  signal_type=TRANSMISSION, density_cm3=1e10)
+                  signal_type=TRANSMISSION, density_mode="manual", density_cm3=1e10)
     raw = scheme.compute(_compute_params(scheme, params))
     ordinary = scheme.headless_observables(raw, params)["magneto_readout"]
     thick = scheme.headless_observables(raw, dict(params, density_cm3=3e10))["magneto_readout"]
@@ -172,7 +172,7 @@ def test_reused_numerical_response_matches_fresh_density_and_length(axis, readou
 def test_readout_rejects_invalid_density_or_length(monkeypatch, change):
     monkeypatch.setattr(unified.magneto_multilevel, "multilevel_response", _physical_response)
     scheme = UnifiedMagnetoScheme()
-    params = scheme.defaults()
+    params = dict(scheme.defaults(), density_mode="manual")
     raw = scheme.compute(_compute_params(scheme, params))
     with pytest.raises(ValueError):
         scheme.headless_observables(raw, dict(params, **change))
