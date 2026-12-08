@@ -7483,7 +7483,7 @@
       "origin": "ai_execution_of_human_request",
       "priority": "P1",
       "effort": "large",
-      "status": "in_progress",
+      "status": "done",
       "user_decision": "2026-12-08 KST: 통과시간 모델은 사용자 선택 없이 조건에 따라 자동 전환한다. FWM과 펌프가 켜진 SAS는 펌프 웨이스트, 펌프가 꺼진 OD는 프로브 웨이스트. Rydberg는 구형 근사를 퇴역하고 공통 방식으로 통합. PSR 기본 빔 크기는 문헌 기반 권장값을 사용한다. Ne 확산 확장과 전 스킴 Field-history Fast는 향후 과제다.",
       "source_documents": [
         "runs/agent_hub/20261208-2100_claude-to-codex_transit-unification-request.md",
@@ -7503,7 +7503,7 @@
         "psr": "⟦AI⟧ PSR 70 °C, 기본 반경 50 µm에서 1,000 → 4.91×10⁶ s⁻¹. 문헌 초점 크기를 일정 반경으로 쓰는 예시다. 기본 선택점의 균일 펌프 근사 적용 상태를 유지한다.",
         "magneto": "⟦AI⟧ Magneto Hanle 프리셋 25 °C, 직경 2 mm, Ne 0 Torr에서 20,000 → 228,899 s⁻¹. 코팅 셀 Gaussian 출구율과 Λ의 기존 Gaussian 결맞음 감쇠는 유지한다."
       },
-      "validation": "⟦AI⟧ 통합 작업트리에서 전체 pytest 3428 통과, 1 건너뜀. 초기 실패 11건과 준비 오류 3건은 이전 OD 피팅 설정 및 PSR 균일 펌프 적용 범위를 전제로 한 테스트였다. 수정 뒤 OD 관련 137건 직렬·병렬 통과, PSR·Magneto 57건과 Lambda 41건 통과. 보호된 FWM 스냅샷 검증 통과. Claude 세션의 FWM·PSR 변경과 통합한 뒤 영향 범위를 다시 확인한다.",
+      "validation": "⟦AI⟧ 2026-12-09: PSR Maxwell 기본값 958c073, FWM Fast 기본값 c30db1a, Claude의 FWM 전파 경로 퇴역 58c1696 위에 통합했다. 전체 python -m pytest -q -n 4 --dist loadgroup --durations=20 --tb=short 실행에서 3439 통과, 1 건너뜀. FWM 승인 스냅샷 재캡처 없이 회귀 통과. 75 mm PSR 기본 전파는 양·음 RF 50점에서 8→16→32 구간, 88,593회 평가로 수렴했다. Balanced 평가 상한은 100,000으로 높였고 길이·Maxwell 허용오차를 유지했다.",
       "related_items": ["shared-transit-time-model", "field-history-fast-across-schemes", "buffer-gas-transit-diffusion-extension"]
     },
     {
