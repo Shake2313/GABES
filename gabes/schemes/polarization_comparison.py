@@ -89,6 +89,9 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
         selected_budget = (readout["rotation_sensitivity"] if
                            signal_for_axis(raw["scan_axis"]) == ROTATION else
                            readout["transmission_sensitivity"])
+        channel = readout.get("sensitivity_channel", "rotation" if signal_for_axis(raw["scan_axis"]) == ROTATION
+                              else "transmission")
+        channel_label = "rotation ∂θ/∂B" if channel == "rotation" else "transmission ∂T/∂B"
         sample = op if picked is None else picked
         asd = selected_budget["field_asd_t_per_sqrt_hz"][sample]
         status = selected_budget["status"][sample]
@@ -105,8 +108,8 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
         ]
         if show_noise:
             readouts.append(_reading(
-                "photon_field_asd", "Best sampled photon shot-noise field limit" if optical else
-                "Photon shot-noise field limit at command zero", None if asd is None else asd*1e15,
+                "photon_field_asd", (f"Best sampled photon shot-noise field limit · {channel_label}" if optical else
+                f"Photon shot-noise field limit at command zero · {channel_label}"), None if asd is None else asd*1e15,
                 "fT/√Hz", status=status,
                 reason="Selected signal's photon shot-noise limit; atomic and technical noise are excluded."))
             if optical:
@@ -138,6 +141,7 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
                        cell=readout["cell_scope"], propagation=readout["propagation_status"],
                        velocity_quadrature=readout["velocity_quadrature"],
                        diagnostics=readout["diagnostics"], sensitivity=selected_budget,
+                       sensitivity_channel=channel,
                        sensitivity_selection=dict(
                            coordinate=None if picked is None else float(x[picked]),
                            unit=readout["x_unit"], status=readout["optimum_status"],

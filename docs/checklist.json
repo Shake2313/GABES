@@ -7686,7 +7686,7 @@
       "review_id": "review-2026-11-12-magneto-optical-psn-channel",
       "priority": "P2",
       "effort": "small",
-      "status": "ready",
+      "status": "done",
       "problem": "⟦AI⟧ 광학축 주 카드와 비교는 투과 ∂T/∂B 기준을 유지한다(D18 축별 자동 선택은 직접 사용자 결정). 선형편광 영점 B=0에서는 투과 감도가 unavailable이나 회전 감도는 유한하다. 11-26 3점 Doppler-off fixture에서 확인: 0°/0 µT 투과 unavailable·회전 유한; 22.5°·45°/+0.0002 µT 회전은 unsupported polarization으로 null. 카드의 일반적 'Best photon-limited sensitivity' 문구가 채널을 밝히지 않아 투과 unavailable을 NMOR 감도 없음으로 오독할 수 있다.",
       "acceptance_criteria": [
         "⟦AI⟧ 감도 카드·비교 행·JSON/CSV에 검출 채널(투과/회전)을 명시한다. 주 판독을 회전으로 자동 교체하지 않는다(D18 유지).",
@@ -7699,6 +7699,7 @@
       "scope_note": "⟦AI⟧ 미채택 AI 관찰의 등록. D18 결정은 바뀌지 않음.",
       "origin": "ai_execution_of_human_request",
       "user_request": "사용자 승인 2026-11-26: \"이러면 유효한 미해결 관찰 신규 등록하고, 물리 모델 미채택 관찰도 신규 등록하고, 체크리스트에 done인 것 중 후속 분리 및 보충이 필요한 것도 수정하고, 기존 in-progress에 최신 리뷰 근거 보충하면 되는 건은 보충해주세요.\"",
+      "result": "⟦AI⟧ 2026-12-09: 감도 카드 라벨에 채널 표시(transmission ∂T/∂B / rotation ∂θ/∂B), readout JSON에 sensitivity_channel, 비교 행 라벨·scope에 채널. 주 판독 채널은 축별 선택 그대로(D18). 투과 채널 unavailable이고 회전 표본이 유한하면 rotation_channel_sampled_minimum(값·광 detuning·scan edge 여부·표본 한정 scope)과 상태 카드 추가. 값 변화 없음. 검증: test_magneto_unified·polarization_comparison·magneto_budker·magneto_noise 107 passed; Doppler-off B=0 QWP 0° 광 스캔에서 투과 unavailable, 회전 0.0246 fT/√Hz @ +200 MHz(scan edge) 확인.",
       "last_reviewed_at": "2026-11-26"
     },
     {

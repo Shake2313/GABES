@@ -410,7 +410,7 @@ plt.close(figure)
         assert app.session_state["noise_readout"]["enabled"] is enabled
         assert ("Shot noise (simulated)" in app.session_state["noise_trace_labels"]) is enabled
         labels = app.session_state["noise_metric_labels"]
-        assert ("PSN magnetic sensitivity" in labels) is enabled
+        assert any(label.startswith("PSN magnetic sensitivity · ") for label in labels) is enabled
         assert ("Signal linearity" in labels) is enabled
 
     assert advanced().checkbox(key=toggle_key).value is True

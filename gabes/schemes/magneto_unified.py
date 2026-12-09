@@ -135,6 +135,10 @@ def _json(value):
     return value
 
 
+TRANSMISSION_CHANNEL, ROTATION_CHANNEL = "transmission", "rotation"
+CHANNEL_LABELS = {TRANSMISSION_CHANNEL: "transmission ∂T/∂B", ROTATION_CHANNEL: "rotation ∂θ/∂B"}
+
+
 def _transmission_sensitivity(T, slope, *, frequency_hz, intensity_mw_cm2,
                               beam_diameter_mm, efficiency, bandwidth_hz,
                               signal_rms_t, slope_valid):
@@ -472,10 +476,17 @@ class UnifiedMagnetoScheme(Scheme):
         transmission_budget = _limit_snr(transmission_budget, linearity["transmission"]["valid"],
                                          linearity["transmission"]["relative_error"])
         sensitivity = rotation_budget if rotation_view else transmission_budget
+        channel = ROTATION_CHANNEL if rotation_view else TRANSMISSION_CHANNEL
         asd = np.asarray(sensitivity["field_asd_t_per_sqrt_hz"], float)
         available = np.asarray(sensitivity["valid"], bool)
         op = int(np.flatnonzero(x == 0.)[0])
         best = int(np.argmin(np.where(available, asd, np.inf))) if optical and np.any(available) else None
+        # Finite-sample check of the other channel only; the main readout stays on
+        # the axis-selected channel (D18) and this is no optimum or calibration.
+        rotation_asd = np.asarray(rotation_budget["field_asd_t_per_sqrt_hz"], float)
+        rotation_ok = np.asarray(rotation_budget["valid"], bool) & np.isfinite(rotation_asd)
+        rotation_sample = (int(np.argmin(np.where(rotation_ok, rotation_asd, np.inf)))
+                           if optical and not rotation_view and best is None and np.any(rotation_ok) else None)
         chosen = best if optical else op
         edge = best in (0, x.size-1) if best is not None else False
         optimum_status = ("no valid sensitivity samples" if optical and best is None else
@@ -517,13 +528,19 @@ class UnifiedMagnetoScheme(Scheme):
             transmission_slope_per_t=slope_t, slope_valid=valid,
             slope_method="analytic derivative of the coupled steady-state equations",
             slope_relative_residual=np.asarray(atomic.get("slope_relative_residual", np.zeros_like(atomic["slope_valid"])), float)[select],
-            sensitivity=sensitivity, rotation_sensitivity=rotation_budget,
+            sensitivity=sensitivity, sensitivity_channel=channel, rotation_sensitivity=rotation_budget,
             transmission_sensitivity=transmission_budget, shot_noise=noise,
             operating_index=op, optimum_index=best,
             optimum_detuning_mhz=None if best is None else float(x[best]),
             optimum_field_asd_t_per_sqrt_hz=None if best is None else float(asd[best]),
             optimum_snr=None if best is None else sensitivity["signal_to_noise_ratio"][best],
             optimum_at_scan_edge=edge, optimum_status=optimum_status,
+            rotation_channel_sampled_minimum=None if rotation_sample is None else dict(
+                field_asd_t_per_sqrt_hz=float(rotation_asd[rotation_sample]),
+                optical_detuning_mhz=float(x[rotation_sample]),
+                at_scan_edge=rotation_sample in (0, x.size-1),
+                scope="finite sampled rotation-channel value while the transmission channel is unavailable; "
+                      "not a continuous optimum, convergence check, absolute sensitivity or measured validation"),
             centroid_field_asd_t_per_sqrt_hz=float(asd[op]) if optical and available[op] else None,
             snr_improvement_over_centroid=improvement,
             model_scope=atomic["model_scope"], cell_scope=cell_scope,
@@ -542,15 +559,24 @@ class UnifiedMagnetoScheme(Scheme):
             value="unavailable" if not np.isfinite(signal_value) else
                   f"{signal_value:.4g}"+(" mrad" if rotation_view else ""), tier="hero")
         if optical and show_noise:
-            heroes = [dict(label="Best photon-limited sensitivity", value="unavailable" if selected_asd is None else f"{selected_asd*1e15:.3g} fT/√Hz", tier="hero"),
+            heroes = [dict(label=f"Best photon-limited sensitivity · {CHANNEL_LABELS[channel]}", value="unavailable" if selected_asd is None else f"{selected_asd*1e15:.3g} fT/√Hz", tier="hero"),
                       dict(label="Best optical detuning", value="unavailable" if best is None else f"{x[best]:+.4g} MHz", tier="hero")]
         else:
             heroes = [signal_metric]
             if show_noise:
-                heroes.append(dict(label="PSN magnetic sensitivity", value="unavailable" if selected_asd is None else f"{selected_asd*1e15:.3g} fT/√Hz", tier="hero"))
+                heroes.append(dict(label=f"PSN magnetic sensitivity · {CHANNEL_LABELS[channel]}", value="unavailable" if selected_asd is None else f"{selected_asd*1e15:.3g} fT/√Hz", tier="hero"))
         for metric in heroes:
             if metric["value"] == "unavailable":
                 metric["kind"] = "status"
+        if rotation_sample is not None and show_noise:
+            heroes.append(dict(
+                label=f"{CHANNEL_LABELS[ROTATION_CHANNEL]} sampled minimum",
+                value=f"{rotation_asd[rotation_sample]*1e15:.3g} fT/√Hz at {x[rotation_sample]:+.4g} MHz"
+                      + (" · scan edge" if rotation_sample in (0, x.size-1) else ""),
+                kind="status",
+                help="The transmission channel is unavailable here (for example at the linear-polarization "
+                     "zero field), while rotation samples are finite. Sampled value only: no continuous "
+                     "optimum, convergence check or measured validation."))
         metrics = heroes + [
             dict(label="Model scope", value=atomic["model_scope"], kind="status"),
             dict(label="Atomic solver", value=atomic["diagnostics"]["solver_status"], kind="status"),
