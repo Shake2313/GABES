@@ -12,7 +12,7 @@ and one line under "Recent work". Open work itself is tracked in
 - Comparison and shared exploration are applied to Lambda, Rydberg, Magneto and
   PSR (G05-G08). The shared Atom popover is applied to 6 schemes (D18).
 - OD/SAS spectrum and measured-CSV fitting are on one screen (D20 revision).
-  Three- and four-channel scope imports share the channel detector and fit solver used by AutoOD.
+  Three- and four-channel scope imports share AutoOD's channel detection and fit solver.
 - Information hierarchy R1-R6 (D22) is applied to the shared components and to
   Rydberg. Stage 4 audit: `post_anti_slop`.
   - Still to do: OD/SAS `model_compare` R4, after the OD lane releases those
