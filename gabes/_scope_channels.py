@@ -97,12 +97,14 @@ def _optical_features(raw):
 
 
 def identify_scope_channels(signals):
-    """Return zero-based column roles and a bounded sweep for three voltage channels.
+    """Return zero-based column roles and a bounded sweep for three or four voltage channels.
 
     Preserve acquisition row positions (including missing values). Raises ValueError
     when the waveforms do not distinguish a trigger, a SAS reference and an OD signal.
     """
     signals = np.asarray(signals, dtype=float)
+    if signals.ndim == 2 and signals.shape[1] == 4:
+        return _identify_four_channels(signals)
     if signals.ndim != 2 or signals.shape[1] != 3 or len(signals) < 100:
         raise ValueError("Expected three voltage channels and a complete trigger sweep.")
     gates = [_complete_gates(channel) for channel in signals.T]
@@ -121,5 +123,54 @@ def identify_scope_channels(signals):
         elif first_broad and second_peaks > 2 * first_peaks:
             assignments.append(ScopeChannels(trigger, second, first, start, stop))
     if len({roles.od for roles in assignments}) != 1:
+        raise ValueError("The optical waveforms do not distinguish the SAS and OD channels reliably.")
+    return max(assignments, key=lambda roles: (roles.stop - roles.start, -roles.start))
+
+
+def _envelope_contrast(values):
+    """Broad excursion relative to within-bin scatter, independent of voltage gain."""
+    finite = np.isfinite(values)
+    if finite.sum() < 0.8 * len(values):
+        return 0.
+    if not finite.all():
+        values = np.interp(np.arange(len(values)), np.flatnonzero(finite), values[finite])
+    bins = np.array_split(values, 32)
+    medians = [np.median(section) for section in bins]
+    scatter = np.concatenate([section - median for section, median in zip(bins, medians)])
+    broad = np.ptp(np.percentile(medians, [5, 95]))
+    noise = np.ptp(np.percentile(scatter, [10, 90]))
+    if noise > 0:
+        return broad / noise
+    return np.inf if broad > 0 else 0.
+
+
+def _identify_four_channels(signals):
+    """With an auxiliary input, require one quiet channel and two optical traces."""
+    # A complete gate requires a plateau of at least 100 samples and both edges.
+    if len(signals) < 100:
+        raise ValueError("Could not identify a unique two-level trigger with a complete sweep.")
+    gates = [_complete_gates(channel) for channel in signals.T]
+    triggers = [i for i, intervals in enumerate(gates) if intervals]
+    if len(triggers) != 1:
+        raise ValueError("Could not identify a unique two-level trigger with a complete sweep.")
+    trigger, = triggers
+    detectors = [i for i in range(4) if i != trigger]
+    assignments = []
+    for start, stop in gates[trigger]:
+        sweep = signals[start:stop]
+        ranked = sorted((_envelope_contrast(sweep[:, i]), i) for i in detectors)
+        # Leave intermediate contrast ambiguous rather than silently dropping a detector.
+        if ranked[0][0] > 2 or ranked[1][0] < 4:
+            continue
+        first, second = ranked[1][1], ranked[2][1]
+        # SAS peaks can fall near the gate edges. Classify the complete sweep,
+        # then use the usual trimmed interval for the imported detector voltage.
+        first_broad, first_peaks = _optical_features(sweep[:, first])
+        second_broad, second_peaks = _optical_features(sweep[:, second])
+        if first_broad and second_peaks > 2 * first_peaks:
+            assignments.append(ScopeChannels(trigger, second, first, start, stop))
+        elif second_broad and first_peaks > 2 * second_peaks:
+            assignments.append(ScopeChannels(trigger, first, second, start, stop))
+    if len({(roles.sas, roles.od) for roles in assignments}) != 1:
         raise ValueError("The optical waveforms do not distinguish the SAS and OD channels reliably.")
     return max(assignments, key=lambda roles: (roles.stop - roles.start, -roles.start))

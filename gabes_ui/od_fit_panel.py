@@ -7,6 +7,10 @@ import numpy as np
 import streamlit as st
 
 from gabes.experimental_alignment import AxisAlignment, frame_alignment
+from gabes.od_fit_actions import (
+    CANCEL, DEFAULT_SCOPE_DENOISE, FAST_FIT, FIT_MODEL_CHOICES, FIT_MODEL_KEY,
+    PRECISE_FIT, RESET_ALIGNMENT, SCOPE_CHANNEL,
+)
 from gabes.experimental_csv import (CALIBRATION_ABSOLUTE_DARK_REFERENCE,
                                     CALIBRATION_ABSOLUTE_GAIN_OFFSET)
 from gabes_ui.controls import skey
@@ -121,7 +125,9 @@ def _channel_dialog():
             selected = inputs._scope_projection(content, detected, scope, labels, choice, automatic)
         except ValueError:
             return  # The picker reports the failed choice on this rerun.
+        retained = {key: st.session_state[key] for key in (FIT_MODEL_KEY, _NOISE) if key in st.session_state}
         close_csv()
+        st.session_state.update(retained)
         st.session_state[_FILE] = filename, selected
         st.session_state[_SCOPE] = filename, content
 
@@ -154,8 +160,9 @@ def _clear_precise_draft():
     st.session_state.pop("sas_precise_display_origin_ghz", None)
 
 
-def _trace_alignment_editor(panel, trace, window, indices, tx, ty, initial):
+def _trace_alignment_editor(panel, trace, window, indices, tx, ty, initial, *, native_grid=False):
     from gabes.od_measurement import quick_profile_alignment
+    from gabes.od_profile_fit import frame_fit_samples
     from gabes_ui.od_fit_alignment import draft_alignment, render_alignment_controls, set_draft_alignment
 
     sliders = panel.container()
@@ -163,10 +170,14 @@ def _trace_alignment_editor(panel, trace, window, indices, tx, ty, initial):
     draft = draft_alignment(initial)
     if trace.is_absolute_transmission:
         draft = replace(draft, signal_scale=1., signal_offset=0.)
-    if actions.button("Fast fitting", key="sas_profile_frame", disabled=ty is None or indices[1] - indices[0] < 11,
+    if actions.button(FAST_FIT, key="sas_profile_frame", disabled=ty is None or indices[1] - indices[0] < 11,
                       help="Match the selected measurement to the model in this spectral region."):
         try:
-            result = quick_profile_alignment(trace, tx, ty, indices=indices, window=window, current=draft)
+            fallback = (frame_fit_samples(trace.x, trace.transmission, tx, ty, indices, window,
+                                          reverse=draft.reverse, relative=not trace.is_absolute_transmission)
+                        if native_grid else None)
+            result = quick_profile_alignment(trace, tx, ty, indices=indices, window=window,
+                                             current=draft, fallback=fallback)
         except ValueError as exc:
             panel.warning(str(exc))
         else:
@@ -182,7 +193,7 @@ def _trace_alignment_editor(panel, trace, window, indices, tx, ty, initial):
                                      absolute=trace.is_absolute_transmission)
 
 
-@st.dialog("Precise fitting", width="large", on_dismiss=_dismiss_precise)
+@st.dialog(PRECISE_FIT, width="large", on_dismiss=_dismiss_precise)
 def _precise_dialog(upload, params, trace, alignment, source, context, tx, ty, origin_issue):
     from gabes_ui.od_fit_alignment import draft_alignment, render_detector_calibration, set_draft_alignment
     from gabes_ui.od_measurement import native_reference_shift
@@ -230,7 +241,7 @@ def _precise_dialog(upload, params, trace, alignment, source, context, tx, ty, o
     def apply_profile(value, *, params, invert=False):
         commit(value, params=params, close=True)
 
-    def render_alignment(panel, measured, window, indices, preview_x, preview_y):
+    def render_alignment(panel, measured, window, indices, preview_x, preview_y, *, native_grid=False):
         preview_line = state.get("sas_precise_base_line", params["line"])
         preview_shift, _ = (native_reference_shift(upload, {**params, "line": preview_line})
                             if unit != "arbitrary" else (0., None))
@@ -240,7 +251,8 @@ def _precise_dialog(upload, params, trace, alignment, source, context, tx, ty, o
             set_draft_alignment(replace(draft, shift=draft.shift + preview_shift - previous_shift))
         state.sas_precise_display_origin_ghz = preview_shift
         initial = replace(alignment, shift=alignment.shift + preview_shift - context[4])
-        return _trace_alignment_editor(panel, measured, window, indices, preview_x, preview_y, initial)
+        return _trace_alignment_editor(panel, measured, window, indices, preview_x, preview_y,
+                                       initial, native_grid=native_grid)
 
     try:
         draft, preview_params, valid = render_profile_fit(
@@ -264,7 +276,7 @@ def _precise_dialog(upload, params, trace, alignment, source, context, tx, ty, o
                 left.caption("Apply the current alignment and conditions before fitting calibrated OD parameters.")
     except ValueError as exc:
         left.warning(str(exc))
-    st.button("Close", key="sas_close_precise", on_click=_dismiss_precise)
+    st.button(CANCEL, key="sas_close_precise", on_click=_dismiss_precise)
 
 
 def _reset_alignment(initial):
@@ -283,7 +295,7 @@ def _file_controls(panel):
     if row.button("Open CSV...", key="sas_open_csv"):
         _open_dialog()
     if _SCOPE in st.session_state:
-        if row.button("OD Channel...", key="sas_od_channel"):
+        if row.button(SCOPE_CHANNEL, key="sas_od_channel"):
             st.session_state.sas_channel_open = True
         if st.session_state.get("sas_channel_open"):
             _channel_dialog()
@@ -307,7 +319,8 @@ def render_fit_panel(panel, *, params=None, view=None):
     filename = st.session_state[_FILE][0]
     panel.caption(filename)
     mode, unit = _interpretation(upload)
-    flag = str(upload.metadata.get("experiment_denoised", True)).lower() not in ("0", "false")
+    default_noise = DEFAULT_SCOPE_DENOISE if upload.scope else True
+    flag = str(upload.metadata.get("experiment_denoised", default_noise)).lower() not in ("0", "false")
     check = panel.container(horizontal=True, gap="small")
     noise = check.checkbox("Automatic noise correction", value=flag, key=_NOISE)
     if "sas_csv_pending_reverse" in st.session_state:
@@ -326,16 +339,36 @@ def render_fit_panel(panel, *, params=None, view=None):
     tx = np.asarray(readout["x"], dtype=float) * (0.001 if generic else 1.)
     ty = np.asarray(readout["transmission"], dtype=float)
     scope = upload.scope
+    if scope is not None:
+        od = f"OD {scope.channels[scope.od]}"
+        if scope.manual:
+            od += " (manual)"
+        else:
+            od += f" · SAS {scope.channels[scope.sas]} · Trigger {scope.channels[scope.trigger]}"
+        panel.caption(f"{od} · Samples {scope.start + 1:,}–{scope.stop:,} of {scope.total:,}"
+                      f" · {len(trace.x):,} used")
+    if scope is not None and params.get("species") == "Rb (natural)":
+        panel.selectbox("Fit model", FIT_MODEL_CHOICES, key=FIT_MODEL_KEY)
     acquisition = (scope.od, scope.start, scope.stop, scope.manual) if scope else None
     source = upload.sha256, upload.columns, acquisition
     incoming_shift, issue = inputs.native_reference_shift(upload, params) if unit != "arbitrary" else (0., None)
+    fit_x, fit_y = tx, ty
     try:
+        if scope is not None and not generic:
+            from gabes.od_model import ODConditions
+            from gabes.od_profile_fit import native_fit_curve, uses_native_fit_grid
+
+            conditions = ODConditions.from_params(params)
+            if uses_native_fit_grid(conditions):
+                fit_x, fit_y = native_fit_curve(conditions)
         initial = (AxisAlignment(shift=incoming_shift) if unit != "arbitrary" else
-                   frame_alignment(trace.detuning, tx))
+                   frame_alignment(trace.detuning, fit_x))
     except ValueError as exc:
         panel.warning(str(exc))
         return None
     state = st.session_state
+    if summary := state.get("sas_csv_profile_summary"):
+        panel.success(summary)
     identity = source, unit, incoming_shift
     if state.get("sas_csv_source") != identity:
         state.sas_csv_source = identity
@@ -347,20 +380,22 @@ def render_fit_panel(panel, *, params=None, view=None):
         state.sas_csv_fit_context = context, model_key, reverse
         state.pop("sas_csv_fast_result", None)
     actions = panel.container(horizontal=True, gap="small")
-    if actions.button("Fast fitting", key="sas_fast_fit"):
+    if actions.button(FAST_FIT, key="sas_fast_fit"):
         try:
-            result = measurement.quick_measurement_alignment(trace, tx, ty, current=alignment, reverse=reverse)
+            result = measurement.quick_measurement_alignment(
+                trace, fit_x, fit_y, current=alignment, reverse=reverse,
+            )
         except ValueError as exc:
             panel.warning(str(exc))
         else:
             _set_alignment(result.alignment)
             alignment = result.alignment
             state.sas_csv_fast_result = result
-    actions.button("Precise fitting", key="sas_open_precise", on_click=_toggle_precise, disabled=generic,
+    actions.button(PRECISE_FIT, key="sas_open_precise", on_click=_toggle_precise, disabled=generic,
                    help="Choose a resolved Rb or Cs line for precise OD fitting." if generic else None)
-    actions.button("Back to initial", key="sas_back_to_initial", on_click=_reset_alignment, args=(initial,))
+    actions.button(RESET_ALIGNMENT, key="sas_back_to_initial", on_click=_reset_alignment, args=(initial,))
     if state.get("sas_precise_open") and not generic:
-        _precise_dialog(upload, params, trace, alignment, source, context, tx, ty, issue)
+        _precise_dialog(upload, params, trace, alignment, source, context, fit_x, fit_y, issue)
         # Dialog callbacks may have published a physical fit or a new display alignment.
     result = state.get("sas_csv_fast_result")
     if result is not None:

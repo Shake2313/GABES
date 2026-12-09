@@ -476,6 +476,24 @@ def test_scope_missing_timestamp_preserves_acquisition_indices(channel, bounds):
     np.testing.assert_array_equal(load_measurement(reopened, denoise=False).x, indices)
 
 
+def test_four_scope_channels_use_the_shared_od_projection():
+    time, signals = _scope_waveforms()
+    aux = np.random.default_rng(11).normal(0, .3, len(time))
+    rows = io.StringIO(newline="")
+    writer = csv.writer(rows)
+    writer.writerows((("x-axis", "1", "2", "3", "4"), ("second", "Volt", "Volt", "Volt", "Volt")))
+    writer.writerows(zip(time, signals["sas"], signals["trigger"], signals["od"], aux, strict=True))
+    payload = rows.getvalue().encode()
+    automatic = prepare_measurement_upload(payload)
+    assert (automatic.scope.sas, automatic.scope.trigger, automatic.scope.od) == (0, 1, 2)
+    assert (automatic.scope.start, automatic.scope.stop, automatic.scope.total) == (422, 1178, 1600)
+    native = load_measurement(automatic, denoise=False)
+    np.testing.assert_array_equal(native.raw, signals["od"][422:1178])
+    manual = prepare_measurement_upload(payload, scope_channel="3", scope_source_id=automatic.sha256)
+    assert manual.scope.manual and manual.scope.od == 2
+    np.testing.assert_array_equal(load_measurement(manual, denoise=False).x, np.arange(1600.))
+
+
 def test_comparison_stream_reads_bounded_rows_and_preserves_hash():
     data = _historical_gabes_csv("Rb85", 0, True)
 

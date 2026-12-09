@@ -5,6 +5,7 @@ import hashlib
 import numpy as np
 import streamlit as st
 
+from gabes.od_fit_actions import FIT_AND_APPLY, FIT_TOLERANCES
 from gabes_ui.controls import current_params
 from gabes_ui.od_fit_job import ODFitJob, PROFILE_JOB
 from gabes_ui.od_measurement import fit_conditions_key, native_reference_shift, workspace_params
@@ -14,12 +15,13 @@ _PREFIX = "sas_profile_"
 # Display a 1/e² diameter and percent abundance; the evaluator takes radius and fraction.
 # The last column is the initial tolerance, expressed in the displayed unit.
 _FIELDS = (
-    ("cell_mm", "Cell length (mm)", 1., 1.),
-    ("temp_c", "Cell temperature (°C)", 1., 5.),
-    ("probe_power_uw", "Probe power (µW)", 1., 10.),
-    ("probe_waist_mm", "Beam diameter (1/e², mm)", 2., 0.2),
-    ("rb85_fraction", "⁸⁵Rb fraction (%)", 100., 5.),
+    ("cell_mm", "Cell length (mm)", 1.),
+    ("temp_c", "Cell temperature (°C)", 1.),
+    ("probe_power_uw", "Probe power (µW)", 1.),
+    ("probe_waist_mm", "Beam diameter (1/e², mm)", 2.),
+    ("rb85_fraction", "⁸⁵Rb fraction (%)", 100.),
 )
+_TOLERANCES = {key: delta for _, key, delta in FIT_TOLERANCES}
 _GROUP_LABELS = {"full": "Full spectrum", "85-F2": "⁸⁵Rb F=2", "85-F3": "⁸⁵Rb F=3",
                  "87-F1": "⁸⁷Rb F=1", "87-F2": "⁸⁷Rb F=2"}
 
@@ -119,7 +121,7 @@ def _chart(box, trace, alignment, invert, window, indices, theory_x, theory_y, r
         selection_mode="samples")
 
 
-def _condition_rows(box, params, settings):
+def _condition_rows(box, params, settings, *, native_grid=False):
     from gabes.od_model import GAUSSIAN_TRANSIT_MODELS, ODConditions
     from gabes.od_profile_fit import profile_fit_parameters
     from gabes.od_spectrum_fit import PARAMETERS, CANDIDATE_PARAMETERS
@@ -135,7 +137,7 @@ def _condition_rows(box, params, settings):
         slot.caption(title)
     # Resolve the same model ID that will evaluate the preview and fit. Widget
     # changes are already present in session state when this script reruns.
-    for name, _, factor, _ in _FIELDS:
+    for name, _, factor in _FIELDS:
         if name != "rb85_fraction" or custom:
             value = state.get("sas_precise_base_" + name, params[name] * factor)
             if value != params[name] * factor:
@@ -144,12 +146,13 @@ def _condition_rows(box, params, settings):
     model_id = None
     try:
         model_id = ODConditions.from_params(preview).model_id
-        offered = profile_fit_parameters(preview, model_id=model_id)
+        offered = profile_fit_parameters(preview, model_id=model_id, native_grid=native_grid)
     except ValueError:
         offered = {}  # Report the actual evaluator error next to the preview.
 
     vary, bounds = [], {}
-    for name, label, factor, default_delta in _FIELDS:
+    for name, label, factor in _FIELDS:
+        default_delta = _TOLERANCES[name]
         if name == "rb85_fraction" and fraction is None:
             continue
         field, base, tolerance = box.columns(columns, gap="small")
@@ -264,7 +267,8 @@ def _current_fit(box, identity):
     return job, result
 
 
-def _review_result(box, result, trace, indices, params, original, model_id, upload, invert, apply_alignment):
+def _review_result(box, result, trace, indices, params, original, model_id, upload, invert,
+                   apply_alignment, *, apply_immediately=False):
     from gabes import schemes
     from gabes.od_profile_fit import profile_fit_parameters
 
@@ -275,7 +279,7 @@ def _review_result(box, result, trace, indices, params, original, model_id, uplo
     box.caption(f"RMS {result.initial_rmse:.4g} → {result.rmse:.4g} · waveform correlation {result.correlation:.4g}")
     if result.relative:
         box.caption(f"Inferred Y scale {result.alignment.signal_scale:.5g} · offset {result.alignment.signal_offset:+.5g}")
-    offered = profile_fit_parameters(params, model_id=model_id)
+    offered = profile_fit_parameters(params, model_id=model_id, native_grid=apply_immediately)
     for name, value in result.condition_values.items():
         label, unit = offered[name][:2]
         box.write(f"{label} · {params[name]:g} → **{value:.5g} {unit}**")
@@ -287,12 +291,17 @@ def _review_result(box, result, trace, indices, params, original, model_id, uplo
     for warning in result.warnings:
         box.warning(warning)
     apply, discard = box.columns(2)
-    if apply.button("Apply profile fit", key="sas_profile_apply", disabled=not result.identifiable):
+    if ((apply_immediately and result.identifiable)
+            or apply.button("Apply profile fit", key="sas_profile_apply", disabled=not result.identifiable)):
         live = workspace_params(current_params("sas", schemes.get("sas")), state, upload)
         if fit_conditions_key(live) != fit_conditions_key(original):
             box.info("The model changed. Preview the fit again.")
             return
         state.sas_profile_notice = "Applied profile alignment and selected model conditions." if result.condition_values else "Applied profile alignment."
+        state.sas_csv_profile_summary = (
+            f"Fit applied to {result.n_points:,} points. RMS residual "
+            f"{result.initial_rmse:.4g} → {result.rmse:.4g}."
+        )
         apply_alignment(result.alignment, params={**params, **result.condition_values}, invert=invert)
     if discard.button("Discard preview", key="sas_profile_discard"):
         state.pop("sas_profile_result")
@@ -319,7 +328,7 @@ def render_profile_fit(panel, upload, params, trace, alignment, invert, source, 
     """Preview a local set of conditions; only Apply publishes it to the workspace."""
     from gabes import schemes
     from gabes.od_model import ODConditions, od_unavailable
-    from gabes.od_profile_fit import fit_od_profile
+    from gabes.od_profile_fit import fit_od_profile, native_fit_curve, uses_native_fit_grid
 
     state = st.session_state
     settings = _setup(source)
@@ -327,7 +336,7 @@ def render_profile_fit(panel, upload, params, trace, alignment, invert, source, 
     line_box, group_box = controls.columns([1, 1.5], gap="small")
     line = line_box.selectbox("Transition", ("D1", "D2"), index=("D1", "D2").index(params["line"]),
                               key="sas_precise_base_line")
-    preview, bounds = _condition_rows(controls, dict(params, line=line), settings)
+    preview, bounds = _condition_rows(controls, dict(params, line=line), settings, native_grid=bool(upload.scope))
     if notice := state.pop("sas_profile_notice", None):
         panel.success(notice)
     if len(trace.detuning) < 2:
@@ -338,10 +347,14 @@ def render_profile_fit(panel, upload, params, trace, alignment, invert, source, 
 
     changed = preview != params
     reason = None
+    native_grid = False
     try:
         conditions = ODConditions.from_params(preview)
         reason = od_unavailable(conditions)
-        if changed and not reason:
+        native_grid = bool(upload.scope and not reason and uses_native_fit_grid(conditions))
+        if native_grid:
+            theory_x, theory_y = native_fit_curve(conditions)
+        elif changed and not reason:
             from gabes_ui.od_field_job import needs_field_job
             if needs_field_job("sas", preview):
                 theory_y = None
@@ -356,7 +369,8 @@ def render_profile_fit(panel, upload, params, trace, alignment, invert, source, 
         panel, group_box, preview, trace, alignment, settings, theory_range)
     issue = detector_issue or origin_issue
     alignment = render_alignment(controls, trace, window, indices, theory_x,
-                                 None if (changed and reason) or issue else theory_y)
+                                 None if (changed and reason) or issue else theory_y,
+                                 native_grid=native_grid)
     if issue or reason:
         panel.warning(issue or reason)
         if not (changed and reason):
@@ -377,18 +391,21 @@ def render_profile_fit(panel, upload, params, trace, alignment, invert, source, 
     selected_count = 1 + indices[1] - indices[0]
     box.caption(f"{selected_count:,} of {len(trace.detuning):,} measured samples selected."
                 + (" Select at least 12 to fit." if selected_count < 12 else ""))
-    if job is None and box.button("Preview profile fit", key="sas_profile_run",
+    run_label = FIT_AND_APPLY if native_grid else "Preview profile fit"
+    if job is None and box.button(run_label, key="sas_profile_run",
                                   disabled=bounds is None or selected_count < 12):
         state.pop("sas_profile_result", None)
         job = ODFitJob(identity, trace, preview, fit_function=fit_od_profile, alignment=alignment,
                        roi=roi, bounds=bounds, group=group, model_id=conditions.model_id,
-                       theory_range_ghz=theory_range, invert=invert)
+                       theory_range_ghz=theory_range, invert=invert, native_grid=native_grid)
         state[PROFILE_JOB] = job
+        state.sas_profile_apply_after_fit = identity if native_grid else None
     if job is not None:
         job.visible = True
         with box:
             render_progress(job, PROFILE_JOB)
     elif result is not None:
+        apply_now = state.pop("sas_profile_apply_after_fit", None) == identity
         _review_result(box, result, trace, indices, preview, params, conditions.model_id,
-                       upload, invert, apply_alignment)
+                       upload, invert, apply_alignment, apply_immediately=apply_now)
     return alignment, preview, True

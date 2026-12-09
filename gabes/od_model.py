@@ -435,6 +435,14 @@ def evaluate_od_display(conditions, scan_rad_s):
     return _evaluate(conditions, scan / TWO_PI + display_reference_offset_hz(conditions), scan)
 
 
+@lru_cache(maxsize=3)
+def native_od_spectrum(conditions):
+    """Return the 2,001-point OD scan used by the desktop fit and its evaluator."""
+    scan = rate_model_axis(conditions)
+    scan.setflags(write=False)
+    return scan, evaluate_od_display(conditions, scan)
+
+
 def _evaluate(conditions, offsets, scan):
     if reason := od_unavailable(conditions):
         raise ODUnsupportedError(reason)

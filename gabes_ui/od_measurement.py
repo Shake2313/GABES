@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import streamlit as st
 
+from gabes.od_fit_actions import FIT_MODEL_CHOICES, FIT_MODEL_KEY
 from gabes.od_model import (MODEL_KEY, MODELS, ODConditions, ODEvaluation, ODUnsupportedError,
                             display_reference_offset_hz, evaluate_od_display, frequency_reference,
                             od_fit_conditions, od_unavailable)
@@ -55,6 +56,13 @@ def workspace_params(params, state, upload=None):
     if MODEL_KEY not in derived and state.get(skey("sas", MODEL_KEY)) is not None:
         derived[MODEL_KEY] = state[skey("sas", MODEL_KEY)]
     model_id = recorded_model_id(upload)
+    selected = state.get(FIT_MODEL_KEY, FIT_MODEL_CHOICES[0])
+    if (model_id is None and upload is not None and upload.scope is not None
+            and derived.get("species") == "Rb (natural)" and selected in FIT_MODEL_CHOICES[1:]):
+        from gabes.od_profile_fit import desktop_model_id
+
+        model_id = desktop_model_id(derived["probe_power_uw"], beam_transit=selected == FIT_MODEL_CHOICES[2])
+        derived["transit_khz"] = 100.0
     if model_id is not None:
         if model_id not in MODELS:
             raise ODUnsupportedError(f"Unknown recorded pump-free OD model ID {model_id!r}.")

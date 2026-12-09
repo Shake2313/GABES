@@ -16,7 +16,7 @@ from . import core, species
 from ._arrays import readonly_float_array
 from .experimental_alignment import AxisAlignment, fit_signal_affine, frame_alignment, frame_signal_range
 from .experimental_csv import ExperimentalCSV
-from .od_model import evaluate_od_display, is_rate_model, od_unavailable, rate_model_axis
+from .od_model import evaluate_od_display, is_rate_model, native_od_spectrum, od_unavailable, rate_model_axis
 from .od_spectrum_fit import (
     BOUND_TOLERANCE, MAX_ABS_CORRELATION, MAX_CONDITION_NUMBER,
     ODFitCancelled, ODFitProgress, _fit_conditions, offered_fit_parameters,
@@ -25,6 +25,30 @@ from .schemes.sas import RB_COMPOSITION_CUSTOM, _isotope_composition
 
 _PROFILE_FIELDS = ("temp_c", "cell_mm", "probe_power_uw", "rb85_fraction")
 _RAD_PER_GHZ = 2 * np.pi * 1e9
+_FIXED_WEAK = "od_weak_exact_voigt_transit_v1"
+_FIXED_DRIVEN = "od_finite_rb_mf_rate_v1"
+_BEAM_TRANSIT = "od_finite_rb_mf_gaussian_transit_d20_v1"
+_NATIVE_MODELS = frozenset({_FIXED_WEAK, _FIXED_DRIVEN, _BEAM_TRANSIT})
+
+
+def desktop_model_id(probe_power_uw, *, beam_transit=False):
+    if beam_transit:
+        return _BEAM_TRANSIT
+    return _FIXED_DRIVEN if probe_power_uw > 0 else _FIXED_WEAK
+
+
+def uses_native_fit_grid(conditions):
+    """Whether the active OD model is also available through the desktop controls."""
+    return conditions.model_id in _NATIVE_MODELS and conditions.species == "Rb (natural)"
+
+
+def native_fit_curve(conditions):
+    if conditions.model_id in (_FIXED_WEAK, _FIXED_DRIVEN):
+        model_id = desktop_model_id(conditions.probe_power_uw)
+        if conditions.model_id != model_id:
+            conditions = replace(conditions, model_id=model_id)
+    scan, result = native_od_spectrum(conditions)
+    return scan / _RAD_PER_GHZ, result.transmission
 
 
 @dataclass(frozen=True)
@@ -44,14 +68,25 @@ class ODProfileFitResult:
     preview_transmission: np.ndarray
 
 
-def profile_fit_parameters(params, *, model_id=None):
+def profile_fit_parameters(params, *, model_id=None, native_grid=False):
     """User-approved condition ranges for a fit with a free frequency scale."""
     offered = offered_fit_parameters(params, model_id=model_id)
-    return {key: offered[key] for key in _PROFILE_FIELDS if key in offered}
+    result = {key: offered[key] for key in _PROFILE_FIELDS if key in offered}
+    if native_grid:
+        from .od_spectrum_fit import CANDIDATE_PARAMETERS
+
+        conditions = _fit_conditions(params, model_id)
+        if uses_native_fit_grid(conditions):
+            result["probe_power_uw"] = CANDIDATE_PARAMETERS["probe_power_uw"]
+            if conditions.probe_power_uw > 0 or conditions.model_id == _BEAM_TRANSIT:
+                result["probe_waist_mm"] = CANDIDATE_PARAMETERS["probe_waist_mm"]
+            if conditions.rb_composition == RB_COMPOSITION_CUSTOM:
+                result["rb85_fraction"] = CANDIDATE_PARAMETERS["rb85_fraction"]
+    return result
 
 
 @lru_cache(maxsize=2)
-def _rb_group_edges(line):
+def rb_group_edges(line):
     """AutoOD's midpoint boundaries, in GHz from the 85Rb centroid."""
     reference = species.RB85.line(line)[1]
     groups = []
@@ -81,7 +116,7 @@ def profile_group_windows(params, theory_range_ghz):
         return windows
     present = {isotope for isotope, fraction in components if fraction > 0}
     shift = (reference.line(params["line"])[1] - species.RB85.line(params["line"])[1]) * 1e-9
-    for group, (left, right) in _rb_group_edges(params["line"]).items():
+    for group, (left, right) in rb_group_edges(params["line"]).items():
         isotope = species.RB85 if group.startswith("85-") else species.RB87
         if isotope not in present and composition != RB_COMPOSITION_CUSTOM:
             continue
@@ -101,6 +136,30 @@ def _roi_indices(trace, roi):
     return first, last
 
 
+def frame_native_roi(axis, selected, window, *, reverse=False):
+    """Frame the selected extent while writing a full-record X transform."""
+    alignment = frame_alignment(selected, window, reverse=reverse)
+    if len(axis) == len(selected):
+        return alignment
+    full_pivot = 0.5 * axis[0] + 0.5 * axis[-1]
+    roi_pivot = 0.5 * selected[0] + 0.5 * selected[-1]
+    slope = -alignment.scale if reverse else alignment.scale
+    shift = 0.5 * window[0] + 0.5 * window[1] - full_pivot - slope * (roi_pivot - full_pivot)
+    return replace(alignment, shift=float(shift))
+
+
+def frame_fit_samples(axis, measured, theory_x, theory_y, indices, window, *,
+                      reverse=False, relative=False):
+    """Range-only alignment for both clients' precise fitting controls."""
+    first, last = indices
+    selected = slice(first, last + 1)
+    alignment = frame_native_roi(axis, axis[selected], window, reverse=reverse)
+    if not relative:
+        return alignment
+    theory = theory_y[(theory_x >= window[0]) & (theory_x <= window[1])]
+    return frame_signal_range(alignment, measured[selected], theory, center_flat=True)
+
+
 def profile_frame_alignment(trace, params, roi, *, group="full", theory_range_ghz,
                             reverse=False, current=None, invert=False, theory_x_ghz=None,
                             theory_transmission=None):
@@ -115,12 +174,7 @@ def profile_frame_alignment(trace, params, roi, *, group="full", theory_range_gh
     window = windows[group]
     first, last = _roi_indices(trace, roi)
     native = trace.detuning[first:last]
-    preview = frame_alignment(native, window, reverse=reverse)
-    full_pivot = 0.5 * trace.detuning[0] + 0.5 * trace.detuning[-1]
-    roi_pivot = 0.5 * native[0] + 0.5 * native[-1]
-    signed = -preview.scale if reverse else preview.scale
-    shift = 0.5 * (window[0] + window[1]) - full_pivot - signed * (roi_pivot - full_pivot)
-    preview = replace(preview, shift=shift)
+    preview = frame_native_roi(trace.detuning, native, window, reverse=reverse)
     if trace.is_absolute_transmission:
         return preview
     if current is not None:
@@ -137,8 +191,10 @@ def profile_frame_alignment(trace, params, roi, *, group="full", theory_range_gh
     return frame_signal_range(preview, measured, theory) if len(theory) >= 2 else preview
 
 
-def _physical_limits(conditions, bounds, group):
-    offered = profile_fit_parameters(conditions.to_params(), model_id=conditions.model_id)
+def _physical_limits(conditions, bounds, group, *, native_grid=False):
+    offered = profile_fit_parameters(conditions.to_params(), model_id=conditions.model_id, native_grid=native_grid)
+    if "probe_power_uw" in bounds and "probe_waist_mm" in bounds:
+        raise ValueError("Fit either probe power or beam diameter.")
     for key, (lo, hi) in bounds.items():
         if key not in offered:
             raise ValueError(f"{key} is not offered for this spectrum and model.")
@@ -188,6 +244,42 @@ def _solve(residual, start, sample_count):
     if not solution.success:
         raise ValueError("The fit did not converge. Refine the initial alignment or physical bounds.")
     return solution
+
+
+def _correlated_pairs(fields, sensitivity_factors):
+    """Largest local estimate correlations after marginalizing the X alignment."""
+    if len(fields) < 2:
+        return ()
+    # Each column gives a parameter's components in the inverse-SVD basis.
+    unit = sensitivity_factors / np.linalg.norm(sensitivity_factors, axis=0)
+    correlation = np.clip(unit.T @ unit, -1., 1.)
+    pairs = [(fields[j], fields[i], float(correlation[i, j]))
+             for i in range(len(fields)) for j in range(i)
+             if abs(correlation[i, j]) >= 0.95]
+    return tuple(sorted(pairs, key=lambda pair: abs(pair[2]), reverse=True))
+
+
+def _native_diagnostics(fields, jacobian, scatter, power_column=None):
+    """Full-ROI identifiability with the two horizontal nuisance parameters."""
+    if not fields:
+        return None, ()
+    # Each block's QR retains its right geometry. Stacking the R factors
+    # avoids allocating another scan-sized array of left singular vectors.
+    blocks = []
+    for start in range(0, len(jacobian), 8192):
+        part = slice(start, start + 8192)
+        block = jacobian[part]
+        if power_column is not None:
+            block = np.column_stack((block, power_column[part]))
+        if len(jacobian) > 8192:
+            block = np.linalg.qr(block, mode="r")
+        blocks.append(block)
+    compact = np.vstack(blocks) if len(blocks) > 1 else blocks[0]
+    _, singular, vectors = np.linalg.svd(compact, full_matrices=False)
+    factors = vectors * (scatter / np.maximum(singular, 1e-15))[:, None]
+    errors = np.linalg.norm(factors[:, 2:], axis=0)
+    unknown = next((key for key, error in zip(fields, errors) if error > 1), None)
+    return unknown, _correlated_pairs(fields, factors[:, 2:])
 
 
 def _diagnostics(fields, solution, zero_power_column, relative_linear):
@@ -258,7 +350,7 @@ def _cover_axis(axis_rad, lo_ghz, hi_ghz):
 
 def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi, bounds=None, *,
                    group="full", model_id=None, theory_range_ghz, invert=False,
-                   cancelled=None, progress=None):
+                   cancelled=None, progress=None, native_grid=False):
     """Fit the displayed experimental trace on a fixed inclusive native X interval.
 
     The returned X map uses the full trace's pivot and outputs SAS display GHz.
@@ -273,8 +365,21 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
         raise ValueError(reason)
     if float(params.get("pump_power_mw", 0.)) != 0:
         raise ValueError("Choose the pump-off OD view for a profile fit.")
-    _physical_limits(conditions, bounds, group)
+    _physical_limits(conditions, bounds, group, native_grid=native_grid)
     first, last = _roi_indices(trace, roi)
+    if native_grid and uses_native_fit_grid(conditions):
+        def native_window(grid):
+            windows = profile_group_windows(conditions.to_params(), (grid[0], grid[-1]))
+            if group not in windows:
+                raise ValueError("Select a transition group present on the theory axis.")
+            return windows[group]
+
+        return _fit_affine_profile(
+            trace, conditions, alignment, (first, last), bounds, window=native_window,
+            evaluate=native_fit_curve, power_field="probe_power_uw", invert=invert,
+            cancelled=cancelled, progress=progress, native_rules=True,
+        )
+
     # The search box below may map the selected samples past the displayed theory
     # axis; widen the theory range (and model axis) just enough to cover it.
     mapped_all = alignment.transform_x(trace.detuning)[first:last]
@@ -286,6 +391,36 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
     if group not in windows:
         raise ValueError("Select a transition group present on the theory axis.")
     window = np.array(windows[group])
+    def evaluate(trial_conditions):
+        if is_rate_model(trial_conditions.model_id):
+            axis = rate_model_axis(trial_conditions)
+        else:
+            axis = np.linspace(*theory_range_ghz, 2001) * _RAD_PER_GHZ
+        axis = _cover_axis(axis, *cover_ghz)
+        transmission = evaluate_od_display(trial_conditions, axis).transmission
+        return axis / _RAD_PER_GHZ, transmission
+
+    return _fit_affine_profile(
+        trace, conditions, alignment, (first, last), bounds, window=lambda _: window,
+        evaluate=evaluate, power_field="probe_power_uw", invert=invert, cancelled=cancelled,
+        progress=progress,
+    )
+
+
+def fit_native_od_profile(trace, settings, alignment, roi, bounds, *, evaluate, window,
+                          power_field, cancelled=None, progress=None):
+    """Fit the native model grid with the same bounded profile solver as the web."""
+    return _fit_affine_profile(
+        trace, settings, alignment, _roi_indices(trace, roi), bounds, window=window,
+        evaluate=evaluate, power_field=power_field, cancelled=cancelled, native_rules=True,
+        model_progress=progress,
+    )
+
+
+def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window, evaluate,
+                        power_field, invert=False, cancelled=None, progress=None,
+                        native_rules=False, model_progress=None):
+    first, last = indices
     measured = trace.transmission[first:last]
     if np.ptp(measured) <= 1e-12:
         raise ValueError("The selected native interval has no measurable contrast.")
@@ -303,18 +438,19 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
         if cancelled is not None and cancelled():
             raise ODFitCancelled(state)
 
+    model_evaluations = 0
+
     @lru_cache(maxsize=12)
-    def model(trial_conditions):
+    def model(trial):
+        nonlocal model_evaluations
         check_cancel()
-        if is_rate_model(trial_conditions.model_id):
-            axis = rate_model_axis(trial_conditions)
-        else:
-            axis = np.linspace(*theory_range_ghz, 2001) * _RAD_PER_GHZ
-        axis = _cover_axis(axis, *cover_ghz)
-        transmission = evaluate_od_display(trial_conditions, axis).transmission
-        return axis / _RAD_PER_GHZ, transmission
+        model_evaluations += 1
+        if model_progress is not None:
+            model_progress(model_evaluations)
+        return evaluate(trial)
 
     theory_x, theory_y = model(conditions)
+    window = np.array(window(theory_x))
     window[0], window[1] = max(window[0], theory_x[0]), min(window[1], theory_x[-1])
     native = trace.detuning[first:last]
     mapped = alignment.transform_x(trace.detuning)[first:last]
@@ -398,18 +534,29 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
             # GABES' released D2 rate model has a continuous weak limit. Test
             # the one-sided power sensitivity even if exact zero wins.
             step = 2e-4
-            driven = replace(fitted, probe_power_uw=step * bounds["probe_power_uw"][1])
+            driven = replace(fitted, **{power_field: step * bounds[power_field][1]})
             shifted = differences(driven, fitted_x, measured)
             weight = np.hypot(1., solution.fun / 0.1) ** -1.5
             power_column = weight * (shifted - solution.fun) / step
-            fields = (*fields, "probe_power_uw")
+            fields = (*fields, power_field)
         # On a linear stretch, detector gain/offset absorb changes to both
         # X endpoints. Roundoff in finite differences can mask this exact
         # degeneracy even for a noiseless synthetic trace.
         chord = theory[0] + (theory[-1] - theory[0]) * ((native - native[0]) / (native[-1] - native[0]))
         relative_linear = relative and np.max(np.abs(theory - chord)) <= 64 * np.finfo(float).eps
-        identifiable, condition, pairs, warnings = _diagnostics(fields, solution, power_column, relative_linear)
-        if trace.diagnostics.sweep_reversal_count:
+        if native_rules:
+            scatter = max(1e-9, 1.4826 * np.median(np.abs(solution.fun - np.median(solution.fun))))
+            unknown, pairs = _native_diagnostics(fields, solution.jac, scatter, power_column)
+            warnings = []
+            if fixed_zero or np.any((solution.x[2:] < 1e-3) | (solution.x[2:] > 1 - 1e-3)):
+                warnings.append("A fitted condition reached its allowed limit.")
+            if np.any((solution.x[:2] < 1e-3) | (solution.x[:2] > 1 - 1e-3)):
+                warnings.append("The fitted frequency alignment reached its search limit.")
+            identifiable, condition = unknown is None, None
+        else:
+            identifiable, condition, pairs, warnings = _diagnostics(fields, solution, power_column, relative_linear)
+            unknown = None
+        if not native_rules and trace.diagnostics.sweep_reversal_count:
             warnings.append("The displayed trace median-merges the acquisition branches at repeated X values.")
         signed_scale = (fitted_x[-1] - fitted_x[0]) / (native[-1] - native[0])
         pivot = 0.5 * trace.detuning[0] + 0.5 * trace.detuning[-1]
@@ -422,15 +569,15 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
             correlation=float(np.clip(correlation, -1, 1)), n_points=len(measured),
             condition_number=condition, correlated_pairs=pairs, warnings=tuple(warnings),
             preview_frequency_ghz=readonly_float_array(grid, copy=False), preview_transmission=transmission)
-        return solution.cost, result
+        return solution.cost, result, unknown
 
     fields = tuple(bounds)
-    if "probe_power_uw" in bounds and bounds["probe_power_uw"][0] == 0:
-        positive = conditions if conditions.probe_power_uw > 0 else replace(
-            conditions, probe_power_uw=0.5 * bounds["probe_power_uw"][1])
-        zero_fields = tuple(key for key in fields if key != "probe_power_uw")
+    if power_field in bounds and bounds[power_field][0] == 0:
+        positive = conditions if getattr(conditions, power_field) > 0 else replace(
+            conditions, **{power_field: 0.5 * bounds[power_field][1]})
+        zero_fields = tuple(key for key in fields if key != power_field)
         candidates, errors = [], []
-        for start, released, fixed_zero in ((replace(conditions, probe_power_uw=0.), zero_fields, True),
+        for start, released, fixed_zero in ((replace(conditions, **{power_field: 0.}), zero_fields, True),
                                             (positive, fields, False)):
             try:
                 candidates.append(fit_branch(start, released, fixed_zero))
@@ -438,8 +585,10 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
                 errors.append(error)
         if not candidates:
             raise errors[-1]
-        _, result = min(candidates, key=lambda candidate: candidate[0])
+        _, result, unknown = min(candidates, key=lambda candidate: candidate[0])
     else:
-        _, result = fit_branch(conditions, fields, False)
+        _, result, unknown = fit_branch(conditions, fields, False)
     check_cancel()
+    if unknown:
+        raise ValueError(f"The selected interval cannot constrain {unknown}. Fix it or widen the data interval.")
     return result

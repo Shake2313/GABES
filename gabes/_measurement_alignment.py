@@ -242,7 +242,8 @@ def _quick_alignment(x, y, theory_x, theory_y, *, relative, current, reverse, in
     return QuickFrameResult(alignment, True, len(tied))
 
 
-def quick_profile_alignment(trace, theory_x, theory_y, *, indices, window, current, invert=False):
+def quick_profile_alignment(trace, theory_x, theory_y, *, indices, window, current=None,
+                            invert=False, fallback=None, match_signal=True):
     """Match the selected samples and model region, returning a full-record alignment."""
     first, last = indices
     if not 0 <= first < last < len(trace.detuning):
@@ -257,10 +258,15 @@ def quick_profile_alignment(trace, theory_x, theory_y, *, indices, window, curre
     roi_mid = 0.5 * sample_x[0] + 0.5 * sample_x[-1]
 
     def recenter(alignment, pivot_delta):
+        if alignment is None or pivot_delta == 0:
+            return alignment
         slope = -alignment.scale if alignment.reverse else alignment.scale
         return replace(alignment, shift=alignment.shift + (1.0 - slope) * pivot_delta)
 
     result = _quick_alignment(sample_x, trace.transmission[selected], tx[within], ty[within],
                               relative=not trace.is_absolute_transmission, current=recenter(current, full_mid - roi_mid),
-                              reverse=current.reverse, invert=invert)
+                              reverse=current.reverse if current is not None else False, invert=invert,
+                              fallback=recenter(fallback, full_mid - roi_mid), match_signal=match_signal)
+    if fallback is not None and not result.matched:
+        return QuickFrameResult(fallback, False, 0)
     return replace(result, alignment=recenter(result.alignment, roi_mid - full_mid))
