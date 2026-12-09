@@ -202,15 +202,15 @@ def test_fit_picker_filters_unavailable_estimates_as_conditions_change(workspace
     fraction = CANDIDATE_PARAMETERS["rb85_fraction"][0]
     power = CANDIDATE_PARAMETERS["probe_power_uw"][0]
     assert picker().options == base
-    app.session_state["sas__od_transit_model"] = "fixed"
+    app.session_state["sas__od_model"] = "od_finite_rb_mf_rate_v3"
     app.run()
     assert picker().options == [*base, fraction, power]
     picker().set_value(["offset_mhz", "rb85_fraction", "probe_power_uw"]).run()
-    app.session_state["sas__od_transit_model"] = "auto"
+    app.session_state["sas__od_model"] = "d20_ntotal"
     app.run()
     assert picker().options == base and picker().value == ["offset_mhz"]
 
-    app.session_state["sas__od_transit_model"] = "fixed"
+    app.session_state["sas__od_model"] = "od_finite_rb_mf_rate_v3"
     app.run()
     picker().set_value(["offset_mhz", "rb85_fraction", "probe_power_uw"]).run()
     app.selectbox(key="conditions-sas-line").select("D1").run()
@@ -246,7 +246,7 @@ def test_probe_intensity_and_custom_mixture_apply_only_after_identifiable_fit(wo
         app.session_state["sas__"+key] = truth[key]
     app.session_state["sas__probe_power_uw"] = 15.
     app.session_state["sas__rb85_fraction"] = initial_fraction
-    app.session_state["sas__od_transit_model"] = "fixed"
+    app.session_state["sas__od_model"] = "od_finite_rb_mf_rate_v3"
     app.run()
     app.button(key="sas_open_precise").click().run()
     keys = ["probe_power_uw"] if at_bound else ["probe_power_uw", "rb85_fraction"]
@@ -348,7 +348,7 @@ def test_running_fit_is_cancelled_without_publishing_a_partial_result(workspace,
 
     monkeypatch.setattr(od, "fit_od_spectrum", controlled_fit)
     app, exports, _, _ = workspace
-    app.session_state["sas__od_transit_model"] = "fixed"
+    app.session_state["sas__od_model"] = "od_finite_rb_mf_rate_v3"
     app.session_state["sas__probe_power_uw"] = 15.
     app.run()
     app.button(key="sas_open_precise").click().run()
@@ -1149,3 +1149,32 @@ def test_edit_recorded_pure_fast_csv_to_mixture_and_restore_exact_replay(workspa
     app.button(key="sas_close_csv").click().run()
     assert not app.exception and not app.error
     assert (app.session_state["sas__line"], app.session_state["sas__pump_power_mw"]) == ("D2", 1.5)
+
+
+def test_retired_transit_settings_migrate_with_notice(workspace, monkeypatch):
+    from gabes.od_fit_actions import CURRENT_OD_MODEL, FIT_MODEL_KEY, LEGACY_AUTOOD_FIXED_TRANSIT
+    import streamlit as st
+    from gabes_ui import od_fit_panel
+    from test_od_measurement_io import _scope_waveforms
+    from test_scope_upload_ui import scope_csv
+
+    app, exports, _, uploads = workspace
+    time, waves = _scope_waveforms()
+    data = scope_csv(("CH1", "CH2", "CH3"), (time, waves["trigger"], waves["od"], waves["sas"]))
+    uploads[:] = [_upload(data)]
+    app.session_state["sas__species"] = "Rb (natural)"
+    app.session_state["sas__od_transit_model"] = "fixed"
+    install = od_fit_panel.install_csv
+
+    def restore_old_scope_choice(name, raw):
+        install(name, raw)
+        st.session_state[FIT_MODEL_KEY] = LEGACY_AUTOOD_FIXED_TRANSIT
+
+    monkeypatch.setattr(od_fit_panel, "install_csv", restore_old_scope_choice)
+    app.run()
+    assert not app.exception and not app.error
+    assert app.session_state["sas__od_transit_model"] == "auto"
+    choices = app.selectbox(key=FIT_MODEL_KEY)
+    assert choices.value == CURRENT_OD_MODEL and LEGACY_AUTOOD_FIXED_TRANSIT not in choices.options
+    assert any("Saved fixed transit changed" in note.value for note in app.info)
+    assert "gaussian_transit" in exports[-1]["comparison_payload"]["model"]["model_id"]

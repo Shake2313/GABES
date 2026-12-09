@@ -25,16 +25,15 @@ from .schemes.sas import RB_COMPOSITION_CUSTOM, _isotope_composition
 
 _PROFILE_FIELDS = ("temp_c", "cell_mm", "probe_power_uw", "rb85_fraction")
 _RAD_PER_GHZ = 2 * np.pi * 1e9
-_FIXED_WEAK = "od_weak_exact_voigt_transit_v1"
-_FIXED_DRIVEN = "od_finite_rb_mf_rate_v1"
+_LEGACY_FIXED_WEAK = "od_weak_exact_voigt_transit_v1"
+_LEGACY_FIXED_DRIVEN = "od_finite_rb_mf_rate_v1"
 _BEAM_TRANSIT = "od_finite_rb_mf_gaussian_transit_d20_v1"
-_NATIVE_MODELS = frozenset({_FIXED_WEAK, _FIXED_DRIVEN, _BEAM_TRANSIT})
+_NATIVE_MODELS = frozenset({_LEGACY_FIXED_WEAK, _LEGACY_FIXED_DRIVEN, _BEAM_TRANSIT})
 
 
-def desktop_model_id(probe_power_uw, *, beam_transit=False):
-    if beam_transit:
-        return _BEAM_TRANSIT
-    return _FIXED_DRIVEN if probe_power_uw > 0 else _FIXED_WEAK
+def _legacy_fixed_model_id(probe_power_uw):
+    """Resolve the fixed-rate branches for recorded OD comparisons."""
+    return _LEGACY_FIXED_DRIVEN if probe_power_uw > 0 else _LEGACY_FIXED_WEAK
 
 
 def uses_native_fit_grid(conditions):
@@ -43,8 +42,8 @@ def uses_native_fit_grid(conditions):
 
 
 def native_fit_curve(conditions):
-    if conditions.model_id in (_FIXED_WEAK, _FIXED_DRIVEN):
-        model_id = desktop_model_id(conditions.probe_power_uw)
+    if conditions.model_id in (_LEGACY_FIXED_WEAK, _LEGACY_FIXED_DRIVEN):
+        model_id = _legacy_fixed_model_id(conditions.probe_power_uw)
         if conditions.model_id != model_id:
             conditions = replace(conditions, model_id=model_id)
     scan, result = native_od_spectrum(conditions)

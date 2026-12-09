@@ -8,8 +8,8 @@ import streamlit as st
 
 from gabes.experimental_alignment import AxisAlignment, frame_alignment
 from gabes.od_fit_actions import (
-    CANCEL, DEFAULT_SCOPE_DENOISE, FAST_FIT, FIT_MODEL_CHOICES, FIT_MODEL_KEY,
-    PRECISE_FIT, RESET_ALIGNMENT, SCOPE_CHANNEL,
+    CANCEL, CURRENT_OD_MODEL, DEFAULT_SCOPE_DENOISE, FAST_FIT, FIT_MODEL_CHOICES, FIT_MODEL_KEY,
+    LEGACY_AUTOOD_FIXED_TRANSIT, PRECISE_FIT, RESET_ALIGNMENT, SCOPE_CHANNEL,
 )
 from gabes.experimental_csv import (CALIBRATION_ABSOLUTE_DARK_REFERENCE,
                                     CALIBRATION_ABSOLUTE_GAIN_OFFSET)
@@ -42,6 +42,24 @@ def sync_recorded_geometry():
             old[key] = state.get(key, defaults[name])
             state[key] = value
         state["sas_prior_transit_conditions"] = old
+
+
+def migrate_retired_transit(container, defaults):
+    """Migrate saved controls; comparison worksheets retain their recorded engine."""
+    from gabes.schemes.sas import OD_MODEL_KEY, OD_TRANSIT_KEY
+
+    state = st.session_state
+    fit_choice = state.get(FIT_MODEL_KEY) == LEGACY_AUTOOD_FIXED_TRANSIT
+    transit_key = skey("sas", OD_TRANSIT_KEY)
+    legacy_transit = state.get(transit_key) == "fixed"
+    if fit_choice:
+        state[FIT_MODEL_KEY] = CURRENT_OD_MODEL
+    if legacy_transit:
+        state[transit_key] = defaults[OD_TRANSIT_KEY]
+        for name in (OD_MODEL_KEY, "weak_probe_profile"):
+            state[skey("sas", name)] = defaults[name]
+    if fit_choice or legacy_transit:
+        container.info("Saved fixed transit changed to the current OD model.")
 
 
 def current_upload():

@@ -102,20 +102,20 @@ MODELS = {model.model_id: model for model in (
     ODModel("finite_power_2level_gaussian_propagation",
             "Current SAS finite-probe path; needs a uniform scan axis", "scheme_only", True),
     ODModel("od_weak_exact_voigt_transit_v1",
-            "Exact Maxwell Voigt with the transit HWHM (user decision U1), zero probe power",
+            "Legacy fixed-transit Exact Maxwell Voigt (user decision U1), zero probe power",
             "implemented", False, EXACT_WEAK_PROBE),
     ODModel("od_finite_rb_mf_rate_v1",
-            "Magnetic-sublevel rate model for a linearly polarized Rb probe, any probe power",
+            "Legacy fixed-transit magnetic-sublevel rate model for a linearly polarized Rb probe",
             "implemented", True, engine="rate", accuracy=RATE_MODEL_ACCURACY),
     ODModel("od_weak_exact_voigt_transit_v2",
-            "Exact Maxwell Voigt with the transit HWHM and the measured Rb D2 "
+            "Legacy fixed-transit Exact Maxwell Voigt with the measured Rb D2 "
             "self-broadening, zero probe power",
             "implemented", False, EXACT_WEAK_PROBE, per_line_self_broadening=True),
     ODModel("finite_power_2level_gaussian_propagation_v2",
             "Current SAS finite-probe path with the measured Rb D2 self-broadening; "
             "needs a uniform scan axis", "scheme_only", True, per_line_self_broadening=True),
     ODModel("od_finite_rb_mf_rate_v2",
-            "Magnetic-sublevel rate model for a linearly polarized Rb probe with the "
+            "Legacy fixed-transit magnetic-sublevel rate model for a linearly polarized Rb probe with the "
             "measured Rb D2 self-broadening, any probe power",
             "implemented", True, engine="rate", accuracy=RATE_MODEL_ACCURACY,
             per_line_self_broadening=True),

@@ -1,4 +1,12 @@
 {
+  "_od_gaussian_default_and_fixed_retirement_2026_12_09": {
+    "decision_date": "2026-12-09",
+    "provenance": "User decision relayed in Claude's OD lane handoff, 20261209-1450_claude-to-codex_od-lane-gaussian-default-and-fixed-retirement.md and adopted in the Codex chat.",
+    "decision": "Default AutoOD to Gaussian beam transit. Retire the fixed-transit choice from the GABES OD/SAS screen, keeping explicit historical model IDs available for replay.",
+    "status": "done",
+    "implementation": "⟦AI⟧ AutoOD defaults to od_finite_rb_mf_gaussian_transit_d20_v1. GABES migrates saved fixed controls to Current OD model and shows a notice; AutoOD beam transit remains available for matching desktop fits. Existing comparison files can replay their fixed-transit model ID. Backend removal is deferred.",
+    "validation": "⟦AI⟧ Local AutoOD and GABES both used 756 points from 50.csv. Gaussian fixed-conditions alignment and temperature-only precise exports agree. With a 99 ± 10 °C start and tolerance, RMS was 0.01925249 → 0.01584653 and temperature reached the 109 °C search limit. Legacy fixed-transit CSV fixtures retain their documented model."
+  },
   "_fwm_seeded_dc_readout_2026_12_09": {
     "decision_date": "2026-12-09",
     "provenance": "User selected \"통합 승인\" in Claude; hub 20261209-1429_claude-to-codex_user-decisions-dc-readout-and-commits.md.",

@@ -223,6 +223,8 @@ has_spectra = scheme.model_comparison_parameter is not None
 if has_spectra:
     workspace = st.container(key="gabes_sas_workspace")
     render_defaults(st.expander("Saved settings", icon=":material/bookmarks:"), scheme)
+    if is_sas:
+        od_fit_panel.migrate_retired_transit(workspace, scheme.defaults())
 else:
     workspace = nullcontext()
     st.sidebar.markdown(brand_html(ICON_SVG, "gabes-brand--rail"), unsafe_allow_html=True)

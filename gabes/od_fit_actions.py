@@ -8,7 +8,10 @@ RESET_ALIGNMENT = "Back to initial"
 CANCEL = "Cancel"
 DEFAULT_SCOPE_DENOISE = False
 FIT_MODEL_KEY = "sas_csv_fit_model"
-FIT_MODEL_CHOICES = ("Current OD model", "AutoOD fixed transit", "AutoOD beam transit")
+CURRENT_OD_MODEL = "Current OD model"
+AUTOOD_BEAM_TRANSIT = "AutoOD beam transit"
+LEGACY_AUTOOD_FIXED_TRANSIT = "AutoOD fixed transit"
+FIT_MODEL_CHOICES = (CURRENT_OD_MODEL, AUTOOD_BEAM_TRANSIT)
 
 # Desktop keys, canonical GABES keys, displayed-unit tolerances.
 FIT_TOLERANCES = (

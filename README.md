@@ -311,12 +311,14 @@ initial alignment for the open file.
   the alignment and selected conditions. A shape fit to detector voltage
   gives model-dependent estimates. An independent transmission calibration is
   required to report measured optical depth.
-- **Pump-off OD transit** defaults to the stored fixed rate. In a uniform, uncoated,
-  buffer-free Rb cell, **Gaussian beam (experimental)** uses the probe's 1/e²
-  intensity radius and kinetic temperature to calculate a replacement rate per
-  isotope. The same rate enters the thermal population reset and the transit
-  contribution to optical coherence decay. The comparison CSV records those
-  rates and beam conditions. With pure ⁸⁵Rb D1 and the pump off, **Beam-crossing history**
+- **Pump-off OD transit** follows the current cell model. For a supported uniform,
+  uncoated, buffer-free Rb cell, the Gaussian model uses the probe's 1/e² intensity
+  radius and kinetic temperature to compute a replacement rate per isotope. The
+  same rate enters the population reset and optical coherence decay. **AutoOD beam
+  transit** selects the desktop's Gaussian model for Rb oscilloscope data. The
+  fixed-transit OD model is legacy. Recorded comparisons can still replay it by
+  model ID. Its backend support is expected to be removed in a future revision.
+  The comparison CSV records the applied rates and beam conditions. With pure ⁸⁵Rb D1 and the pump off, **Beam-crossing history**
   follows initially thermal atoms through the probe and predicts the collected transmitted
   power. It assumes linear polarization, zero magnetic field and a Gaussian transverse
   profile at each position along the cell. **Fast** reuses absorption cross sections
