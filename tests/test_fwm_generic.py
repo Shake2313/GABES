@@ -494,11 +494,12 @@ def test_fwm_ui_uses_short_labels_without_changing_stored_values():
 
     hidden = {
         "eom_residual_carrier_uw", "eom_other_sidebands_uw",
-        "loss_pct", "line_strength", "mode_overlap_penalty",
+        "line_strength", "mode_overlap_penalty",
         "polarization_penalty", "zeeman_participation_penalty",
         "floquet_order", "phase_detail",
     }
     assert all(specs[name].hidden for name in hidden)
+    assert "loss_pct" not in specs  # derived from after_cell_eff_pct
 
 
 def test_squeezing_hides_twin_beam_coincidence_figure():

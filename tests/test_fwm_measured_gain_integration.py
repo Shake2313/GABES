@@ -104,7 +104,7 @@ def test_kim_singly_resonant_named_defaults(arm, opd_ghz):
         "opd": opd_ghz, "tpd": -16.0, "temp_c": 89.0, "cell_mm": 12.0,
         "pump_mw": 1000.0, "pump_waist_um": 950.0, "probe_waist_um": 300.0,
         "seeded_angle_deg": 0.45, "probe_uw": 8.0,
-        "qe_pct": 95.0, "after_cell_eff_pct": 94.56, "loss_pct": 5.44,
+        "qe_pct": 95.0, "after_cell_eff_pct": 94.56,
         "experimental_gain_calibration": False, "measured_gain_calibration": False,
     }
     assert {key: params[key] for key in expected} == expected

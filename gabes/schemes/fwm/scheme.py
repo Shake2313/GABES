@@ -18,6 +18,7 @@ from ...fwm_gain_calibration import (
 from .readout import (
     SQUEEZING_INTENSITY_DIFFERENCE,
     SQUEEZING_QUADRATURE_PHASE, _detection_efficiency_from_params, _label_noise_axis,
+    post_cell_loss_pct,
     _measured_gain_context, _plot_reference, _power_gain_metric, _seeded_noise_caption,
     _seeded_sidebar_readouts,
 )
@@ -219,9 +220,6 @@ class FWMScheme(Scheme):
             ParamSpec("eta_conjugate_pct", "Total Conjugate Efficiency η_conjugate", "Detection & scaling",
                       None, 0.0, 100.0, 0.01, "%", control="derived_slider", recompute=False,
                       visible_if=seeded, help="Calculated pumped-cell absorption transmission × after-cell transmission × QE. Positive absorption is separated from stimulated emission with the same reduced Lindblad model."),
-            ParamSpec("loss_pct", "Loss after cell", "Detection & scaling",
-                      SEEDED_POST_CELL_LOSS_PCT,
-                      0.0, 50.0, 0.5, "%", visible_if=seeded, hidden=True, recompute=False),
             ParamSpec("line_strength", "Coupling residual factor",
                       "Detection & scaling", SEEDED_REFERENCE_RESIDUAL,
                       0.2, 5.0, 0.01, "×",
@@ -374,7 +372,7 @@ class FWMScheme(Scheme):
             probe_waist_um=context["w_probe"]*1e6,
             seeded_angle_deg=context["pump_probe_angle_deg"],
             tpd=float(fwm_measured_gain.internal_delta_mhz_from_eom(3034.0)),
-            after_cell_eff_pct=97.09, loss_pct=2.91,
+            after_cell_eff_pct=97.09,
             qe_pct=100.0 * detection.photodiode_quantum_efficiency(
                 0.58, PROBE_WAVELENGTH_NM * 1e-9),
             seed_input_assumption=fwm_measured_gain.SEED_INPUT_ASSUMPTION,
@@ -389,7 +387,7 @@ class FWMScheme(Scheme):
                    probe_uw=8.0, seed_input_assumption=(
                        "Kim & Marino do not report seed power. The preset assumes 8 µW."),
                    # 98.5% exit-window transmission (midpoint) × 96% downstream optics.
-                   after_cell_eff_pct=94.56, loss_pct=5.44, qe_pct=95.0)
+                   after_cell_eff_pct=94.56, qe_pct=95.0)
         return [
             Preset("2026-10-13 experiment", practical,
                    help="113 °C, nominal blue OPD ≈1 GHz, pump 294.804 mW. "
@@ -421,7 +419,6 @@ class FWMScheme(Scheme):
                     experimental_gain_calibration=False,
                     gain_calibration_model=MODEL_LAB_CURRENT,
                     jasperse_loss_pct=0.0,
-                    loss_pct=SEEDED_POST_CELL_LOSS_PCT,
                     eom_residual_carrier_uw=0.0,
                     eom_other_sidebands_uw=0.0,
                     pump_waist_um=W_PUMP * 1e6, probe_waist_um=W_PROBE * 1e6,
@@ -594,7 +591,7 @@ class FWMScheme(Scheme):
             w_probe=params.get("probe_waist_um", W_PROBE * 1e6) * 1e-6,
             qe=(params.get("qe_pct", QE_DETECTOR * 100.0) / 100.0
                 if params.get("legacy_gain_calibration_fixture", False) else 1.0),
-            loss_frac=(params.get("loss_pct", SEEDED_POST_CELL_LOSS_PCT) / 100.0
+            loss_frac=(post_cell_loss_pct(params) / 100.0
                        if params.get("legacy_gain_calibration_fixture", False) else 0.0),
             detection_efficiency=(_detection_efficiency_from_params(params)
                                   if params.get("legacy_gain_calibration_fixture", False) else 1.0),
@@ -1707,7 +1704,11 @@ class FWMScheme(Scheme):
             return fwm.full_spectrum(
                 params["opd"], T,
                 params["pump_mw"], params["probe_uw"], params["line_strength"],
-                params["loss_pct"], L=params["cell_mm"] * 1e-3,
+                # Post-cell loss enters only the legacy fixture's detection product;
+                # otherwise detection_efficiency=1 and the readout applies η.
+                (post_cell_loss_pct(params)
+                 if params.get("legacy_gain_calibration_fixture", False) else 0.0),
+                L=params["cell_mm"] * 1e-3,
                 mode_overlap_penalty=params.get("mode_overlap_penalty", 1.0),
                 polarization_penalty=params.get("polarization_penalty", 1.0),
                 zeeman_participation_penalty=params.get(

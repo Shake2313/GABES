@@ -227,7 +227,8 @@ def test_fwm_defaults_match_sim_preset():
     scheme = fwm.FWMScheme()
     defaults = scheme.defaults()
     sim = scheme.recommended_defaults(defaults)[fwm.MODE_SEEDED]
-    for key in ("opd", "tpd", "temp_c", "pump_mw", "probe_uw", "loss_pct",
+    assert "loss_pct" not in defaults  # single control: after_cell_eff_pct
+    for key in ("opd", "tpd", "temp_c", "pump_mw", "probe_uw",
                 "after_cell_eff_pct", "qe_pct", "seed_classical_rin_scaled",
                 "line_strength", "mode_overlap_penalty", "polarization_penalty",
                 "zeeman_participation_penalty"):

@@ -95,6 +95,17 @@ def _measured_gain_reference_readout(raw, *, enabled=False,
     return result
 
 
+def post_cell_loss_pct(params):
+    """Post-cell optical loss in %, derived from after_cell_eff_pct when given.
+
+    after_cell_eff_pct is the single schema control (2026-12-09); loss_pct is
+    only accepted as a legacy API input when the efficiency is absent.
+    """
+    if "after_cell_eff_pct" in params:
+        return 100.0 - float(params["after_cell_eff_pct"])
+    return float(params.get("loss_pct", SEEDED_POST_CELL_LOSS_PCT))
+
+
 def _detection_efficiency_from_params(params):
     """Return η while preserving legacy loss/QE overrides from SABES and APIs."""
     if "after_cell_eff_pct" in params:
