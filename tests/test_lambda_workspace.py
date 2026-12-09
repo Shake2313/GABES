@@ -96,7 +96,7 @@ def test_clipped_width_is_withheld_without_mutating_original_metric():
     before = deepcopy(view)
     rows = {r["key"]: r for r in _readouts(view, readout, "cpt")}
     assert rows["window_width"]["value"] is None
-    assert rows["window_width"]["status"] == "scan-edge-limited"
+    assert rows["window_width"]["status"] == "scan_edge_limited"
     assert rows["contrast_per_width"]["value"] is None
     assert view == before
     readout["transmission"] = np.array([.2, np.nan, 1., .7, .2])

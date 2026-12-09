@@ -227,10 +227,7 @@ def build_export_payload(*, scheme, raw, params, view, plot_payloads,
     if include_quantitative and quantitative is not None and optical is not None:
         optical = {**optical, "quantitative_subdoppler": quantitative(params, optical)}
     lambda_readout = view.get("lambda_readout")
-    include_lambda_reference = lambda_readout is not None and (
-        "optical_collisions" in lambda_readout or "joint_doppler" in lambda_readout
-        or "doppler_fallback" in lambda_readout
-    )
+    include_lambda_reference = lambda_readout is not None
     return {
         "generated_at_utc": datetime.utcnow().isoformat() + "Z",
         "app_revision": app_revision(),

@@ -804,7 +804,8 @@ class LambdaScheme(Scheme):
             integration_issue = "Longitudinal Doppler refinement reached its class cap."
         if integration_issue and window is not None:
             window.update(status="velocity_not_converged", width_mhz=None,
-                          group_index=None, group_delay_s=None)
+                          group_index=None, group_delay_s=None,
+                          reason=f"Withheld: {integration_issue}")
         metrics = self._metrics(m, x, alpha, T_trans, ic, center, raw, params, window,
                                 integration_issue=integration_issue, joint_failed=joint_failed)
         details = [
@@ -970,8 +971,9 @@ class LambdaScheme(Scheme):
 def _lambda_window_readout(x, transmission, chi, center_index, raw, length):
     """Numerical support for the transparency-window and dispersion readouts."""
     out = dict(status="unresolved", width_mhz=None, half_height_mhz=None,
-               samples_per_fwhm=None, edge_clearance_fwhm=None,
-               group_index=None, group_delay_s=None)
+               max_spacing_mhz=None, samples_per_fwhm=None, edge_clearance_fwhm=None,
+               group_index=None, group_delay_s=None,
+               reason="Withheld: no resolved transparency-window half-height crossings in this scan.")
     peak = float(transmission[center_index])
     floor = float(np.min(transmission))
     if not np.isfinite(peak - floor) or peak - floor <= np.finfo(float).eps:
@@ -984,18 +986,28 @@ def _lambda_window_readout(x, transmission, chi, center_index, raw, length):
         return out
     steps = np.diff(x)
     spans = (x[1:] > left) & (x[:-1] < right)
-    samples = width / float(np.max(steps[spans]))
+    max_spacing = float(np.max(steps[spans]))
+    samples = width / max_spacing
     edge = min(left - x[0], x[-1] - right) / width
     out.update(width_mhz=float(width), half_height_mhz=[left, right],
+               max_spacing_mhz=max_spacing,
                samples_per_fwhm=float(samples), edge_clearance_fwhm=float(edge))
     if edge < MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM:
         out["status"] = "scan_edge_limited"
+        out["reason"] = (f"Withheld: {edge:.2f} FWHM clearance to nearest scan edge "
+                         f"(<{MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM:g} FWHM required).")
     elif samples < 8.0:
         out["status"] = "under_resolved"
+        out["reason"] = (f"Withheld: {samples:.2f} grid spacings per FWHM across half-height "
+                         "crossings (<8 required).")
     else:
         ng = float(observables.group_index(
             chi, raw["scan"], raw.get("omega0", OMEGA_D1))[center_index])
         if np.isfinite(ng):
             out.update(status="resolved", group_index=ng,
-                       group_delay_s=(ng - 1.0) * length / constants.C_LIGHT)
+                       group_delay_s=(ng - 1.0) * length / constants.C_LIGHT,
+                       reason=("Linearly interpolated half-height width with >=8 grid spacings "
+                               "per FWHM and >=1 FWHM clearance from both scan edges."))
+        else:
+            out["reason"] = "Withheld: group index at two-photon resonance is not finite."
     return out

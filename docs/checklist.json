@@ -7543,7 +7543,11 @@
         "magneto": "⟦AI⟧ Magneto Hanle 프리셋 25 °C, 직경 2 mm, Ne 0 Torr에서 20,000 → 228,899 s⁻¹. 코팅 셀 Gaussian 출구율과 Λ의 기존 Gaussian 결맞음 감쇠는 유지한다."
       },
       "validation": "⟦AI⟧ 2026-12-09: PSR Maxwell 기본값 958c073, FWM Fast 기본값 c30db1a, Claude의 FWM 전파 경로 퇴역 58c1696 위에 통합했다. 전체 python -m pytest -q -n 4 --dist loadgroup --durations=20 --tb=short 실행에서 3439 통과, 1 건너뜀. FWM 승인 스냅샷 재캡처 없이 회귀 통과. 75 mm PSR 기본 전파는 양·음 RF 50점에서 8→16→32 구간, 88,593회 평가로 수렴했다. Balanced 평가 상한은 100,000으로 높였고 길이·Maxwell 허용오차를 유지했다.",
-      "related_items": ["shared-transit-time-model", "field-history-fast-across-schemes", "buffer-gas-transit-diffusion-extension"]
+      "related_items": [
+        "shared-transit-time-model",
+        "field-history-fast-across-schemes",
+        "buffer-gas-transit-diffusion-extension"
+      ]
     },
     {
       "id": "field-history-fast-across-schemes",
@@ -7574,7 +7578,10 @@
         "⟦AI⟧ 기존 원통의 벽 확산과 스핀 파괴 모델을 검토하고, 빔 횡단·재진입과 벽 감쇠를 분리한다. Knudsen 범위와 무완충 극한을 검증한다.",
         "⟦AI⟧ 관측량과 계수 불확실도를 비교한 후 검증 범위에 한해 자동 선택한다."
       ],
-      "related_items": ["geometry-aware-buffer-relaxation-budget", "automatic-transit-rate-unification"]
+      "related_items": [
+        "geometry-aware-buffer-relaxation-budget",
+        "automatic-transit-rate-unification"
+      ]
     },
     {
       "id": "od-sas-finite-pump-finite-probe-joint-model",
@@ -7782,7 +7789,7 @@
       "follow_up_of": "lambda-spectrum-validity",
       "priority": "P1",
       "effort": "medium",
-      "status": "ready",
+      "status": "done",
       "problem": "⟦AI⟧ lambda-spectrum-validity(done)의 주 판독 계약이 비교·JSON에 전달되지 않는다(11-22, 11-24 재현). 1 mW EIT(50 °C, 15 mm, Ωc/2π=17.238 MHz, γgg/2π=57.46 kHz, Δc=0, 0 mrad, Doppler off, 601점): 주 판독 FWHM 0.945621 MHz, 112.13간격 resolved; 비교·증분 행은 같은 폭이나 4.11간격 resolution-limited. 4 mW CPT: 주 판독 1.79간격 under_resolved로 숫자 보류, 비교·JSON은 unresolved로 원인 소실, JSON 폭 정의는 sample-bracketed. 일반 Scalar JSON은 구조화된 lambda_readout도 생략. 비교는 전체 스캔 중앙 간격·옛 6간격 기준을 사용한다.",
       "acceptance_criteria": [
         "⟦AI⟧ 주 판독의 보간 폭, 반높이 교차 사이 최대 간격, ≥8간격/FWHM·양끝 ≥1 FWHM edge 판정과 보류 원인을 비교 행·증분 행·JSON에 동일하게 전달한다. 정확히 해상된 EIT를 비교 경고만으로 버리지 않는다.",
@@ -7796,7 +7803,8 @@
       "scope_note": "⟦AI⟧ done 항목 재개방이 아니라 잔여 결함의 후속 분리. 구현 승인은 아님; 우선순위는 AI 제안.",
       "origin": "ai_execution_of_human_request",
       "user_request": "사용자 승인 2026-11-26: \"이러면 유효한 미해결 관찰 신규 등록하고, 물리 모델 미채택 관찰도 신규 등록하고, 체크리스트에 done인 것 중 후속 분리 및 보충이 필요한 것도 수정하고, 기존 in-progress에 최신 리뷰 근거 보충하면 되는 건은 보충해주세요.\"",
-      "last_reviewed_at": "2026-11-26"
+      "last_reviewed_at": "2026-12-09",
+      "resolution_note": "⟦AI⟧ 2026-12-09: carried primary _lambda_window_readout verdict (max_spacing_mhz, samples_per_fwhm, edge_clearance_fwhm, >=8 spacings/FWHM, >=1 FWHM edge, withheld reason) into lambda_comparison rows, summary sample_reasons, incremental resolve_row, and scalar JSON export (lambda_readout always included)."
     },
     {
       "id": "scheme-docs-residual-wording-2026-11",

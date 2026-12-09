@@ -3,7 +3,7 @@ import numpy as np
 
 from .. import __version__
 from ..model_comparison import condition_views, sample_values
-from ..lineshape import level_crossing
+from ..lineshape import MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM, level_crossing
 
 # Ground relaxation is derived from the coupling beam (2026-12-08), so it is no
 # longer a comparison control.
@@ -71,30 +71,71 @@ def _readouts(view, readout, mode):
     center = int(np.argmin(np.abs(x-readout["center_mhz"])))
     floor = float(np.nanmin(transmission)) if not velocity_unconverged else np.nan
     contrast = float(transmission[center]-floor)
-    half = (transmission[center]+floor)/2
-    left = right = np.nan
-    if np.isfinite(half) and contrast > 0:
-        left, _ = level_crossing(x, transmission, center, -1, half)
-        right, _ = level_crossing(x, transmission, center, 1, half)
-    bracketed = np.isfinite([left, right]).all() and contrast > 0
-    intervals = width/scale/float(np.median(np.diff(x))) if width is not None else None
-    status = ("velocity-not-converged" if velocity_unconverged else
-              "unresolved" if width is None else "scan-edge-limited" if not bracketed else
-              "resolution-limited" if intervals < 6 else "resolved")
-    # Keep the original metric untouched; the comparison withholds clipped widths.
-    shown_width = width if bracketed else None
+    window = readout.get("window")
+    if window is not None:
+        status = "velocity_not_converged" if velocity_unconverged else window["status"]
+        intervals = window.get("samples_per_fwhm")
+        max_spacing_mhz = window.get("max_spacing_mhz")
+        edge_clearance_fwhm = window.get("edge_clearance_fwhm")
+        width_reason = (window.get("reason") or
+                        "Linearly interpolated half-height width with >=8 grid spacings per FWHM "
+                        "and >=1 FWHM clearance from both scan edges.")
+        shown_width = width if status == "resolved" else None
+    else:
+        # Synthetic unit-test fallback without primary window dict: apply the same
+        # primary resolution rule (>=8 max-spacing intervals/FWHM, >=1 FWHM edge clearance).
+        half = (transmission[center]+floor)/2
+        left = right = np.nan
+        if np.isfinite(half) and contrast > 0:
+            left, _ = level_crossing(x, transmission, center, -1, half)
+            right, _ = level_crossing(x, transmission, center, 1, half)
+        bracketed = np.isfinite([left, right]).all() and contrast > 0
+        interp_width_mhz = float(right - left) if bracketed else None
+        if bracketed and interp_width_mhz > 0:
+            steps = np.diff(x)
+            spans = (x[1:] > left) & (x[:-1] < right)
+            max_spacing_mhz = float(np.max(steps[spans]))
+            intervals = float(interp_width_mhz / max_spacing_mhz)
+            edge_clearance_fwhm = float(min(left - x[0], x[-1] - right) / interp_width_mhz)
+        else:
+            max_spacing_mhz = intervals = edge_clearance_fwhm = None
+        if velocity_unconverged:
+            status = "velocity_not_converged"
+            width_reason = "Withheld: velocity integration did not converge."
+        elif not bracketed or interp_width_mhz is None or interp_width_mhz <= 0:
+            status = "scan_edge_limited" if width is not None and not bracketed else "unresolved"
+            width_reason = ("Withheld: half-height crossings do not both lie inside the scan."
+                            if status == "scan_edge_limited" else
+                            "Withheld: no resolved transparency-window half-height crossings in this scan.")
+        elif edge_clearance_fwhm < MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM:
+            status = "scan_edge_limited"
+            width_reason = (f"Withheld: {edge_clearance_fwhm:.2f} FWHM clearance to nearest scan edge "
+                            f"(<{MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM:g} FWHM required).")
+        elif intervals < 8.0:
+            status = "under_resolved"
+            width_reason = (f"Withheld: {intervals:.2f} grid spacings per FWHM across half-height "
+                            "crossings (<8 required).")
+        else:
+            status = "resolved"
+            width_reason = ("Linearly interpolated half-height width with >=8 grid spacings per FWHM "
+                            "and >=1 FWHM clearance from both scan edges.")
+        shown_width = width if status == "resolved" else None
     rows += [dict(key="contrast", label="Transparency contrast ΔT",
                   value=contrast if np.isfinite(contrast) and not velocity_unconverged else None,
                   unit="1", reason="T(δ = 0) − min T of this complete native scan; absolute transmission difference.",
                   **({"status": status} if velocity_unconverged else {})),
              dict(key="window_width", label="Transparency-window FWHM", value=shown_width,
                   unit=width_metric["unit"], status=status,
-                  reason="Both half-height crossings must lie inside the scan. Fewer than six native intervals is approximate."),
+                  reason=width_reason,
+                  max_spacing_mhz=max_spacing_mhz,
+                  edge_clearance_fwhm=edge_clearance_fwhm),
              dict(key="contrast_per_width", label="Contrast / FWHM",
                   value=contrast/shown_width if shown_width is not None and shown_width > 0 else None,
                   unit=width_metric["unit"]+"⁻¹", status=status,
-                  reason="Spectral quality indicator; not clock stability or Allan deviation."),
-             dict(key="samples_per_fwhm", label="Samples per FWHM", value=intervals, unit="1")]
+                  reason=("Spectral quality indicator; not clock stability or Allan deviation."
+                          if status == "resolved" else width_reason)),
+             dict(key="samples_per_fwhm", label="Spacings per FWHM", value=intervals, unit="1",
+                  status=status, max_spacing_mhz=max_spacing_mhz)]
     return rows
 
 
@@ -112,6 +153,7 @@ def _summary(curves, mode, key, spec):
         sid = "extracted" if i == 0 else key_name
         series.append(dict(id=sid, label=entry["label"], x=xs, observables=dict(value=[r["value"] for r in entries]),
                            sample_status=[r.get("status", "available") if r.get("status") != "resolved" else "available" for r in entries],
+                           sample_reasons=[r.get("reason") for r in entries],
                            condition_ids=[c["id"] for c in curves]))
         panels.append(dict(key=key_name, title=entry["label"], y_label=entry["label"], unit=entry["unit"],
                            note=entry.get("reason"), curves=[dict(series_id=sid, observable="value")]))
@@ -155,6 +197,8 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
                                             optical_depth=sample_values(np.asarray(readout["absorption_per_m"])*float(condition["cell_mm"])*1e-3),
                                             dispersion=sample_values(readout["dispersion"])),
                            readouts=_readouts(view, readout, mode))
+        if "window" in readout and readout["window"] is not None:
+            curve["window"] = dict(readout["window"])
         if "joint_doppler" in readout:
             curve["joint_doppler"] = readout["joint_doppler"]
         if "doppler_fallback" in readout:
@@ -198,7 +242,7 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
                               provenance="Numerical model", calibration="none", native_probe_unit="MHz",
                               interpolation="none", default_parameter=float(params[key]),
                               contrast_definition="T at two-photon resonance minus the minimum T of the complete native scan",
-                              width_definition="Existing sample-bracketed half-height width; clipped widths withheld"),
+                              width_definition="Linearly interpolated half-height width from the primary Lambda readout; requires >=8 max-spacing intervals per FWHM and >=1 FWHM clearance from both scan edges, otherwise withheld"),
                   notes=[model_note,
                          "Each condition retains its own 601-point frequency grid. Zoom does not improve native resolution.",
                          "Contrast and FWHM use the minimum transmission of that condition's complete scan as background."])

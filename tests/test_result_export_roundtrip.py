@@ -170,7 +170,7 @@ def test_sweep_exports_status_before_first_row_and_keeps_curve_provenance():
     ("od", {}, None),
     ("od", dict(optical_collision_model=REFERENCE_COLLISIONS, ne_pressure_torr=10.0),
      "optical_collisions"),
-    ("lambda", {}, None),
+    ("lambda", {}, "lambda_readout"),
     ("lambda", dict(optical_collision_model=REFERENCE_COLLISIONS, ne_pressure_torr=10.0),
      "lambda_readout"),
     ("lambda", dict(angled_doppler_model=LAMBDA_JOINT_MAXWELL,

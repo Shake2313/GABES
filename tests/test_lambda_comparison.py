@@ -96,3 +96,97 @@ def test_zero_and_boundary_powers_preserve_current_and_finite_json():
     zero = next(c for c in data["series"] if c["parameter"]["value"] == 0)
     assert next(r["value"] for r in zero["readouts"] if r["key"] == "coupling_rabi") == 0
     json.dumps(data, allow_nan=False)
+
+
+def test_primary_resolution_verdict_propagates_to_comparison_incremental_and_scalar_json():
+    """End-to-end contract for EIT 1 mW (resolved) and CPT 4 mW (under_resolved)."""
+    from gabes_ui import export
+    from gabes_ui.spectral_sweep import resolve_row
+
+    # 1. EIT 1 mW fixture: resolved (~112 spacings/FWHM), not demoted by full-scan median spacing.
+    eit_scheme, eit_params, eit_data, _, eit_raws = compare(
+        "EIT", temp_c=50., cell_mm=15., coupling_power_mw=1.,
+        coupling_rabi_source="Manual", coupling_rabi_mhz=17.238,
+        coupling_detuning_mhz=0., beam_angle_mrad=0., doppler="off")
+    eit_raw = eit_raws[1.0]
+    eit_view = eit_scheme.headless_observables(eit_raw, eit_params)
+    eit_win = eit_view["lambda_readout"]["window"]
+    assert eit_win["status"] == "resolved"
+    assert eit_win["samples_per_fwhm"] > 100.0
+    assert eit_win["edge_clearance_fwhm"] >= 1.0
+    assert eit_win["max_spacing_mhz"] > 0.0
+    assert eit_view["lambda_readout"]["experimental_visibility"] == "not assessed"
+
+    eit_curve = next(c for c in eit_data["series"] if c["parameter"]["value"] == 1.0)
+    eit_readouts = {r["key"]: r for r in eit_curve["readouts"]}
+    assert eit_readouts["window_width"]["status"] == "resolved"
+    assert eit_readouts["window_width"]["value"] == pytest.approx(eit_win["width_mhz"], rel=1e-12)
+    assert eit_readouts["samples_per_fwhm"]["value"] == pytest.approx(eit_win["samples_per_fwhm"], rel=1e-12)
+    assert eit_readouts["window_width"]["max_spacing_mhz"] == pytest.approx(eit_win["max_spacing_mhz"], rel=1e-12)
+    assert eit_readouts["window_width"]["reason"] == eit_win["reason"]
+    assert eit_curve["window"] == eit_win
+    assert "sample-bracketed" not in eit_data["source"]["width_definition"]
+
+    with blas_single_thread():
+        eit_inc = resolve_row(eit_scheme, eit_params, "coupling_power_mw", 1.0, eit_scheme.compute)
+    eit_inc_r = {r["key"]: r for r in eit_inc["series"]["readouts"]}
+    assert eit_inc_r["window_width"]["status"] == "resolved"
+    assert eit_inc_r["window_width"]["value"] == eit_readouts["window_width"]["value"]
+    assert eit_inc_r["samples_per_fwhm"]["value"] == eit_readouts["samples_per_fwhm"]["value"]
+    assert eit_inc_r["window_width"]["reason"] == eit_win["reason"]
+
+    eit_bundle = export.build_export_payload(
+        scheme=eit_scheme, raw=eit_raw, params=eit_params, view=eit_view,
+        plot_payloads=[], comparison_payload=None,
+        cache_version=eit_scheme.cache_version, readout_cache_version="contract-test",
+        model_comparison=eit_data)
+    eit_saved = json.loads(json.dumps(eit_bundle, allow_nan=False))
+    assert eit_saved["view"]["lambda_readout"]["window"]["status"] == "resolved"
+    assert eit_saved["view"]["lambda_readout"]["window"]["samples_per_fwhm"] == pytest.approx(
+        eit_win["samples_per_fwhm"], rel=1e-12)
+    assert eit_saved["view"]["lambda_readout"]["experimental_visibility"] == "not assessed"
+
+    # 2. CPT 4 mW fixture: under_resolved, number withheld, exact reason preserved everywhere.
+    cpt_scheme, cpt_params, cpt_data, _, cpt_raws = compare(
+        "CPT", coupling_power_mw=4., doppler="off")
+    cpt_raw = cpt_raws[4.0]
+    cpt_view = cpt_scheme.headless_observables(cpt_raw, cpt_params)
+    cpt_win = cpt_view["lambda_readout"]["window"]
+    assert cpt_win["status"] == "under_resolved"
+    assert cpt_win["samples_per_fwhm"] < 8.0
+    assert cpt_win["reason"].startswith("Withheld:")
+    assert cpt_view["lambda_readout"]["experimental_visibility"] == "not assessed"
+
+    cpt_curve = next(c for c in cpt_data["series"] if c["parameter"]["value"] == 4.0)
+    cpt_readouts = {r["key"]: r for r in cpt_curve["readouts"]}
+    assert cpt_readouts["window_width"]["value"] is None
+    assert cpt_readouts["window_width"]["status"] == "under_resolved"
+    assert cpt_readouts["window_width"]["reason"] == cpt_win["reason"]
+    assert cpt_readouts["samples_per_fwhm"]["value"] == pytest.approx(cpt_win["samples_per_fwhm"], rel=1e-12)
+    assert cpt_readouts["contrast_per_width"]["value"] is None
+    assert cpt_readouts["contrast_per_width"]["status"] == "under_resolved"
+    idx4 = next(i for i, c in enumerate(cpt_data["series"]) if c["parameter"]["value"] == 4.0)
+    width_summary = next(s for s in cpt_data["summary"]["series"] if s["id"] == "window_width")
+    assert width_summary["observables"]["value"][idx4] is None
+    assert width_summary["sample_status"][idx4] == "under_resolved"
+    assert width_summary["sample_reasons"][idx4] == cpt_win["reason"]
+
+    with blas_single_thread():
+        cpt_inc = resolve_row(cpt_scheme, cpt_params, "coupling_power_mw", 4.0, cpt_scheme.compute)
+    cpt_inc_r = {r["key"]: r for r in cpt_inc["series"]["readouts"]}
+    assert cpt_inc_r["window_width"]["value"] is None
+    assert cpt_inc_r["window_width"]["status"] == "under_resolved"
+    assert cpt_inc_r["window_width"]["reason"] == cpt_win["reason"]
+    inc_width_sum = next(s for s in cpt_inc["summary"]["series"] if s["id"] == "window_width")
+    assert inc_width_sum["sample_status"] == ["under_resolved"]
+    assert inc_width_sum["sample_reasons"] == [cpt_win["reason"]]
+
+    cpt_bundle = export.build_export_payload(
+        scheme=cpt_scheme, raw=cpt_raw, params=cpt_params, view=cpt_view,
+        plot_payloads=[], comparison_payload=None,
+        cache_version=cpt_scheme.cache_version, readout_cache_version="contract-test",
+        model_comparison=cpt_data)
+    cpt_saved = json.loads(json.dumps(cpt_bundle, allow_nan=False))
+    assert cpt_saved["view"]["lambda_readout"]["window"]["status"] == "under_resolved"
+    assert cpt_saved["view"]["lambda_readout"]["window"]["reason"] == cpt_win["reason"]
+    assert cpt_saved["view"]["lambda_readout"]["experimental_visibility"] == "not assessed"
