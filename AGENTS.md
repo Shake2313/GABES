@@ -158,6 +158,11 @@ PowerShell's default code page here is CP949, not UTF-8, so non-ASCII text break
   it into `main` when the work is done, then delete the branch.
 - Do not create other branches unless the user asks or a technical blocker
   requires one. A branch with no merge plan is drift.
+- Several agents share the main checkout. Commit in your own worktree created
+  from a freshly fetched `origin/main` and push fast-forward only; the main
+  checkout then fast-forwards. Commit in the main checkout itself only when
+  `git fetch` shows it equal to `origin/main`, and keep other sessions'
+  uncommitted edits.
 
 ## Grand Challenge
 
