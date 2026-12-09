@@ -1101,6 +1101,25 @@
       "resolution_note": "⟦AI⟧ 2026-12-09: added sabes/layout/planes.py (exported via sabes/layout/__init__.py) with complete 69-link provenance inventory, schematic-independent ObservationPlane ID, overlap candidate selection, element/cell boundaries matching single_beam -L/2 and frequency/wavelength split, and inspect vs beam_probe click-collision policy. Zero value changes."
     },
     {
+      "id": "sabes-sim-gold-physical-layout",
+      "prerequisites_user_2026_12_09": {"user_statement": "User in the Claude chat, 2026-12-09 KST (paraphrase): the collimator launch can be estimated, with uncertainty and accurately enough for SABES, from Sim's paper wording that a 4f system weakly focuses each beam to form its waist at the cell center. The profiler sits almost certainly 12 inch after the cell; that position is still used as the profiler mount.", "launch_q": "Treat the cell-center waist (4f weak focusing, Sim 2025) as the launch condition and back-propagate through the measured lens pairs; carry the uncertainty of the lens gaps and waist values.", "profiler_plane": "12 inch after the cell (user, high confidence); record the cell reference face used."},
+      "area": "sabes/layout/ + gabes_ui/sabes/",
+      "title": "⟦AI⟧ Sim Gold에 D1·D2까지의 실제 배치와 광로 길이 도입",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "ready",
+      "depends_on": [
+        "sabes-profiler-route-plane-contract"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 펌프·프로브·컨저게이트에 해당하는 실물 배치를 각 D 미러 반사면까지 반영하고, 광로와 소자 ID를 통해 확대·선택·계측기 조회를 유지.",
+        "⟦AI⟧ 사진의 홀 피치, 출발·도착 기준면, 구간별 추정 거리와 불확도를 날짜가 있는 배치 기록에 저장. D1·D2의 길이를 각각 표시하고 기존 Sim Gold 보정과 수치 재현을 보존.",
+        "⟦AI⟧ ⁸⁵Rb 입구까지의 Gaussian 전파는 후속 진단으로 연결. 매뉴얼 16쪽의 실측 영상에 대한 외형 재현과 독립 입력으로부터의 예측은 단계별 허브 계획을 따름."
+      ],
+      "planning_note": "⟦AI⟧ 2026-12-09 Claude와 설계 검토 완료. runs/agent_hub/20261209-2111_codex-to-claude_sabes-sim-gold-adoption-plan.md 참조. 이번 작업은 계획 등록."
+    },
+    {
       "id": "sabes-profiler-linked-gaussian-inspector",
       "area": "gabes_ui/sabes/ + sabes/instruments/ + existing Gaussian optics",
       "title": "⟦AI⟧ 클릭한 위치의 Gaussian 2D 프로파일 연결",
@@ -8691,6 +8710,24 @@
       "user_decision_2026_12_09": "User in the Claude chat, 2026-12-09 KST: \"과대 이득 잔차는 헤드 매니저 자체 결정으로 진행하고, 커밋 관련 규정은 AGENTS.md에 추가하는 게 좋을 듯합니다.\" Added to AGENTS.md, Branches and worktrees.",
       "problem": "⟦AI⟧ On 2026-12-09 the canonical main diverged from origin three times because sessions committed on a stale canonical checkout while another lane pushed. Each needed a rebase plus a three-way merge of other sessions' uncommitted files.",
       "proposal": "⟦AI⟧ Commit in your own worktree created from a just-fetched origin/main; push fast-forward only; leave the canonical checkout to fast-forward afterwards. Small doc-only commits on the canonical checkout only after git fetch shows it equal to origin."
+    },
+    {
+      "id": "fwm-finite-field-whole-beam-transport",
+      "area": "gabes/ (new shared module) + FWM 24-level path; SABES profiler stage 4",
+      "title": "Shared finite-field paraxial transport of pump, probe and conjugate with pump work and a whole-power receiver",
+      "origin": "ai_execution_of_human_request",
+      "user_decision": "User in the Claude chat, 2026-12-09 KST: \"gabes/ 공용 모듈로.\" (build the whole-beam finite-field propagation as a shared gabes/ module, not an archive-only diagnostic).",
+      "priority": "P1",
+      "effort": "large",
+      "status": "todo",
+      "owner": "Codex (implementation); Claude/Gemini review",
+      "problem": "⟦AI⟧ Lane F (2026-12-09) found that the negative-OPD lab gain comes from a ~12 um off-axis ring where the weak-field response violates local pump conservation by several units; adding diffraction and conjugate walk-off lowers the design gain 8-9x, and an exact finite-field ring ray is seed-dependent (0.38/0.18 of weak). Straight-ray or weak-field whole gains are therefore upper bounds. The same mechanism may drive the Sim/Liu high-temperature over-gain.",
+      "proposal": "⟦AI⟧ One shared module: split-step paraxial propagation (diffraction, walk-off) of the three fields, local 24-level response evaluated at the local pump and seed intensities (finite field, pump depletion), whole-power receiver at a stated plane. Reuse existing tables, quadrature and the BP1 route/plane contract; no scheme-local copies.",
+      "acceptance_criteria": "Reproduces the weak-field split-step results in the weak limit; photon ledger closed; mesh/axial/knot convergence gates as in lane F; positive-OPD control unchanged within gate. No default or value change without a separate user decision.",
+      "related": [
+        "fwm-zeeman24-overgain-residual",
+        "sabes-sim-gold-physical-layout"
+      ]
     }
   ],
   "_daily_report_sync_history": [
