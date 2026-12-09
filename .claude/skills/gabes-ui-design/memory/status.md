@@ -31,6 +31,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-09 · Rydberg Advanced labels identify reference-model and assumed inputs, including scan-axis Zeeman FWHM.
 - 2026-12-08 · Transit follows beam and cell conditions; readouts show the applied model and rate.
 - 2026-12-08 · FWM and SABES use the Fast default with the solver tier control removed (D25).
 - 2026-12-08 · PSR propagated RF defaults to Maxwell thermal (D24).
@@ -46,4 +47,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-11-25 · Precise fitting window: spectrum left, alignment sliders and
   numbers right.
 - 2026-11-24 · Measured-CSV fitting merged into the OD/SAS spectrum screen.
-- 2026-11-24 · Information hierarchy audit stage 1 (`pre_anti_slop`).

@@ -1,4 +1,22 @@
 {
+  "_rydberg_lane_r_provenance_2026_12_09": {
+    "decision_date": "2026-12-09",
+    "provenance": "User selected \"승인\" in the Claude chat, relayed in hub memo 20261209-1333_claude-to-codex_user-decisions-lane-f-b-and-lane-r.md. The user then asked the Codex Rydberg chat to proceed with that approval.",
+    "decision": "Label the current 3.0 and 2.0 MHz optical Rabi anchors, excess dephasing inputs, and 0.001 opacity according to their provenance. Retain the numerical inputs and Doppler default. Check finite-IF detuning search, fixed-detuning EIT feature extraction, and matched-power, matched-axis Maxwell comparisons. Approve value changes separately.",
+    "status": "done",
+    "implementation": "⟦AI⟧ Rydberg Advanced controls, readout labels, and the User Guide identify the reference-model coupling Rabi, assumed probe Rabi, pure-dephasing rates, assumed opacity, and Gaussian scan-axis Zeeman FWHM. All 56 parameter configurations and defaults are unchanged. EIT and AT raw results and headless results outside the renamed table rows were bit-identical in six comparisons.",
+    "validation": "⟦AI⟧ 627 focused Rydberg, UI, SABES, and agent configuration tests passed. All six labels rendered in the desktop and mobile Advanced popovers. The full suite was outside this label-only change.",
+    "maxwell_followup": {
+      "status": "pending",
+      "readout": "⟦AI⟧ Evaluate the finite-IF noise objective across the detuning window, check the optimum and response support, and locate the EIT peak near the Doppler-selected branch when the fixed laser is detuned. Recenter or extend the available scan before reporting a feature clipped by an edge. The validation prototypes can change reported readouts and still need a product adoption decision.",
+      "readout_evidence": "⟦AI⟧ The finite-IF prototype used 122–171 phasors and differed by at most 0.0104% in total ASD from 401-point references in eight tested nominal windows, one edge-limited. Widening that window resolved the +40 MHz fixed-coupling case. The Doppler-selected EIT peak reference was within 0.0018 MHz of the simulated maximum across 30 Maxwell cases, all resolved with a recentered scan.",
+      "calibration": "⟦AI⟧ Maxwell width RMSE against seven Ju Fig. 2(b) powers in both compensation states is 0.544 MHz for a probe scan and 1.941 MHz for a coupling scan at assumed zero fixed detuning. The probe scan has about a 1 MHz excess width at 0.5 µW. Confirm the experimental scan axis and fixed detuning, in-cell waists and powers, and same-cell absolute transmission before adopting new values or a Doppler default.",
+      "related_items": [
+        "rydberg-readout-validity-guardrails",
+        "rydberg-experimental-validation-dataset"
+      ]
+    }
+  },
   "_fwm_capped_path_retirement_2026_12_08": {
     "decision_date": "2026-12-08",
     "provenance": "User decision 2026-12-08 (Claude side chat, after the model-option audit memo runs/agent_hub/20261208-2004_claude-to-all_model-option-audit.md).",
