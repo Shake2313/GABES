@@ -1205,7 +1205,9 @@ streamlit run streamlit_app.py</pre>
     <p>기본 모델의 절대 이득은 정량 미지원입니다. production은 1-D finite-seed Floquet 경로이고,
       2-D non-collinear Doppler는 별도의 느린 기준 계산에만 있습니다.</p>
     <p><b>Intensity-difference noise [dB]</b>는 두 빔의 강도차 잡음을 샷 노이즈에 대해
-      <b>10 log₁₀(NF)</b>로 표시합니다. 0 dB는 샷 노이즈, 음수는 그보다 낮은 잡음, 양수는 높은 잡음입니다.</p>
+      <b>10 log₁₀(NF)</b>로 표시합니다. 0 dB는 샷 노이즈, 음수는 그보다 낮은 잡음, 양수는 높은 잡음입니다.
+      이는 <b>직접 강도차 스퀴징(IDS)</b> 지표이며, 국부 발진기(LO) 위상에 의존하는 <b>호모다인(quadrature) 스퀴징</b>과는 별개의 물리량입니다.
+      호모다인 위상 스캔은 동일한 공분산 가정 아래의 진단용 보조 보기이며, 별도 위상 잡음 보정이나 유한 RF 대역폭 예측을 뜻하지 않습니다.</p>
     <p>FWM 스퀴징 계산은 <b>Exact Maxwell</b>을 사용해 속도 분포 전체를 평균합니다.
       이전에 Historical 4σ나 Passive L1으로 저장한 설정을 불러와도 스퀴징 계산에는 Exact Maxwell과 Experimental Jasperse를 적용합니다.
       집중 스퀴징 보기에서는 선택한 이조와 10/13 보정의 원본 이조에서 응답을 직접 계산합니다.

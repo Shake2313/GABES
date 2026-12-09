@@ -7869,7 +7869,7 @@
       "follow_up_of": "scheme-current-documentation-and-examples",
       "priority": "P2",
       "effort": "small",
-      "status": "ready",
+      "status": "done",
       "problem": "⟦AI⟧ scheme-current-documentation-and-examples(done) 이후 데일리 리뷰가 확인한 잔여 문구.",
       "residual_wording": [
         "OD/SAS: sas.py About과 README Traps가 경로 온도는 속도 분포만 바꾼다고 설명한다. 실제 밀도도 n_sat(T_cold)·T_cold/T_path로 변한다(11-23). README의 Cs가 Rb self-broadening 계수를 상속한다는 문구는 현재 기본 omission/명시 opt-in 분기와 불일치.",
@@ -7890,7 +7890,8 @@
       "scope_note": "⟦AI⟧ done 항목 재개방이 아니라 잔여 문구의 후속 분리. 구현 승인은 아님.",
       "origin": "ai_execution_of_human_request",
       "user_request": "사용자 승인 2026-11-26: \"이러면 유효한 미해결 관찰 신규 등록하고, 물리 모델 미채택 관찰도 신규 등록하고, 체크리스트에 done인 것 중 후속 분리 및 보충이 필요한 것도 수정하고, 기존 in-progress에 최신 리뷰 근거 보충하면 되는 건은 보충해주세요.\"",
-      "last_reviewed_at": "2026-11-26"
+      "last_reviewed_at": "2026-12-09",
+      "implementation_2026_12_09": "⟦AI⟧ Updated README.md, gabes/schemes/sas.py About, and docs/Userguide/GABES_User_Guide_v2.html (rebuilt static/GABES_User_Guide.html) for OD/SAS cold-spot vs beam-path ideal-gas density and Cs self-broadening opt-in policy, Magneto rotation/transmission readout and composite Gauss-Legendre Doppler scope, FWM v1 vs v2/v3 calibration scope and homodyne/IDS distinction, and Rydberg optical axes/CP-rate guidance. No internal provenance markers in user-facing docs."
     },
     {
       "id": "optical-bloch-pi-mirror-pole-doppler",

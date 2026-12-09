@@ -412,11 +412,12 @@ Magneto-optics uses the **Budker-based multihyperfine model throughout**.
 The initial view is a magnetic-field scan. **Scan axis** changes between
 **Magnetic field** and **Optical detuning** while retaining the same isotope,
 line, intensity, cell, relaxation and polarization conditions.
-The sidebar **Defaults** menu contains two built-in configurations:
-**Hanle** for transmission/absorption and **NMOR** for polarization rotation.
-Selecting one loads the magnetic-field scan, signal, cell and polarization
-together. In this scheme, EIT/EIA/LCA describe Hanle-configuration features;
-polarization, cell and relaxation controls determine the calculated feature.
+The sidebar **Defaults** menu contains two built-in configurations (**Hanle** and
+**NMOR**): selecting one loads the magnetic-field scan, cell, relaxation and
+polarization controls together. In the registered app, **Magnetic field** scans
+display polarization rotation while **Optical detuning** scans display
+transmission; in this scheme, EIT/EIA/LCA describe Hanle-configuration features
+determined by the polarization, cell and relaxation controls.
 Both presets use the same atomic model and are available in Defaults only.
 All registered Hanle/EIA/NMOR aliases use this same engine. The historical
 single-pair solver remains an unregistered numerical reference.
@@ -777,8 +778,8 @@ Floquet scan remains a separate diagnostic.
    Rb D1 and Cs D1/D2 use their own line frequency and natural linewidth in the
    same closed-two-level construction, but are labelled **generalized qualitative
    estimates**: D1 has no closed hyperfine cycling transition, mF/polarization and
-   shared-population saturation are absent, and Cs currently inherits the existing
-   Rb self-broadening coefficient.
+   shared-population saturation are absent, and Cs omits self-broadening by default
+   unless an explicit opt-in reference is selected.
    With the SAS pump on, its correction is applied to frozen pump-prepared profiles
    and is qualitative (no probe-induced hyperfine repumping or coherent joint
    pump/probe solve). If the separated correction would imply gain, its residual is
@@ -810,10 +811,12 @@ Floquet scan remains a separate diagnostic.
    T1 are supplied. The switch changes atomic populations only: direct coating or
    window transmission remains exactly unity.
 7. **OD/SAS carries two temperatures, tied by default.** `temp_c` is the
-   *vapor-density* temperature: it fixes the number density (absorption scale)
-   and the density-dependent self-broadening. The *Doppler-width* temperature
-   sets the thermal velocity distribution only, and follows `temp_c` unless the
-   Advanced tie is released (cold spot below the beam-path temperature). With
+   *cold-spot* (vapor-pressure) temperature. The *Doppler-width* (beam-path)
+   temperature sets both the thermal velocity distribution and, at the cold-spot
+   vapor pressure, the ideal-gas density `n_sat(T_cold)·T_cold/T_path` (which
+   enters the absorption scale and density-dependent self-broadening). It follows
+   `temp_c` unless the Advanced tie is released (cold spot below the beam-path
+   temperature). With
    the tie on — the default, and what a params dict predating the knob gets —
    every spectrum is bit-for-bit what it was before the split. Buffer-gas
    broadening here is pressure-only, and the transit rate is a separate knob;
@@ -860,12 +863,11 @@ Floquet scan remains a separate diagnostic.
   `analysis/fwm_lite/DEVLOG.md`.
 - The `gabes_lab/pipelines/squeezing` scanners use the same pole engine on their own velocity
   measures (`GABES_FWM_RESPONSE=maxwell_grid` restores the per-class grid).
-- **Magneto** Doppler on is the exact untruncated Maxwell average of the
-  light-region shift, not a velocity grid. Without a transverse field the paraffin
-  Zeeman populations relax only through the optical coherences, so the shift-free
-  block is singular; `pole_doppler.ShiftInvertSystem` expands about a regular
-  detuning instead of eliminating it. Every B row is guarded against a direct
-  solve. See `analysis/pole_reuse/DEVLOG.md`.
+- **Magneto** Doppler on in the registered multihyperfine scheme uses
+  resonance-centered composite Gauss–Legendre quadrature (default `±6σ`).
+  The exact untruncated pole-residue Maxwell average (`pole_doppler.ShiftInvertSystem`,
+  guarded per B row against a direct solve; see `analysis/pole_reuse/DEVLOG.md`)
+  applies to the unregistered `SinglePairMagnetoReference` solver.
 
 ## FWM future physics work
 
