@@ -29,7 +29,6 @@ def _measured_gain_context(raw, seed_input_assumption=""):
         "pump_probe_angle_deg": raw.get("pump_probe_angle_deg"),
         "branch": raw.get("branch"),
         "seed_input_assumption": seed_input_assumption,
-        "legacy_mean_field_fixture": raw.get("legacy_mean_field_fixture", False),
         "legacy_gain_calibration_fixture": raw.get("gain_closure", {}).get(
             "historical_fixture_requested", False),
     }
@@ -169,8 +168,7 @@ def _seeded_absorption_readout(raw, probe_GHz):
             transit_rate=raw.get("transit_reset_rate_rad_s", constants.GAMMA_GG),
             velocity_cutoff=raw.get("velocity_cutoff_sigma", 4.0),
             branch=raw.get("branch", -1),
-            legacy_coupling_fixture=raw.get("legacy_coupling_fixture", True),
-            legacy_mean_field_fixture=raw.get("legacy_mean_field_fixture", False))
+            legacy_coupling_fixture=raw.get("legacy_coupling_fixture", True))
     except (ValueError, NotImplementedError, np.linalg.LinAlgError) as error:
         return {"status": "UNAVAILABLE_ABSORPTION_VALIDATION", "reason": str(error)}
 
@@ -263,7 +261,7 @@ def _merge_focused_readout_rows(raw, additions):
         "raman_center_minus_GHz", "raman_center_plus_GHz", "D_GHz", "branch",
         "response_estimator", "eta", "input_seed_power_W", "input_pump_power_W",
         "temperature_K", "w_pump_m", "w_probe_m", "cell_length_m", "pump_probe_angle_deg",
-        "legacy_mean_field_fixture", "gain_closure", "measured_gain_reference",
+        "gain_closure", "measured_gain_reference",
         "transit_reset_rate_rad_s", "line_strength_residual", "mode_overlap_penalty",
         "polarization_penalty", "zeeman_participation_penalty") if key in raw}
     source["probe_axis_GHz"] = axis[order]
@@ -276,7 +274,7 @@ def _merge_focused_readout_rows(raw, additions):
     source["gain_budget"] = {
         stage: {key: aligned([item["gain_budget"][stage][key] for item in sources])
                 for key in raw["gain_budget"][stage]}
-        for stage in ("small_signal", "pre_cap", "final_cap", "displayed")
+        for stage in ("small_signal", "propagated", "displayed")
     }
     source["gain_source_model"] = dict(raw["gain_source_model"], scan_points=axis.size)
     return source

@@ -39,7 +39,6 @@ def reference_raw(params=None):
         "w_pump_m": params["pump_waist_um"]*1e-6,
         "w_probe_m": params["probe_waist_um"]*1e-6,
         "pump_probe_angle_deg": params["seeded_angle_deg"], "branch": -1,
-        "legacy_mean_field_fixture": False,
         "gain_closure": {"historical_fixture_requested": False},
         "T_canonical_small_signal": np.tile(matrix, (frequency.size, 1, 1)),
         "G_s": 100.0+np.arange(frequency.size),
@@ -48,7 +47,6 @@ def reference_raw(params=None):
         "S_dB": np.full(frequency.size, -5.0), "eta": 1.0,
         "N_atoms": 1e18, "sigma_v": 200.0, "n_velocity": 3,
         "Op_A_2pi_GHz": 0.5, "Os_2pi_MHz": 0.1,
-        "phase_detail": fwm.PHASE_LEGACY,
         "physical_squeezing_dB": None,
         "claim_gate": {"physical_squeezing_prediction": False},
     }
@@ -167,14 +165,13 @@ def test_focused_headless_both_arms_use_exact_selected_rf_and_keep_atomic_nf():
         np.testing.assert_array_equal(raw[key], original[key])
 
 
-@pytest.mark.parametrize("change", ("temperature", "pump", "seed_proxy", "legacy", "adoption"))
+@pytest.mark.parametrize("change", ("temperature", "pump", "seed_proxy", "adoption"))
 def test_context_mismatches_fail_closed_without_reference_gain_replacement(change):
     params = reference_params()
     raw = reference_raw(params)
     if change == "temperature": raw["temperature_K"] += 1.0
     if change == "pump": raw["input_pump_power_W"] *= 1.01
     if change == "seed_proxy": raw["input_seed_power_W"] *= 1.01
-    if change == "legacy": raw["legacy_mean_field_fixture"] = True
     if change == "adoption": params["seed_input_assumption"] = ""
     view = fwm.FWMScheme().headless_observables(raw, params)
     reference = view["measured_gain_reference"]
@@ -262,8 +259,7 @@ def test_direct_api_optional_reference_leaves_atomic_solution_and_noise_exact():
     kwargs = dict(context)
     d = kwargs.pop("D_GHz")
     kwargs.update(coarse_points=5, fine_points=0, scan_min=center-0.015,
-                  scan_max=center+0.015, velocity_step=200.0, velocity_cutoff=0.1,
-                  phase_detail=fwm.PHASE_BALANCED)
+                  scan_max=center+0.015, velocity_step=200.0, velocity_cutoff=0.1)
     off = fwm.compute_spectrum(d, **kwargs)
     on = fwm.compute_spectrum(d, measured_gain_calibration=True, **kwargs)
     for key in ("G_s", "G_c", "G_s_smallsignal", "G_c_smallsignal",

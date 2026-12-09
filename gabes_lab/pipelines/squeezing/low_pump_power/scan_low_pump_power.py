@@ -21,9 +21,9 @@ THE ARGUMENT HAS THREE INDEPENDENT LEGS, all computed here.
     => ISO-SQUEEZING CURVES IN THE (P, w) PLANE ARE P proportional to w^2.
     Section `invariance` verifies this BITWISE inside GABES: the small-signal
     gain array is float-identical for (600 mW, 530 um) and (192.2 mW, 300 um).
-    The single exception in the engine is the Manley-Rowe pump-photon budget
-    (`observables.pump_depletion_saturation`), which depends on the absolute
-    pump flux and only ever LIMITS gain -- quantified in `depletion`.
+    The single exception in the engine is pump depletion (dynamic, along the
+    cell), which depends on the absolute pump flux and only ever LIMITS gain --
+    its Manley-Rowe budget is quantified in `depletion`.
 
 (2) THE PUBLISHED RECORD ALREADY SITS AT ONE INTENSITY.
     Section `published`: Dowran 2018 (550 mW, w=500 um) = 140 W/cm^2,
@@ -48,11 +48,13 @@ sensitivity dln/dln, or (c) the measured-gain-in / squeezing-out noise law --
 none of which need the absolute gain scale. Absolute engine gains are printed
 as context, flagged as such, and never used as a prediction.
 
-MEAN-FIELD LAYER = GABES legacy-fidelity `G_s_smallsignal`, peak over the
-two-photon detuning delta (located coarsely, then refined). Legacy is used on
-purpose: it is the layer in which the P/w^2 invariance is exact, so the
-sensitivities are not contaminated by Ultra's segmented-overlap and dynamic
-depletion corrections -- which are measured separately in `invariance`.
+MEAN-FIELD LAYER = GABES `G_s_smallsignal` (undepleted pump, full model),
+peak over the two-photon detuning delta (located coarsely, then refined). The
+former legacy layer, in which the P/w^2 invariance was bitwise exact, was
+retired on 2026-12-08 (frozen pump + post-hoc cap); the full model keeps the
+crossed-Gaussian overlap, which breaks the invariance at the ~1 % level shown
+in `invariance`. The sealed report that used the legacy layer is in
+GABES-archive.
 NOISE LAYER = the closed-form twin-beam law, per v2's layer table (the
 microscopic quantum-Langevin layer is still pending there).
 
@@ -150,9 +152,7 @@ def gain_for_xi(xi_db, eta=ETA_EXT):
 # --------------------------------------------------------------------------
 # Mean-field layer
 # --------------------------------------------------------------------------
-FID = {"legacy": dict(phase_detail=fwm.PHASE_LEGACY),
-       "ultra": dict(phase_detail=fwm.PHASE_ULTRA,
-                     model_fidelity=fwm.FIDELITY_ULTRA)}
+FID = {"ultra": dict(model_fidelity=fwm.FIDELITY_ULTRA)}
 # Probe responses as exact pole–residue Maxwell sums on the same velocity nodes
 # (analysis/pole_reuse); GABES_FWM_RESPONSE=maxwell_grid reruns the Floquet grid.
 RESPONSE_METHOD = os.environ.get("GABES_FWM_RESPONSE", fwm.RESPONSE_POLE)
@@ -161,7 +161,7 @@ HISTORICAL_VELOCITY_GRID = (5.0, 3.0)
 
 
 def spectrum(D_GHz, *, T, P_pump, P_probe, w_pump, w_probe, L, angle,
-             fid="legacy", ls=LS_RESIDUAL, dmin=-100.0, dmax=450.0, npts=751,
+             fid="ultra", ls=LS_RESIDUAL, dmin=-100.0, dmax=450.0, npts=751,
              vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
     """One probe scan; `delta_mhz` is the two-photon detuning off branch center."""
     center = fwm.branch_center_GHz(D_GHz, -1)
@@ -179,13 +179,13 @@ def spectrum(D_GHz, *, T, P_pump, P_probe, w_pump, w_probe, L, angle,
     return s
 
 
-def gain_peak(cfg, *, fid="legacy", ls=LS_RESIDUAL, refine_half=6.0,
+def gain_peak(cfg, *, fid="ultra", ls=LS_RESIDUAL, refine_half=6.0,
               refine_n=241, **over):
     """Peak small-signal seed gain over delta, coarse-located then refined.
 
-    `G_s_smallsignal` is used rather than `G_s` because it is the layer in
-    which the P/w^2 invariance is exact -- the Manley-Rowe cap that separates
-    the two is reported on its own in `depletion`.
+    `G_s_smallsignal` is used rather than `G_s` because it holds the pump
+    undepleted -- the Manley-Rowe budget that separates the two is reported on
+    its own in `depletion`.
     """
     kw = {k: cfg[k] for k in
           ("T", "P_pump", "P_probe", "w_pump", "w_probe", "L", "angle")}
@@ -274,7 +274,7 @@ def sec_invariance(*, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
                L=base["L"], angle=base["angle"], vstep=vstep, vcut=vcut)
     out = {"note": "pump waist scaled at fixed seed waist/power, so any residual "
                    "difference is a pump-side effect only"}
-    for fid in ("legacy", "ultra"):
+    for fid in ("ultra",):
         s0 = spectrum(base["D_GHz"], P_pump=base["P_pump"],
                       w_pump=base["w_pump"], fid=fid, **ref)
         rows = []
@@ -532,8 +532,8 @@ def sec_depletion():
                      conversion_fraction=200e-6 / (0.5 * JAIN["P_pump"]),
                      gain_reduction_factor=1.0 / (1.0 + 200e-6 / (0.5 * JAIN["P_pump"]))))
     return dict(rows=rows,
-                note="G_s_sat = 1 + (G_s-1)/(1 + (G_s-1) P_seed / (P_pump/2)) "
-                     "(observables.pump_depletion_saturation)")
+                note="Manley-Rowe budget estimate G_s_sat = 1 + (G_s-1)/(1 + (G_s-1) P_seed / (P_pump/2)); "
+                     "the engine depletes the pump dynamically and does not apply this cap")
 
 
 # ==========================================================================
@@ -658,7 +658,7 @@ def write_markdown(res, path):
       "대역폭 또는 SQL 상하를 독립적으로 예측하지 않는다.\n")
     a(f"검출 효율 η = {ETA_EXT:.4f} (v2 문서 η_ext), 검출 바닥 "
       f"10·log₁₀(1−η) = {10*math.log10(1-ETA_EXT):.3f} dB. "
-      f"평균장 이득은 GABES legacy fidelity의 `G_s_smallsignal` (δ 최대점), "
+      f"평균장 이득은 GABES 전체 모델의 `G_s_smallsignal` (δ 최대점), "
       f"잡음은 폐형식 twin-beam 법칙.\n")
 
     a("\n## 1. 발표된 동작점은 모두 같은 펌프 세기에 있다\n")
@@ -683,7 +683,7 @@ def write_markdown(res, path):
     a("| fidelity | w [µm] | P [mW] | Ω/2π [MHz] | small-signal 비트동일 | "
       "small-signal 편차 | 포화이득 편차 |")
     a("|---|---:|---:|---:|:--:|---:|---:|")
-    for fid in ("legacy", "ultra"):
+    for fid in ("ultra",):
         for r in inv[fid]:
             a(f"| {fid} | {r['w_um']:.0f} | {r['P_mW']:.1f} | "
               f"{r['Omega_2pi_MHz']:.1f} | "
@@ -691,12 +691,9 @@ def write_markdown(res, path):
               f"{r['smallsignal_peak_rel_dev']*100:+.2f}% | "
               f"{r['saturated_peak_rel_dev']*100:+.1f}% |")
     ac = inv["angle_compensated"]
-    a("\nlegacy에서 small-signal 이득 배열은 **비트 단위로 동일**하다 — 즉 "
-      "엔진에서 펌프 파워는 독립 변수가 아니다. legacy의 포화이득 편차는 전부 "
-      "Manley–Rowe 광자 예산(§6)이고, ultra의 small-signal 편차(≈1%)는 교차 "
-      "가우시안 겹침이다. ultra 포화이득 편차가 큰 것은 엔진의 (비예측적) 최대 "
-      "이득점 ~5×10³에서 읽었기 때문이며, 실제 동작 이득에서의 고갈 보정은 "
-      "§6 표의 0.1% 수준이다.")
+    a("\n전체 모델의 small-signal 편차(≈1%)는 교차 가우시안 겹침이다. "
+      "옛 legacy 층(비트 동일)은 2026-12-08 퇴역했다. 포화이득 편차는 동적 펌프 "
+      "고갈이며, 실제 동작 이득에서의 고갈 보정은 §6 표의 0.1% 수준이다.")
     a(f"\n교차각을 허리와 같은 비율로 줄이면 ({SIM['angle']:.2f}° → "
       f"{ac['angle_deg']:.3f}°) 편차는 {ac['smallsignal_peak_rel_dev']*100:+.1f}%로 "
       "오히려 커진다 — θ는 Ultra에서 겹침뿐 아니라 Δk_z 위상정합도 함께 "
@@ -847,10 +844,10 @@ def write_markdown(res, path):
           f"{(1-r['gain_reduction_factor'])*100:.3f}% |")
 
     a("\n## 7. 결론\n")
-    a("1. 펌프는 Ω² ∝ P/w²로만 이론에 들어간다. GABES legacy에서 "
-      "(600 mW, 530 µm)와 (192 mW, 300 µm)의 small-signal 이득 배열은 "
-      "**비트 단위로 동일**하다. 유일한 절대 파워 의존성은 Manley–Rowe "
-      "광자 예산이고, 실제 변환율은 0.1% 수준이라 구속되지 않는다.")
+    a("1. 펌프는 Ω² ∝ P/w²로만 원자 응답에 들어간다. 전체 모델에서 "
+      "(600 mW, 530 µm)와 (192 mW, 300 µm)의 small-signal 이득은 교차 가우시안 "
+      "겹침 몫(≈1%)만 다르다. 유일한 절대 파워 의존성은 펌프 고갈(Manley–Rowe "
+      "광자 예산)이고, 실제 변환율은 0.1% 수준이라 구속되지 않는다.")
     a("2. 이미 발표된 세 실험은 모두 같은 펌프 세기 대역에 있다. "
       "Jain의 135–250 mW 창은 Sim/Dowran의 550–600 mW 점을 라비 주파수에서 "
       "감싼다.")
@@ -915,7 +912,7 @@ def main():
         velocity_step=vstep, velocity_cutoff=vcut,
         velocity_measure=velocity_measure(RESPONSE_METHOD, vstep, vcut),
         eta_ext=ETA_EXT, line_strength_residual=LS_RESIDUAL,
-        mean_field_layer="GABES legacy fidelity G_s_smallsignal, peak over delta",
+        mean_field_layer="GABES full-model G_s_smallsignal, peak over delta",
         noise_layer="observables.intensity_difference_squeezing_dB with G_c=G_s-1",
         diagnostic_claim_gate=dict(
             status="MEAN_FIELD_IDEAL_LAW_DIAGNOSTIC",

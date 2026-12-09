@@ -36,7 +36,6 @@ def seeded_spectrum():
         "S_dB": np.array([-0.4, -4.7, -6.0]),
         "physical_squeezing_dB": None,
         "eta": 1.0,
-        "phase_detail": fwm.PHASE_LEGACY,
         "model_fidelity": fwm.FIDELITY_FAST,
         "N_atoms": 1e18, "sigma_v": 200.0, "n_velocity": 3,
         "Op_A_2pi_GHz": 0.5, "Os_2pi_MHz": 0.1,

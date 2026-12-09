@@ -530,7 +530,7 @@ def test_squeezing_observables_tolerate_rapid_tpd_changes():
         plt.close(fig)
 
 
-def test_seeded_phase_detail_modes_are_gated_by_resolution():
+def test_seeded_propagation_is_the_single_full_model():
     center = fwm.branch_center_GHz(0.9, -1)
     common = dict(
         T=394.15, P_pump=0.6, P_probe=8e-6, line_strength=1.0,
@@ -538,20 +538,17 @@ def test_seeded_phase_detail_modes_are_gated_by_resolution():
         scan_max=center + 0.02, velocity_step=20.0, velocity_cutoff=1.0,
         branch=-1,
     )
-    legacy = fwm.compute_spectrum(0.9, **common)
-    balanced = fwm.compute_spectrum(
-        0.9, phase_detail=fwm.PHASE_BALANCED,
-        pump_probe_angle_deg=fwm.SEEDED_PHASE_ANGLE_DEG, **common)
-    fine = fwm.compute_spectrum(
-        0.9, phase_detail=fwm.PHASE_FINE,
-        pump_probe_angle_deg=fwm.SEEDED_PHASE_ANGLE_DEG, **common)
-
-    assert legacy["delta_k_z"] is None
-    assert balanced["delta_k_z"] is not None
-    assert balanced["phase_segments"] == 1
-    assert fine["delta_k_z"] is not None
-    assert fine["phase_segments"] > 1
-    for result in (balanced, fine):
+    with pytest.raises(TypeError):
+        fwm.compute_spectrum(0.9, phase_detail="legacy", **common)
+    with pytest.raises(TypeError):
+        fwm.compute_spectrum(0.9, legacy_mean_field_fixture=True, **common)
+    result = fwm.compute_spectrum(
+        0.9, pump_probe_angle_deg=fwm.SEEDED_PHASE_ANGLE_DEG, **common)
+    assert result["phase_segments"] == fwm.ULTRA_PROPAGATION_SEGMENTS
+    assert result["ultra_dynamic_depletion"] is True
+    assert set(result["gain_budget"]) >= {"small_signal", "propagated", "displayed"}
+    assert "pre_cap" not in result["gain_budget"]
+    for result in (result,):
         # Decision 2026-12-08: vacuum mismatch plus the pump-index term.
         assert result["delta_k_z_pump_index"] < 0.0  # blue-detuned pump, n_p < 1
         np.testing.assert_allclose(result["delta_k_z"],
@@ -572,7 +569,7 @@ def test_fidelity_alias_and_ultra_tiny_grid():
         0.9, T=394.15, P_pump=0.6, P_probe=8e-6, line_strength=1.0,
         coarse_points=7, fine_points=0, scan_min=center - 0.01,
         scan_max=center + 0.01, velocity_step=30.0, velocity_cutoff=0.4,
-        phase_detail=fwm.PHASE_ULTRA, model_fidelity=fwm.FIDELITY_ULTRA,
+        model_fidelity=fwm.FIDELITY_ULTRA,
         branch=-1)
     assert raw["delta_k_z"] is not None
     assert raw["phase_segments"] == fwm.ULTRA_PROPAGATION_SEGMENTS
@@ -875,7 +872,6 @@ def test_beam_geometry_knobs_default_to_the_legacy_constants():
         scan_min=center - fwm.WINDOW_GHZ, scan_max=center + fwm.WINDOW_GHZ,
         velocity_step=res["velocity_step"],
         velocity_cutoff=res.get("velocity_cutoff", 3.0),
-        phase_detail=res["phase_detail"],
         pump_probe_angle_deg=params["seeded_angle_deg"],
         model_fidelity=fwm.FIDELITY_FAST,
         response_method=fwm.RESPONSE_POLE,

@@ -10,26 +10,23 @@ SMALL = dict(T=394.15, P_pump=0.6, P_probe=8e-6, line_strength=0.74,
              velocity_cutoff=4.0, branch=-1)
 
 
-def _small(method, phase=fwm.PHASE_ULTRA, D=0.9, **extra):
+def _small(method, D=0.9, **extra):
     center = fwm.branch_center_GHz(D, -1)
     return fwm.compute_spectrum(
-        D, scan_min=center - 0.3, scan_max=center + 0.3, phase_detail=phase,
+        D, scan_min=center - 0.3, scan_max=center + 0.3,
         response_method=method, **SMALL, **extra)
 
 
-@pytest.mark.parametrize("phase", (fwm.PHASE_BALANCED, fwm.PHASE_FINE, fwm.PHASE_ULTRA))
-def test_pole_response_reproduces_the_grid_response(phase):
-    grid = _small(fwm.RESPONSE_GRID, phase)
-    pole = _small(fwm.RESPONSE_POLE, phase)
+def test_pole_response_reproduces_the_grid_response():
+    grid = _small(fwm.RESPONSE_GRID)
+    pole = _small(fwm.RESPONSE_POLE)
     for key in ("G_s", "G_c", "G_s_smallsignal", "G_c_smallsignal"):
         np.testing.assert_allclose(pole[key], grid[key], rtol=1e-7)
-    if phase == fwm.PHASE_ULTRA:
-        for raw in (grid, pole):
-            assert raw["hardened_noise"]["absorption_model"].startswith("analytic Voigt")
-        for key in ("od_pump", "od_conj_arr", "od_probe_lin_arr", "pump_scatter_noise"):
-            np.testing.assert_array_equal(pole["hardened_noise"][key], grid["hardened_noise"][key])
-    atol = 5e-3 if phase == fwm.PHASE_ULTRA else 1e-9
-    np.testing.assert_allclose(pole["S_dB"], grid["S_dB"], rtol=0, atol=atol)
+    for raw in (grid, pole):
+        assert raw["hardened_noise"]["absorption_model"].startswith("analytic Voigt")
+    for key in ("od_pump", "od_conj_arr", "od_probe_lin_arr", "pump_scatter_noise"):
+        np.testing.assert_array_equal(pole["hardened_noise"][key], grid["hardened_noise"][key])
+    np.testing.assert_allclose(pole["S_dB"], grid["S_dB"], rtol=0, atol=5e-3)
     assert pole["floquet_convergence"]["status"] == grid["floquet_convergence"]["status"]
     estimator = pole["response_estimator"]
     assert estimator["method"] == fwm.RESPONSE_POLE
@@ -43,17 +40,17 @@ def test_pole_response_reproduces_the_grid_response(phase):
 def test_numba_disabled_pole_path_matches_the_compiled_path(monkeypatch):
     if not kernels.available():
         pytest.skip("compiled path unavailable")
-    compiled = _small(fwm.RESPONSE_POLE, fwm.PHASE_BALANCED)
+    compiled = _small(fwm.RESPONSE_POLE)
     monkeypatch.setattr(kernels, "available", lambda: False)
-    fallback = _small(fwm.RESPONSE_POLE, fwm.PHASE_BALANCED)
+    fallback = _small(fwm.RESPONSE_POLE)
     for key in ("G_s", "G_c", "S_dB"):
         np.testing.assert_allclose(fallback[key], compiled[key], rtol=1e-9, atol=1e-12)
 
 
 def test_pole_guard_replaces_every_failing_row_with_the_grid_solution(monkeypatch):
-    grid = _small(fwm.RESPONSE_GRID, fwm.PHASE_BALANCED)
+    grid = _small(fwm.RESPONSE_GRID)
     monkeypatch.setattr(fwm, "POLE_GUARD_RTOL", -1.0)
-    forced = _small(fwm.RESPONSE_POLE, fwm.PHASE_BALANCED)
+    forced = _small(fwm.RESPONSE_POLE)
     assert forced["response_estimator"]["pole_guard_fallback_rows"] == 41
     for key in ("G_s", "G_c", "S_dB"):
         np.testing.assert_allclose(forced[key], grid[key], rtol=1e-12, atol=1e-12)
@@ -61,7 +58,7 @@ def test_pole_guard_replaces_every_failing_row_with_the_grid_solution(monkeypatc
 
 def test_pole_request_falls_back_to_the_grid_when_identities_fail(monkeypatch):
     monkeypatch.setattr(fwm, "_seeded_pole_systems", lambda *args, **kwargs: None)
-    spec = _small(fwm.RESPONSE_POLE_ADAPTIVE, fwm.PHASE_BALANCED)
+    spec = _small(fwm.RESPONSE_POLE_ADAPTIVE)
     assert spec["response_estimator"]["method"] == fwm.RESPONSE_GRID
     assert "fallback_reason" in spec["response_estimator"]
 
@@ -94,14 +91,14 @@ def test_chi_pole_rows_decline_when_the_guard_fails(monkeypatch):
 
 def test_unknown_response_method_is_rejected():
     with pytest.raises(ValueError, match="response_method"):
-        _small("velocity_grid_typo", fwm.PHASE_BALANCED)
+        _small("velocity_grid_typo")
 
 
 def test_adaptive_scan_needs_fewer_rows_and_stays_on_the_exact_curve():
     center = fwm.branch_center_GHz(0.9, -1)
     common = dict(T=394.15, P_pump=0.6, P_probe=8e-6, line_strength=0.74,
                   coarse_points=401, fine_points=0, velocity_step=1.0,
-                  velocity_cutoff=4.0, branch=-1, phase_detail=fwm.PHASE_ULTRA,
+                  velocity_cutoff=4.0, branch=-1,
                   scan_min=center - fwm.WINDOW_GHZ, scan_max=center + fwm.WINDOW_GHZ)
     exact = fwm.compute_spectrum(0.9, response_method=fwm.RESPONSE_POLE, **common)
     fast = fwm.compute_spectrum(0.9, response_method=fwm.RESPONSE_POLE_ADAPTIVE, **common)
@@ -141,7 +138,7 @@ def test_default_and_legacy_tiers_share_the_exact_pole_response():
         for key in ("G_s", "G_c", "S_dB"):
             assert np.all(np.isfinite(raw[key]))
             assert raw[key].tobytes() == fast[key].tobytes()
-        assert raw["phase_detail"] == fwm.PHASE_ULTRA
+        assert raw["phase_detail"] == fwm.PHASE_ULTRA  # provenance label
         assert raw["hardened_noise"]["absorption_model"].startswith("analytic Voigt")
         view = scheme.observables(raw, params, include_figures=False)
         table = next(t for t in view["tables"] if t["title"] == "Model diagnostics")
@@ -151,7 +148,7 @@ def test_default_and_legacy_tiers_share_the_exact_pole_response():
 def test_tier_table_shares_exact_maxwell_and_maps_earlier_labels():
     assert fwm.FWM_FIDELITY[fwm.FIDELITY_ULTRA] == dict(
         coarse_points=401, velocity_step=1.0, velocity_cutoff=4.0,
-        phase_detail=fwm.PHASE_ULTRA, response_method=fwm.RESPONSE_POLE)
+        response_method=fwm.RESPONSE_POLE)
     for old in ("Fast  (~4 s)", "Balanced  (~6 s)", "Fast  (~3 s)"):
         assert fwm.normalize_fidelity(old) == fwm.FIDELITY_FAST
     for old in ("Balanced  (~12 s)", "High fidelity  (~20 s)", "Fine  (~20 s)"):
@@ -175,7 +172,7 @@ def test_focused_and_full_scans_use_exact_maxwell_even_for_historical_inputs(mon
     for inputs in (focused, captured):
         assert inputs["velocity_measure"] == "exact"
         assert inputs["response_method"] == fwm.RESPONSE_POLE
-        assert inputs["phase_detail"] == fwm.PHASE_ULTRA
+        assert "phase_detail" not in inputs
         assert inputs["model_fidelity"] == tier
         settings = fwm.FWM_FIDELITY[tier]
         assert (inputs["velocity_step"], inputs["velocity_cutoff"]) == (
@@ -183,8 +180,7 @@ def test_focused_and_full_scans_use_exact_maxwell_even_for_historical_inputs(mon
 
 
 def test_full_spectrum_pole_branches_match_the_grid():
-    common = dict(L=fwm.L_CELL, phase_detail=fwm.PHASE_BALANCED,
-                  velocity_step=40.0, velocity_cutoff=4.0)
+    common = dict(L=fwm.L_CELL, velocity_step=40.0, velocity_cutoff=4.0)
     grid = fwm.full_spectrum(0.9, 394.15, 600.0, 8.0, 0.74, 5.5,
                              response_method=fwm.RESPONSE_GRID, **common)
     pole = fwm.full_spectrum(0.9, 394.15, 600.0, 8.0, 0.74, 5.5,
@@ -206,7 +202,7 @@ def test_compiled_scorer_matches_the_python_segmented_gain(P_pump, P_seed):
         pytest.skip("compiled path unavailable")
     from gabes import constants, core, observables
     center = fwm.branch_center_GHz(0.9, -1)
-    spec = _small(fwm.RESPONSE_POLE, fwm.PHASE_ULTRA)
+    spec = _small(fwm.RESPONSE_POLE)
     rng = np.random.default_rng(5)
     base = 2e-10 * (rng.standard_normal((41, 4)) + 1j * rng.standard_normal((41, 4)))
     chi = tuple(base[:, q] for q in range(4))

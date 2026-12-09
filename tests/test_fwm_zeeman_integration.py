@@ -231,7 +231,7 @@ def test_generated_profile_real_24state_response_through_rail_and_strict_export(
     raw = fwm.compute_spectrum(params["opd"], T=362.15, P_pump=1., P_probe=8e-6,
         w_pump=950e-6, w_probe=300e-6, L=.012, line_strength=params["line_strength"],
         coarse_points=41, fine_points=0, scan_min=center-.04, scan_max=center+.04,
-        phase_detail=fwm.PHASE_ULTRA, model_fidelity=fwm.FIDELITY_FAST,
+        model_fidelity=fwm.FIDELITY_FAST,
         response_method=fwm.RESPONSE_POLE, velocity_step=1., velocity_cutoff=4.,
         pump_probe_angle_deg=.45, branch=-1)
     assert len(raw["probe_axis_GHz"]) == 41

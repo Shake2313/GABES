@@ -99,7 +99,10 @@ _FIT_CONTROLS = {
     "zeeman_participation_penalty": 1.0,
 }
 _GAIN_QUANTITY = "pump-on arm output / measured pump-off seed detector output"
-_FROZEN_PHASE_DEFAULT = {"phase_mismatch": "vacuum"}
+# Records fitted before 2026-12-08 used the vacuum-only mismatch and applied the
+# post-hoc Manley-Rowe cap after dynamic depletion; both are retired in the engine.
+_FROZEN_PHASE_DEFAULT = {"phase_mismatch": "vacuum",
+                         "pump_depletion": "dynamic plus post-hoc Manley-Rowe cap"}
 # The archived fit script builds the Balanced spectrum from the historical
 # solver. The exact measured-node identity is with the recorded input arrays.
 _FROZEN_SOURCE_MODEL = {

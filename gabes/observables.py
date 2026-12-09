@@ -199,46 +199,6 @@ def canonical_transfer_diagnostics(
     }
 
 
-def pump_depletion_saturation(
-        G_s, G_c, P_pump, P_seed, *, legacy_probe_floor=False):
-    """
-    Energy-conservation (pump-depletion) saturation of the small-signal FWM gains.
-
-    The undepleted-pump linear propagation in `gain_from_chi` returns a
-    *small-signal* gain that, at high density, would extract more power than the
-    pump can physically supply (e.g. G_s·P_seed ≫ P_pump). Non-degenerate FWM is
-    a Manley-Rowe process — two pump photons create one signal + one conjugate
-    photon — so at full conversion the seeded signal adds at most half the pump
-    power and the generated conjugate the other half:
-
-        (G_s − 1)·P_seed → P_pump/2,    G_c·P_seed → P_pump/2   (high gain).
-
-    A smooth homogeneous-saturation form leaves the small-signal gain untouched
-    where (G−1)·P_seed ≪ P_pump and enforces the energy bound at high gain:
-
-        G_s_sat = 1 + (G_s−1) / (1 + (G_s−1)·P_seed / P_cap),   P_cap = P_pump/2
-        G_c_sat =      G_c    / (1 +  G_c   ·P_seed / P_cap)
-
-    so positive (G_s−1) and G_c saturate identically (preserving the twin-beam
-    relation G_c ≈ G_s − 1). Passive probe transmission G_s <= 1 is retained:
-    a pump-energy limit cannot restore absorbed seed photons.
-
-    ``legacy_probe_floor=True`` reproduces the historical G_s >= 1 display
-    floor solely for explicitly labelled numerical fixtures. Returns the
-    saturated (G_s, G_c); this heuristic does not deplete the atomic pump state.
-    """
-    P_seed = max(float(P_seed), 1e-30)
-    P_cap = max(0.5 * float(P_pump), 1e-30)
-    probe = np.asarray(G_s, dtype=float)
-    gain_part = np.maximum(probe - 1.0, 0.0)
-    conj = np.maximum(np.asarray(G_c, dtype=float), 0.0)
-    G_s_sat = 1.0 + gain_part / (1.0 + gain_part * P_seed / P_cap)
-    if not legacy_probe_floor:
-        G_s_sat = np.where(probe <= 1.0, probe, G_s_sat)
-    G_c_sat = conj / (1.0 + conj * P_seed / P_cap)
-    return G_s_sat, G_c_sat
-
-
 def coincidence_stats(G_s=None, G_c=None, *, ideal_canonical=False, moments=None):
     """
     With moments=TwinBeamMoments, use the detected photon counts, their variances

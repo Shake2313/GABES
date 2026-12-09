@@ -275,18 +275,6 @@ def test_stored_literature_chi_matches_independent_option_a_golden(monkeypatch, 
         expected, rtol=2e-13, atol=2e-12)
 
 
-def test_manley_rowe_cap_is_energy_bounded_and_not_a_linear_map():
-    pump_power = 0.6
-    seed_power = 8e-6
-    generated = np.array([1e2, 1e5, 1e9])
-    probe_gain, conjugate_gain = observables.pump_depletion_saturation(
-        1.0 + generated, generated, pump_power, seed_power)
-    cap = 0.5 * pump_power
-    assert np.all((probe_gain - 1.0) * seed_power <= cap)
-    assert np.all(conjugate_gain * seed_power <= cap)
-    np.testing.assert_allclose(probe_gain - 1.0, conjugate_gain)
-
-
 def test_option_a_wavenumbers_and_mismatch_are_bare_vacuum_values():
     detuning = 0.9
     probe = np.array([-2.15, -2.14, -2.13])

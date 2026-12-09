@@ -109,7 +109,7 @@ def _solve(D_GHz, T_C, P_probe, coarse=COARSE, *,
             velocity_step=vstep, velocity_cutoff=vcut,
             velocity_measure=velocity_measure(RESPONSE_METHOD, vstep, vcut),
             branch=BRANCH,
-            phase_detail=fwm.PHASE_ULTRA, model_fidelity=fwm.FIDELITY_ULTRA,
+            model_fidelity=fwm.FIDELITY_ULTRA,
             response_method=RESPONSE_METHOD)
     tpd_mhz = (spec["probe_axis_GHz"] - center) * 1e3
     hn = spec.get("hardened_noise") or {}

@@ -20,14 +20,12 @@ efficiency η = QE·(1-loss) does, because it sets the detection-loss asymptote
 
     S_floor(dB) = 10·log10(1 - η).
 
-Density-dependent collisional decoherence (optical Rb self-broadening + ground
-Raman collisions) makes the susceptibility temperature-dependent. The
-historical replay rebuilds its susceptibility table once per temperature.
+Every point is the engine spectrum (fwm.compute_spectrum): dynamic pump
+depletion along the cell and the pump-index phase mismatch. The former
+--historical-replay mode (frozen pump plus a post-hoc Manley-Rowe cap) was
+retired on 2026-12-08; its sealed maps stay in GABES-archive.
 
     python -m gabes_lab.pipelines.squeezing.scan_squeezing_delta_T
-
-Use --historical-replay to reuse the recorded order-one temperature tables
-and sampled velocity grids. New maps use the engine spectrum at every point.
 
 Outputs (squeezing_map.npz, .png) go to a new run folder under
 runs/squeezing/delta_T/ with its run.json record.
@@ -46,7 +44,6 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
 )
 from gabes_lab.blocks.runner import start_run  # noqa: E402
 
-from gabes import atoms, constants, doppler, hyperfine, kernels, observables  # noqa: E402
 from gabes.schemes import fwm  # noqa: E402
 from gabes.core import blas_single_thread  # noqa: E402
 
@@ -74,8 +71,6 @@ TEMP_C = np.round(np.arange(60.0, 150.0 + 1e-9, 5.0), 3)       # temperature
 # Map resolution (fast but converged for the *minimum* of a smooth curve).
 COARSE_POINTS = 81
 VELOCITY_STEP, VELOCITY_CUTOFF = CONVERGED_VELOCITY_GRID  # sampled grid (m/s, sigma)
-HISTORICAL_VELOCITY_GRID = (5.0, 3.0)
-HISTORICAL_SIM_VELOCITY_GRID = (4.0, 3.0)
 
 
 def _delta_axis(coarse=COARSE_POINTS):
@@ -114,128 +109,10 @@ def best_squeezing(D_GHz, T_K, coarse=COARSE_POINTS, vstep=VELOCITY_STEP,
     )
 
 
-def _temperature_tables(T_K, delta_axis, vstep=VELOCITY_STEP,
-                        vcut=VELOCITY_CUTOFF):
-    """Build the χ̄ table for ONE temperature with its collisional atom.
-
-    Density-dependent collisional decoherence (optical Rb self-broadening +
-    ground Raman collisions) makes χ̄ temperature-dependent, so a single
-    all-temperature table is no longer valid — the table is rebuilt per T with
-    `fwm.collisional_atom(T)`. The (δ × Δ_eff) grid is still shared across all Δ
-    at this temperature: Δ_eff = Δ − k·v is unioned over the whole Δ range.
-    With the pole method the response is `fwm.ChiPoleRows` (one eigendecomposition
-    per δ, every row guarded against the table at the median Δ_eff); the grid
-    method, or a failed guard, builds the (δ × Δ_eff) table.
-    Returns (response, v_grid, weights, master_delta_eff).
-    """
-    def velocity_tables(cutoff):
-        grid, weights = doppler.velocity_grid(T_K, dv=vstep, cutoff_sigma=cutoff)
-        deff_chunks = [2.0 * np.pi * float(D) * 1e9 - constants.K_VEC * grid
-                       for D in DELTA_GHZ]
-        return grid, weights, np.unique(np.concatenate(deff_chunks))
-
-    atom_T = fwm.collisional_atom(T_K)
-    exact = velocity_measure(RESPONSE_METHOD, vstep, vcut) == "exact"
-    v_grid, weights, master_delta_eff = velocity_tables(8.0 if exact else vcut)
-    Op = fwm.rabi_freq(P_PUMP, fwm.W_PUMP)
-    Os = fwm.rabi_freq(P_SEED, fwm.W_PROBE)
-    with blas_single_thread():
-        if RESPONSE_METHOD != fwm.RESPONSE_GRID:
-            rows = fwm.chi_pole_rows(
-                Op, Op, Os, Os, delta_axis, BRANCH, atom=atom_T,
-                transition_scales=fwm.LEGACY_TRANSITION_DIPOLE_SCALE,
-                guard_delta_eff=float(np.median(master_delta_eff)))
-            if rows is not None:
-                return rows, v_grid, weights, master_delta_eff
-        tables = fwm.chi_matrix_table(
-            Op, Op, Os, Os, delta_axis, master_delta_eff, BRANCH, atom=atom_T,
-            transition_scales=fwm.LEGACY_TRANSITION_DIPOLE_SCALE)
-    return tables, v_grid, weights, master_delta_eff
-
-
-def _averaged_chi(tables, master_delta_eff, v_grid, weights, D_GHz, *, gaussian_sigma=None):
-    """Maxwell-averaged susceptibility at one optical detuning."""
-    Delta = 2.0 * np.pi * float(D_GHz) * 1e9
-    delta_eff = Delta - constants.K_VEC * v_grid
-    if isinstance(tables, fwm.ChiPoleRows):
-        if gaussian_sigma is not None:
-            return tables.gaussian_mean(Delta, gaussian_sigma)
-        return tables.mean(delta_eff, weights)
-    idx = np.searchsorted(master_delta_eff, delta_eff)
-    if not np.array_equal(master_delta_eff[idx], delta_eff):
-        raise RuntimeError("master Delta_eff axis lost an exact velocity sample")
-    return tuple(table[:, idx] @ weights for table in tables)
-
-
-def _best_from_tables(tables, master_delta_eff, v_grid, weights, delta_axis,
-                      D_GHz, T_K, *, gaussian_sigma=None):
-    chi = _averaged_chi(
-        tables, master_delta_eff, v_grid, weights, D_GHz, gaussian_sigma=gaussian_sigma)
-
-    # The temperature table keeps the scanner's relative detuning grid and its
-    # field-power coefficients at matched reference wavevectors.
-    N_atoms = hyperfine.number_density(T_K)
-    G_s, G_c, _, _ = fwm.seeded_linear_gain(
-        chi, fwm.K_VEC, fwm.K_VEC, fwm.L_CELL, N_atoms,
-        LINE_STRENGTH * fwm.physical_coupling_norm(BRANCH, legacy=True))
-    G_s_smallsignal = G_s
-    G_s, G_c = observables.pump_depletion_saturation(
-        G_s, G_c, P_PUMP, P_SEED)
-    S_dB = observables.intensity_difference_squeezing_dB(G_s, G_c, ETA)
-
-    i = int(np.nanargmin(S_dB))
-    center = fwm.branch_center_GHz(D_GHz, BRANCH)
-    probe_axis_GHz = _probe_axis_for_delta(D_GHz, delta_axis)
-    return dict(
-        S_dB=float(S_dB[i]),
-        delta_mhz=float((probe_axis_GHz[i] - center) * 1e3),
-        G_s=float(G_s[i]),
-        G_c=float(G_c[i]),
-        G_s_smallsignal_peak=float(np.nanmax(G_s_smallsignal)),
-        pump_depletion_cap=1.0 + 0.5 * P_PUMP / max(P_SEED, 1e-30),
-    )
-
-
-def _historical_grid(vstep, vcut):
-    nD, nT = DELTA_GHZ.size, TEMP_C.size
-    Xi = np.full((nD, nT), np.nan)
-    Gs = np.full((nD, nT), np.nan)
-    Gc = np.full((nD, nT), np.nan)
-    Dlt = np.full((nD, nT), np.nan)
-
-    t0 = time.time()
-    delta_axis = _delta_axis(COARSE_POINTS)
-    print(f"per-temperature chi tables (collisional atom, numba="
-          f"{kernels.available()}): {nT} temperatures x {nD} Δ", flush=True)
-
-    # χ̄ depends on temperature (collisional decoherence), so build one table per
-    # T and reuse it across all Δ at that T (Δ_eff columns picked per Δ).
-    exact = velocity_measure(RESPONSE_METHOD, vstep, vcut) == "exact"
-    for iT, T_C in enumerate(TEMP_C):
-        T_K = float(T_C) + 273.15
-        gaussian_sigma = (constants.K_VEC * np.sqrt(constants.KB * T_K / constants.MASS_85RB)
-                          if exact else None)
-        tables, v_grid, weights, master_delta_eff = _temperature_tables(
-            T_K, delta_axis, vstep, vcut)
-        for iD, D in enumerate(DELTA_GHZ):
-            r = _best_from_tables(tables, master_delta_eff, v_grid, weights,
-                                  delta_axis, float(D), T_K, gaussian_sigma=gaussian_sigma)
-            Xi[iD, iT] = r["S_dB"]
-            Gs[iD, iT] = r["G_s"]
-            Gc[iD, iT] = r["G_c"]
-            Dlt[iD, iT] = r["delta_mhz"]
-        print(f"  T = {T_C:.0f} °C  ({iT+1}/{nT}, {time.time()-t0:.1f}s)",
-              flush=True)
-    return Xi, Gs, Gc, Dlt
-
-
-def run_grid(vstep=None, vcut=None, *, historical_replay=False):
+def run_grid(vstep=None, vcut=None):
     """Return noise, gains, and best detuning on the scanner grid."""
-    grid = HISTORICAL_VELOCITY_GRID if historical_replay else CONVERGED_VELOCITY_GRID
-    vstep = grid[0] if vstep is None else vstep
-    vcut = grid[1] if vcut is None else vcut
-    if historical_replay:
-        return _historical_grid(vstep, vcut)
+    vstep = CONVERGED_VELOCITY_GRID[0] if vstep is None else vstep
+    vcut = CONVERGED_VELOCITY_GRID[1] if vcut is None else vcut
 
     shape = DELTA_GHZ.size, TEMP_C.size
     xi, gs, gc, delta_mhz = (np.empty(shape) for _ in range(4))
@@ -259,27 +136,22 @@ def run_grid(vstep=None, vcut=None, *, historical_replay=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--historical-replay", "--historical-velocity-grid", action="store_true",
-                    help="replay the order-one map and sampled velocity grids")
-    args = ap.parse_args()
-    vstep, vcut = (HISTORICAL_VELOCITY_GRID if args.historical_replay
-                   else CONVERGED_VELOCITY_GRID)
-    sim_vstep, sim_vcut = (HISTORICAL_SIM_VELOCITY_GRID
-                         if args.historical_replay else (vstep, vcut))
+    ap.parse_args()
+    vstep, vcut = CONVERGED_VELOCITY_GRID
+    sim_vstep, sim_vcut = vstep, vcut
     run = start_run("squeezing/delta_T", config=dict(
         delta_ghz=DELTA_GHZ, temp_c=TEMP_C, eta=ETA,
         coarse_points=COARSE_POINTS, velocity_step=vstep, velocity_cutoff=vcut,
         response_method=RESPONSE_METHOD,
         velocity_measure=velocity_measure(RESPONSE_METHOD, vstep, vcut),
         sim_velocity_step=sim_vstep, sim_velocity_cutoff=sim_vcut,
-        historical_replay=args.historical_replay,
-        map_floquet_order=1 if args.historical_replay else fwm.SEEDED_FLOQUET_ORDER))
+        map_floquet_order=fwm.SEEDED_FLOQUET_ORDER))
     print(f"eta = QE*(1-loss) = {QE:.4f}*(1-{LOSS_FRAC}) = {ETA:.5f}")
     print(f"detection-loss asymptote 10log10(1-eta) = {S_FLOOR_DB:.4f} dB")
     print(f"grid: {DELTA_GHZ.size} one-photon detunings Δ x {TEMP_C.size} T = "
           f"{DELTA_GHZ.size*TEMP_C.size} points\n")
 
-    Xi, Gs, Gc, Dlt = run_grid(vstep, vcut, historical_replay=args.historical_replay)
+    Xi, Gs, Gc, Dlt = run_grid(vstep, vcut)
 
     # Global maximum squeezing (most negative S_dB).
     flat = int(np.nanargmin(Xi))

@@ -57,7 +57,6 @@ def context_from_params(params):
     from .schemes import fwm
     settings = dict(fwm.FWMScheme().defaults(), **params)
     branch = int(settings.get("branch", -1))
-    detail = fwm.FWM_FIDELITY[settings.get("resolution", fwm.FIDELITY_FAST)]["phase_detail"]
     residual = settings["line_strength"]
     for key in ("mode_overlap_penalty", "polarization_penalty", "zeeman_participation_penalty"):
         residual *= settings.get(key, 1.)
@@ -68,7 +67,7 @@ def context_from_params(params):
         cell_length_m=float(settings["cell_mm"])*1e-3, pump_probe_angle_deg=float(settings["seeded_angle_deg"]),
         branch=branch, raman_center_minus_GHz=fwm.branch_center_GHz(settings["opd"], -1),
         raman_center_plus_GHz=fwm.branch_center_GHz(settings["opd"], 1),
-        combined_line_strength_residual=float(residual), phase_detail=detail,
+        combined_line_strength_residual=float(residual),
         transit_reset_rate_rad_s=rate_from_khz_over_2pi(settings.get("transit_rate_khz", 100.)))
 
 
@@ -162,13 +161,8 @@ def build_response(raw, delta_mhz, *, velocity_step=2., velocity_cutoff=6., meth
     residual = float(residual)
     center = raw["raman_center_minus_GHz"] if branch == -1 else raw["raman_center_plus_GHz"]
     axis = float(center)+delta*1e-3
-    phase = raw.get("phase_detail", original.get("phase_detail", fwm.PHASE_ULTRA))
-    if phase == fwm.PHASE_LEGACY:
-        kp = kc = np.full(len(delta), constants.K_VEC)
-        mismatch = np.zeros(len(delta))
-    else:
-        _, kp, kc = fwm.seeded_option_a_wavenumbers(raw["D_GHz"], axis)
-        mismatch = fwm.seeded_phase_mismatch_z(raw["D_GHz"], axis, angle_deg=raw["pump_probe_angle_deg"])
+    _, kp, kc = fwm.seeded_option_a_wavenumbers(raw["D_GHz"], axis)
+    mismatch = fwm.seeded_phase_mismatch_z(raw["D_GHz"], axis, angle_deg=raw["pump_probe_angle_deg"])
     vacuum_mismatch = np.array(mismatch, copy=True)
     pump_index, pump_phase = pump_phase_mismatch(raw, state)
     mismatch = mismatch+pump_index
@@ -178,10 +172,9 @@ def build_response(raw, delta_mhz, *, velocity_step=2., velocity_cutoff=6., meth
         dynamic = bool(snapshot["dynamic_depletion"])
         area_ratio = float(snapshot["conjugate_power_ratio"])
     else:
-        nseg = fwm.ULTRA_PROPAGATION_SEGMENTS if phase == fwm.PHASE_ULTRA else 16 if phase == fwm.PHASE_FINE else 1
-        segment_profile = (fwm._gaussian_overlap_profile(nseg, raw["cell_length_m"], raw["w_pump_m"],
-            raw["w_probe_m"], raw["pump_probe_angle_deg"]) if phase == fwm.PHASE_ULTRA else np.ones(nseg))
-        dynamic = phase == fwm.PHASE_ULTRA
+        segment_profile = fwm._gaussian_overlap_profile(fwm.ULTRA_PROPAGATION_SEGMENTS, raw["cell_length_m"],
+            raw["w_pump_m"], raw["w_probe_m"], raw["pump_probe_angle_deg"])
+        dynamic = True
         area_ratio = float(raw.get("w_conjugate_m", raw["w_probe_m"])/raw["w_probe_m"])**2
     matrix = observables._gain_matrix_from_chi(chi[:, 0, 0], chi[:, 0, 1], chi[:, 1, 0], chi[:, 1, 1],
         kp, kc, hyperfine.number_density(raw["temperature_K"]), constants.DIPOLE_D1, residual/3., delta_k_z=mismatch)

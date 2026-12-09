@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from gabes import fwm_gain_closure, observables
+from gabes import fwm_gain_closure
 from gabes.gain_reference import pump_off_referenced_gains
 
 
@@ -133,30 +133,6 @@ def test_reference_conversion_rejects_invalid_physical_inputs(overrides):
     inputs.update(overrides)
     with pytest.raises(ValueError):
         pump_off_referenced_gains(**inputs)
-
-
-def test_depletion_cap_preserves_beer_lambert_absorption_even_with_zero_pump():
-    passive = np.exp(-np.array([0.0, 0.1, 1.0, 7.0, 30.0]))
-    for pump in (0.0, 0.2948, 0.6):
-        capped_s, capped_c = observables.pump_depletion_saturation(
-            passive, np.zeros_like(passive), pump, 3.92e-6)
-        np.testing.assert_array_equal(capped_s, passive)
-        np.testing.assert_array_equal(capped_c, 0.0)
-    legacy, _ = observables.pump_depletion_saturation(
-        passive, np.zeros_like(passive), 0.2948, 3.92e-6,
-        legacy_probe_floor=True)
-    np.testing.assert_array_equal(legacy, 1.0)
-
-
-def test_corrected_cap_retains_positive_gain_and_pump_budget_regression():
-    gs = np.array([0.02, 0.5, 1.0, 1.000001, 20.0, 1e9])
-    gc = np.array([0.0, 0.1, 0.0, 0.000001, 19.0, 1e9 - 1.0])
-    actual = observables.pump_depletion_saturation(gs, gc, 0.2948, 3.92e-6)
-    legacy = observables.pump_depletion_saturation(
-        gs, gc, 0.2948, 3.92e-6, legacy_probe_floor=True)
-    np.testing.assert_array_equal(actual[0][gs >= 1.0], legacy[0][gs >= 1.0])
-    np.testing.assert_array_equal(actual[1], legacy[1])
-    assert np.all((actual[0] - 1.0 + actual[1]) * 3.92e-6 <= 0.2948)
 
 
 @pytest.mark.parametrize("switch, fixture", [(False, False), (True, False), (False, True)])

@@ -38,6 +38,6 @@ def test_readme_preserves_biphoton_compatibility_and_coupling_limits():
     assert "That agreement is not an independent validation" in readme_flat
     assert "reference residual × additional mode-overlap penalty" in readme_flat
     assert "no unsupported numerical split of the residual" in readme_flat
-    assert "separate from Ultra's normalized axial crossing-angle profile" in (
+    assert "separate from the normalized axial crossing-angle profile" in (
         readme_flat
     )

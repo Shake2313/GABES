@@ -110,7 +110,6 @@ def _compute_one(config: ScanConfig, i_delta: int, i_temp: int, i_angle: int) ->
         velocity_measure=velocity_measure(method, config.velocity_step, config.velocity_cutoff),
         response_method=method,
         branch=BRANCH,
-        phase_detail=fwm.PHASE_ULTRA,
         pump_probe_angle_deg=angle,
     )
 

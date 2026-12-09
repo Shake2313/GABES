@@ -50,7 +50,6 @@ def phase_raw(params=None):
         "w_probe_m": params["probe_waist_um"] * 1e-6,
         "pump_probe_angle_deg": params["seeded_angle_deg"],
         "branch": -1,
-        "legacy_mean_field_fixture": False,
         "gain_closure": {"historical_fixture_requested": False},
         "T_canonical_small_signal": transfer,
         "G_s": gs,
@@ -63,7 +62,6 @@ def phase_raw(params=None):
         "n_velocity": 3,
         "Op_A_2pi_GHz": 0.5,
         "Os_2pi_MHz": 0.1,
-        "phase_detail": fwm.PHASE_LEGACY,
         "physical_squeezing_dB": None,
         "claim_gate": {"physical_squeezing_prediction": False},
     }

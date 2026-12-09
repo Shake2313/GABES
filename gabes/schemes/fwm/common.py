@@ -251,9 +251,7 @@ VELOCITY_CUTOFF_SIGMA = 3.0
 DELTA_GHZ_LIST = [0.9]
 BRANCHES = (-1, +1)
 DEFAULT_BRANCH = -1
-PHASE_LEGACY = "legacy"
-PHASE_BALANCED = "balanced"
-PHASE_FINE = "fine"
+# Provenance label of the only seeded propagation: dynamic depletion + Gaussian overlap.
 PHASE_ULTRA = "ultra"
 SEEDED_PHASE_ANGLE_DEG = 0.32
 ULTRA_PHASE_ITERATIONS = 0   # Option A keeps dispersion in diagonal χ, not in Δk
@@ -920,13 +918,13 @@ FIDELITY_LABELS = {
 }
 FWM_FIDELITY = {
     FIDELITY_FAST:     dict(coarse_points=401, velocity_step=1.0,
-                            velocity_cutoff=4.0, phase_detail=PHASE_ULTRA,
+                            velocity_cutoff=4.0,
                             response_method=RESPONSE_POLE),
     FIDELITY_BALANCED: dict(coarse_points=401, velocity_step=1.0,
-                            velocity_cutoff=4.0, phase_detail=PHASE_ULTRA,
+                            velocity_cutoff=4.0,
                             response_method=RESPONSE_POLE),
     FIDELITY_ULTRA:    dict(coarse_points=401, velocity_step=1.0,
-                            velocity_cutoff=4.0, phase_detail=PHASE_ULTRA,
+                            velocity_cutoff=4.0,
                             response_method=RESPONSE_POLE),
 }
 RESOLUTION = FWM_FIDELITY

@@ -560,10 +560,13 @@ sidebar controls and the plots follow `param_schema()` and the observables dict.
   transmission alone cannot identify them. Unknown reference conversion is
   reported as unavailable. Historical empirical fixtures retain their own
   measured-ratio convention.
-- Absorbing probe gains remain below one after the pump-budget cap. Optical
-  carriers use the F=2→F'=3 origin relative to the fine-structure centroid;
-  atomic detuning is unchanged. `legacy_mean_field_fixture=True` restores the
-  historical carrier/floor only for labelled snapshots.
+- Absorbing probe gains remain below one. Optical carriers use the F=2→F'=3
+  origin relative to the fine-structure centroid; atomic detuning is unchanged.
+- One seeded model (decision 2026-12-08): 64-segment propagation with dynamic
+  pump depletion and the Gaussian overlap profile. The frozen-pump fixed-k path
+  (`legacy_mean_field_fixture`, `phase_detail`) and the post-hoc Manley–Rowe cap
+  are retired; `pump_depletion_cap` is reported as a diagnostic bound only.
+  Dated results from those paths stay in `GABES-archive`.
   [Independent light-shift and gain-plane review](https://github.com/Shake2313/GABES-archive/blob/pre-split-2026-11-09/docs/grand_challenge/mean_gain_2026_10_15/README.md).
 - Phase mismatch = vacuum geometry `2k_p−(k_s+k_c)cosθ` **plus the pump index
   `k_p Re χ_pump`** (decision 2026-12-08). χ_pump is the Maxwell average of the
@@ -723,8 +726,9 @@ Floquet scan remains a separate diagnostic.
    residual and three unit-default lab factors multiply the physical coupling.
    Vary a lab factor when a corresponding effective-coupling measurement is available. `mode_overlap_penalty` is an
    additional unresolved transverse mode-matching penalty and is separate from
-   the normalized axial crossing-angle profile. A post-hoc Manley–Rowe cap
-   limits runaway power but is not a self-consistent depleted three-field solve.
+   the normalized axial crossing-angle profile. Segment-wise dynamic pump
+   depletion limits runaway power but is not a self-consistent depleted
+   three-field solve.
    Absolute gain is therefore marked unsupported, and the dB curve remains a
    mean-field Squeezing indicator because atomic Langevin diffusion is absent.
 2. **FWM Raman branches are separate mode pairs, not one summed susceptibility.**

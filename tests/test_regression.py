@@ -1,10 +1,12 @@
 """
-Legacy-path compatibility regression after intentional seeded-FWM corrections.
+Seeded-FWM regression on the only seeded model (dynamic pump depletion,
+Gaussian overlap, vacuum plus pump-index phase mismatch).
 
 This snapshot intentionally changed for the coupling-ledger correction, thermal
-transit reset, and the production promotion from fixed N_F=1 to a full-scan-
-checked N_F=3/N_F=2 Floquet pair. Its manifest preserves the prior anchors and
-states which Option-A/quantum contracts it does not cover.
+transit reset, the production promotion from fixed N_F=1 to a full-scan-
+checked N_F=3/N_F=2 Floquet pair, and the 2026-12-08 retirement of the
+frozen-pump compatibility path and post-hoc pump cap. Its manifest preserves the
+prior anchors and states which Option-A/quantum contracts it does not cover.
 
     python -m pytest -q tests/test_regression.py
 
@@ -27,9 +29,9 @@ BASELINE_MANIFEST = (
 WINDOW_GHZ = 0.55
 CONFIGS = {
     "sim_optimum": dict(D_GHz=0.9, T=394.15, P_pump=0.6, P_probe=8e-6,
-                        line_strength=0.74, loss_frac=0.055),
+                        line_strength=1.0, loss_frac=0.055),
     "detuned": dict(D_GHz=1.5, T=383.15, P_pump=0.4, P_probe=10e-6,
-                    line_strength=0.74, loss_frac=0.0),
+                    line_strength=1.0, loss_frac=0.0),
 }
 KEYS = ("probe_axis_GHz", "G_s", "G_c", "gain_referred_noise_dB", "S_dB")
 
@@ -42,8 +44,6 @@ def _spectrum(cfg):
         coarse_points=121, fine_points=0,
         scan_min=center - WINDOW_GHZ, scan_max=center + WINDOW_GHZ,
         velocity_step=5.0, velocity_cutoff=3.0, branch=-1,
-        # This sealed artifact predates the absorption-floor/carrier correction.
-        legacy_mean_field_fixture=True,
     )
 
 
@@ -66,6 +66,9 @@ def test_baseline_provenance_manifest_matches_artifact():
     assert "N_F=1" in manifest["change_reason"]
     assert "N_F=3" in manifest["change_reason"]
     assert "Option-A mismatch sign" in manifest["contracts_not_covered"]
+    assert "post-hoc Manley-Rowe pump cap were retired" in manifest["change_reason"]
+    assert manifest["classification"].startswith("full-model snapshot")
+    assert "pre_full_model_retirement_anchors" in manifest
 
     base = np.load(BASELINE)
     current = manifest["current_anchors"]
@@ -165,18 +168,15 @@ def test_seeded_factorized_and_collapsed_coupling_match_in_ultra():
         zeeman_participation_penalty=factors.zeeman_participation_penalty,
     )
 
-    for phase_detail in (fwm.PHASE_BALANCED, fwm.PHASE_ULTRA):
-        factorized = fwm.compute_spectrum(
-            0.9, **common, **factor_kwargs, phase_detail=phase_detail)
-        collapsed = fwm.compute_spectrum(
-            0.9, **common, line_strength=factors.combined_residual,
-            phase_detail=phase_detail)
-        for key in KEYS:
-            assert np.array_equal(factorized[key], collapsed[key])
-        assert factorized["ultra_spatial_overlap_min"] == (
-            collapsed["ultra_spatial_overlap_min"])
-        assert factorized["effective_line_strength"] == (
-            collapsed["effective_line_strength"])
+    factorized = fwm.compute_spectrum(0.9, **common, **factor_kwargs)
+    collapsed = fwm.compute_spectrum(
+        0.9, **common, line_strength=factors.combined_residual)
+    for key in KEYS:
+        assert np.array_equal(factorized[key], collapsed[key])
+    assert factorized["ultra_spatial_overlap_min"] == (
+        collapsed["ultra_spatial_overlap_min"])
+    assert factorized["effective_line_strength"] == (
+        collapsed["effective_line_strength"])
 
 
 def test_branch_summation_rejected():

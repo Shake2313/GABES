@@ -26,25 +26,25 @@ two-photon-detuning scan already inside `compute_spectrum`). It then finds the
 gain) at which ξ comes within `eps` dB of the **best achievable** squeezing on the
 grid `ξ_opt = min ξ`, and reports the single cheapest such operating point. The
 detection floor `10·log10(1−η)` is kept as a hard **guardrail** (no point may fall
-below `1−η`, at any fidelity).
+below `1−η`).
 
-It runs at **full Ultra fidelity by default** (`--fidelity ultra`): self-consistent
-Δk_z phase mismatch, 64-segment propagation with dynamic per-segment pump
-depletion, in-cell propagation loss + technical-noise channels, Gaussian
-beam-overlap, and the 24-level Zeeman CG correction. The target is the *achieved*
-optimum rather than the bare detection floor because in-cell loss makes the floor
-unreachable and gives ξ(T) a **true minimum** (see "Fidelity"). `--fidelity legacy`
-runs the fast ideal model, for which `ξ_opt` collapses back onto `10·log10(1−η)`.
+It runs the engine's only seeded model (`--fidelity ultra` is the only choice):
+vacuum plus pump-index Δk_z phase mismatch, 64-segment propagation with dynamic
+per-segment pump depletion, in-cell propagation loss + technical-noise channels,
+Gaussian beam-overlap. The target is the *achieved* optimum rather than the bare
+detection floor because in-cell loss makes the floor unreachable and gives ξ(T)
+a **true minimum** (see "Model"). The frozen-pump `legacy`/`balanced`/`fine`
+paths with a post-hoc Manley-Rowe cap were retired on 2026-12-08.
 
 Everything except Δ and T is held at the Sim et al. reference operating point
 (G. Sim, H. Kim, H. S. Moon, *Sci. Rep.* 15, 7727 (2025)).
 
 ## Why the frontier, not the maximum
-- **Legacy (ideal):** the global maximum of ξ is **meaningless** — it is always the
+- **Lossless limit:** the global maximum of ξ is **meaningless** — it is always the
   detection floor `10·log10(1−η)`, and the entire high-gain region maps onto it as a
   broad degenerate **plateau**, so "the maximum" is an arbitrary plateau-edge
   coordinate (see `GABES-archive:analysis/squeezing_report.tex`).
-- **Ultra (full model):** in-cell propagation loss raises the achievable floor to
+- **Full model:** in-cell propagation loss raises the achievable floor to
   `~1−η·e^(−OD)`, which grows with T (OD). So there is no plateau — ξ(T) has a
   **genuine minimum** (low T is gain-limited, high T is loss-limited), and `ξ_opt`
   is a real optimum operating point.
@@ -69,8 +69,7 @@ two-photon detuning points in a window of ±0.7 GHz. It uses Floquet order
 N_F=3, the exact Maxwell pole average, and the engine's gain-referred noise
 readout. Keep the negative OPD region when searching for the minimum.
 
-- `--fidelity legacy|balanced|fine|ultra` — engine fidelity (default **ultra** =
-  full propagation model). `legacy` is the fast ideal model for a quick map.
+- `--fidelity ultra` — the only choice; kept for command-line compatibility.
 - `--eps E` — gap [dB] to `ξ_opt` that counts as "on the frontier". Headline `0.1`;
   the script also reports a 0.05/0.1/0.2 sensitivity sweep.
 - `--metric temp|gain` — cost minimised on the frontier (default `temp`).
@@ -100,19 +99,19 @@ At the default, the engine applies source-referred scatter and reports arm
 optical depths as diagnostics. Historical replay attenuates the effective
 arm efficiencies using those ODs and adds scatter in detected noise units.
 
-## Fidelity — defaults to Ultra (the full model)
-`--fidelity` maps onto `compute_spectrum`'s `phase_detail` / `model_fidelity`. The
-default is **ultra** — the complete propagation physics this engine can model:
+## Model — the engine's only seeded model
+`--fidelity ultra` maps onto `compute_spectrum`'s `model_fidelity` label only;
+the propagation is the same at every label:
 
-| Ultra element | Effect on the frontier |
+| Element | Effect on the frontier |
 |---|---|
 | In-cell propagation loss | Changes the gains through the diagonal Maxwell response. |
-| Self-consistent Δk_z phase mismatch (3 iters) | Reshapes gain vs Δ → shifts Δ*. |
-| 64-segment propagation + dynamic per-segment pump depletion | More physical gain than the bulk Manley-Rowe cap. |
+| Vacuum + pump-index Δk_z phase mismatch (`k_p Re χ_pump`) | Reshapes gain vs Δ → shifts Δ*. |
+| 64-segment propagation + dynamic per-segment pump depletion | Replaces the retired post-hoc Manley-Rowe cap. |
 | Gaussian beam-overlap profile | Reduces effective gain (≈1.0 at the reference geometry). |
 | Zeeman `lumped_strength_correction` (24-level CG diagnostic) | Rescales coupling (≈1.0 at the reference point). |
 | Pump scatter | Adds source-referred noise in the default Ultra readout. |
-| **Density/T-dependent collisional decoherence** (`fwm.collisional_atom`, applied inside `compute_spectrum`'s χ̄ solve at **every** fidelity, not just Ultra) | Rb self-broadening of the optical coherence + ground-Raman collisions grow with T; best achievable squeezing peaks near 121-131 °C and **worsens** at higher T instead of improving monotonically with density — an additional, physical high-T penalty on top of the in-cell-loss one. |
+| **Density/T-dependent collisional decoherence** (`fwm.collisional_atom`, applied inside `compute_spectrum`'s χ̄ solve) | Rb self-broadening of the optical coherence + ground-Raman collisions grow with T; best achievable squeezing peaks near 121-131 °C and **worsens** at higher T instead of improving monotonically with density — an additional, physical high-T penalty on top of the in-cell-loss one. |
 
 The scan solves each (OPD, T) point once and uses the engine noise to select
 the best trusted two-photon detuning at the requested efficiency. The
@@ -120,16 +119,13 @@ QE-only comparison uses the same selected coordinate. Changing `--loss`
 or `--qe` can change the selected coordinate, so rerun the scan for a new
 efficiency. An eps sweep reuses the same noise map.
 
-Use `--fidelity legacy` for a fast ideal map (e.g. to locate the gain knee or sanity
--check the guardrail); the deepest-fidelity research answer is the default ultra run.
-
 ## The physics you are verifying (so you can explain the result)
 Lossless twin-beam squeezing is `S(η) = η·S_ideal + (1−η)`, `ξ = 10·log10(S)`,
 with the conserved-(N_s−N_c) ideal noise `S_ideal = (G_s−G_c)²/(G_s+G_c)`
 (`observables.ideal_twin_beam_noise`) — `S_ideal ∈ [0,1]` → **ξ ≤ 0 dB always**,
 deepest at the detection floor `10·log10(1−η)`. With the twin-beam relation
 `G_c = G_s−1`, this is *exactly* `S_ideal = 1/(2 G_s − 1)` (Sim et al.'s
-reference law), so the legacy gain knee is
+reference law), so the lossless gain knee is
 `G_knee = (1/S_ideal_thr + 1)/2`, `S_ideal_thr = (1−η)/η·(10^(eps/10)−1)`
 (printed as a reference).
 
@@ -145,8 +141,6 @@ Read the verdict this way:
   be the true optimum → widen `--t-*` / `--opd-*` and rerun to confirm.
 - **INCOMPLETE (edge)**: the optimum is reached only at δ-window-edge-limited points
   → widen `--window` and rerun.
-- **INCOMPLETE (legacy)**: legacy only — best ξ is >0.5 dB short of the detection
-  floor (gain never cleared the knee) → raise `--t-max` / widen the OPD range.
 - **FAIL** (points below the detection floor): physically impossible (`S ≥ 1−η`) →
   a coding/numerical error to investigate.
 
@@ -194,7 +188,10 @@ Read the verdict this way:
   formula does, so don't remove the gate when re-deriving the physics again.
 
 ## Historical headline results
-These values come from the sampled velocity grid and historical loss remap.
+These values come from the sampled velocity grid and historical loss remap,
+before the 2026-12-08 pump-index phase mismatch (300782a) and the retirement of
+the frozen-pump paths. Rerun the scan before quoting a number; the sealed runs
+are in GABES-archive.
 
 > Full-fidelity numbers (`fwm.physical_coupling_norm` = p_F/[2(2I+1)] + pure-85Rb
 > CRC density; density/T-dependent collisional decoherence via

@@ -206,34 +206,28 @@ def energy_mismatch_hz(fields):
     return sum(signs.get(f.role, 0.0) * f.frequency_hz for f in fields)
 
 
-def _optical_k_from_offset(offset_rad_s, *, legacy_centroid=False):
+def _optical_k_from_offset(offset_rad_s):
     # Scan offsets are relative to F=2 -> F'=3, whereas OMEGA_D1 is the
     # fine-structure centroid. The hyperfine degeneracies are 5:7 on both
     # manifolds: Eg(F=2)=-7*HF/12 and Ee(F'=3)=+5*excited_HF/12.
-    origin = (0.0 if legacy_centroid else
-              (7.0 * OMEGA_HF + 5.0 * fwm.OMEGA_EXCITED_HF) / 12.0)
+    origin = (7.0 * OMEGA_HF + 5.0 * fwm.OMEGA_EXCITED_HF) / 12.0
     return (constants.OMEGA_D1 + origin
             + np.asarray(offset_rad_s, dtype=float)) / constants.C_LIGHT
 
 
-def seeded_option_a_wavenumbers(D_GHz, probe_axis_GHz, *, legacy_centroid=False):
-    """Bare wave numbers; scan offsets use the 85Rb F=2 -> F'=3 origin.
-
-    ``legacy_centroid=True`` reproduces historical numerical fixtures only.
-    It never changes the detuning in the atomic Hamiltonian.
-    """
+def seeded_option_a_wavenumbers(D_GHz, probe_axis_GHz):
+    """Bare wave numbers; scan offsets use the 85Rb F=2 -> F'=3 origin."""
     pump_offset = 2 * np.pi * float(D_GHz) * 1e9
     seed_offset = 2 * np.pi * np.asarray(probe_axis_GHz, dtype=float) * 1e9
     conj_offset = 2.0 * pump_offset - seed_offset
-    k_pump = _optical_k_from_offset(pump_offset, legacy_centroid=legacy_centroid)
-    k_seed = _optical_k_from_offset(seed_offset, legacy_centroid=legacy_centroid)
-    k_conj = _optical_k_from_offset(conj_offset, legacy_centroid=legacy_centroid)
+    k_pump = _optical_k_from_offset(pump_offset)
+    k_seed = _optical_k_from_offset(seed_offset)
+    k_conj = _optical_k_from_offset(conj_offset)
     return k_pump, k_seed, k_conj
 
 
 def seeded_phase_mismatch_z(D_GHz, probe_axis_GHz,
-                            angle_deg=SEEDED_PHASE_ANGLE_DEG, *,
-                            legacy_centroid=False):
+                            angle_deg=SEEDED_PHASE_ANGLE_DEG):
     """Option-A vacuum/geometric mismatch ``2k_p-(k_s+k_c)cos(theta)``.
 
     Susceptibility, including its real dispersive part, stays in the diagonal
@@ -241,7 +235,7 @@ def seeded_phase_mismatch_z(D_GHz, probe_axis_GHz,
     """
     theta = math.radians(float(angle_deg))
     k_pump, k_seed, k_conj = seeded_option_a_wavenumbers(
-        D_GHz, probe_axis_GHz, legacy_centroid=legacy_centroid)
+        D_GHz, probe_axis_GHz)
     return 2.0 * k_pump - (k_seed + k_conj) * math.cos(theta)
 
 

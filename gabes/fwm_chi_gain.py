@@ -104,7 +104,7 @@ def _propagate_rows(matrix, lengths, profiles, budget, area_ratio, dynamic):
 
 def propagate(drift, length_m, segment_profile, pump_power_W, seed_power_W,
               conjugate_power_ratio=1., dynamic_depletion=True):
-    """Re-use the segmented depletion and final smooth pump-budget model."""
+    """Segmented propagation with dynamic pump depletion (no post-hoc cap)."""
     matrix = np.asarray(drift, complex).reshape(-1, 2, 2)
     n = len(matrix)
     lengths, pump, seed, area, dynamic = [np.broadcast_to(np.asarray(value), (n,)).copy()
@@ -124,9 +124,7 @@ def propagate(drift, length_m, segment_profile, pump_power_W, seed_power_W,
     budget = pump/np.maximum(seed, 1e-30)
     gs, gc, clipped = _propagate_rows(np.ascontiguousarray(matrix), lengths.astype(float),
         np.ascontiguousarray(profile_array), budget.astype(float), area.astype(float), dynamic.astype(bool))
-    cap = np.maximum(.5*budget, 1e-30)
-    extra = np.maximum(gs-1., 0.)
-    return np.where(gs <= 1., gs, 1.+extra/(1.+extra/cap)), gc/(1.+gc/cap), clipped
+    return gs, gc, clipped
 
 
 def sample_snapshot(raw, delta_mhz):

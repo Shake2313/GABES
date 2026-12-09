@@ -322,8 +322,7 @@ def selected_dressed_cell_absorption(*, D_GHz, T, P_pump, P_probe,
                                     w_pump, w_probe, delta_mhz, L,
                                     weak_line_strength, transit_rate=None,
                                     velocity_cutoff=4.0, relative_tolerance=0.005,
-                                    branch=-1, legacy_coupling_fixture=False,
-                                    legacy_mean_field_fixture=False):
+                                    branch=-1, legacy_coupling_fixture=False):
     """Cached Doppler-averaged positive absorption at one selected detuning.
 
     ``P_probe`` is the prescribed local input seed, not the pump-off measured
@@ -357,14 +356,14 @@ def selected_dressed_cell_absorption(*, D_GHz, T, P_pump, P_probe,
     # Return a copy: downstream efficiency controls must not mutate cache facts.
     with core.blas_single_thread():
         return copy.deepcopy(_cached_selected_absorption(
-            *values, legacy_coupling_fixture or legacy_mean_field_fixture, legacy_mean_field_fixture))
+            *values, bool(legacy_coupling_fixture)))
 
 
 @functools.lru_cache(maxsize=32)
 def _cached_selected_absorption(D_GHz, T, P_pump, P_probe, w_pump, w_probe,
                                 delta_mhz, L, weak_line_strength, transit_rate,
                                 velocity_cutoff, relative_tolerance, branch,
-                                legacy_coupling_fixture, legacy_mean_field_fixture):
+                                legacy_coupling_fixture):
     from .schemes import fwm
 
     start = time.perf_counter()
@@ -376,8 +375,7 @@ def _cached_selected_absorption(D_GHz, T, P_pump, P_probe, w_pump, w_probe,
     pump_rabi = float(fwm.rabi_freq(P_pump, w_pump))
     seed_rabi = float(fwm.rabi_freq(P_probe, w_probe))
     probe_GHz = fwm.branch_center_GHz(D_GHz, branch)+delta_mhz*1e-3
-    _, ks, kc = fwm.seeded_option_a_wavenumbers(
-        D_GHz, np.array([probe_GHz]), legacy_centroid=legacy_mean_field_fixture)
+    _, ks, kc = fwm.seeded_option_a_wavenumbers(D_GHz, np.array([probe_GHz]))
     optical = constants.C_LIGHT*np.array([float(ks[0]), float(kc[0])])
     area = float(observables.gaussian_mode_area(w_probe))
     center = 2*np.pi*D_GHz*1e9

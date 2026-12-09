@@ -18,7 +18,7 @@ def context():
     return dict(D_GHz=detuning, T=362.15, P_pump=1., P_probe=8e-6,
                 w_pump=950e-6, w_probe=300e-6, L=.012,
                 coarse_points=41, fine_points=0, scan_min=center-.22, scan_max=center+.22,
-                phase_detail=fwm.PHASE_ULTRA, pump_probe_angle_deg=.45,
+                pump_probe_angle_deg=.45,
                 response_method=fwm.RESPONSE_POLE, model_fidelity=fwm.FIDELITY_FAST,
                 floquet_order=3, enforce_floquet_convergence=True,
                 velocity_step=1., velocity_cutoff=4., excess_noise_model=False)

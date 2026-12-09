@@ -28,20 +28,13 @@ def frontier(monkeypatch):
     return scanner
 
 
-def test_delta_t_replays_temperature_table_and_defaults_to_engine(monkeypatch):
+def test_delta_t_uses_the_engine_spectrum(monkeypatch):
     monkeypatch.setattr(delta, "DELTA_GHZ", np.array([0.9]))
     monkeypatch.setattr(delta, "TEMP_C", np.array([121.0]))
     monkeypatch.setattr(delta, "COARSE_POINTS", 41)
     monkeypatch.setattr(delta, "RESPONSE_METHOD", fwm.RESPONSE_POLE)
-    historical_axis = delta._delta_axis(41)
-    tables, velocities, weights, master = delta._temperature_tables(
-        394.15, historical_axis, 5.0, 3.0)
-    original = delta._best_from_tables(
-        tables, master, velocities, weights, historical_axis, 0.9, 394.15)
-    expected_replay = [original[k] for k in ("S_dB", "G_s", "G_c", "delta_mhz")]
-    replay = delta.run_grid(historical_replay=True)
-    assert np.asarray(replay).reshape(-1).tobytes() == np.asarray(expected_replay).tobytes()
-
+    # The frozen-pump + post-hoc cap replay was retired on 2026-12-08.
+    assert not hasattr(delta, "_best_from_tables")
     center = fwm.branch_center_GHz(0.9, delta.BRANCH)
     spec = fwm.compute_spectrum(
         0.9, T=394.15, P_pump=delta.P_PUMP, P_probe=delta.P_SEED,
@@ -54,24 +47,6 @@ def test_delta_t_replays_temperature_table_and_defaults_to_engine(monkeypatch):
                                 spec["G_c"][i], (spec["probe_axis_GHz"][i] - center) * 1e3])
     actual_engine = np.asarray(delta.run_grid()).reshape(-1)
     np.testing.assert_allclose(actual_engine, expected_engine, rtol=1e-13, atol=1e-13)
-    assert abs(actual_engine[0] - expected_replay[0]) > 1e-6
-
-
-@pytest.mark.parametrize("method", [fwm.RESPONSE_POLE, fwm.RESPONSE_GRID])
-def test_delta_t_historical_replay_preserves_optical_normalization(monkeypatch, method):
-    # Pre-manifold-RMS scan from 3956706, on a small sampled velocity grid.
-    monkeypatch.setattr(delta, "DELTA_GHZ", np.array([-0.7]))
-    monkeypatch.setattr(delta, "RESPONSE_METHOD", method)
-    delta_axis = 2.0 * np.pi * np.array([-8.0, -2.0, 3.0]) * 1e6
-    tables, velocities, weights, master = delta._temperature_tables(
-        337.0, delta_axis, 120.0, 2.0)
-    assert isinstance(tables, fwm.ChiPoleRows) == (method == fwm.RESPONSE_POLE)
-    result = delta._best_from_tables(
-        tables, master, velocities, weights, delta_axis, -0.7, 337.0)
-    np.testing.assert_allclose(
-        [result["G_s"], result["G_c"], result["S_dB"], result["delta_mhz"]],
-        [0.12410238212874558, 0.008022560040066098, -6.5903227392967505, -8.0],
-        rtol=1e-9, atol=1e-12)
 
 
 @pytest.mark.parametrize("historical_replay", [True, False])
@@ -87,7 +62,7 @@ def test_frontier_uses_engine_noise_and_replays_original_grid(frontier, historic
         line_strength=ref["line_strength"], loss_frac=ref["loss_frac"],
         coarse_points=41, fine_points=0, scan_min=center-window, scan_max=center+window,
         velocity_step=grid[0], velocity_cutoff=grid[1], branch=-1,
-        phase_detail=fwm.PHASE_ULTRA, model_fidelity=fwm.FIDELITY_ULTRA, **engine_options)
+        model_fidelity=fwm.FIDELITY_ULTRA, **engine_options)
     gs, gc, noise = spec["G_s"], spec["G_c"], spec["gain_referred_noise_dB"]
     gap = gs - gc
     eligible = (gap >= frontier.GAP_MIN) & (gap <= frontier.GAP_MAX)

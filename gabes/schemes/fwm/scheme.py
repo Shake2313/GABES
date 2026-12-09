@@ -4,7 +4,7 @@ from .common import (
     BIPHOTON_MODELS, BIPHOTON_MODEL_LABELS, BIPHOTON_PREDICTIVE, CS_CHANNEL_795, CS_CHANNEL_917,
     CS_CHANNEL_LABELS, DEFAULT_BRANCH, FIDELITY_BALANCED, FIDELITY_FAST,
     FWM_FIDELITY, L_CELL,
-    MODE_BIPHOTON, MODE_LABELS, MODE_SEEDED, PHASE_LEGACY, PHASE_ULTRA, PRED_V_FWHM_TOL,
+    MODE_BIPHOTON, MODE_LABELS, MODE_SEEDED, PRED_V_FWHM_TOL,
     PROBE_WAVELENGTH_NM, QE_DETECTOR, SEEDED_FLOQUET_ORDER, SEEDED_PHASE_ANGLE_DEG,
     SEEDED_POST_CELL_LOSS_PCT, SEEDED_REFERENCE_RESIDUAL, SIDE_CHOICES, SIDE_PLUS, TOPOLOGY_CS_BTW,
     TOPOLOGY_DIAMOND, TOPOLOGY_LABELS, TOPOLOGY_RB87_TELECOM, TPD_LIMIT_MHZ, WINDOW_GHZ, W_PROBE,
@@ -604,12 +604,10 @@ class FWMScheme(Scheme):
             velocity_step=res["velocity_step"],
             velocity_cutoff=res["velocity_cutoff"],
             velocity_measure="exact",
-            phase_detail=res["phase_detail"],
             pump_probe_angle_deg=params.get("seeded_angle_deg", SEEDED_PHASE_ANGLE_DEG),
             model_fidelity=fidelity,
             gain_closure_enabled=params.get("gain_closure_enabled", False),
             legacy_gain_calibration_fixture=params.get("legacy_gain_calibration_fixture", False),
-            legacy_mean_field_fixture=params.get("legacy_mean_field_fixture", False),
             legacy_coupling_fixture=params.get("legacy_coupling_fixture", False),
             floquet_order=params.get("floquet_order", SEEDED_FLOQUET_ORDER),
             enforce_floquet_convergence=True,
@@ -979,38 +977,32 @@ class FWMScheme(Scheme):
                      help="Fixed two-photon detuning during the common LO phase scan."),
                 *[dict(metric, tier="secondary") for metric in metrics[3:]],
             ]
-        cap = raw.get("pump_depletion_cap", float("inf"))
-        small_signal = raw.get("G_s_smallsignal_peak", op["G_s"])
-        depletion_limited = small_signal > 1.1 * cap
+        budget = op.get("gain_budget", {})
+        depletion_limited = bool(budget) and (
+            budget["small_signal"]["G_s"] > 1.1 * budget["propagated"]["G_s"])
         solver = raw.get("atomic_solver_provenance", {})
         pump_reference = raw.get(
             "pump_weak_response_reference_provenance", {})
         noncollinear_reference = raw.get(
             "noncollinear_doppler_reference_provenance", {})
-        phase_rows = ""
-        if raw.get("phase_detail", PHASE_LEGACY) != PHASE_LEGACY:
-            phase_rows = (
-                f"| Phase model | {raw['phase_detail']} |\n"
-                f"| Pump–seed angle | {raw['pump_probe_angle_deg']:.3f}° |\n"
-                f"| Operating Δk_z | {op.get('delta_k_z', np.nan):.3e} 1/m |\n"
-                f"| Vacuum Δk_z | {op.get('delta_k_z_vacuum', np.nan):.3e} 1/m |\n"
-                f"| Propagation segments | {raw.get('phase_segments', 1)} |\n"
-                f"| Segment absorption OD estimate | {raw.get('segment_absorption_od', 0.0):.3f} |\n"
-            )
-            if raw.get("phase_detail") == PHASE_ULTRA:
-                phase_rows += (
-                    f"| Dispersion convention | Option A (diagonal chi only) |\n"
-                    f"| Dynamic depletion | {raw.get('ultra_dynamic_depletion', False)} |\n"
-                    f"| Min pump remaining | {raw.get('ultra_pump_remaining_min', np.nan):.3e} W |\n"
-                    f"| Distributed atomic Langevin covariance | unavailable |\n"
-                    f"| Min Gaussian overlap | {raw.get('ultra_spatial_overlap_min', 1.0):.4f} |\n"
-                    f"| Zeeman status | {raw.get('zeeman_status', 'inactive')} |\n"
-                    f"| Zeeman CG-sum diagnostic | {raw.get('zeeman_correction', 1.0):.4f} |\n"
-                )
+        phase_rows = (
+            f"| Pump–seed angle | {raw.get('pump_probe_angle_deg', np.nan):.3f}° |\n"
+            f"| Operating Δk_z | {op.get('delta_k_z', np.nan):.3e} 1/m |\n"
+            f"| Vacuum Δk_z | {op.get('delta_k_z_vacuum', np.nan):.3e} 1/m |\n"
+            f"| Propagation segments | {raw.get('phase_segments', 1)} |\n"
+            f"| Segment absorption OD estimate | {raw.get('segment_absorption_od', 0.0):.3f} |\n"
+            f"| Dispersion convention | Option A (diagonal chi only) |\n"
+            f"| Dynamic depletion | {raw.get('ultra_dynamic_depletion', False)} |\n"
+            f"| Min pump remaining | {raw.get('ultra_pump_remaining_min', np.nan):.3e} W |\n"
+            f"| Distributed atomic Langevin covariance | unavailable |\n"
+            f"| Min Gaussian overlap | {raw.get('ultra_spatial_overlap_min', 1.0):.4f} |\n"
+            f"| Zeeman status | {raw.get('zeeman_status', 'inactive')} |\n"
+            f"| Zeeman CG-sum diagnostic | {raw.get('zeeman_correction', 1.0):.4f} |\n"
+        )
         depletion_warning = (
-            "\n⚠️ **Pump-depletion limited:** the small-signal gain exceeds the "
-            "pump-energy budget, so the displayed gain is capped. Lower the "
-            "temperature or raise the seed power to return to the linear regime.\n"
+            "\n⚠️ **Pump-depletion limited:** the pump depletes along the cell, so the "
+            "propagated gain is more than 10 % below the small-signal gain. Lower the "
+            "temperature or the seed power to return to the linear regime.\n"
             if depletion_limited else ""
         )
         seed = experimental_noise["seed_noise"]
@@ -1073,8 +1065,8 @@ class FWMScheme(Scheme):
             )
         gain_budget_rows = ""
         if "gain_budget" in op:
-            labels = {"small_signal": "Small-signal", "pre_cap": "Propagation output before cap",
-                      "final_cap": "After pump cap", "displayed": "Displayed atomic-model"}
+            labels = {"small_signal": "Small-signal", "propagated": "Propagated (dynamic depletion)",
+                      "displayed": "Displayed atomic-model"}
             for stage, label in labels.items():
                 gains = op["gain_budget"][stage]
                 gain_budget_rows += f"| {label} G_s / G_c | {gains['G_s']:.6g} / {gains['G_c']:.6g} |\n"
@@ -1173,8 +1165,10 @@ class FWMScheme(Scheme):
             f"| Combined residual coupling | "
             f"{raw.get('combined_line_strength_residual', raw.get('line_strength_residual', float('nan'))):.4f}× |\n"
             f"| Effective coupling scale | {raw.get('effective_line_strength', float('nan')):.4f} |\n"
-            f"| Pump-depletion cap on G_s (Manley-Rowe) | {cap:.3e} |\n"
-            f"| Small-signal peak G_s (pre-saturation) | {small_signal:.3e} |\n"
+            f"| Manley-Rowe bound on G_s (diagnostic, not applied) | "
+            f"{raw.get('pump_depletion_cap', float('inf')):.3e} |\n"
+            f"| Small-signal peak G_s (undepleted pump) | "
+            f"{raw.get('G_s_smallsignal_peak', op['G_s']):.3e} |\n"
             + closure_rows + phase_rows
         )
         return {
@@ -1721,14 +1715,11 @@ class FWMScheme(Scheme):
                 detection_efficiency=(_detection_efficiency_from_params(params)
                                       if params.get("legacy_gain_calibration_fixture", False) else 1.0),
                 floquet_order=params.get("floquet_order", SEEDED_FLOQUET_ORDER),
-                phase_detail=fidelity_settings["phase_detail"],
                 pump_probe_angle_deg=params.get(
                     "seeded_angle_deg", SEEDED_PHASE_ANGLE_DEG),
                 model_fidelity=fidelity,
                 gain_closure_enabled=params.get("gain_closure_enabled", False),
                 legacy_gain_calibration_fixture=params.get("legacy_gain_calibration_fixture", False),
-                legacy_mean_field_fixture=params.get(
-                    "legacy_mean_field_fixture", False),
                 legacy_coupling_fixture=params.get("legacy_coupling_fixture", False),
                 velocity_step=fidelity_settings["velocity_step"],
                 velocity_cutoff=fidelity_settings["velocity_cutoff"],
@@ -1859,7 +1850,6 @@ class FWMScheme(Scheme):
                 "cell_length_m": params.get("cell_mm", np.nan)*1e-3,
                 "pump_probe_angle_deg": params.get("seeded_angle_deg"),
                 "branch": DEFAULT_BRANCH,
-                "legacy_mean_field_fixture": params.get("legacy_mean_field_fixture", False),
                 "legacy_coupling_fixture": params.get("legacy_coupling_fixture", False),
                 "gain_closure": {"historical_fixture_requested": params.get(
                     "legacy_gain_calibration_fixture", False)},

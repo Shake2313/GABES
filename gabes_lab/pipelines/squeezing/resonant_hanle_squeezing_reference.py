@@ -233,16 +233,16 @@ VELOCITY_STEP, VELOCITY_CUTOFF = CONVERGED_VELOCITY_GRID  # sampled grid (m/s, s
 
 def fidelity_settings(name: str, *, historical_velocity_grid: bool = False) -> dict:
     settings = {
-        "quick": (81, 8.0, 2.5, fwm.PHASE_BALANCED, 0.22),
-        "balanced": (161, 5.0, 3.0, fwm.PHASE_BALANCED, 0.30),
-        "ultra": (181, 4.0, 3.0, fwm.PHASE_ULTRA, 0.26),
-        "fine": (241, 3.0, 3.0, fwm.PHASE_FINE, 0.35),
+        "quick": (81, 8.0, 2.5, 0.22),
+        "balanced": (161, 5.0, 3.0, 0.30),
+        "ultra": (181, 4.0, 3.0, 0.26),
+        "fine": (241, 3.0, 3.0, 0.35),
     }
-    coarse, vstep, vcut, phase, window = settings.get(name.lower(), settings["fine"])
+    coarse, vstep, vcut, window = settings.get(name.lower(), settings["fine"])
     if not historical_velocity_grid:
         vstep, vcut = VELOCITY_STEP, VELOCITY_CUTOFF
     return dict(coarse_points=coarse, velocity_step=vstep, velocity_cutoff=vcut,
-                phase_detail=phase, window_ghz=window)
+                window_ghz=window)
 
 
 def parse_float_axis(text: str) -> np.ndarray:
@@ -299,9 +299,8 @@ def compute_source(cfg: SourceConfig, settings: dict) -> dict:
             velocity_measure=velocity_measure(RESPONSE_METHOD, settings["velocity_step"],
                                               settings["velocity_cutoff"]),
             branch=-1,
-            phase_detail=settings["phase_detail"],
             pump_probe_angle_deg=cfg.angle_deg,
-            model_fidelity=settings["phase_detail"],
+            model_fidelity=fwm.FIDELITY_ULTRA,
             response_method=RESPONSE_METHOD,
         )
     op = fwm.operating_point(spec, cfg.delta_code_mhz, branch=-1)

@@ -21,7 +21,7 @@ def reduced_literature_validation(raw, record, passed_label):
     ledger = raw.get("coupling_normalization_ledger") or {}
     applied = ((raw.get("gain_source_model") or {}).get("dipole_normalization")
                or ledger.get("dipole_normalization"))
-    if applied is None and (raw.get("legacy_coupling_fixture") or raw.get("legacy_mean_field_fixture")
+    if applied is None and (raw.get("legacy_coupling_fixture")
                             or ledger.get("dipole_strength_source") == "sqrt(3 C_F^2) in drive and readout"):
         applied = LITERATURE_TRAINING_DIPOLES
     training = record.get("training_dipole_normalization", LITERATURE_TRAINING_DIPOLES)

@@ -212,7 +212,7 @@ def context_eligibility(context, *, enabled=False):
     assumption_matches = context.get("seed_input_assumption") == SEED_INPUT_ASSUMPTION
     if not assumption_matches:
         reasons.append("explicit external-incident seed proxy adoption required")
-    for legacy in ("legacy_gain_calibration_fixture", "legacy_mean_field_fixture"):
+    for legacy in ("legacy_gain_calibration_fixture",):
         if context.get(legacy, False):
             reasons.append(f"historical fixture cannot compose with current reference profile: {legacy}")
     eligible = not reasons

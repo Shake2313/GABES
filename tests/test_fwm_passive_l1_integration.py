@@ -35,7 +35,6 @@ def passive_spectrum():
         "S_dB": np.array([-0.4, -4.7, -6.0]),
         "physical_squeezing_dB": None,
         "eta": 0.8,
-        "phase_detail": fwm.PHASE_LEGACY,
         "model_fidelity": fwm.FIDELITY_FAST,
         "N_atoms": 1e18,
         "sigma_v": 200.0,
@@ -187,7 +186,7 @@ def test_compute_adds_separate_l1_without_changing_legacy_gain_math():
         0.9, coarse_points=3, fine_points=0,
         scan_min=center - 0.005, scan_max=center + 0.005,
         velocity_step=200.0, velocity_cutoff=0.1,
-        phase_detail=fwm.PHASE_BALANCED, excess_noise_model=False)
+        excess_noise_model=False)
     legacy = observables.gain_referred_noise_dB(raw["G_s"], raw["G_c"], raw["eta"])
     np.testing.assert_array_equal(raw["gain_referred_noise_dB"], legacy)
     np.testing.assert_array_equal(raw["S_dB"], legacy)

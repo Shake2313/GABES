@@ -3,7 +3,7 @@ from .. import fwm
 from .common import (
     BRANCHES, DEFAULT_BRANCH, G1, G2, GROUND_F, HARDENED_PUMP_SCATTER_KAPPA, LOSS_FRAC, L_CELL,
     LEGACY_TRANSITION_DIPOLE_SCALE,
-    PHASE_BALANCED, PHASE_FINE, PHASE_LEGACY, PHASE_ULTRA, PUMP_OVERLAP_EXCLUSION_MHZ, P_PROBE,
+    PHASE_ULTRA, PUMP_OVERLAP_EXCLUSION_MHZ, P_PROBE,
     P_PUMP, QE_DETECTOR, RESONANCE_WINDOW_MHZ, RESPONSE_GRID, RESPONSE_METHODS,
     RESPONSE_POLE_ADAPTIVE, SCAN_COARSE_POINTS, SCAN_FINE_POINTS, SCAN_MAX_GHZ, SCAN_MIN_GHZ,
     SCAN_START_STRIDE, SCAN_TOLERANCE_DB, SCAN_TOLERANCE_LOG10_GAIN, SEEDED_FLOQUET_ORDER,
@@ -206,12 +206,10 @@ def compute_spectrum(D_GHz, *,
                      velocity_measure="truncated", angular_transverse_order=0,
                      angular_transverse_cutoff=5.0,
                      branch=DEFAULT_BRANCH, branches=None,
-                     phase_detail=PHASE_LEGACY,
                      pump_probe_angle_deg=SEEDED_PHASE_ANGLE_DEG,
                      model_fidelity=None,
                      gain_closure_enabled=False,
                      legacy_gain_calibration_fixture=False,
-                     legacy_mean_field_fixture=False,
                      legacy_coupling_fixture=False,
                      vacuum_phase_mismatch_fixture=False,
                      measured_gain_calibration=False,
@@ -243,10 +241,10 @@ def compute_spectrum(D_GHz, *,
     optional measured pump-off-reference interpolation is returned under
     ``measured_gain_reference``. It
     never changes atomic gains, propagation, adaptive sampling, or noise NF.
-    ``legacy_mean_field_fixture=True`` additionally restores the historical dipoles, optical
-    carrier origin and unity floor on absorbed probe gains for frozen fixtures.
-    Use only legacy_coupling_fixture to replay the historical dipoles with current carriers.
-    Normal calls preserve absorption and use the transition-referenced carrier.
+    There is one seeded model (decision 2026-12-08): segmented Maxwell
+    propagation with dynamic pump depletion and the Gaussian crossing overlap.
+    The frozen-pump small-signal readouts with a post-hoc pump cap are retired.
+    ``legacy_coupling_fixture`` replays the historical dipoles only.
     Set ``velocity_measure="exact"`` for the untruncated Maxwell mean with
     the pole solver. Untiered callers default to their historical grid.
     Input seed power and small-signal gains refer to the atomic medium
@@ -281,7 +279,7 @@ def compute_spectrum(D_GHz, *,
     # The reference residual and the three lab-facing relative factors sit on
     # top of the first-principles macroscopic normalization. ``coupling_ls`` is
     # what enters every χ_phys / gain call below.
-    historical_coupling = legacy_coupling_fixture or legacy_mean_field_fixture
+    historical_coupling = legacy_coupling_fixture
     dipole_kwargs = {"transition_scales": LEGACY_TRANSITION_DIPOLE_SCALE} if historical_coupling else {}
     coupling_ledger = physical_coupling_ledger(branch, legacy=historical_coupling)
     coupling_norm = coupling_ledger["macroscopic_coupling_norm"]
@@ -380,7 +378,7 @@ def compute_spectrum(D_GHz, *,
     elif extra.size:
         probe_axis_GHz = np.unique(np.r_[probe_axis_GHz, extra])
     k_pump_vac, k_probe_vac, k_conj_vac = seeded_option_a_wavenumbers(
-        D_GHz, probe_axis_GHz, legacy_centroid=legacy_mean_field_fixture)
+        D_GHz, probe_axis_GHz)
     omega_probe = constants.C_LIGHT * k_probe_vac
     omega_conj = constants.C_LIGHT * k_conj_vac
     area_probe = float(observables.gaussian_mode_area(w_probe))
@@ -421,17 +419,16 @@ def compute_spectrum(D_GHz, *,
             doppler.apply_doppler_average(table, idx_lo, frac, weights)
             for table in tables)
 
-    phase_detail = (phase_detail or PHASE_LEGACY).lower()
+    # The only seeded model; the value is kept for record provenance.
+    phase_detail = PHASE_ULTRA
     # Pump refractive phase from the same pump steady state as the weak chi.
     # Removing the pump phase from the parametric vertices adds k_p Re(chi_p)
     # to the vacuum mismatch (decision 2026-12-08, docs/checklist.json).
-    # Legacy fixed-k, labelled legacy fixtures and
-    # ``vacuum_phase_mismatch_fixture`` (replay of records fitted before the
-    # decision) keep the vacuum-only form.
+    # ``vacuum_phase_mismatch_fixture`` replays records fitted before the
+    # decision with the vacuum-only form.
     pump_chi_physical = None
     delta_k_pump_index = 0.0
-    if (phase_detail != PHASE_LEGACY and not legacy_mean_field_fixture
-            and not vacuum_phase_mismatch_fixture):
+    if not vacuum_phase_mismatch_fixture:
         pump_chi_physical = complex(observables.chi_phys(
             pump_mean_susceptibility(Op_A, Op_B, atom_T, Delta_eff_axis, idx_lo, frac, weights,
                                      **dipole_kwargs),
@@ -449,8 +446,8 @@ def compute_spectrum(D_GHz, *,
             sparse_schur=_sparse_pole_schur, **dipole_kwargs)
     angular_reference = None
     if angular_transverse_order:
-        if not enforce_floquet_convergence or legacy_mean_field_fixture:
-            raise ValueError("angular reference requires adjacent orders and the current carrier origin")
+        if not enforce_floquet_convergence:
+            raise ValueError("angular reference requires adjacent orders")
         angular_reference = finite_seed_angular_reference(
             Op_A, Op_B, Os_ref, Oc_ref, delta_axis, Delta,
             T=T, pump_k_rad_m=k_pump_vac, probe_k_axis_rad_m=k_probe_vac,
@@ -492,7 +489,7 @@ def compute_spectrum(D_GHz, *,
         score_profile = np.ascontiguousarray(_gaussian_overlap_profile(
             ULTRA_PROPAGATION_SEGMENTS, L, w_pump, w_probe, pump_probe_angle_deg))
         score_noise_enabled = excess_noise_model is not False
-        if phase_detail == PHASE_ULTRA and score_noise_enabled:
+        if score_noise_enabled:
             score_cfg = ({} if excess_noise_model in (None, True)
                          else dict(excess_noise_model))
             score_kappa = score_cfg.get(
@@ -503,56 +500,33 @@ def compute_spectrum(D_GHz, *,
             """Pointwise copy of the readout below, used only to steer refinement."""
             chi_ss, chi_cs, chi_sc, chi_cc = chi4
             rows = np.asarray(rows, dtype=int)
-            if phase_detail == PHASE_LEGACY:
-                k_probe_rows = np.full(rows.size, K_VEC, dtype=float)
-                k_conj_rows = k_probe_rows
-                delta_k_rows = None
+            k_probe_rows = k_probe_vac[rows]
+            k_conj_rows = k_conj_vac[rows]
+            delta_k_rows = seeded_phase_mismatch_z(
+                D_GHz, probe_axis_GHz[rows], angle_deg=pump_probe_angle_deg) + delta_k_pump_index
+            if kernels.available():
+                # Same closed-form steps and pump budget, compiled (steering only).
+                maxwell_rows = observables._gain_matrix_from_chi(
+                    chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows,
+                    N_atoms, constants.DIPOLE_D1, coupling_ls,
+                    delta_k_z=delta_k_rows)
+                G_s_rows, G_c_rows = kernels.segmented_depletion_gain(
+                    np.ascontiguousarray(maxwell_rows),
+                    L / ULTRA_PROPAGATION_SEGMENTS, score_profile,
+                    float(P_pump), float(P_probe), area_conj / area_probe,
+                    _EXP_ARG_CLAMP)
             else:
-                k_probe_rows = k_probe_vac[rows]
-                k_conj_rows = k_conj_vac[rows]
-                delta_k_rows = seeded_phase_mismatch_z(
-                    D_GHz, probe_axis_GHz[rows], angle_deg=pump_probe_angle_deg,
-                    legacy_centroid=legacy_mean_field_fixture) + delta_k_pump_index
-            if phase_detail == PHASE_ULTRA:
-                if kernels.available():
-                    # Same closed-form steps and pump budget, compiled (steering only).
-                    maxwell_rows = observables._gain_matrix_from_chi(
-                        chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows,
-                        N_atoms, constants.DIPOLE_D1, coupling_ls,
-                        delta_k_z=delta_k_rows)
-                    G_s_rows, G_c_rows = kernels.segmented_depletion_gain(
-                        np.ascontiguousarray(maxwell_rows),
-                        L / ULTRA_PROPAGATION_SEGMENTS, score_profile,
-                        float(P_pump), float(P_probe), area_conj / area_probe,
-                        _EXP_ARG_CLAMP)
-                else:
-                    G_s_rows, G_c_rows, _, _ = _ultra_segmented_gain(
-                        chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows,
-                        L, N_atoms, coupling_ls, delta_k_rows,
-                        np.ones(ULTRA_PROPAGATION_SEGMENTS), score_profile,
-                        P_pump, P_probe, conjugate_power_ratio=area_conj / area_probe)
-                G_c_rows = G_c_rows * area_conj / area_probe
-            else:
-                nseg = 16 if phase_detail == PHASE_FINE else 1
-                _, _, transfer = observables.gain_from_chi(
-                    chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows, L,
-                    N_atoms, line_strength=coupling_ls, delta_k_z=delta_k_rows,
-                    propagation_segments=nseg,
-                    segment_profile=np.ones(nseg) if nseg > 1 else None)
-                canonical_rows = observables.canonical_transfer_diagnostics(
-                    transfer, omega_probe[rows], omega_conj[rows],
-                    area_probe, area_conj)
-                G_s_rows = canonical_rows["probe_power_gain"]
-                G_c_rows = canonical_rows["conjugate_power_gain"]
-            G_s_rows, G_c_rows = observables.pump_depletion_saturation(
-                G_s_rows, G_c_rows, P_pump, P_probe,
-                legacy_probe_floor=legacy_mean_field_fixture)
+                G_s_rows, G_c_rows, _, _ = _ultra_segmented_gain(
+                    chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows,
+                    L, N_atoms, coupling_ls, delta_k_rows,
+                    np.ones(ULTRA_PROPAGATION_SEGMENTS), score_profile,
+                    P_pump, P_probe, conjugate_power_ratio=area_conj / area_probe)
+            G_c_rows = G_c_rows * area_conj / area_probe
             # In the new calibration context the atomic sampling must not depend
             # on external detector efficiency. Keep a fixed steering readout;
             # the actual noise readout below still uses the requested eta.
-            score_eta = (eta if legacy_gain_calibration_fixture or legacy_mean_field_fixture
-                         else 1.0)
-            if phase_detail == PHASE_ULTRA and score_noise_enabled:
+            score_eta = eta if legacy_gain_calibration_fixture else 1.0
+            if score_noise_enabled:
                 noise = observables.balanced_twin_beam_noise(
                     G_s_rows, G_c_rows, score_eta, score_eta, reference_weight="dc",
                     reference_excess_noise=score_scatter)
@@ -595,72 +569,49 @@ def compute_spectrum(D_GHz, *,
                 f"Maxwell grid fallback ({fallback_cutoff:g} sigma); analytic pole form unavailable")
     atomic_high_response = (chi_ss_avg, chi_cs_avg, chi_sc_avg, chi_cc_avg)
     delta_k_z = None
-    delta_k_z_vacuum = None
-    k_probe_prop = np.full_like(probe_axis_GHz, K_VEC, dtype=float)
-    k_conj_prop = np.full_like(probe_axis_GHz, K_VEC, dtype=float)
-    propagation_segments = 1
-    segment_profile = None
-    segment_od = 0.0
-    spatial_profile = None
     ultra_phase_iterations = 0
     ultra_phase_max_change = 0.0
-    ultra_pump_remaining_min = float(P_pump)
-    zeeman_status = "inactive"
-    zeeman_correction = 1.0
-    if phase_detail != PHASE_LEGACY:
-        delta_k_z_vacuum = seeded_phase_mismatch_z(
-            D_GHz, probe_axis_GHz, angle_deg=pump_probe_angle_deg,
-            legacy_centroid=legacy_mean_field_fixture)
-        delta_k_z = delta_k_z_vacuum + delta_k_pump_index
-        # Option A: frequency-specific bare k in the Maxwell matrix, vacuum /
-        # geometric mismatch plus the pump-index gauge term. Probe and
-        # conjugate Re(chi) remain in the diagonal response.
-        k_probe_prop = k_probe_vac
-        k_conj_prop = k_conj_vac
-        if phase_detail == PHASE_FINE:
-            propagation_segments = 16
-            segment_profile, segment_od = _uniform_segment_profile_and_probe_od(
-                chi_ss_avg, N_atoms, coupling_ls, propagation_segments, L=L)
-        elif phase_detail == PHASE_ULTRA:
-            propagation_segments = ULTRA_PROPAGATION_SEGMENTS
-            segment_profile, segment_od = _uniform_segment_profile_and_probe_od(
-                chi_ss_avg, N_atoms, coupling_ls, propagation_segments, L=L)
-            spatial_profile = _gaussian_overlap_profile(
-                propagation_segments, L, w_pump, w_probe, pump_probe_angle_deg)
-            if pole_systems is not None:
-                zeeman_correction, zeeman_status = _zeeman_consistency_cached()
-            else:
-                try:
-                    from ... import zeeman as _zeeman
-                    z_atom = _zeeman.rb85_d1_double_lambda_zeeman()
-                    zeeman_correction = float(
-                        getattr(z_atom, "lumped_strength_correction", 1.0))
-                    zeeman_status = (
-                        f"24-level CG-sum consistency check = {zeeman_correction:.4f} "
-                        "(lumped 3·C_F² reproduced); diagnostic only — full Floquet "
-                        "scan not run in Ultra v1")
-                except Exception as exc:                  # pragma: no cover
-                    zeeman_status = f"unavailable: {exc}"
+    delta_k_z_vacuum = seeded_phase_mismatch_z(
+        D_GHz, probe_axis_GHz, angle_deg=pump_probe_angle_deg)
+    delta_k_z = delta_k_z_vacuum + delta_k_pump_index
+    # Option A: frequency-specific bare k in the Maxwell matrix, vacuum /
+    # geometric mismatch plus the pump-index gauge term. Probe and
+    # conjugate Re(chi) remain in the diagonal response.
+    k_probe_prop = k_probe_vac
+    k_conj_prop = k_conj_vac
+    propagation_segments = ULTRA_PROPAGATION_SEGMENTS
+    segment_profile, segment_od = _uniform_segment_profile_and_probe_od(
+        chi_ss_avg, N_atoms, coupling_ls, propagation_segments, L=L)
+    spatial_profile = _gaussian_overlap_profile(
+        propagation_segments, L, w_pump, w_probe, pump_probe_angle_deg)
+    if pole_systems is not None:
+        zeeman_correction, zeeman_status = _zeeman_consistency_cached()
+    else:
+        try:
+            from ... import zeeman as _zeeman
+            z_atom = _zeeman.rb85_d1_double_lambda_zeeman()
+            zeeman_correction = float(
+                getattr(z_atom, "lumped_strength_correction", 1.0))
+            zeeman_status = (
+                f"24-level CG-sum consistency check = {zeeman_correction:.4f} "
+                "(lumped 3·C_F² reproduced); diagnostic only — full Floquet "
+                "scan not run in Ultra v1")
+        except Exception as exc:                  # pragma: no cover
+            zeeman_status = f"unavailable: {exc}"
 
-    if phase_detail == PHASE_ULTRA:
-        if segment_profile is None:
-            segment_profile = np.ones(propagation_segments, dtype=float)
-        if spatial_profile is None:
-            spatial_profile = np.ones(propagation_segments, dtype=float)
-        # zeeman_correction is a CG-sum consistency diagnostic (≡1.0 by
-        # construction), not an active correction, so it is no longer multiplied
-        # into the coupling.
-        G_s_effective, G_c_effective, _T_effective, pump_remaining = _ultra_segmented_gain(
-            chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
-            k_probe_prop, k_conj_prop, L, N_atoms,
-            coupling_ls, delta_k_z,
-            segment_profile, spatial_profile, P_pump, P_probe,
-            conjugate_power_ratio=area_conj / area_probe)
-        ultra_pump_remaining_min = float(np.nanmin(pump_remaining))
-        # Canonical diagnostics require a linear map. Remove the seed-dependent
-        # dynamic-depletion scale while retaining the fixed spatial/pump profile.
-    undepleted_profile = (
-        segment_profile * spatial_profile if phase_detail == PHASE_ULTRA else segment_profile)
+    # zeeman_correction is a CG-sum consistency diagnostic (≡1.0 by
+    # construction), not an active correction, so it is not multiplied
+    # into the coupling.
+    G_s_effective, G_c_effective, _T_effective, pump_remaining = _ultra_segmented_gain(
+        chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
+        k_probe_prop, k_conj_prop, L, N_atoms,
+        coupling_ls, delta_k_z,
+        segment_profile, spatial_profile, P_pump, P_probe,
+        conjugate_power_ratio=area_conj / area_probe)
+    ultra_pump_remaining_min = float(np.nanmin(pump_remaining))
+    # Canonical diagnostics require a linear map. Remove the seed-dependent
+    # dynamic-depletion scale while retaining the fixed spatial/pump profile.
+    undepleted_profile = segment_profile * spatial_profile
     collected_modes = (omega_probe, omega_conj, area_probe, area_conj)
     G_s_smallsignal, G_c_smallsignal, T_small_signal, canonical = seeded_linear_gain(
         atomic_high_response, k_probe_prop, k_conj_prop, L, N_atoms, coupling_ls,
@@ -697,79 +648,60 @@ def compute_spectrum(D_GHz, *,
                 "adjacent-order full-scan comparison explicitly disabled; "
                 "result is a historical/numerical fixture only"),
         }
-    if phase_detail == PHASE_ULTRA:
-        # The dynamic-depletion path propagates sqrt(power) amplitudes. Convert
-        # its conjugate coefficient for an explicitly unequal collected area.
-        G_s = G_s_effective
-        G_c = G_c_effective * area_conj / area_probe
-    else:
-        G_s = G_s_smallsignal
-        G_c = G_c_smallsignal
-
-    # The pre-cap gains are the output of the chosen propagation model.
-    # Keep this stage distinct from the undepleted canonical transfer and
-    # the post-hoc pump-budget heuristic.
-    pre_cap_s, pre_cap_c = G_s, G_c
-    capped_s, capped_c = observables.pump_depletion_saturation(
-        pre_cap_s, pre_cap_c, P_pump, P_probe)
-    legacy_floor_mask = (capped_s < 1.0) if legacy_mean_field_fixture else np.zeros_like(
-        capped_s, dtype=bool)
-    G_s = np.where(legacy_floor_mask, 1.0, capped_s) if legacy_mean_field_fixture else capped_s
-    G_c = capped_c
-    dynamic_depletion = phase_detail == PHASE_ULTRA
+    # The dynamic-depletion path propagates sqrt(power) amplitudes. Convert
+    # its conjugate coefficient for an explicitly unequal collected area.
+    # Its output is displayed as is: the post-hoc pump cap is retired.
+    G_s = G_s_effective
+    G_c = G_c_effective * area_conj / area_probe
     gain_stages = {
         "small_signal": (G_s_smallsignal, G_c_smallsignal),
-        "pre_cap": (pre_cap_s, pre_cap_c),
-        "final_cap": (capped_s, capped_c),
+        "propagated": (G_s, G_c),
         "displayed": (G_s, G_c),
     }
     hardened_noise = None
     pump_scatter_kappa_used = HARDENED_PUMP_SCATTER_KAPPA
-    if phase_detail == PHASE_ULTRA:
-        if excess_noise_model is False:
-            # The diagonal Maxwell drift already contains the arm attenuation.
-            # A second post-source transmission would double count it; explicit
-            # distributed Langevin diffusion is a separate, unfinished model.
-            gain_referred_noise_db = observables.gain_referred_noise_dB(
-                G_s, G_c, eta)
-        else:
-            cfg = {} if excess_noise_model in (None, True) else dict(excess_noise_model)
-            kappa = cfg.get("pump_scatter_kappa", HARDENED_PUMP_SCATTER_KAPPA)
-            pump_scatter_kappa_used = float(kappa)
-            # The F=2→F'=3 manifold is the linear absorption the lumped double-Λ
-            # omits for the generated sidebands. Apply it at BOTH sidebands' own
-            # optical frequencies: without the probe term the deep-blue-Δ region
-            # parks the probe ON F=2→F'=3 with no penalty (a probe-side mirror of
-            # the conjugate artifact).
-            conj_ground = G1 if branch == -1 else G2
-            manifold_F = GROUND_F[conj_ground]
-            conj_GHz = 2.0 * float(D_GHz) - probe_axis_GHz
-            od_conj_arr = fwm._arm_linear_od(conj_GHz, T, L, ground_F=manifold_F)
-            od_probe_lin = fwm._arm_linear_od(probe_axis_GHz, T, L, ground_F=manifold_F)
-            pump_scatter, od_pump = fwm._pump_scatter_noise(D_GHz, T, L, kappa)
-            # These OD curves remain useful diagnostics, but applying them as
-            # post-source efficiencies would count absorption already present in
-            # the diagonal Maxwell drift a second time.  Atomic vacuum/excess
-            # noise needs the future distributed covariance solve instead.
-            eta_s_arm = eta
-            eta_c_arm = eta
-            gain_referred_noise_db = seeded_balanced_gain_noise_dB(
-                G_s, G_c, eta_s_arm, eta_c_arm, seed_excess_noise=pump_scatter)
-            hardened_noise = {
-                "kappa": float(kappa),
-                "pump_scatter_noise": float(pump_scatter),
-                "od_pump": float(od_pump),
-                "segment_od_probe": float(segment_od),
-                "od_conj_max": float(np.nanmax(od_conj_arr)),
-                "od_probe_lin_max": float(np.nanmax(od_probe_lin)),
-                "od_conj_arr": od_conj_arr,
-                "od_probe_lin_arr": od_probe_lin,
-                "atomic_od_application": (
-                    "diagnostic only; distributed Langevin covariance unavailable"),
-                "absorption_model": response_estimator["absorption_diagnostics"],
-            }
+    if excess_noise_model is False:
+        # The diagonal Maxwell drift already contains the arm attenuation.
+        # A second post-source transmission would double count it; explicit
+        # distributed Langevin diffusion is a separate, unfinished model.
+        gain_referred_noise_db = observables.gain_referred_noise_dB(
+            G_s, G_c, eta)
     else:
-        gain_referred_noise_db = observables.gain_referred_noise_dB(G_s, G_c, eta)
+        cfg = {} if excess_noise_model in (None, True) else dict(excess_noise_model)
+        kappa = cfg.get("pump_scatter_kappa", HARDENED_PUMP_SCATTER_KAPPA)
+        pump_scatter_kappa_used = float(kappa)
+        # The F=2→F'=3 manifold is the linear absorption the lumped double-Λ
+        # omits for the generated sidebands. Apply it at BOTH sidebands' own
+        # optical frequencies: without the probe term the deep-blue-Δ region
+        # parks the probe ON F=2→F'=3 with no penalty (a probe-side mirror of
+        # the conjugate artifact).
+        conj_ground = G1 if branch == -1 else G2
+        manifold_F = GROUND_F[conj_ground]
+        conj_GHz = 2.0 * float(D_GHz) - probe_axis_GHz
+        od_conj_arr = fwm._arm_linear_od(conj_GHz, T, L, ground_F=manifold_F)
+        od_probe_lin = fwm._arm_linear_od(probe_axis_GHz, T, L, ground_F=manifold_F)
+        pump_scatter, od_pump = fwm._pump_scatter_noise(D_GHz, T, L, kappa)
+        # These OD curves remain useful diagnostics, but applying them as
+        # post-source efficiencies would count absorption already present in
+        # the diagonal Maxwell drift a second time.  Atomic vacuum/excess
+        # noise needs the future distributed covariance solve instead.
+        eta_s_arm = eta
+        eta_c_arm = eta
+        gain_referred_noise_db = seeded_balanced_gain_noise_dB(
+            G_s, G_c, eta_s_arm, eta_c_arm, seed_excess_noise=pump_scatter)
+        hardened_noise = {
+            "kappa": float(kappa),
+            "pump_scatter_noise": float(pump_scatter),
+            "od_pump": float(od_pump),
+            "segment_od_probe": float(segment_od),
+            "od_conj_max": float(np.nanmax(od_conj_arr)),
+            "od_probe_lin_max": float(np.nanmax(od_probe_lin)),
+            "od_conj_arr": od_conj_arr,
+            "od_probe_lin_arr": od_probe_lin,
+            "atomic_od_application": (
+                "diagnostic only; distributed Langevin covariance unavailable"),
+            "absorption_model": response_estimator["absorption_diagnostics"],
+        }
 
     if pole_systems is not None or angular_reference is not None:
         floquet_convergence["scope"] = response_estimator["audit_scope"]
@@ -794,10 +726,6 @@ def compute_spectrum(D_GHz, *,
         eom_spectrum_application=eom_seed_spectrum_application,
         response_estimator=response_estimator,
     )
-    if legacy_mean_field_fixture:
-        claim_gate["badges"] += ("HISTORICAL_MEAN_FIELD_FIXTURE",)
-        claim_gate["reasons"] += (
-            "historical carrier origin and absorbed-probe unity floor requested",)
 
     cell_drift = observables._gain_matrix_from_chi(
         chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
@@ -811,11 +739,8 @@ def compute_spectrum(D_GHz, *,
             "version": "fwm-chi-propagation-v1",
             "drift_per_m": cell_drift.copy(),
             "chi": np.stack((chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg), axis=-1).reshape(-1, 2, 2),
-            "segment_profile": (
-                np.asarray(segment_profile) * np.asarray(spatial_profile)
-                if phase_detail == PHASE_ULTRA else
-                np.ones(propagation_segments) if segment_profile is None else np.asarray(segment_profile).copy()),
-            "dynamic_depletion": phase_detail == PHASE_ULTRA,
+            "segment_profile": np.asarray(segment_profile) * np.asarray(spatial_profile),
+            "dynamic_depletion": True,
             "conjugate_power_ratio": float(area_conj / area_probe),
             "source": "Doppler-averaged response before empirical literature correction",
         },
@@ -841,17 +766,9 @@ def compute_spectrum(D_GHz, *,
                        "probe_W": probe * P_probe, "conjugate_W": conjugate * P_probe}
                for stage, (probe, conjugate) in gain_stages.items()},
             "dynamic_depletion": {
-                "enabled": dynamic_depletion,
-                "probe_changed": (pre_cap_s != G_s_smallsignal) & dynamic_depletion,
-                "conjugate_changed": (pre_cap_c != G_c_smallsignal) & dynamic_depletion,
-            },
-            "posthoc_pump_cap": {
-                "probe_reduced": capped_s < pre_cap_s,
-                "conjugate_reduced": capped_c < pre_cap_c,
-            },
-            "historical_probe_floor": {
-                "enabled": bool(legacy_mean_field_fixture),
-                "probe_raised": legacy_floor_mask,
+                "enabled": True,
+                "probe_changed": G_s != G_s_smallsignal,
+                "conjugate_changed": G_c != G_c_smallsignal,
             },
         },
         # Deliberately unavailable until the frequency-dependent microscopic
@@ -877,11 +794,8 @@ def compute_spectrum(D_GHz, *,
         "canonical_mode_area_conjugate_m2": area_conj,
         "omega_probe_rad_s": omega_probe,
         "omega_conjugate_rad_s": omega_conj,
-        "legacy_mean_field_fixture": bool(legacy_mean_field_fixture),
         "legacy_coupling_fixture": bool(historical_coupling),
-        "optical_carrier_origin": (
-            "historical fine-structure centroid" if legacy_mean_field_fixture
-            else "85Rb D1 F=2 -> F'=3"),
+        "optical_carrier_origin": "85Rb D1 F=2 -> F'=3",
         "gain_reference": dict(
             gain_reference.pump_off_referenced_gains(
                 G_s_smallsignal, G_c_smallsignal),
@@ -894,14 +808,13 @@ def compute_spectrum(D_GHz, *,
         "input_seed_plane": "atomic medium entrance, after entrance window",
         "output_gain_plane": "atomic medium exit, before exit window",
         "smallsignal_output_gain_plane": "atomic medium exit, before exit window",
-        "displayed_gains_posthoc_saturated": True,  # compatibility: the stage was evaluated
+        # Manley-Rowe bound on the probe gain; a diagnostic, never applied.
         "pump_depletion_cap": 1.0 + 0.5 * P_pump / max(P_probe, 1e-30),
         "phase_detail": phase_detail,
         "model_fidelity": model_fidelity or phase_detail,
         "pump_probe_angle_deg": pump_probe_angle_deg,
         "propagation_convention": (
-            "legacy fixed-k" if phase_detail == PHASE_LEGACY
-            else "Option A: bare frequency-specific k plus vacuum mismatch"
+            "Option A: bare frequency-specific k plus vacuum mismatch"
             + ("" if pump_chi_physical is None else " and pump-index phase")),
         "k_probe_propagation_per_m": k_probe_prop,
         "k_conjugate_propagation_per_m": k_conj_prop,
@@ -913,7 +826,7 @@ def compute_spectrum(D_GHz, *,
         "segment_absorption_od": segment_od,
         "ultra_phase_iterations": ultra_phase_iterations,
         "ultra_phase_max_change": ultra_phase_max_change,
-        "ultra_dynamic_depletion": phase_detail == PHASE_ULTRA,
+        "ultra_dynamic_depletion": True,
         "ultra_in_cell_loss_noise": False,
         "squeezing_status": (
             "unavailable: gain-referred diagnostic only; microscopic distributed "
@@ -941,6 +854,7 @@ def compute_spectrum(D_GHz, *,
             "d1_excited_splitting_hz": float(constants.NU_EXCITED_HF_D1),
             "phase_mismatch": ("vacuum" if pump_chi_physical is None
                                else "vacuum plus pump index"),
+            "pump_depletion": "dynamic",
         },
         "gain_closure": gain_closure,
         "floquet_order": floquet_order,
@@ -1045,7 +959,7 @@ def operating_point(spectrum, delta_mhz, branch=-1):
         out["gain_budget"] = {
             stage: {arm: interpolate(gains)
                     for arm, gains in budget[stage].items()}
-            for stage in ("small_signal", "pre_cap", "final_cap", "displayed")
+            for stage in ("small_signal", "propagated", "displayed")
         }
     if spectrum.get("delta_k_z") is not None:
         out["delta_k_z"] = interpolate(spectrum["delta_k_z"])
@@ -1072,12 +986,10 @@ def full_spectrum(D_GHz, T_K, P_pump_mW, P_probe_uW, line_strength, loss_pct,
                    w_pump=W_PUMP, w_probe=W_PROBE, qe=QE_DETECTOR,
                    detection_efficiency=None,
                    floquet_order=SEEDED_FLOQUET_ORDER,
-                   phase_detail=PHASE_BALANCED,
                    pump_probe_angle_deg=SEEDED_PHASE_ANGLE_DEG,
                    model_fidelity=None,
                    gain_closure_enabled=False,
                    legacy_gain_calibration_fixture=False,
-                   legacy_mean_field_fixture=False,
                    legacy_coupling_fixture=False,
                    measured_gain_calibration=False,
                    seed_input_assumption="",
@@ -1115,12 +1027,10 @@ def full_spectrum(D_GHz, T_K, P_pump_mW, P_probe_uW, line_strength, loss_pct,
         w_pump=w_pump, w_probe=w_probe, qe=qe,
         detection_efficiency=detection_efficiency,
         floquet_order=floquet_order, enforce_floquet_convergence=True,
-        phase_detail=phase_detail,
         pump_probe_angle_deg=pump_probe_angle_deg,
         model_fidelity=model_fidelity,
         gain_closure_enabled=gain_closure_enabled,
         legacy_gain_calibration_fixture=legacy_gain_calibration_fixture,
-        legacy_mean_field_fixture=legacy_mean_field_fixture,
         legacy_coupling_fixture=legacy_coupling_fixture,
         measured_gain_calibration=measured_gain_calibration,
         seed_input_assumption=seed_input_assumption,

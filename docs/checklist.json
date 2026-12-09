@@ -1,4 +1,33 @@
 {
+  "_fwm_capped_path_retirement_2026_12_08": {
+    "decision_date": "2026-12-08",
+    "provenance": "User decision 2026-12-08 (Claude side chat, after the model-option audit memo runs/agent_hub/20261208-2004_claude-to-all_model-option-audit.md).",
+    "decision": "Retire every FWM seeded path that computes the small-signal gain with a frozen pump and caps it afterwards (phase_detail legacy, balanced, fine; legacy_mean_field_fixture; seeded_linear_gain + pump_depletion_saturation in scanners). Keep one seeded model: segmented propagation with dynamic pump depletion and Gaussian overlap (former PHASE_ULTRA).",
+    "user_reasoning": "A comparison path with a known theory error makes later comparisons drift from reality; keeping a legacy path only to replay old comparisons adds weight without value.",
+    "scope": [
+      "Engine default and only path = full model; phase_detail selector removed.",
+      "FWM regression baseline recaptured on the full model (protected capture, hook approval).",
+      "gabes_lab scanners and the fwm-squeezing-frontier skill switched to the full model.",
+      "Old results that depend on the retired path: recompute those still needed; send the rest to GABES-archive.",
+      "Sealed snapshots under runs/*/preservation, engine_* and snapshot folders stay untouched."
+    ],
+    "supersedes": "Model-option audit items 1-3 (rename of PHASE_BALANCED becomes moot).",
+    "status": "done",
+    "result_change": "⟦AI⟧ compute_spectrum/full_spectrum lose phase_detail and legacy_mean_field_fixture; PHASE_LEGACY/BALANCED/FINE are gone (PHASE_ULTRA stays as the provenance label). observables.pump_depletion_saturation is deleted and its inline copy in fwm_chi_gain.propagate (Zeeman, Stark and chi-gain repropagation) is removed, so the displayed gain is the dynamically depleted propagation; pump_depletion_cap stays as a diagnostic bound. gain_budget stages are small_signal/propagated/displayed. phase_matching legacy_centroid and the dressed-absorption fixture flag are removed. Bit check at the 10/13 preset: applying the retired cap to the new output reproduces HEAD c4c41d6 exactly, so the cap is the only value change; it lowered the source gain by up to 11 % near the model peak. Baseline recaptured on the full model with line_strength 1.0 (was 0.74 + legacy fixture): Sim optimum max G_s 552.6 -> 253.5, detuned 18.87 -> 2.37.",
+    "dependent_results": {
+      "recompute_if_still_needed": [
+        "10/13 lab calibration fwm_lab_gain_refit_v3 (and v2): fitted on vacuum-only mismatch plus the post-hoc cap; the live source now reports source_model_differences ['phase_mismatch', 'pump_depletion']. Refit is a separate user decision.",
+        "fwm-squeezing-frontier headline numbers in SKILL.md (marked historical; rerun before quoting).",
+        "Sim Gold validation matrix (hub 20261208-2003) on the new model."
+      ],
+      "archive_only": [
+        "scan_squeezing_delta_T maps from --historical-replay (frozen pump + cap); the mode is removed.",
+        "low_pump_power report built on the legacy layer (script now runs the full model).",
+        "v6 tolerance, TPD-angle, theory-max and variable-audit records and squeezing paper v1-v8 numbers computed with the capped Ultra or legacy paths; sealed in GABES-archive."
+      ]
+    },
+    "validation": "Focused, after the final edits: tests/test_fwm_*.py, test_squeezing_*, test_sabes_*, test_transit_fwm_ingress, test_headless_observables, test_low_pump_power_analysis, test_resonant_hanle_reference, test_agent_config: 940 passed / 14 failed on the first pass; the 14 were fixed and their 6 files rerun: 97 passed. tests/test_regression.py after the recapture: 10 passed. Full suite (pytest -n 4, shared tree with other sessions' uncommitted transit/OD/SAS work): 3343 passed, 83 failed, 1 skipped; every failure is in OD/SAS/absorption/Rydberg/magneto/self-broadening/transit-ingress tests touched by the in-progress transit unification (transit_rate kwargs, OD model ids, probe_power_uw); none reference the retired names and no FWM-propagation test failed. Bit check: applying the retired cap to the new 10/13 output reproduces HEAD c4c41d6 exactly."
+  },
   "_fwm_solver_tier_ui_2026_12_08": {
     "decision_date": "2026-12-08",
     "provenance": "User request in Codex chat (UI decision D25).",

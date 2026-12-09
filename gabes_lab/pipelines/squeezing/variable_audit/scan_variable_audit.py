@@ -152,7 +152,7 @@ def promote_gain_referred_schema(value):
 GOLD = dict(D_GHz=0.9, T=394.15, P_pump=0.600, P_probe=8e-6,
             w_pump=530e-6, w_probe=330e-6, L=12.5e-3, angle=0.32,
             delta_mhz=-8.0)
-ULTRA = dict(phase_detail=fwm.PHASE_ULTRA, model_fidelity=fwm.FIDELITY_ULTRA)
+ULTRA = dict(model_fidelity=fwm.FIDELITY_ULTRA)
 # Probe responses as exact pole–residue Maxwell sums on the same velocity nodes
 # (analysis/pole_reuse); GABES_FWM_RESPONSE=maxwell_grid reruns the Floquet grid.
 RESPONSE_METHOD = os.environ.get("GABES_FWM_RESPONSE", fwm.RESPONSE_POLE)

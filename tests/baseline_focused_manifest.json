@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "artifact": "baseline_focused.npz",
-  "sha256": "8f4104c92c098cf6c4ff675edd221d6f3b90d6d093e2ac764b74a2ef62f17845",
-  "classification": "legacy-propagation compatibility snapshot with converged-order finite-Floquet atomic response",
-  "change_reason": "The trace-normalized atomic density matrix already supplies the ground-manifold population, so the external macroscopic factor changed from p_F/12 to 1/12. The 100 kHz ground-coherence floor is now a trace-preserving thermal transit reset, while the density-dependent collision term remains pure dephasing. The atomic response changed from the fixed N_F=1 three-mode solve to N_F=3 with a full-scan N_F=2 comparison. No hidden refit of the inherited 0.74 residual was made. The exact SI Planck constant was adopted and the compatibility baseline recaptured. Adopt the Steck 85Rb D1 natural linewidth of 5.750 MHz. Adopt the Steck 85Rb isotope mass of 84.911789738 u. Adopt the Steck 85Rb D1 excited hyperfine splitting of 361.581 MHz. Adopt shared signed-dipole branching for the reduced 85Rb D1 model (2026-11-17 decision D1, V2).",
+  "sha256": "015d56dd8bc57cf0a549a7902ebf46d43711df87adfb53224afa4ee47e3a97c0",
+  "classification": "full-model snapshot: dynamic pump depletion, Gaussian overlap, vacuum plus pump-index phase mismatch, converged-order finite-Floquet atomic response",
+  "change_reason": "The trace-normalized atomic density matrix already supplies the ground-manifold population, so the external macroscopic factor changed from p_F/12 to 1/12. The 100 kHz ground-coherence floor is now a trace-preserving thermal transit reset, while the density-dependent collision term remains pure dephasing. The atomic response changed from the fixed N_F=1 three-mode solve to N_F=3 with a full-scan N_F=2 comparison. No hidden refit of the inherited 0.74 residual was made. The exact SI Planck constant was adopted and the compatibility baseline recaptured. Adopt the Steck 85Rb D1 natural linewidth of 5.750 MHz. Adopt the Steck 85Rb isotope mass of 84.911789738 u. Adopt the Steck 85Rb D1 excited hyperfine splitting of 361.581 MHz. Adopt shared signed-dipole branching for the reduced 85Rb D1 model (2026-11-17 decision D1, V2). 2026-12-08 decision: the frozen-pump fixed-k compatibility path (legacy_mean_field_fixture) and the post-hoc Manley-Rowe pump cap were retired; the baseline now pins the only seeded model, with the pump refractive phase k_p Re(chi_pump) in the mismatch (300782a) and the inherited 0.74 residual replaced by the 1.0 default (7271fd9).",
   "contracts_not_covered": [
     "Option-A mismatch sign",
     "canonical photon-flux Q normalization",
@@ -30,6 +30,14 @@
     "detuned_max_G_c": 18.231716250875863
   },
   "current_anchors": {
+    "floquet_order": 3,
+    "comparison_order": 2,
+    "sim_optimum_max_G_s": 253.50066341882106,
+    "sim_optimum_max_G_c": 255.6886828410186,
+    "detuned_max_G_s": 2.367859825656152,
+    "detuned_max_G_c": 1.390551012143009
+  },
+  "pre_full_model_retirement_anchors": {
     "floquet_order": 3,
     "comparison_order": 2,
     "sim_optimum_max_G_s": 552.646327248129,

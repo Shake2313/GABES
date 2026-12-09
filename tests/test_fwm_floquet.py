@@ -186,8 +186,7 @@ def test_default_seeded_scan_uses_nf3_and_full_scan_gate():
         scan_max=-2.0,
         velocity_step=100.0,
         velocity_cutoff=1.0,
-        phase_detail=fwm.PHASE_BALANCED,
-    )
+        )
     convergence = spectrum["floquet_convergence"]
     assert spectrum["floquet_order"] == 3
     assert convergence["high_order"] == 3
@@ -219,7 +218,6 @@ def test_unchecked_low_order_is_explicitly_historical():
         scan_max=-2.0,
         velocity_step=150.0,
         velocity_cutoff=1.0,
-        phase_detail=fwm.PHASE_BALANCED,
         floquet_order=1,
         enforce_floquet_convergence=False,
     )

@@ -178,10 +178,10 @@ def test_live_atomic_solver_uses_frozen_correction_and_reports_training_node_dev
     assert calibration["source_model"]["velocity_measure"] == "exact"
     assert calibration["source_model"]["dipole_normalization"] == "uniform-manifold-rms"
     assert calibration["source_model"]["scan_points"] > raw["probe_axis_GHz"].size
-    # The record was fitted on the vacuum-only mismatch, before the
-    # pump-index decision (2026-12-08); the live source reports that change.
+    # The record was fitted on the vacuum-only mismatch with the post-hoc pump
+    # cap, before the 2026-12-08 decisions; the live source reports both changes.
     assert calibration["source_model_differences"] == nominal["source_model_differences"] == [
-        "phase_mismatch"]
+        "phase_mismatch", "pump_depletion"]
     assert calibration["profile"]["model_id"] == practical.CURRENT_MODEL_ID
     assert calibration["profile"]["model_id"] == practical.MODEL_ID
     assert not calibration["profile"]["independent_validation"]
@@ -261,10 +261,18 @@ def test_refit_recovers_all_measured_points_on_direct_ultra_source_rows(model_id
     assert dense["response_estimator"]["pole_guard_fallback_rows"] == 0
     evaluated = practical.evaluate(dense, nodes, model_id=model_id)
     assert evaluated["profile"]["retired"] == historical
-    assert not evaluated["source_model_differences"]
+    # The post-hoc pump cap the records were fitted with is retired (2026-12-08).
+    assert evaluated["source_model_differences"] == ["pump_depletion"]
+    # Provenance check only: re-applying that retired cap to the live
+    # propagated gains reproduces every fitted measured point.
+    cap = 0.5*dense["input_pump_power_W"]/dense["input_seed_power_W"]
+    excess = np.maximum(dense["G_s"]-1., 0.)
+    fitted_source = {"G_s": np.where(dense["G_s"] <= 1., dense["G_s"], 1.+excess/(1.+excess/cap)),
+                     "G_c": dense["G_c"]/(1.+dense["G_c"]/cap)}
     for arm, key in (("probe", "G_s"), ("conjugate", "G_c")):
         rows = np.searchsorted(dense["probe_axis_GHz"], coordinates[arm])
         np.testing.assert_array_equal(dense["probe_axis_GHz"][rows], coordinates[arm])
-        corrected = dense[key][rows]*np.exp(arms[arm]["log_total_coefficient_at_nodes"])
-        np.testing.assert_allclose(corrected, evaluated[key], atol=0, rtol=1e-8)
-        np.testing.assert_allclose(corrected, obs[arm+"_ratio"], atol=0, rtol=1e-8)
+        coefficient = np.exp(arms[arm]["log_total_coefficient_at_nodes"])
+        np.testing.assert_allclose(dense[key][rows]*coefficient, evaluated[key], atol=0, rtol=1e-8)
+        np.testing.assert_allclose(fitted_source[key][rows]*coefficient, obs[arm+"_ratio"],
+                                   atol=0, rtol=1e-8)

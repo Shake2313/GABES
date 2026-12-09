@@ -8,27 +8,22 @@ a SINGLE Raman branch and the deepest squeezing is taken:
     ξ(Δ, T) = min over δ of S_dB on the (−) branch.
 Everything except Δ and T is held at the Sim et al. reference operating point.
 
-FIDELITY (default: ultra -- the full model)
-  --fidelity {legacy,balanced,fine,ultra}. `ultra` runs the complete propagation
-  physics that compute_spectrum can model: self-consistent Δk_z phase mismatch
-  (3 iterations), 64-segment propagation with dynamic per-segment pump depletion,
-  in-cell propagation loss + technical-noise channels, Gaussian beam-overlap, and
-  the 24-level Zeeman CG correction. `legacy` is the ideal lossless model (fast,
-  good for a quick map); `balanced`/`fine` are intermediate.
+MODEL: the engine's only seeded model (compute_spectrum): vacuum plus
+  pump-index phase mismatch, 64-segment propagation with dynamic per-segment
+  pump depletion, in-cell propagation loss + technical-noise channels, Gaussian
+  beam-overlap. The frozen-pump `legacy`/`balanced`/`fine` paths with a post-hoc
+  Manley-Rowe cap were retired on 2026-12-08; `--fidelity ultra` is kept as the
+  only choice for command-line compatibility.
 
-WHAT 'THE FLOOR' MEANS AT EACH FIDELITY (why the target is generalized)
-  - legacy: ξ saturates at the detection floor 10log10(1−η) and the whole
-    high-gain region collapses onto it as a degenerate plateau -- "the maximum"
-    is a meaningless plateau-edge coordinate.
-  - ultra (any fidelity with in-cell loss): ξ no longer reaches the detection
-    floor -- in-cell loss raises the achievable floor to ~1−η·e^(−OD), which grows
-    with T (OD). ξ(T) therefore has a TRUE minimum (a real optimum operating
-    point): low T is gain-limited, high T is loss-limited.
-  So the target is generalized to the BEST ACHIEVABLE squeezing on the grid,
+WHAT 'THE FLOOR' MEANS (why the target is generalized)
+  In-cell loss keeps ξ above the detection floor 10log10(1−η): the achievable
+  floor is ~1−η·e^(−OD), which grows with T (OD). ξ(T) therefore has a TRUE
+  minimum (a real optimum operating point): low T is gain-limited, high T is
+  loss-limited. The target is the BEST ACHIEVABLE squeezing on the grid,
   ξ_opt = min over (Δ, T). The EFFICIENT FRONTIER is the lowest cell temperature
-  (lowest gain / OD) that comes within `eps` dB of ξ_opt. Under legacy ξ_opt ==
-  the detection floor, so this reduces to the original "reach the floor"
-  definition. That point is experimentally cheapest and most robust to the
+  (lowest gain / OD) that comes within `eps` dB of ξ_opt. In the lossless limit
+  ξ_opt is the detection floor, so this reduces to the original "reach the
+  floor" definition. That point is experimentally cheapest and most robust to the
   excess-noise channels that limit experiments (anti-squeezed sum-noise ∝ G,
   spontaneous Raman ∝ pump, collisional dephasing ∝ density). The detection floor
   10log10(1−η) is KEPT as a hard guardrail: no point may fall below it (ultra's
@@ -58,12 +53,11 @@ TWIN-BEAM VALIDITY GATE (GAP_MIN/GAP_MAX): the ideal noise S_ideal=(G_s-G_c)^2
 
 Usage:
     python scripts/scan_squeezing_frontier.py                    # ultra frontier
-    python scripts/scan_squeezing_frontier.py --fidelity legacy  # fast ideal map
     python scripts/scan_squeezing_frontier.py --loss 0           # lossless detect
     python scripts/scan_squeezing_frontier.py --metric gain
     python scripts/scan_squeezing_frontier.py --t-step 2.5       # finer min-T
-NOTE: an ultra scan over the full default grid is heavy (64 segments x 3 phase
-  iterations per point); use a coarser grid / fewer points while iterating.
+NOTE: a scan over the full default grid is heavy (64 dynamic-depletion
+  segments per point); use a coarser grid / fewer points while iterating.
 """
 import argparse
 import os
@@ -104,14 +98,10 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (  # noqa: E402
     CONVERGED_VELOCITY_GRID, velocity_measure,
 )
 
-# Fidelity label -> compute_spectrum kwargs. `legacy` passes nothing (defaults to
-# phase_detail=legacy). The others switch on the matching propagation refinements;
-# `ultra` is the full model (in-cell loss, segments, phase, Zeeman, overlap).
+# Fidelity label -> compute_spectrum kwargs. The engine has one seeded model
+# (dynamic depletion, Gaussian overlap, pump-index phase); `ultra` labels it.
 FIDELITY_KW = {
-    "legacy":   dict(phase_detail=fwm.PHASE_LEGACY),
-    "balanced": dict(phase_detail=fwm.PHASE_BALANCED, model_fidelity=fwm.FIDELITY_BALANCED),
-    "fine":     dict(phase_detail=fwm.PHASE_FINE,     model_fidelity=fwm.FIDELITY_BALANCED),
-    "ultra":    dict(phase_detail=fwm.PHASE_ULTRA,    model_fidelity=fwm.FIDELITY_ULTRA),
+    "ultra": dict(model_fidelity=fwm.FIDELITY_ULTRA),
 }
 
 
@@ -217,7 +207,7 @@ def squeezing_map(Gs, Gc, OD, eta, od_conj=None, pump_scatter=None, od_probe=Non
     to 1/(2G−1) in the lossless limit) so this script tracks the engine's
     squeezing formula rather than a private copy. In-cell transmission
     tau=e^(−OD) degrades S_ideal inside the cell, then detection η degrades it
-    again. OD=0 (legacy) reduces this exactly to `intensity_difference_
+    again. OD=0 reduces this exactly to `intensity_difference_
     squeezing_dB`.
 
     When `od_conj` is supplied (hardened model) the probe/conjugate arms carry
@@ -381,9 +371,8 @@ def _run_scan(args, run):
     print(f"detection floor 10log10(1-eta) = {det_floor:.4f} dB  (hard guardrail)")
     print(f"frontier: 'on frontier' = within eps={args.eps} dB of the BEST "
           f"achievable xi on the grid; cost metric = {args.metric}")
-    if args.fidelity != "legacy":
-        print("  NOTE: at this fidelity in-cell loss raises the achievable floor "
-              "above the detection floor -> xi has a true minimum (optimum T).")
+    print("  NOTE: in-cell loss raises the achievable floor "
+          "above the detection floor -> xi has a true minimum (optimum T).")
     print(f"grid: {D.size} OPD [{D[0]}..{D[-1]} GHz] x {T.size} T "
           f"[{T[0]}..{T[-1]} C] = {D.size*T.size} pts, "
           f"branch={args.branch}, coarse={args.coarse}, vstep={args.vstep}, "
@@ -469,8 +458,7 @@ def _run_scan(args, run):
           f"in-cell loss={1-np.exp(-OD[oiD,oiT]):.1%})")
     print(f"detection floor = {det_floor:.4f} dB; propagation penalty "
           f"(xi_opt - floor) = +{penalty:.4f} dB"
-          + ("  [legacy: ~0 expected]" if args.fidelity == "legacy" else
-             "  [in-cell loss cost at the optimum]"))
+          + "  [in-cell loss cost at the optimum]")
     if opt_at_edge:
         print("  WARNING: optimum sits on a grid boundary -- widen --t-max/"
               "--t-min/--opd-* to confirm it is the true (interior) optimum.")
@@ -484,7 +472,7 @@ def _run_scan(args, run):
         print(f"  Delta = {D[eiD]:+.2f} GHz, T = {T[ejT]:.0f} C, "
               f"delta = {Dlt[eiD,ejT]:.1f} MHz")
         print(f"  G_s = {gs_e:.3g}, G_c = {gc_e:.3g}, in-cell OD = {OD[eiD,ejT]:.3f} "
-              f"(loss {1-np.exp(-OD[eiD,ejT]):.1%}); legacy knee ref ~= {knee:.1f}")
+              f"(loss {1-np.exp(-OD[eiD,ejT]):.1%}); lossless knee ref ~= {knee:.1f}")
         print(f"  xi @ eta={eta:.4f} = {Xi[eiD,ejT]:.4f} dB  "
               f"(optimum {target:.4f}, gap +{gap:.4f}; detection floor {det_floor:.4f})")
         print(f"  xi @ eta=QE={eta_qe:.4f} (same point) = {Xi_qe[eiD,ejT]:.4f} dB  "
@@ -546,11 +534,6 @@ def _run_scan(args, run):
                    f"C) but the GRID OPTIMUM is on a boundary, so it may not be the "
                    f"true optimum. Widen --t-max/--t-min/--opd-* and rerun to "
                    f"confirm, then trust the frontier.")
-    elif args.fidelity == "legacy" and penalty > 0.5:
-        verdict = (f"INCOMPLETE (legacy) -- best xi {xi_opt:.2f} dB is {penalty:.2f} "
-                   f"dB short of the detection floor {det_floor:.2f}: the gain never "
-                   f"cleared the knee (G_s~={knee:.0f}) on this grid. Raise --t-max "
-                   f"or widen the OPD range.")
     else:
         verdict = (f"EFFICIENT -- best achievable xi = {xi_opt:.2f} dB "
                    f"(+{penalty:.2f} dB above the detection floor from in-cell loss) "

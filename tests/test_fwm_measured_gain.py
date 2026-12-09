@@ -156,7 +156,7 @@ def test_roundoff_allowance_is_not_a_physical_opd_acceptance_interval():
     assert not measured.context_eligibility(context, enabled=True)["eligible"]
 
 
-@pytest.mark.parametrize("flag", ("legacy_mean_field_fixture", "legacy_gain_calibration_fixture"))
+@pytest.mark.parametrize("flag", ("legacy_gain_calibration_fixture",))
 def test_current_profile_cannot_compose_with_historical_fixtures(flag):
     context = dict(measured.nominal_context(), **{flag: True})
     assert not measured.context_eligibility(context, enabled=True)["applied"]

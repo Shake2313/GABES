@@ -94,7 +94,7 @@ def test_serial_repropagation_matches_existing_dynamic_depletion_kernel(area):
     old_s, old_c, _, _ = fwm._ultra_segmented_gain(
         ss, sc, cs, cc, kp, kc, length, density, strength, dk,
         segment, spatial, pump, seed, conjugate_power_ratio=area)
-    expected = observables.pump_depletion_saturation(old_s, old_c*area, pump, seed)
+    expected = (old_s, old_c*area)
     actual_s, actual_c, clipped = correction.propagate(
         _add_vacuum(atomic, dk), length, segment*spatial, pump, seed, area)
     np.testing.assert_allclose(actual_s, expected[0], rtol=3e-13, atol=1e-14)
@@ -108,8 +108,7 @@ def test_linear_repropagation_matches_independent_exponential_and_existing_kerne
     transfer = np.stack([expm(m*length) for m in matrix])
     native = observables.matrix_exp_2x2(matrix, length)
     np.testing.assert_allclose(native, transfer, rtol=3e-14, atol=1e-14)
-    expected = observables.pump_depletion_saturation(
-        abs(transfer[:, 0, 0])**2, abs(transfer[:, 1, 0])**2, pump, seed)
+    expected = (abs(transfer[:, 0, 0])**2, abs(transfer[:, 1, 0])**2)
     actual_s, actual_c, _ = correction.propagate(matrix, length, np.ones(7), pump, seed,
                                                dynamic_depletion=False)
     np.testing.assert_allclose(actual_s, expected[0], rtol=3e-13, atol=1e-14)
@@ -189,18 +188,18 @@ def test_zero_pump_forces_identity_scales_and_passive_gains(raw, fixed_profile):
     np.testing.assert_array_equal(result["G_c"], np.zeros(3))
 
 
-def test_extreme_scales_are_clipped_and_repropagation_obeys_generated_energy_budget(raw, fixed_profile):
+def test_extreme_scales_are_clipped_and_repropagation_stays_finite(raw, fixed_profile):
     fixed_profile["coefficients"] = [1e8, 0., 0., 1e8]
     result = correction.calibrate_spectrum(raw, enabled=True)
     assert result["offdiagonal_scale"] == pytest.approx(20.)
     assert result["diagonal_susceptibility_scale"] == pytest.approx(20.)
-    budget = raw["input_pump_power_W"] / raw["input_seed_power_W"]
-    assert np.all(np.maximum(result["G_s"]-1., 0.)+result["G_c"] <= budget*(1+1e-14))
+    # The post-hoc Manley-Rowe cap that bounded these gains was retired on
+    # 2026-12-08; dynamic depletion scales only the pump-driven coupling.
+    assert np.all(np.isfinite(result["G_s"])) and np.all(np.isfinite(result["G_c"]))
     high = np.array([[[1e6, 5e4], [5e4, 1e6]]], complex)
     gs, gc, clipped = correction.propagate(high, 1., np.ones(8), 1., 1e-6)
     assert np.all(np.isfinite(gs)) and np.all(np.isfinite(gc))
     assert np.all(clipped)
-    assert np.all(np.maximum(gs-1., 0.)+gc <= 1e6*(1+1e-14))
 
 
 def test_same_delta_outside_training_domain_stays_applied_and_geometry_is_retained(raw, fixed_profile):
@@ -219,7 +218,7 @@ def test_same_delta_outside_training_domain_stays_applied_and_geometry_is_retain
 def test_legacy_fixture_and_noise_metadata_do_not_select_or_fit_chi_correction(raw, fixed_profile):
     actual = correction.evaluate(raw, [0.])
     modified = dict(raw, legacy_gain_calibration_fixture=True,
-                    gain_closure_enabled=True, legacy_mean_field_fixture=True,
+                    gain_closure_enabled=True,
                     seed_classical_noise_a=1e9, detector_quantum_efficiency=.01,
                     gain_closure={"applied": True, "coupling_multiplier": 999.})
     other = correction.evaluate(modified, [0.])

@@ -36,7 +36,7 @@ def spectrum(cross):
         floquet_convergence=dict(status="CONVERGED"),
         stark_recompute_context=dict(D_GHz=.9, P_pump=.3, P_probe=8e-6,
             w_pump=530e-6, w_probe=330e-6, scan_min=-.03, scan_max=.03,
-            phase_detail="Ultra", branch=-1))
+            branch=-1))
 
 
 def test_recomputation_uses_all_original_inputs_and_is_cached_without_mutating_raw(record, monkeypatch):
