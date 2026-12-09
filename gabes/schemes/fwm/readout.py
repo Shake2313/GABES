@@ -277,7 +277,8 @@ def _merge_focused_readout_rows(raw, additions):
         "polarization_penalty", "zeeman_participation_penalty") if key in raw}
     source["probe_axis_GHz"] = axis[order]
     for key in ("G_s", "G_c", "G_s_smallsignal", "G_c_smallsignal", "gain_referred_noise_dB",
-                "T_canonical_small_signal", "conjugate_photon_flux_gain_smallsignal",
+                "gain_referred_noise_status", "T_canonical_small_signal",
+                "conjugate_photon_flux_gain_smallsignal",
                 "photon_flux_gap_smallsignal", "commutator_defect_max_smallsignal",
                 "omega_probe_rad_s", "omega_conjugate_rad_s", "delta_k_z", "delta_k_z_vacuum"):
         if raw.get(key) is not None:

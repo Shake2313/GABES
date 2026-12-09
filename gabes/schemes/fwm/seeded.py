@@ -659,6 +659,7 @@ def compute_spectrum(D_GHz, *,
         "displayed": (G_s, G_c),
     }
     hardened_noise = None
+    dc_readout = None
     pump_scatter_kappa_used = HARDENED_PUMP_SCATTER_KAPPA
     if excess_noise_model is False:
         # The diagonal Maxwell drift already contains the arm attenuation.
@@ -685,10 +686,14 @@ def compute_spectrum(D_GHz, *,
         # post-source efficiencies would count absorption already present in
         # the diagonal Maxwell drift a second time.  Atomic vacuum/excess
         # noise needs the future distributed covariance solve instead.
-        eta_s_arm = eta
-        eta_c_arm = eta
-        gain_referred_noise_db = seeded_balanced_gain_noise_dB(
-            G_s, G_c, eta_s_arm, eta_c_arm, seed_excess_noise=pump_scatter)
+        # The collected gains use the same input probe power reference. The
+        # raw optical output cannot exceed the incident probe plus pump power.
+        allowance = 1.0 + float(P_pump) / float(P_probe) if P_probe > 0 else 0.0
+        within_power_budget = (G_s <= allowance) & (G_c <= allowance - G_s)
+        dc_readout = observables.seeded_dc_readout(
+            G_s, G_c, eta, eta, reference_excess_noise=pump_scatter,
+            upstream_valid=within_power_budget)
+        gain_referred_noise_db = dc_readout.readout_db
         hardened_noise = {
             "kappa": float(kappa),
             "pump_scatter_noise": float(pump_scatter),
@@ -908,6 +913,9 @@ def compute_spectrum(D_GHz, *,
     spectrum["measured_gain_reference"] = fwm._measured_gain_reference_readout(
         spectrum, enabled=measured_gain_calibration,
         seed_input_assumption=seed_input_assumption)
+    if dc_readout is not None:
+        spectrum["gain_referred_noise_status"] = dc_readout.status
+        spectrum["legacy_gain_diagnostic"]["unmasked_noise_dB"] = dc_readout.diagnostic_db
     return spectrum
 
 
@@ -947,6 +955,15 @@ def operating_point(spectrum, delta_mhz, branch=-1):
         "physical_squeezing_dB": None,
         "S_dB": diagnostic_value,  # compatibility alias; not physical squeezing
     }
+    if (noise_status := spectrum.get("gain_referred_noise_status")) is not None:
+        status = "OUTSIDE_SCAN"
+        if available:
+            right = int(np.searchsorted(axis, probe_GHz))
+            scan_status = np.asarray(noise_status)[segment]
+            status = scan_status[right]
+            if probe_GHz != axis[right] and scan_status[right - 1] != status:
+                status = "UNAVAILABLE_INTERPOLATION"
+        out["gain_referred_noise_status"] = status
     for source, target in (
         ("G_s_smallsignal", "G_s_smallsignal"),
         ("G_c_smallsignal", "G_c_smallsignal"),

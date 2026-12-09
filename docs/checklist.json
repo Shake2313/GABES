@@ -1,4 +1,13 @@
 {
+  "_fwm_seeded_dc_readout_2026_12_09": {
+    "decision_date": "2026-12-09",
+    "provenance": "User selected \"통합 승인\" in Claude; hub 20261209-1429_claude-to-codex_user-decisions-dc-readout-and-commits.md.",
+    "decision": "Apply stable SQL normalization to the seeded effective DC FWM readout. Keep undefined SQL unavailable, preserve upstream rejection and the F5 floor and gap checks, and keep propagation and the covariance model unchanged.",
+    "status": "done",
+    "implementation": "⟦AI⟧ Only positive detected arms yield a finite DC-balanced readout. Power-ineligible rows keep separate arithmetic diagnostics and an explicit status. F5 evaluates the arithmetic and power guards independently. Historical and noise-model-off replay retain their previous calculation.",
+    "validation": "⟦AI⟧ 229 focused tests passed. Full F5 replay (1,254 cells): 0 detection floor violations, 346 cells with at least one overbudget detuning, verdict FAIL. The eight original detunings remain individually rejected with the same gains. The 1,060 common trusted cells match within 1.07e-14 dB.",
+    "evidence": "GABES-archive 07d8f7b0cdf7bfbba5fd021492698d1e949d415f analysis/fwm_lane_f_b_2026_12_09/readout/validation-01/report.json"
+  },
   "_rydberg_lane_r_provenance_2026_12_09": {
     "decision_date": "2026-12-09",
     "provenance": "User selected \"승인\" in the Claude chat, relayed in hub memo 20261209-1333_claude-to-codex_user-decisions-lane-f-b-and-lane-r.md. The user then asked the Codex Rydberg chat to proceed with that approval.",

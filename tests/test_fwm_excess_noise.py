@@ -318,3 +318,59 @@ def test_gain_dependent_noise_has_finite_optimum_and_recrosses_sql(eta):
     assert noise_db[4] < 0.0
     assert noise_db[5] == pytest.approx(0.0, abs=1e-14)
     assert noise_db[6] > 0.0
+
+
+def test_seeded_dc_normalizes_positive_shot_noise_below_the_legacy_floor():
+    gains = [1e-20, np.nextafter(0.0, 1.0)]
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        result = observables.seeded_dc_readout(
+            gains, gains, 0.25, 0.25, reference_excess_noise=0.1)
+
+    # Equal arms reach 1 - eta in this closure. Both means are positive,
+    # even though multiplying the smaller gain by eta underflows to zero.
+    np.testing.assert_allclose(result.readout_db, 10*np.log10(0.85), atol=1e-14, rtol=0)
+    np.testing.assert_array_equal(result.available, [True, True])
+
+
+def test_seeded_dc_distinguishes_undefined_sql_from_upstream_rejection():
+    result = observables.seeded_dc_readout(
+        [2.0, 2.0, 2.0, 0.0], [1.0, 0.0, 1.0, 1.0], 0.8, 0.8,
+        upstream_valid=[True, True, False, False])
+
+    np.testing.assert_array_equal(result.status, [
+        "AVAILABLE_EFFECTIVE_ONLY", "UNAVAILABLE_DC_SQL",
+        "UPSTREAM_REJECTED", "UPSTREAM_REJECTED"])
+    np.testing.assert_array_equal(result.available, [True, False, False, False])
+    assert np.isnan(result.readout_db[1:]).all()
+    assert np.isnan(result.diagnostic_db[[1, 3]]).all()
+    assert result.diagnostic_db[2] == result.readout_db[0]
+
+
+def test_hardened_seeded_spectrum_marks_unavailable_noise_without_changing_gains(monkeypatch):
+    from gabes.schemes.fwm import seeded
+
+    def propagation(chi_ss, *args, conjugate_power_ratio):
+        n = len(chi_ss)
+        G_c = np.ones(n)
+        G_c[-2:] = [0.0, 1e8]
+        return np.full(n, 2.0), G_c / conjugate_power_ratio, None, np.zeros(n)
+
+    monkeypatch.setattr(seeded, "_ultra_segmented_gain", propagation)
+    center = fwm.branch_center_GHz(0.9, -1)
+    raw = fwm.compute_spectrum(
+        0.9, coarse_points=3, fine_points=0, scan_min=center-0.005,
+        scan_max=center+0.005, velocity_step=200.0, velocity_cutoff=0.1)
+
+    np.testing.assert_array_equal(raw["G_c"][-2:], [0.0, 1e8])
+    np.testing.assert_array_equal(raw["gain_referred_noise_status"][-2:], [
+        "UNAVAILABLE_DC_SQL", "UPSTREAM_REJECTED"])
+    assert np.isfinite(raw["gain_referred_noise_dB"][0])
+    assert np.isnan(raw["gain_referred_noise_dB"][-2:]).all()
+    assert np.isnan(raw["S_dB"][-2:]).all()
+    diagnostic = raw["legacy_gain_diagnostic"]["unmasked_noise_dB"]
+    assert np.isnan(diagnostic[-2]) and np.isfinite(diagnostic[-1])
+
+    exact_detuning = (raw["probe_axis_GHz"][-1] - center) * 1e3
+    rejected = fwm.operating_point(raw, exact_detuning)
+    assert rejected["gain_referred_noise_status"] == "UPSTREAM_REJECTED"
+    assert np.isnan(rejected["gain_referred_noise_dB"])

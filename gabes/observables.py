@@ -860,6 +860,79 @@ def _effective_balanced_moments(G_s, G_c, eta_s, eta_c, reference_weight, source
                            COVARIANCE_EFFECTIVE, bright_seed_limit=True)
 
 
+@dataclass(frozen=True)
+class SeededDCReadout:
+    diagnostic_db: np.ndarray
+    readout_db: np.ndarray
+    available: np.ndarray
+    status: np.ndarray
+
+
+def _seeded_poisson_correlation(gs, gc):
+    """Compute the clipped Poisson-arm correlation without huge products."""
+    scale = np.maximum(gs, gc)
+    root_ratio = np.sqrt(np.minimum(gs, gc)) / np.sqrt(scale)
+    # At a normalized gap >= sqrt(2) the nonnegative covariance is zero.
+    # Calculate the gain difference first so a small, resolved gap stays resolved.
+    gap = np.minimum(np.abs(gs - gc) / np.sqrt(scale), np.sqrt(2.0))
+    covariance_over_scale = np.clip(0.5 * (1.0 + root_ratio**2 - gap**2), 0.0, root_ratio)
+    return covariance_over_scale / root_ratio
+
+
+def seeded_dc_readout(G_s, G_c, eta_s, eta_c, *, reference_excess_noise=0.0,
+                      upstream_valid=True):
+    """Return an effective DC-balanced noise readout and a separate diagnostic.
+
+    The effective source is the existing bright-seed Poisson-arm closure with
+    inferred nonnegative covariance. This function accepts already-propagated
+    power gains, external efficiencies, and additive PSD in detected SQL units.
+    It covers neither measured/microscopic source covariance nor other weights.
+
+    Positive means are evaluated even if the raw weighted SQL would underflow.
+    A zero arm has no defined finite DC-balanced normalized observable here.
+    `upstream_valid` is independent of noise arithmetic and defaults to true
+    for already-qualified inputs. Supply the appropriate energy/eligibility
+    mask when evaluating raw propagation output. A rejected row keeps the
+    arithmetic diagnostic, with NaN in the reported readout.
+    """
+    physical = np.asarray(upstream_valid)
+    if physical.dtype.kind != "b":
+        raise TypeError("upstream_valid must be a boolean mask")
+    gs, gc, es, ec, extra, physical = np.broadcast_arrays(
+        np.asarray(G_s, dtype=float), np.asarray(G_c, dtype=float),
+        np.asarray(eta_s, dtype=float), np.asarray(eta_c, dtype=float),
+        np.asarray(reference_excess_noise, dtype=float), physical,
+    )
+    valid_input = (np.isfinite(gs) & np.isfinite(gc) & (gs >= 0.0) & (gc >= 0.0)
+                   & np.isfinite(es) & np.isfinite(ec) & (es >= 0.0) & (es <= 1.0)
+                   & (ec >= 0.0) & (ec <= 1.0) & np.isfinite(extra) & (extra >= 0.0))
+    balanced = valid_input & (gs > 0.0) & (gc > 0.0) & (es > 0.0) & (ec > 0.0)
+    root_eta_s, root_eta_c = np.sqrt(es[balanced]), np.sqrt(ec[balanced])
+    root_ms = root_eta_s * np.sqrt(gs[balanced])
+    root_mc = root_eta_c * np.sqrt(gc[balanced])
+    t = np.minimum(root_ms, root_mc) / np.maximum(root_ms, root_mc)
+    source_rho = _seeded_poisson_correlation(gs[balanced], gc[balanced])
+    detection_rho = root_eta_s * root_eta_c
+    rho = detection_rho * source_rho
+    # With DC weight w=m_s/m_c, S=1-rho*2*t/(1+t^2). The equivalent
+    # positive sum avoids a cancellation when the arms and rho approach one.
+    eta_s_valid, eta_c_valid = es[balanced], ec[balanced]
+    detection_deficit = (
+        (1.0 - eta_s_valid) + eta_s_valid * (1.0 - eta_c_valid)
+    ) / (1.0 + detection_rho)
+    ratio = (detection_deficit + detection_rho * (1.0 - source_rho)
+             + rho * (1.0 - t)**2 / (1.0 + t**2))
+    diagnostic = np.full(gs.shape, np.nan)
+    diagnostic[balanced] = 10.0 * np.log10(np.maximum(ratio + extra[balanced], 1e-30))
+
+    available = balanced & physical
+    status = np.full(gs.shape, "INVALID_INPUT", dtype="<U32")
+    status[valid_input & ~balanced] = "UNAVAILABLE_DC_SQL"
+    status[valid_input & ~physical] = "UPSTREAM_REJECTED"
+    status[available] = "AVAILABLE_EFFECTIVE_ONLY"
+    return SeededDCReadout(diagnostic, np.where(available, diagnostic, np.nan), available, status)
+
+
 def balanced_twin_beam_squeezing_dB(
         G_s, G_c, eta_s=1.0, eta_c=1.0, *, reference_weight=1.0,
         source_noise=None, covariance=None,
