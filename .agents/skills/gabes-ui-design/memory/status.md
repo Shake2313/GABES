@@ -12,6 +12,7 @@ and one line under "Recent work". Open work itself is tracked in
 - Comparison and shared exploration are applied to Lambda, Rydberg, Magneto and
   PSR (G05-G08). The shared Atom popover is applied to 6 schemes (D18).
 - OD/SAS spectrum and measured-CSV fitting are on one screen (D20 revision).
+  Three- and four-channel scope imports share the channel detector and fit solver used by AutoOD.
 - Information hierarchy R1-R6 (D22) is applied to the shared components and to
   Rydberg. Stage 4 audit: `post_anti_slop`.
   - Still to do: OD/SAS `model_compare` R4, after the OD lane releases those
@@ -31,6 +32,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-09 · ⟦AI⟧ OD/SAS scope imports show detected and manual channels and offer AutoOD fit models.
 - 2026-12-08 · FWM and SABES use the Fast default with the solver tier control removed (D25).
 - 2026-12-08 · PSR propagated RF defaults to Maxwell thermal (D24).
 - 2026-12-01 · Design hub moved into this skill; `docs/ui_redesign/` and
@@ -45,4 +47,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-11-25 · Precise fitting window: spectrum left, alignment sliders and
   numbers right.
 - 2026-11-24 · Measured-CSV fitting merged into the OD/SAS spectrum screen.
-- 2026-11-24 · Information hierarchy audit stage 1 (`pre_anti_slop`).

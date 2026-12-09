@@ -1,4 +1,4 @@
-"""Select a detector from a three-channel, time-domain oscilloscope export."""
+"""Select a detector from a three- or four-channel oscilloscope export."""
 
 import csv
 from dataclasses import dataclass, field
@@ -68,20 +68,21 @@ def _channel_previews(signals):
 
 def select_scope_input(header, text, payload, channel=None, source_id=None, *, max_scope_rows=MAX_CSV_ROWS):
     """Return selected samples and provenance, or None for other CSV layouts."""
-    header = list(header)
-    while len(header) > 4 and not header[-1]:
-        header.pop()
-    if len(header) != 4:
+    reader = csv.reader(io.StringIO(text, newline=""))
+    next(reader, None)
+    first = next(reader, [])
+    width = max(len(header), len(first))
+    while width and not any(row[width - 1].strip() for row in (header, first) if len(row) >= width):
+        width -= 1
+    if width not in (4, 5):
         return None
+    header = [header[i].strip() if i < len(header) else "" for i in range(width)]
     time_columns = [i for i, label in enumerate(header)
                     if _TIME.fullmatch(re.sub(r"[\s_()/\[\]-]", "", label))]
     if len(time_columns) != 1:
         return None
     time_col, = time_columns
-    columns = [i for i in range(4) if i != time_col]
-    reader = csv.reader(io.StringIO(text, newline=""))
-    next(reader, None)
-    first = next(reader, [])
+    columns = [i for i in range(width) if i != time_col]
     for i in columns:
         # Some scopes put voltage units in a second row, others in the label.
         name = re.split(r"[\[(]", header[i], maxsplit=1)[0].strip()
@@ -116,9 +117,9 @@ def select_scope_input(header, text, payload, channel=None, source_id=None, *, m
         try:
             od = names.index(channel) if isinstance(channel, str) else operator.index(channel)
         except (TypeError, ValueError):
-            raise ValueError("Select one of the three scope channels.") from None
+            raise ValueError(f"Select one of the {len(names)} scope channels.") from None
         if isinstance(channel, (bool, np.bool_)) or not 0 <= od < len(names):
-            raise ValueError("Select one of the three scope channels.")
+            raise ValueError(f"Select one of the {len(names)} scope channels.")
         sas = trigger = None
         selected = slice(0, len(signals))
     else:

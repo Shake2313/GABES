@@ -663,20 +663,22 @@ streamlit run streamlit_app.py</pre>
   <p><b>Absorption spectroscopy → Fit OD Data → Open CSV...</b>에서 측정 CSV(최대 10 MiB)나 Standard·Origin 비교 파일(최대 16 MiB)을 엽니다.
     파일을 연 동안 펌프를 끈 조건으로 계산합니다. 전체 스펙트럼과 그 아래 투과율·광학 깊이 확대 그래프에서 같은 주파수 구간을 확인합니다.</p>
   <ol class="body">
-    <li><b>검출기 채널 확인.</b> 3채널 오실로스코프 파일을 열면 각 파형에서 트리거, SAS, 프로브 투과 신호를 찾아
-      트리거 구간의 중앙부를 선택합니다. <b>OD Channel...</b>에서 세 파형과 OD 채널을 확인하세요.
-      판별이 모호하면 <b>OD signal channel</b>에서 프로브 투과 신호를 고릅니다.
+    <li><b>검출기 채널 확인.</b> 3·4채널 오실로스코프 파일을 열면 각 파형에서 트리거, SAS, 프로브 투과 신호를 찾아
+      자동 판정한 OD 스캔 구간을 표시합니다. <b>OD Channel...</b>에서 전체 채널의 파형과 선택된 OD 채널을 확인하세요.
+      판별이 모호하면 <b>OD signal channel</b>에서 프로브 투과 신호를 고르고 <b>Use channel</b>을 누릅니다.
       수동 선택은 해당 채널의 전체 기록을 사용합니다. 같은 시각으로 기록된 표본도 취득 순서대로 보존됩니다.</li>
     <li><b>주파수 범위 맞추기.</b> 일반 측정 파일은 임의 단위의 X축과 상대 신호로 엽니다. 비교 파일에 기록된 단위와 보정은 복원합니다.
-      <b>Fast fitting</b>를 눌러 측정선과 이론선의 모양을 맞춥니다. 비슷한 후보가 여럿이면 현재 정렬에 가장 가까운 위치를 고릅니다.
+      Rb 오실로스코프 파일의 <b>Fit model</b>에서 <b>AutoOD fixed transit</b> 또는 <b>AutoOD beam transit</b>를 선택하면 AutoOD와 같은 피팅 모델을 사용합니다.
+      <b>Fast fitting</b>을 눌러 측정선과 이론선의 모양을 맞춥니다. 비슷한 후보가 여럿이면 현재 정렬에 가장 가까운 위치를 고릅니다.
       필요에 따라 <b>Automatic noise correction</b>과 <b>Invert X-axis</b>를 조정합니다. <b>Back to initial</b>은 파일을 처음 열었을 때의 정렬을 복원합니다.</li>
     <li><b>측정 구간 피팅.</b> <b>Precise fitting</b> 창 오른쪽에서 전이선과 전이군(또는 전체 스펙트럼)을 고릅니다.
       그래프를 드래그하거나 <b>Measured samples (sorted by X)</b>에서 서로 다른 X값을 12개 이상 선택하세요.
       창 안의 <b>Fast fitting</b>으로 선택한 구간의 선모양을 맞춰 정밀 피팅의 시작값을 정할 수 있습니다. 왼쪽 그래프를 보면서 <b>Experimental trace alignment</b>의 슬라이더로 X·Y 배율과 이동량을 조정하거나 옆 칸에 수치를 입력하세요.
       절대 투과율 파일은 Y 배율 1, Y 이동 0을 유지합니다. 온도 등을 함께 추정하려면 <b>Fit condition</b>에서 해당 변수를 선택하고 기준값과 허용 편차(±)를 입력합니다.
       빔 크기는 세기가 중심값의 1/e²인 지점 사이의 지름입니다. <b>Apply alignment</b>는 수동 정렬을,
-      <b>Apply alignment and conditions</b>는 수정한 조건까지 주 화면에 적용합니다. <b>Close</b>는 아직 적용하지 않은 조정을 취소합니다.
-      <b>Preview profile fit</b>에서 곡선과 잔차를 확인한 뒤 <b>Apply profile fit</b>을 누르면 정렬과 선택한 조건이 반영됩니다.
+      <b>Apply alignment and conditions</b>는 수정한 조건까지 주 화면에 적용합니다. <b>Cancel</b>은 아직 적용하지 않은 조정을 취소합니다.
+      AutoOD 모델의 <b>Fit and apply</b>는 식별 가능한 결과를 즉시 반영합니다.
+      GABES 기본 모델의 <b>Preview profile fit</b>에서 곡선과 잔차를 확인한 뒤 <b>Apply profile fit</b>을 누르면 정렬과 선택한 조건이 반영됩니다.
       선택한 구간이 직선에 가까워 상대 신호의 기울기만으로 주파수 배율을 정할 수 없다면, 흡수선의 굽은 부분까지 포함해 다시 피팅하세요.</li>
   </ol>
   <p>교정 전 검출기 전압을 피팅하면 모델에 맞춰 상대 신호의 이득과 오프셋도 추정합니다.
