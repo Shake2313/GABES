@@ -152,8 +152,8 @@ def best_squeezing(D_GHz, T_K, ref, window, coarse, vstep, vcut, branch, fid_kw,
 
     Returns the gains, the in-cell propagation OD and the δ at the deepest point.
     The argmin is restricted to δ points passing the [GAP_MIN, GAP_MAX] twin-beam
-    validity gate (`gap_bad=True` if none in the window pass). The engine's
-    gain-referred noise is evaluated at the configured detection efficiency.
+    validity gate and available readouts. The live scan checks the detection
+    floor and power rejections independently of the selected readout.
     Historical replay captures the selected point for the original loss remap.
     """
     center = fwm.branch_center_GHz(D_GHz, branch)
@@ -171,13 +171,32 @@ def best_squeezing(D_GHz, T_K, ref, window, coarse, vstep, vcut, branch, fid_kw,
             velocity_step=vstep, velocity_cutoff=vcut, branch=branch,
             excess_noise_model=excess_noise, **fid_kw, **solver)
     Gs, Gc, S = spec["G_s"], spec["G_c"], spec["gain_referred_noise_dB"]
-    gap = Gs - Gc
-    valid = np.isfinite(S) & (gap >= GAP_MIN) & (gap <= GAP_MAX)
-    gap_bad = not bool(valid.any())
-    S_search = S if gap_bad else np.where(valid, S, np.inf)
-    i = int(np.nanargmin(S_search))                # deepest TRUSTWORTHY squeezing
-    n = Gs.size
     hn = spec.get("hardened_noise") or {}
+    scatter = hn.get("pump_scatter_noise", 0.0)
+    status = spec.get("gain_referred_noise_status")
+    rejected = np.zeros_like(S, dtype=bool)
+    diagnostic = S
+    if status is not None:
+        if historical_replay:
+            # Keep the legacy selection as well as the legacy loss remap.
+            S = fwm.seeded_balanced_gain_noise_dB(
+                Gs, Gc, spec["eta"], spec["eta"], seed_excess_noise=scatter)
+            diagnostic = S
+        else:
+            rejected = status == "UPSTREAM_REJECTED"
+            diagnostic = spec["legacy_gain_diagnostic"]["unmasked_noise_dB"]
+    gap = Gs - Gc
+    valid = np.isfinite(S) & (gap >= GAP_MIN) & (gap <= GAP_MAX) & ~rejected
+    gap_bad = not bool(valid.any())
+    finite_diagnostic = np.isfinite(diagnostic)
+    if not gap_bad:
+        i = int(np.argmin(np.where(valid, S, np.inf)))
+    elif finite_diagnostic.any():
+        i = int(np.argmin(np.where(finite_diagnostic, diagnostic, np.inf)))
+    else:
+        # Record a coordinate without assigning an optimum to an unavailable scan.
+        i = int(np.argmin(np.abs(spec["probe_axis_GHz"] - center)))
+    n = Gs.size
     od_conj_arr = hn.get("od_conj_arr")
     od_conj_i = float(od_conj_arr[i]) if od_conj_arr is not None else 0.0
     od_probe_arr = hn.get("od_probe_lin_arr")
@@ -185,14 +204,21 @@ def best_squeezing(D_GHz, T_K, ref, window, coarse, vstep, vcut, branch, fid_kw,
     result = dict(G_s=float(Gs[i]), G_c=float(Gc[i]), gap=float(gap[i]),
                   seg_od=float(spec.get("segment_absorption_od", 0.0) or 0.0),
                   od_conj=od_conj_i, od_probe=od_probe_i,
-                  pump_scatter=float(hn.get("pump_scatter_noise", 0.0)),
+                  pump_scatter=float(scatter),
                   delta_mhz=float((spec["probe_axis_GHz"][i] - center) * 1e3),
                   at_edge=bool(i <= 1 or i >= n - 2), gap_bad=gap_bad)
     if not historical_replay:
         result["gain_noise_db"] = float(S[i])
+        if status is None:
+            result["floor_check_db"] = float(S[i])
+        else:
+            result["floor_check_db"] = (float(diagnostic[finite_diagnostic].min())
+                                        if finite_diagnostic.any() else float("nan"))
+        result["power_rejected"] = bool(rejected.any())
         if hn:
-            qe_noise = fwm.seeded_balanced_gain_noise_dB(
-                Gs[i], Gc[i], qe, qe, seed_excess_noise=result["pump_scatter"])
+            qe_noise = observables.seeded_dc_readout(
+                Gs[i], Gc[i], qe, qe, reference_excess_noise=scatter,
+                upstream_valid=not rejected[i]).readout_db
         else:
             qe_noise = observables.gain_referred_noise_dB(Gs[i], Gc[i], qe)
         result["gain_noise_qe_db"] = float(qe_noise)
@@ -381,6 +407,8 @@ def _run_scan(args, run):
     nD, nT = D.size, T.size
     Xi = np.full((nD, nT), np.nan)
     Xi_qe = np.full((nD, nT), np.nan)
+    FloorCheck = np.full((nD, nT), np.nan)
+    PowerRejected = np.zeros((nD, nT), dtype=bool)
     Gs = np.full((nD, nT), np.nan)
     Gc = np.full((nD, nT), np.nan)
     Gap = np.full((nD, nT), np.nan)
@@ -411,6 +439,8 @@ def _run_scan(args, run):
             if not args.historical_replay:
                 Xi[iD, iT] = r["gain_noise_db"]
                 Xi_qe[iD, iT] = r["gain_noise_qe_db"]
+                FloorCheck[iD, iT] = r["floor_check_db"]
+                PowerRejected[iD, iT] = r["power_rejected"]
             OD[iD, iT] = r["seg_od"]
             OdConj[iD, iT] = r.get("od_conj", 0.0)
             OdProbe[iD, iT] = r.get("od_probe", 0.0)
@@ -428,7 +458,9 @@ def _run_scan(args, run):
         remap = dict(od_conj=OdConj, od_probe=OdProbe, pump_scatter=PumpScatter) if hardened else {}
         Xi = squeezing_map(Gs, Gc, OD, eta, **remap)
         Xi_qe = squeezing_map(Gs, Gc, OD, eta_qe, **remap)
-    n_below = int(np.sum(Xi[np.isfinite(Xi)] < det_floor - 1e-6))
+        FloorCheck = Xi
+    n_below = int(np.sum(FloorCheck[np.isfinite(FloorCheck)] < det_floor - 1e-6))
+    n_power_rejected = int(PowerRejected.sum())
     Untrusted = Edge | GapBad
 
     # Best achievable squeezing on the grid = the generalized "floor" target.
@@ -436,10 +468,13 @@ def _run_scan(args, run):
     # falls back to the raw (untrustworthy) argmin, which must not anchor xi_opt.
     Xi_trusted = np.where(Untrusted, np.nan, Xi)
     if not np.any(np.isfinite(Xi_trusted)):
+        if n_below or n_power_rejected:
+            raise SystemExit(
+                f"FAIL -- no trustworthy readout, {n_below} grid cells below the "
+                f"detection floor, {n_power_rejected} with power-rejected detunings.")
         raise SystemExit(
-            "No grid point passed the twin-beam validity gate "
-            f"(GAP_MIN={GAP_MIN}, GAP_MAX={GAP_MAX}) or the delta-edge check -- "
-            "widen --window / the (Delta, T) range and rerun.")
+            "No grid point has an available readout passing the twin-beam validity gate "
+            f"(GAP_MIN={GAP_MIN}, GAP_MAX={GAP_MAX}) and delta-edge check.")
     oFlat = int(np.nanargmin(Xi_trusted))
     oiD, oiT = np.unravel_index(oFlat, Xi.shape)
     xi_opt = float(Xi[oiD, oiT])
@@ -513,6 +548,8 @@ def _run_scan(args, run):
     # ---- theory-check guardrail ----------------------------------------------
     print("\n----------------  THEORY CHECK (guardrail)  ----------------")
     print(f"points below the detection floor (must be 0): {n_below}")
+    if not args.historical_replay:
+        print(f"grid cells with power-rejected detunings (must be 0): {n_power_rejected}")
     print(f"points within 0.01 dB of the optimum: {n_at_opt}/{Xi.size}")
     print(f"points failing the twin-beam gap gate (G_s-G_c outside "
           f"[{GAP_MIN},{GAP_MAX}] everywhere in the delta window): {n_gap_bad} "
@@ -525,6 +562,9 @@ def _run_scan(args, run):
         verdict = ("FAIL -- points fall BELOW the detection floor, which is "
                    "physically impossible (S = eta*S_cell+(1-eta) >= 1-eta). This "
                    "indicates a coding/numerical error; inspect those points.")
+    elif n_power_rejected:
+        verdict = ("FAIL -- raw optical gains exceeded the pump-plus-seed power budget; "
+                   "rejected detunings are excluded from the frontier.")
     elif eiD < 0:
         verdict = ("INCOMPLETE -- the optimum is reached only at delta-window-edge-"
                    "limited or twin-beam-gap-invalid points (untrustworthy gains). "
@@ -546,6 +586,8 @@ def _run_scan(args, run):
     sys.stdout.flush()
 
     snapshot = run.path("squeezing_frontier.npz")
+    live_checks = ({} if args.historical_replay else
+                   dict(xi_floor_check_dB=FloorCheck, power_rejected=PowerRejected))
     np.savez(snapshot, delta_ghz=D, temp_c=T, xi_dB=Xi,
              xi_qe_dB=Xi_qe, G_s=Gs, G_c=Gc, gap=Gap, in_cell_od=OD, delta_mhz=Dlt,
              edge=Edge, gap_bad=GapBad, tmin_idx=Tmin_iT, eta=eta, eta_qe=eta_qe,
@@ -553,7 +595,7 @@ def _run_scan(args, run):
              opt_iD=oiD, opt_iT=oiT, eps=args.eps, eff_iD=eiD, eff_jT=ejT,
              fidelity=args.fidelity, knee=knee,
              noise_model=("hardened" if hardened else "off"),
-             od_conj=OdConj, od_probe=OdProbe, pump_scatter=PumpScatter)
+             od_conj=OdConj, od_probe=OdProbe, pump_scatter=PumpScatter, **live_checks)
     if args.no_plot:
         print(f"\nsaved: {snapshot}  (plot skipped, --no-plot; "
               f"total {time.time()-t0:.0f}s)", flush=True)

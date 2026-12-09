@@ -3,6 +3,7 @@
 import importlib.util
 from dataclasses import replace
 from pathlib import Path
+import sys
 
 import numpy as np
 import pytest
@@ -64,8 +65,12 @@ def test_frontier_uses_engine_noise_and_replays_original_grid(frontier, historic
         velocity_step=grid[0], velocity_cutoff=grid[1], branch=-1,
         model_fidelity=fwm.FIDELITY_ULTRA, **engine_options)
     gs, gc, noise = spec["G_s"], spec["G_c"], spec["gain_referred_noise_dB"]
+    if historical_replay:
+        noise = fwm.seeded_balanced_gain_noise_dB(
+            gs, gc, spec["eta"], spec["eta"],
+            seed_excess_noise=spec["hardened_noise"]["pump_scatter_noise"])
     gap = gs - gc
-    eligible = (gap >= frontier.GAP_MIN) & (gap <= frontier.GAP_MAX)
+    eligible = np.isfinite(noise) & (gap >= frontier.GAP_MIN) & (gap <= frontier.GAP_MAX)
     assert eligible.any()
     idx = np.nanargmin(np.where(eligible, noise, np.inf))
 
@@ -89,10 +94,60 @@ def test_frontier_uses_engine_noise_and_replays_original_grid(frontier, historic
         assert value.tobytes() == np.asarray(expected).tobytes()
     else:
         assert actual["gain_noise_db"] == noise[idx]
-        no_loss = fwm.seeded_balanced_gain_noise_dB(
+        no_loss = observables.seeded_dc_readout(
             gs[idx], gc[idx], qe, qe,
-            seed_excess_noise=spec["hardened_noise"]["pump_scatter_noise"])
-        assert actual["gain_noise_qe_db"] == no_loss
+            reference_excess_noise=spec["hardened_noise"]["pump_scatter_noise"])
+        assert actual["gain_noise_qe_db"] == no_loss.readout_db
+
+
+def test_frontier_excludes_a_scan_without_any_available_sql(frontier, monkeypatch):
+    def spectrum(_d, **kwargs):
+        axis = np.linspace(kwargs["scan_min"], kwargs["scan_max"], 5)
+        unavailable = np.full(5, np.nan)
+        return dict(probe_axis_GHz=axis, G_s=np.ones(5), G_c=np.zeros(5),
+                    gain_referred_noise_dB=unavailable,
+                    gain_referred_noise_status=np.full(5, "UNAVAILABLE_DC_SQL"),
+                    legacy_gain_diagnostic={"unmasked_noise_dB": unavailable},
+                    hardened_noise={"pump_scatter_noise": 0.0})
+
+    monkeypatch.setattr(fwm, "compute_spectrum", spectrum)
+    ref, _ = frontier.load_reference()
+    result = frontier.best_squeezing(0.9, 394.15, ref, 0.7, 5, 1.0, 4.0, -1,
+                                     frontier.FIDELITY_KW["ultra"])
+    assert result["gap_bad"] and not result["power_rejected"]
+    assert np.isnan([result[key] for key in ("gain_noise_db", "gain_noise_qe_db", "floor_check_db")]).all()
+
+
+@pytest.mark.parametrize("raw_noise, failure", [
+    (0.4, "raw optical gains exceeded the pump-plus-seed power budget"),
+    (-14.0, "points fall BELOW the detection floor"),
+])
+def test_frontier_guards_check_even_rejected_readouts(frontier, monkeypatch, tmp_path,
+                                                      capsys, raw_noise, failure):
+    def spectrum(d, **kwargs):
+        axis = np.linspace(kwargs["scan_min"], kwargs["scan_max"], 5)
+        bad = d < 0.0
+        status = np.full(5, "UPSTREAM_REJECTED" if bad else "AVAILABLE_EFFECTIVE_ONLY")
+        return dict(probe_axis_GHz=axis, G_s=np.full(5, 0.2 if bad else 3.0),
+                    G_c=np.full(5, 1e9 if bad else 2.0),
+                    gain_referred_noise_dB=np.full(5, np.nan) if bad else np.array([0., 0., -1., 0., 0.]),
+                    gain_referred_noise_status=status,
+                    legacy_gain_diagnostic={"unmasked_noise_dB": np.full(5, raw_noise if bad else -1.0)},
+                    hardened_noise={"pump_scatter_noise": 0.0})
+
+    monkeypatch.setattr(fwm, "compute_spectrum", spectrum)
+    out = tmp_path / "frontier"
+    monkeypatch.setattr(sys, "argv", ["scan_squeezing_frontier.py", "--opd-min", "-1", "--opd-max", "1",
+                                   "--opd-step", "2", "--t-min", "120", "--t-max", "120", "--jobs", "1",
+                                   "--coarse", "5", "--no-plot", "--out", str(out)])
+    frontier.main()
+    assert f"VERDICT: FAIL -- {failure}" in capsys.readouterr().out
+    with np.load(out / "squeezing_frontier.npz") as scan:
+        assert scan["power_rejected"].tolist() == [[True], [False]]
+        assert scan["gap_bad"].tolist() == [[True], [False]]
+        assert scan["opt_iD"] == 1
+        assert np.isnan(scan["xi_dB"][0, 0]) and np.isnan(scan["xi_qe_dB"][0, 0])
+        assert scan["xi_floor_check_dB"][0, 0] == raw_noise
 
 
 def test_v6_loss_sweep_matches_engine_at_base_and_replays_detected_scatter():
