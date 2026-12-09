@@ -56,7 +56,7 @@ def _reference_overrides():
     return dict(pump_waist_um=defaults["pump_waist_um"],
                 probe_waist_um=defaults["probe_waist_um"],
                 qe_pct=defaults["qe_pct"],
-                loss_pct=defaults["loss_pct"],
+                after_cell_eff_pct=defaults["after_cell_eff_pct"],
                 seeded_angle_deg=defaults["seeded_angle_deg"])
 
 
