@@ -80,7 +80,8 @@ def _rf_readouts(scheme,raw,params,readout):
 
 def _features(scheme,raw,params,chi):
     x,t,_=scheme._transmission(chi,raw,params)
-    width,contrast=scheme._eit_features(x,t,center_mhz=scheme._resonance_scan_mhz(params))
+    reference = scheme._feature_scan_reference_mhz(params)
+    width,contrast=scheme._eit_features(x,t,center_mhz=reference)
     return dict(width=_number(width) if np.isfinite(width) and width>0 else None,
                 contrast=_number(contrast),amplitude=_number(raw["probe_power_uw"]*contrast))
 
@@ -118,14 +119,16 @@ def _native_row(scheme,condition,raw,view,key,index):
             observations[name]=[]; grids[name]=[]
     rows=_rf_readouts(scheme,raw,condition,view["rydberg_readout"]) if at else []
     analysis=_analysis(scheme,raw,condition,sh)
+    eit = view["rydberg_readout"].get("eit_validity") or {}
     if not at:
-        width=analysis["comp"]["width"]
-        rows=[_reading("fwhm","EIT FWHM",width,"MHz",status="resolved" if width is not None else "unresolved",
-                       reason="Native interpolated crossings of the center-to-local-floor feature within ±5 MHz."),
-              _reading("contrast","Center-to-local-floor contrast",analysis["comp"]["contrast"]),
+        width = view["rydberg_readout"]["eit_width_mhz"]
+        analysis["comp"]["width"] = width
+        rows=[_reading("fwhm","EIT FWHM",width,"MHz",status=eit.get("status", "unresolved"),
+                       reason="Half-height crossings around the EIT peak on the native optical grid."),
+              _reading("contrast","Peak-to-local-floor contrast",analysis["comp"]["contrast"]),
               _reading("amplitude","Transmitted feature amplitude",analysis["comp"]["amplitude"],"µW",
                        reason="Incident probe power × transmission contrast; excludes path/detector efficiency."),
-              _reading("center_transmission","Resonance transmission",view["rydberg_readout"]["resonance_transmission"])]
+              _reading("center_transmission","Bare-resonance transmission",view["rydberg_readout"]["resonance_transmission"])]
     rows += [_reading("density","Vapor density",raw["N"],"m⁻³",group="reference"),
              _reading("atoms","Effective atom number",scheme._effective_atom_number(raw,condition).atoms,group="reference"),
              _reading("effective_temperature","Effective vapor temperature",raw["effective_temp_c"],"°C",group="reference"),
@@ -144,7 +147,11 @@ def _native_row(scheme,condition,raw,view,key,index):
         if sh is not None:
             optimum=dict(x=float(sh["optimum_detuning_mhz"]),label="Inspect sampled optimum",
                          scope=sh["optimization_scope"])
-    markers=[dict(x=scheme._resonance_scan_mhz(condition),label="Bare resonance")]
+    bare = scheme._resonance_scan_mhz(condition)
+    markers=[dict(x=bare,label="Bare resonance")]
+    peak = eit.get("peak_mhz")
+    if peak is not None and abs(peak - bare) > 0.5 * (x[1] - x[0]):
+        markers.append(dict(x=peak, label="EIT peak"))
     markers += [dict(x=p,label=f"Transmission peak {i+1}") for i,p in enumerate(native["at_peak_positions_mhz"])]
     if optimum: markers.append(dict(x=optimum["x"],label="Best sampled sensitivity",profiles=["sensitivity"]))
     _,uncomp,_=scheme._transmission(raw["chi_bar_uncomp"],raw,condition)
@@ -210,7 +217,7 @@ def _summary(rows,spec,at):
                     add(metric+"-"+variant+"-"+scenario_name,label+(" · residual width" if variant=="residual" else "")+suffix,
                         [s["analysis"][variant][metric] if s else None for s in scenarios],metric,unit,optional=optional,
                         goal=goal if scenario_name=="nominal" and variant=="comp" else None,
-                        note="Native ±5 MHz local-floor feature. Opacity scenarios are assumptions; optima are sampled model results.")
+                        note="Native peak with a local floor within ±5 MHz. Opacity scenarios are assumptions.")
     return dict(axis=dict(label=spec.label,unit=spec.unit,reference="Actual varied control; other physical conditions fixed"),
                 series=series,panels=panels)
 
@@ -218,16 +225,18 @@ def _summary(rows,spec,at):
 def _residual_comparison(scheme,params,raw):
     curves=[]
     residual=float(raw["residual_zeeman_mhz"])
+    bare = scheme._resonance_scan_mhz(params)
+    reference = scheme._feature_scan_reference_mhz(params)
     for i,(value,chi) in enumerate([(0.,raw["chi_bar"])]+([(residual,raw["chi_bar_uncomp"])] if residual>0 else [])):
         x,t,_=scheme._transmission(chi,raw,params)
-        width,contrast=scheme._eit_features(x,t,center_mhz=scheme._resonance_scan_mhz(params))
+        width,contrast=scheme._eit_features(x,t,center_mhz=reference)
         curves.append(dict(id=f"residual-{i}",label="Residual broadening removed" if value==0 else f"Residual Zeeman FWHM {value:g} MHz",
                            parameter=dict(key="residual_zeeman_mhz",label="Residual Zeeman FWHM",value=value,unit="MHz"),
                            x=sample_values(x),observables=dict(transmission=sample_values(t)),
                            readouts=[_reading("fwhm","EIT FWHM",width if np.isfinite(width) and width>0 else None,"MHz",
                                               status="resolved" if np.isfinite(width) and width>0 else "unresolved"),
-                                     _reading("center_transmission","Resonance transmission",t[np.argmin(np.abs(x-scheme._resonance_scan_mhz(params)))]),
-                                     _reading("contrast","Center-to-local-floor contrast",contrast)]))
+                                     _reading("center_transmission","Bare-resonance transmission",t[np.argmin(np.abs(x-bare))]),
+                                     _reading("contrast","Peak-to-local-floor contrast",contrast)]))
     return curves,dict(axis=dict(label="Residual Zeeman FWHM",unit="MHz"),
         series=[dict(id="width",label="EIT FWHM",x=[c["parameter"]["value"] for c in curves],
                      observables=dict(fwhm=[c["readouts"][0]["value"] for c in curves]))],
@@ -265,13 +274,14 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
                                curves=[dict(series_id=row["id"],observable=observable) for row in rows]))
     selected=next((r for r in rows if r["parameter"]["value"]==float(params[key])),rows[0])
     center=scheme._resonance_scan_mhz(params)
+    feature_center = center if at else scheme._feature_scan_reference_mhz(params)
     half=max(2.5,2.5*(next((r["value"] for r in selected["readouts"] if r["key"]=="fwhm"),None) or 0.))
     if at: half=max(5.,float(params["lo_rabi_mhz"])*1.5+abs(float(params["mw_detuning_mhz"])))
     center_display=0.0 if center==0.0 else float(center)
     data=dict(schema=SCHEMA,scheme=scheme.name,mode=params["view"],title=params["view"]+" · "+spec.label+" comparison",
               axis=dict(label=scheme._scan_axis(params),unit="MHz",reference=f"Bare two-photon resonance at {center_display:g} MHz"),
               series=rows,panels=panels,summary=summary,
-              display=dict(default_mode="map",window=[center-half,center+half]),
+              display=dict(default_mode="map",window=[min(center,feature_center)-half,max(center,feature_center)+half]),
               fixed={k:v for k,v in params.items() if k!=key},
               varied=dict(key=key,label=spec.label,unit=spec.unit,values=[row["parameter"]["value"] for row in rows]),
               source=dict(model=type(scheme).__name__,package_version=__version__,cache_version=scheme.cache_version,

@@ -114,3 +114,32 @@ def test_nonzero_optical_detuning_axis_and_custom_rf_are_preserved(model):
     custom = next(s for s in result["series"] if s["parameter"]["value"] == 5.25)
     np.testing.assert_array_equal(custom["x"], current["scan"]/(2*np.pi*1e6))
     assert custom["readouts"][0]["status"] in ("unresolved", "resolved")
+
+
+def test_shifted_maxwell_eit_export_keeps_peak_and_bare_resonance(model):
+    from matplotlib import pyplot as plt
+
+    scheme, resolve, _ = model
+    params = scheme.recommended_defaults(scheme.defaults())["EIT"]
+    params.update(doppler="on", scan_axis="Coupling detuning", probe_detuning_mhz=40.0)
+    with blas_single_thread():
+        raw = resolve(params)
+        view = scheme.headless_observables(raw, params)
+        result = scheme.model_comparison(params, resolve_raw=resolve, current_raw=raw,
+                                         current_view=view)
+    selected = next(row for row in result["series"] if row["parameter"]["value"] == 6.0)
+    markers = {marker["label"]: marker["x"] for marker in selected["markers"]}
+    assert markers["Bare resonance"] == -40.0
+    assert markers["EIT peak"] == pytest.approx(-64.885, abs=0.01)
+    assert selected["readouts"][0]["status"] == "resolved"
+    assert selected["readouts"][0]["value"] == pytest.approx(4.735, abs=0.02)
+    left, right = result["display"]["window"]
+    assert left < markers["EIT peak"] < markers["Bare resonance"] < right
+    figure = scheme.observables(raw, params)["figure"]
+    try:
+        left, right = figure.axes[0].get_xlim()
+        assert left < markers["EIT peak"] < markers["Bare resonance"] < right
+        assert "EIT peak" in {line.get_label() for line in figure.axes[0].lines}
+    finally:
+        plt.close(figure)
+    json.dumps(result, allow_nan=False)

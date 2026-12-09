@@ -203,6 +203,44 @@ def test_features_and_resonance_readout_use_nonzero_center():
                                rtol=0.0, atol=3e-5)
 
 
+@pytest.mark.parametrize("axis, fixed_key, peak_per_mhz, expected_width", [
+    ("Probe detuning", "coupling_detuning_mhz", -0.61655, 3.019),
+    ("Coupling detuning", "probe_detuning_mhz", -1.62207, 4.734),
+])
+@pytest.mark.parametrize("fixed_mhz", [-24.0, 24.0])
+def test_detuned_maxwell_eit_resolves_peak_outside_original_scan(
+        axis, fixed_key, peak_per_mhz, expected_width, fixed_mhz):
+    scheme = RydbergEITScheme()
+    params = parameters("EIT", scan_axis=axis, doppler="on", **{fixed_key: fixed_mhz})
+    original_scan = scheme._scan(dict(params, doppler="off")) / MHZ
+    readout = scheme._readout(scheme.compute(params), params)
+    fit = readout["rydberg_readout"]["eit_validity"]
+    assert fit["status"] == "resolved"
+    assert fit["peak_mhz"] == pytest.approx(fixed_mhz * peak_per_mhz, abs=0.002)
+    assert fit["left_half_height_mhz"] < fit["peak_mhz"] < fit["right_half_height_mhz"]
+    assert readout["width"] == pytest.approx(expected_width, abs=0.002)
+    assert not original_scan[0] < fit["peak_mhz"] < original_scan[-1]
+    assert readout["resonance_scan_mhz"] == -fixed_mhz
+    index = np.argmin(np.abs(readout["x"] + fixed_mhz))
+    assert readout["rydberg_readout"]["resonance_transmission"] == readout["T_trans"][index]
+
+
+@pytest.mark.parametrize("axis,fixed_key", [
+    ("Probe detuning", "coupling_detuning_mhz"),
+    ("Coupling detuning", "probe_detuning_mhz"),
+])
+def test_shifted_single_class_eit_withholds_unbracketed_width(axis, fixed_key):
+    scheme = RydbergEITScheme()
+    params = parameters("EIT", scan_axis=axis, **{fixed_key: 6.0})
+    readout = scheme._readout(scheme.compute(params), params)["rydberg_readout"]
+    fit = readout["eit_validity"]
+    assert readout["doppler_mode"] == "off"
+    assert fit["search_reference_mhz"] == readout["two_photon_resonance_scan_mhz"] == -6.0
+    assert fit["peak_mhz"] != fit["search_reference_mhz"]
+    assert fit["status"] == "scan-edge-limited"
+    assert readout["eit_width_mhz"] is None
+
+
 def test_finite_if_export_separates_scan_coordinate_from_physical_detunings():
     scheme=RydbergEITScheme()
     params=parameters(scan_axis="Coupling detuning",probe_detuning_mhz=12.)

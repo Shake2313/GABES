@@ -820,7 +820,9 @@ streamlit run streamlit_app.py</pre>
       <li><b>EIT</b>의 기본 지도는 광학 이조 × <b>Probe power</b>입니다.
         <b>Compare</b>에서 Coupling power·Temperature·Residual width로 바꿀 수 있습니다.
         출력에 따른 <b>대비·FWHM·투과 특징 진폭</b>을 같은 제어 축으로 읽습니다.
-        대비는 공명 투과율과 ±5 MHz 안의 최솟값 차이이고, 진폭은 <b>입사 Probe power × 대비</b>(µW)입니다.
+        대비는 EIT 피크와 주변 ±5 MHz 안의 최솟값 차이이고, 진폭은 <b>입사 Probe power × 대비</b>(µW)입니다.
+        고정 레이저에 이조가 있으면 Doppler 평균에서 EIT 피크가 맨 2광자 공명 위치와 달라질 수 있습니다.
+        두 반치점을 확인할 수 있는 피크의 폭을 표시합니다.
         검출 경로 효율을 곱한 전력과 구별하세요.
         <b>Show residual-width comparison</b>은 선택 조건의 잔류 Zeeman 곡선과 성능 추세를 함께 보여 줍니다.
         잔류 폭이 0이면 같은 보조 곡선을 중복하지 않습니다.</li>

@@ -110,7 +110,7 @@ class RydbergEITScheme(Scheme):
     caption = ("85Rb cascade EIT / microwave Autler-Townes electrometry. "
                "The static optical spectrum follows the 5S-5P-40D ladder; "
                "the 37 GHz RF leg dresses 40D-39F.")
-    cache_version = "rydberg-eit-v11-gaussian-transit"
+    cache_version = "rydberg-eit-v12-eit-window"
     defaults_version = "rydberg-eit-v7-optical-detunings"
     supports_headless_observables = True
     model_comparison_parameter = "lo_rabi_mhz"
@@ -584,6 +584,18 @@ class RydbergEITScheme(Scheme):
         return center
 
     @classmethod
+    def _feature_scan_reference_mhz(cls, params):
+        """Optical scan coordinate of the simultaneously resonant velocity class."""
+        bare = cls._resonance_scan_mhz(params)
+        if params.get("doppler", cls._REF["doppler"]) != "on" or bare == 0.0:
+            return bare
+        kp = _probe_line()["k_vec"]
+        kc = beam.wavevector_from_wavelength_nm(COUPLING_WAVELENGTH_NM)
+        # Counter-propagating beams give Δp = kp v and Δc = −kc v at that class.
+        ratio = kp / kc if cls._scan_axis(params) == "Probe detuning" else kc / kp
+        return bare * ratio
+
+    @classmethod
     def _scan_label(cls, params):
         return cls._scan_axis(params) + " [MHz]"
 
@@ -663,7 +675,20 @@ class RydbergEITScheme(Scheme):
         else:
             half = max(8.0, 3.0 * oc)
         center = self._resonance_scan_mhz(params)
-        return (np.linspace(-half, half, 801) + center) * MHZ
+        scan = np.linspace(-half, half, 801) + center
+        displacement = self._feature_scan_reference_mhz(params) - center
+        if displacement:
+            # Keep the original samples and add enough room for a full window
+            # about the Doppler-selected branch. Groups of eight keep the
+            # endpoints on the nested coarse finite-IF grid.
+            step = half / 400.0
+            count = 8 * int(np.ceil(abs(displacement) / (8 * step)))
+            extension = step * np.arange(1, count + 1)
+            if displacement > 0:
+                scan = np.concatenate((scan, scan[-1] + extension))
+            else:
+                scan = np.concatenate((scan[0] - extension[::-1], scan))
+        return scan * MHZ
 
     @staticmethod
     def _array_key(array):
@@ -1368,10 +1393,28 @@ class RydbergEITScheme(Scheme):
 
     @classmethod
     def _eit_validity(cls, x, transmission, center_mhz):
-        index = int(np.argmin(np.abs(x - center_mhz)))
-        window = np.abs(x - center_mhz) <= 5.0
-        floor = np.min(transmission[window]) if window.any() else np.min(transmission)
-        return cls._feature_support(x, transmission, index, transmission[index] - floor)
+        reference_in_scan = x[0] < center_mhz < x[-1]
+        window_mhz = 5.0
+        peaks = np.flatnonzero(
+            (transmission[1:-1] > transmission[:-2])
+            & (transmission[1:-1] >= transmission[2:])
+            & (np.abs(x[1:-1] - center_mhz) <= window_mhz)) + 1
+        if not reference_in_scan or not peaks.size:
+            feature = cls._feature_support(x, transmission, 0, 0.0)
+            if not reference_in_scan:
+                feature["status"] = "scan-edge-limited"
+            return dict(feature, search_reference_mhz=center_mhz,
+                        peak_mhz=None, peak_transmission=None)
+
+        index = int(peaks[np.argmin(np.abs(x[peaks] - center_mhz))])
+        offset = cls._parabolic_offset(transmission, index)
+        peak_mhz = float(x[index] + offset * (x[index + 1] - x[index]))
+        floor = np.min(transmission[np.abs(x - peak_mhz) <= window_mhz])
+        # In a detuned single-class scan a tilted background can leave only one
+        # crossing. The same absolute half-height criterion rejects that case.
+        feature = cls._feature_support(x, transmission, index, transmission[index] - floor)
+        return dict(feature, search_reference_mhz=center_mhz, peak_mhz=peak_mhz,
+                    peak_transmission=float(cls._interpolate_sample(transmission, index, offset)))
 
     @classmethod
     def _eit_features(cls, x, T_trans, center_mhz=0.0):
@@ -1386,7 +1429,9 @@ class RydbergEITScheme(Scheme):
         """Compare nested grids over the same measured scan extent."""
         if not np.all(np.isfinite(transmission)):
             return dict(status="unavailable-nonfinite-scan", numerical_convergence="unresolved",
-                        fwhm_mhz=None, peaks=[], measured_peaks=[])
+                        fwhm_mhz=None, peaks=[], measured_peaks=[], peak_mhz=None,
+                        peak_transmission=None,
+                        search_reference_mhz=center if window is None else None)
 
         def features(stride):
             offset = int(np.argmin(np.abs(x - center))) % stride
@@ -1428,9 +1473,12 @@ class RydbergEITScheme(Scheme):
         x, T_trans, xphys = propagate(raw["chi_bar"], raw, params)
         center_mhz = float(raw.get("two_photon_resonance_scan_mhz", self._resonance_scan_mhz(params)))
         ic = int(np.argmin(np.abs(x - center_mhz)))
-        eit_validity = (self._static_readout_validity(x, T_trans, center_mhz)
-                        if raw["lo_rabi_mhz"] <= 0 else None)
-        width = (eit_validity["fwhm_mhz"] if eit_validity is not None else None)
+        eit_validity = None
+        if raw["lo_rabi_mhz"] <= 0:
+            feature_center = self._feature_scan_reference_mhz(params)
+            eit_validity = self._static_readout_validity(x, T_trans, feature_center)
+        width = (eit_validity["fwhm_mhz"]
+                 if eit_validity is not None and eit_validity["status"] == "resolved" else None)
         width = float("nan") if width is None else width
         static_rows = raw.get("doppler_fallback_rows", ())
         static_unresolved = any(row["status"] == "unresolved" for row in static_rows)
@@ -1528,8 +1576,9 @@ class RydbergEITScheme(Scheme):
             metrics.append(dict(
                 label="EIT linewidth",
                 value=(f"{width:.2f} MHz" if width_valid else "—"),
-                help=("FWHM of the central transparency feature." if width_valid else
-                      "Withheld because no finite half-height crossings were found.")))
+                help=("FWHM of the sampled transparency peak near the resonance branch."
+                      if width_valid else
+                      "Withheld when the peak or its half-height support is unresolved.")))
             if eit_validity["status"] != "resolved":
                 metrics.append(dict(
                     label="EIT status",
@@ -1547,7 +1596,8 @@ class RydbergEITScheme(Scheme):
                  value=(f"{if_detuning:+.2f} MHz" if np.isfinite(if_detuning) else "—"),
                  help="Selected optical scan coordinate where the finite-IF discriminator is largest."),
             dict(label="Transmission at resonance",
-                 value=f"{T_trans[ic]:.3f}" if np.isfinite(T_trans[ic]) else "—"),
+                 value=f"{T_trans[ic]:.3f}" if np.isfinite(T_trans[ic]) else "—",
+                 help="Transmission at the bare two-photon resonance Δp + Δc = 0."),
         ])
         if sam is not None:
             metrics.append(dict(
@@ -1797,10 +1847,18 @@ class RydbergEITScheme(Scheme):
                          label="with compensation")
                 axT.set_xlabel(self._scan_label(params))
                 axT.set_ylabel("Transmission")
-                axT.axvline(center_mhz, color="gray", ls=":", lw=0.8)
+                feature = ro["rydberg_readout"]["eit_validity"]
+                peak = feature["peak_mhz"]
+                focus = feature["search_reference_mhz"] if peak is None else peak
+                separate_peak = peak is not None and abs(peak - center_mhz) > 0.5 * (x[1] - x[0])
+                axT.axvline(center_mhz, color="gray", ls=":", lw=0.8,
+                            label="Bare two-photon resonance" if separate_peak else None)
+                if separate_peak:
+                    axT.axvline(peak, color="#d62728", ls="--", lw=0.8, label="EIT peak")
                 axT.legend(fontsize=9, loc="upper right")
-                xlim = max(2.5, 2.5 * width)
-                axT.set_xlim(center_mhz - xlim, center_mhz + xlim)
+                margin = max(2.5, 2.5 * width) if np.isfinite(width) else 2.5
+                axT.set_xlim(max(x[0], min(center_mhz, focus) - margin),
+                             min(x[-1], max(center_mhz, focus) + margin))
             else:
                 fig, (axT, axR, axD) = plt.subplots(
                     3, 1, figsize=(8.5, 8.0), sharex=True)
@@ -1957,7 +2015,7 @@ class RydbergEITScheme(Scheme):
                         x, transmission, _ = self._cached_sweep_transmission(
                             raw[chi_key], raw, scenario_params)
                         width, contrast = self._eit_features(
-                            x, transmission, center_mhz=self._resonance_scan_mhz(pr))
+                            x, transmission, center_mhz=self._feature_scan_reference_mhz(pr))
                         scenario[key]["width"].append(float(width))
                         scenario[key]["amp"].append(float(p_uw * contrast))
             for scenario in scenarios:
@@ -2068,7 +2126,8 @@ class RydbergEITScheme(Scheme):
                     ro = self._readout(raw, scenario_params, sweep=True)
                     x, transmission = ro["x"], ro["T_trans"]
                     center_mhz = self._resonance_scan_mhz(pr)
-                    width, contrast = self._eit_features(x, transmission, center_mhz=center_mhz)
+                    width, contrast = self._eit_features(
+                        x, transmission, center_mhz=self._feature_scan_reference_mhz(pr))
                     ic = int(np.argmin(np.abs(x - center_mhz)))
                     scenario["spectra"].append(transmission.tolist())
                     scenario["widths_mhz"].append(float(width))
