@@ -952,15 +952,17 @@ class LambdaScheme(Scheme):
                        "Withheld until the numerical resolution checks pass."),
                  **({"tier": "hero"} if width_valid else {})),
             dict(label="Group index n_g", value=f"{ng:.3e}" if ng is not None else "—",
-                 numeric_value=ng, help="Group index at two-photon resonance."),
+                 numeric_value=ng, tier="key", help="Group index at two-photon resonance."),
             dict(label="Group delay", value=f"{delay * 1e9:.3g} ns" if delay is not None else "—",
-                 numeric_value=delay, unit="s", help="Excess transit time relative to vacuum."),
+                 numeric_value=delay, unit="s", tier="key", help="Excess transit time relative to vacuum."),
             dict(label="Experimental visibility", value="Not assessed", kind="status", tone="warn",
+                 evidence="detector_noise_threshold",
                  help="A calibrated detector-noise threshold was not supplied."),
         ]
         if not width_valid:
             metrics.append(dict(
                 label="Window status", value=window["status"].replace("_", " "), kind="status", tone="warn",
+                attach_to="Window FWHM", evidence="lambda_window_resolution",
                 help=(integration_issue or "The current opacity/coupling settings do not produce a "
                       "measurable transparency-window FWHM in this scan."),
                 tier="hero"))

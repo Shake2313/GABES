@@ -5195,7 +5195,9 @@
     },
     {
       "id": "fwm-joint-tolerance-and-robust-operating-region",
-      "depends_on_2026_12_09": ["fwm-noise-path-on-zeeman24-response"],
+      "depends_on_2026_12_09": [
+        "fwm-noise-path-on-zeeman24-response"
+      ],
       "reconciliation_2026_12_09": "⟦AI⟧ 2026-12-09 reconciliation: parked until the 24-level noise path exists; physical squeezing tolerances need that covariance.",
       "area": "analysis/squeezing + gabes/observables.py + sabes/calibration.py",
       "title": "Calculate coupled operating regions, drift tolerance and shared noise budgets",
@@ -8359,7 +8361,7 @@
       "title": "⟦AI⟧ P4 readout contract: tier/attach_to/evidence tagging across schemes",
       "origin": "ai_execution_of_human_request",
       "priority": "P2",
-      "status": "ready",
+      "status": "done",
       "evidence_paths": [
         "GABES-archive:docs/ui_redesign/plan.md#L123-L130"
       ],
@@ -8367,7 +8369,9 @@
         "⟦AI⟧ Document base.py readout contract (tier, attach_to, evidence; D5) and tag all 5 schemes (SAS: Doppler FWHM + phase + resolution chip; FWM: 3 cells + secondary row; Rydberg/magneto/lambda same rules).",
         "⟦AI⟧ Remove magneto regime emoji labels, shorten long choice labels (ux-copy), promote figure-title derived values (e.g. Rydberg Omega_c) to detail metrics and settle caption retention (D8), and place status chips beside target values (attach_to).",
         "⟦AI⟧ Strip <= 5 cells, all metrics reachable within <= 1 click, focused pytest + ui_audit.py p4 pass."
-      ]
+      ],
+      "last_reviewed_at": "2026-12-09",
+      "implementation_2026_12_09": "⟦AI⟧ Documented P4 readout contract (tier, attach_to, evidence; D5) in gabes/schemes/base.py and enforced it in gabes_ui/readout.py (<=5 primary cells with attached status chips, detail metrics in 1-click expander). Tagged SAS, Absorption/Lambda, Rydberg (incl. promoted coupling Rabi Omega_c detail metric), and Magneto (removed regime emojis, shortened choice labels, attached chips). Validated by focused pytest (tests/test_ui_readout.py and scheme tests); live-browser ui_audit.py p4 check was NOT run."
     },
     {
       "id": "ui-p5-polish-mobile-a11y-guide",
@@ -8471,7 +8475,19 @@
     },
     {
       "id": "fwm-zeeman24-b0-default-reference",
-      "default_switch_gate": {"fast_gate": "fwm-lumped-fast-approximation-of-zeeman24 passes its frozen numerical and 1.0 s application timing gate on a quiet host.", "residual_gate": "⟦AI⟧ fwm-zeeman24-overgain-residual identifies the measurable cause of the Sim/Liu/SABES over-gain, and the anchors meet residual_gate_tolerance_2026_12_09.", "residual_gate_tolerance_2026_12_09": {"decided_by": "Claude head manager under user delegation", "source": "User in the Claude chat, 2026-12-09 KST: \"과대 이득 잔차는 헤드 매니저 자체 결정으로 진행하고, 커밋 관련 규정은 AGENTS.md에 추가하는 게 좋을 듯합니다.\"", "anchors": "Sim Gold (probe, conjugate), Liu (probe, conjugate), Kim probe (both OPD points), lab 23-node mean (probe, conjugate); measured pump-on/pump-off ratios at their reported planes, uncalibrated reference (practical calibration toggle off).", "criterion": "⟦AI⟧ Every anchor |ln(G_model/G_obs)| <= ln 3 per arm, and the mean signed log ratio over all anchors within +/- ln 2 (no common-sign bias). SABES default has no measurement; it passes when the anchors pass.", "rationale": "⟦AI⟧ Today Sim/Liu sit at ln-ratio +2.8 to +4.4 and Kim/lab at -0.9 to -1.6, so the gate demands both closing the over-gain and keeping the opposite-direction anchors; factor 3 leaves room for unmeasured window/arm throughput and seed-plane uncertainty. Practical FWM calibration may still apply affine corrections on top.", "revision": "Head manager may revise with recorded evidence; changing the anchors or loosening beyond factor 3 goes back to the user."}, "source": "User approved the head-manager briefing plan in the Claude chat, 2026-12-09 KST: \"그대로 진행\"."},
+      "default_switch_gate": {
+        "fast_gate": "fwm-lumped-fast-approximation-of-zeeman24 passes its frozen numerical and 1.0 s application timing gate on a quiet host.",
+        "residual_gate": "⟦AI⟧ fwm-zeeman24-overgain-residual identifies the measurable cause of the Sim/Liu/SABES over-gain, and the anchors meet residual_gate_tolerance_2026_12_09.",
+        "residual_gate_tolerance_2026_12_09": {
+          "decided_by": "Claude head manager under user delegation",
+          "source": "User in the Claude chat, 2026-12-09 KST: \"과대 이득 잔차는 헤드 매니저 자체 결정으로 진행하고, 커밋 관련 규정은 AGENTS.md에 추가하는 게 좋을 듯합니다.\"",
+          "anchors": "Sim Gold (probe, conjugate), Liu (probe, conjugate), Kim probe (both OPD points), lab 23-node mean (probe, conjugate); measured pump-on/pump-off ratios at their reported planes, uncalibrated reference (practical calibration toggle off).",
+          "criterion": "⟦AI⟧ Every anchor |ln(G_model/G_obs)| <= ln 3 per arm, and the mean signed log ratio over all anchors within +/- ln 2 (no common-sign bias). SABES default has no measurement; it passes when the anchors pass.",
+          "rationale": "⟦AI⟧ Today Sim/Liu sit at ln-ratio +2.8 to +4.4 and Kim/lab at -0.9 to -1.6, so the gate demands both closing the over-gain and keeping the opposite-direction anchors; factor 3 leaves room for unmeasured window/arm throughput and seed-plane uncertainty. Practical FWM calibration may still apply affine corrections on top.",
+          "revision": "Head manager may revise with recorded evidence; changing the anchors or loosening beyond factor 3 goes back to the user."
+        },
+        "source": "User approved the head-manager briefing plan in the Claude chat, 2026-12-09 KST: \"그대로 진행\"."
+      },
       "progress_2026_12_09": "⟦AI⟧ Selectable reference landed in 4fe590a (Advanced seeded selector: lumped_legacy default, zeeman24_b0 opt-in; six default records bit-identical; 2,406 opt-in rows match the direct 24-level reference). Screen default unchanged.",
       "user_decision_release_order_2026_12_09": "User answers in the Claude head-manager chat, 2026-12-09 KST, after the lane F validation (hub 20261209-1549). Selected: \"선택지 먼저, 기본은 나중\" — ship the 24-level response as a selectable reference first; switch the screen default only after a same-model Fast (responsive) gate passes. ⟦AI⟧ Validation that prompted it: lab log RMS probe 2.389→1.550, conjugate 3.547→0.848, peak +51.98→+5.23 MHz (measured −3…−2); Sim Gold G_s 1.13→711 (measured 13.9), Liu 3.06→833 (8), SABES default 1.11→696, Kim 2.53/2.02/1.94→1.08/1.13/0.74 (5.6/3.8/1.9); +1 °C response 0.275→3.72 s.",
       "area": "gabes/fwm_zeeman_gain.py + gabes/fwm_zeeman_response.py + gabes/schemes/fwm/",

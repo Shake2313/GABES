@@ -199,6 +199,31 @@ def test_caption_restores_physics_symbols():
     assert caption_html(None) == ""
 
 
+def test_p4_readout_contract_tier_detail_attach_to_and_evidence():
+    metrics = [
+        dict(label="Window FWHM", value="1.20 MHz", tier="hero"),
+        dict(label="Window status", value="under resolved", kind="status", tone="warn",
+             attach_to="Window FWHM", evidence="lambda_window_resolution"),
+        dict(label="Group delay", value="12 ns", tier="key"),
+        dict(label="Coupling Rabi", value="3.0 MHz", tier="detail", evidence="anchored_beam_rabi"),
+        dict(label="Experimental visibility", value="Not assessed", kind="status",
+             evidence="detector_noise_threshold"),
+    ]
+    before = deepcopy(metrics)
+    heroes, secondary, statuses, overflow = partition_readout(metrics, hero_count=1)
+    assert metrics == before
+    assert [m["label"] for m in heroes] == ["Window FWHM"]
+    assert [m["label"] for m in secondary] == ["Group delay"]
+    # Attached status leaves standalone statuses and renders inside the target cell.
+    assert [m["label"] for m in statuses] == ["Experimental visibility"]
+    assert [m["label"] for m in overflow] == ["Coupling Rabi"]
+    html = strip_html(heroes, secondary, statuses)
+    assert "under resolved" in html
+    assert "g-cell--hero" in html
+    md = metrics_table_markdown(metrics)
+    assert "[anchored_beam_rabi]" in md and "[lambda_window_resolution]" in md
+
+
 def test_r3_readout_css_gives_values_stronger_weight_than_muted_labels():
     from gabes_ui.paths import asset_text
 

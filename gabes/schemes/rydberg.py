@@ -1679,20 +1679,28 @@ class RydbergEITScheme(Scheme):
                     label="EIT status",
                     value=("window unresolved" if eit_validity["status"] == "unresolved"
                            else eit_validity["status"]), kind="status",
+                    attach_to="EIT linewidth", evidence="eit_window_validity",
                     help="The EIT window must pass numerical width, scan-edge and "
                          "refinement checks before the linewidth becomes a headline value."))
         metrics.extend([
             dict(label="Max spectral slope", value="—" if static_unresolved else f"{slope:.3f} /MHz",
+                 tier="key",
                  help="Largest static dT/dnu; used internally for electrometry tests."),
             dict(label="IF discriminator", value="—" if static_unresolved else f"{if_disc:.3f} /MHz",
+                 tier="key",
                  help="Finite-difference transmission discriminator at the selected "
                       "IF offset; a static proxy for a lock-in/superhet readout."),
             dict(label="IF optimum detuning",
                  value=(f"{if_detuning:+.2f} MHz" if np.isfinite(if_detuning) else "—"),
+                 tier="key",
                  help="Selected optical scan coordinate where the finite-IF discriminator is largest."),
             dict(label="Transmission at resonance",
                  value=f"{T_trans[ic]:.3f}" if np.isfinite(T_trans[ic]) else "—",
                  help="Transmission at the bare two-photon resonance Δp + Δc = 0."),
+            dict(label="Coupling Rabi Ω_c/2π",
+                 value=f"{float(raw['coupling_rabi_mhz']):.3g} MHz",
+                 tier="detail", evidence="anchored_beam_rabi",
+                 help="Effective coupling Rabi frequency from the anchored beam scaling."),
         ])
         if sam is not None:
             metrics.append(dict(
@@ -1828,7 +1836,8 @@ class RydbergEITScheme(Scheme):
         prediction_status = DOPPLER_PARTIAL if doppler_unresolved else "PREDICTED"
         metrics.append(dict(
             label="Prediction scope", value=f"{prediction_status} · opacity uncalibrated",
-            kind="status", help="The opacity and its scenario range are assumed; "
+            kind="status", evidence="opacity_calibration",
+            help="The opacity and its scenario range are assumed; "
                  "absolute sensitivity and sweep optima lack held-out validation."))
         opacity_spec = opacity.opacity_spec(params)
         sensitivity_readout = dict(

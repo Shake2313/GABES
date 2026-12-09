@@ -28,11 +28,16 @@ Contract
                                              first entry is the default view and shares
                                              the primary `figure` object. Every
                                              registered UI mode nominates its key
-                                             metrics with tier="hero". The optional
+                                             metrics via the P4 readout contract (D5):
+                                             `tier` ("hero"|"key"|"detail"),
+                                             `kind` ("value"|"status"),
+                                             `attach_to` (target metric label for a
+                                             status chip), `evidence` (audit key), and
+                                             `delta` (muted second line). The optional
                                              hero_count controls whether one or two
                                              are shown (default: two); the UI keeps
                                              an ordered fallback for legacy callers
-                                             and puts the rest in a ribbon.
+                                             and routes `detail` metrics to overflow.
   headless_observables(raw, params) -> dict  metric/table path that skips figure
                                              generation when supported.
 """

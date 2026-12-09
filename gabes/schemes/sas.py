@@ -2495,6 +2495,7 @@ def _gaussian_doppler_metric(dopp_fwhm, raw=None):
     return dict(
         label="Gaussian Doppler FWHM",
         value=f"{width_mhz:.1f} MHz",
+        tier="key",
         help=f"Calculated thermal Gaussian FWHM for one optical line, from "
              f"{source}. It is not a measured Voigt or multi-line envelope FWHM.",
     )
@@ -2521,6 +2522,8 @@ def _subdoppler_metrics(feature, mhz_per_x):
         label="SAS resolution",
         value=feature.status,
         kind="status",
+        attach_to="Sub-Doppler FWHM",
+        evidence="sas_resolution_audit",
         help=feature.reason,
     )
     if not feature.detected:
@@ -2542,18 +2545,21 @@ def _subdoppler_metrics(feature, mhz_per_x):
             label="Half-height edges",
             value=(f"{feature.left_half_height * scale:+.2f} to "
                    f"{feature.right_half_height * scale:+.2f} MHz"),
+            tier="detail",
             help="Linear interpolation between the samples bracketing each "
                  "half-height crossing.",
         ),
         dict(
             label="Samples / FWHM",
             value=f"{feature.samples_per_fwhm:.1f}",
+            tier="detail",
             help="Interpolated FWHM divided by the local median sample spacing; "
                  f"at least {MIN_SUBDOPPLER_SAMPLES_PER_FWHM:g} is required for resolved status.",
         ),
         dict(
             label="Scan-edge distance",
             value=f"{feature.scan_edge_distance * scale:.1f} MHz",
+            tier="detail",
             help="Nearest distance from either interpolated half-height edge to "
                  "the displayed scan boundary; at least one FWHM is required.",
         ),

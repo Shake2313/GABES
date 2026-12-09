@@ -91,15 +91,37 @@ _LEADING_SYMBOLS = re.compile(r"^[^\w(]+", re.U)
 def partition_readout(metrics, hero_count=2, max_secondary=MAX_SECONDARY):
     """Split scheme metrics into (heroes, secondary, statuses, overflow).
 
-    Status metrics (kind="status") never occupy a value cell; they become
-    chips. Heroes follow `partition_metrics` over the remaining values, the
-    next `max_secondary` stay visible and the rest go behind "all metrics".
+    Implements the P4 readout contract (D5):
+    - Status metrics (`kind="status"`) never occupy a value cell; if a status
+      declares `attach_to="<target label>"` matching a value metric, it attaches
+      to that value cell instead of the standalone status cell.
+    - Value metrics tagged `tier="detail"` go directly to `overflow` ("All
+      metrics" popover, reachable in one click) rather than crowding the strip.
+    - Remaining values split into `heroes` (via `partition_metrics`), up to
+      `max_secondary` secondary cells, and `overflow`.
     """
     items = list(metrics)
-    statuses = [m for m in items if str(m.get("kind")).lower() == "status"]
-    values = [m for m in items if str(m.get("kind")).lower() != "status"]
-    heroes, rest = partition_metrics(values, hero_count=hero_count)
-    return heroes, rest[:max_secondary], statuses, rest[max_secondary:]
+    raw_statuses = [m for m in items if str(m.get("kind")).lower() == "status"]
+    values = [dict(m) for m in items if str(m.get("kind")).lower() != "status"]
+
+    by_label = {str(m.get("label", "")): m for m in values}
+    statuses = []
+    for st in raw_statuses:
+        target_label = st.get("attach_to")
+        target = by_label.get(str(target_label)) if target_label else None
+        if target is not None:
+            existing = target.get("status")
+            if existing is None or existing.get("label") != st.get("label") or existing.get("value") != st.get("value"):
+                attached = list(target.get("attached_statuses") or ())
+                attached.append(st)
+                target["attached_statuses"] = attached
+        else:
+            statuses.append(st)
+
+    strip_values = [m for m in values if str(m.get("tier") or "").lower() != "detail"]
+    detail_values = [m for m in values if str(m.get("tier") or "").lower() == "detail"]
+    heroes, rest = partition_metrics(strip_values, hero_count=hero_count)
+    return heroes, rest[:max_secondary], statuses, rest[max_secondary:] + detail_values
 
 
 def _value_html(metric):
@@ -129,6 +151,8 @@ def _cell_html(metric, role, *, preserve_text=False):
     sub = f"<div class='g-cell-sub'>{escape(str(delta))}</div>" if delta is not None else ""
     if metric.get("status"):
         sub += f"<div class='g-cell-status'>{_chip_html(metric['status'])}</div>"
+    for extra_status in metric.get("attached_statuses") or ():
+        sub += f"<div class='g-cell-status'>{_chip_html(extra_status)}</div>"
     return (f"<div class='g-cell g-cell--{role}' title='{title}'>"
             f"<div class='g-cell-label'>{label}</div>{value_html}{sub}</div>")
 
@@ -224,7 +248,12 @@ def metrics_table_markdown(metrics):
     rows = ["| Metric | Value | Note |", "|---|---|---|"]
     for m in metrics:
         status = m.get("status") or {}
-        note = " ".join(str(x) for x in (m.get("delta"), status.get("value"), m.get("help")) if x)
+        note = " ".join(str(x) for x in (
+            m.get("delta"),
+            status.get("value"),
+            (f"[{m['evidence']}]" if m.get("evidence") else None),
+            m.get("help"),
+        ) if x)
         cells = (str(m.get("label", "")), str(m.get("value", "")), note)
         rows.append("| " + " | ".join(c.replace("|", "\\|").replace("\n", " ") for c in cells) + " |")
     return "\n".join(rows)

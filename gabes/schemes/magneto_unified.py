@@ -594,9 +594,11 @@ class UnifiedMagnetoScheme(Scheme):
                        ("Optimum status", "Signal linearity")]
         if show_noise and chosen is not None and sensitivity["signal_to_noise_ratio"][chosen] is not None:
             metrics.append(dict(label="Small-field SNR", value=f"{sensitivity['signal_to_noise_ratio'][chosen]:.3g} ×",
+                                tier="key", evidence="quasistatic_psn_estimate",
                                 help="Quasistatic estimate for the declared RMS field, shown only when the finite-amplitude check passes at the declared bias; atomic bandwidth is not validated."))
         if show_noise and improvement is not None:
-            metrics.append(dict(label="SNR relative to centroid", value=f"{improvement:.3g} ×"))
+            metrics.append(dict(label="SNR relative to centroid", value=f"{improvement:.3g} ×",
+                                tier="key", evidence="quasistatic_psn_estimate"))
         fig = self._figure(raw, p, x, T, theta, slope_theta if rotation_view else slope_t, asd, valid,
                            best if show_noise else None, reference, noise) if include_figures else None
         rows = [("Atomic model", "Budker multihyperfine effective-operator model"),
