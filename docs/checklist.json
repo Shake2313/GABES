@@ -2616,6 +2616,8 @@
     },
     {
       "id": "rydberg-readout-validity-guardrails",
+      "last_reviewed_2026_12_09": "2026-12-09",
+      "implementation_2026_12_09": "⟦AI⟧ fe66481: Maxwell EIT feature extraction centred on the simultaneous optical-resonance branch, window extended on the required side, local peak plus both half-height crossings required before a primary linewidth (coupling scan with fixed probe +6 MHz: 8.820 scan-edge-limited -> 4.735 MHz resolved). 1e76662: finite-IF optimum from a 101-point global scan plus local brackets (nominal Maxwell AT 2904.9 -> 1805.9 nV/cm/sqrt(Hz)); scan-edge values stay provisional. Defaults bit-identical. Remaining: calibrated detector SNR NOT_ASSESSED, sparse Doppler optimization provisional, Ju Fig. 2(b) weak-probe width mismatch needs the experiment's scanned laser and fixed offset.",
       "review_evidence_2026_11_26": {
         "origin": "⟦AI⟧ daily review observation; 구현 승인 아님",
         "finding": "11-25: 주 판독은 기준광·관측량별 판정을 유지(기본 AT 기준광 2.51971 µW, AT 간격 3.16976 MHz, finite-IF 37.63간격/FWHM). 세 비교 행에는 기준광 평형점·전력·finite-IF validity 상세가 계속 누락. 합성 capped IF 검사에서 주 판독·선택 비교·증분·strict JSON은 감도/최적점 보류와 상위 사유(Doppler integral unconverged)를 보존하나 비교 행에는 class/refinement·관측량별 판정 상세가 없다. 20 °C Doppler on은 IF 표본 2/801 provisional-sparse-sampling.",
@@ -3101,6 +3103,7 @@
     },
     {
       "id": "fwm-option-a-and-loss-ledger",
+      "reconciliation_2026_12_09": "⟦AI⟧ 2026-12-09 reconciliation: still valid and model-agnostic; it now covers the 24-level response as well. The 11-25 three-carrier reference is the natural tool for fwm-zeeman24-overgain-residual step C.",
       "numerical_scope_2026_11_25": "⟦AI⟧ The three presets pass 32-to-64 axial refinement at transverse order 2. Sim Gold at transverse orders 3 and 4 has convergent probe power under the same axial comparison (0.032% and 0.049% change), but conjugate power changes by 4.1% and 3.1%, so the full gate fails. The largest relative photon-budget residual in the tested 64-segment Gold runs is 1.76e-5. On the Kim probe projected-noise smoke run, 14 independent jump-channel Gram matrices across 8 slices have minimum relative eigenvalue -3.8e-16 and Hermiticity residual 2.2e-15. The common coupling residual on pump polarization is an explicit assumption. Volume projection and the local Markov bath do not certify diffraction or transport correlations.",
       "implementation_2026_11_25": "⟦AI⟧ An opt-in focused three-carrier solver recomputes both sideband fields, complex pump, and the complete finite-seed reduced atomic state locally. Reciprocal Gaussian projection supplies the overlap. Bare vacuum k and geometric phase mismatch enter once. The recorded photon sinks are spontaneous emission and loss of excited atoms through transit reset. Per-slice ordered atomic jump diffusion uses those same reservoirs plus the collisional dephasing channels and the same projected profiles. It supplies local sources. The optical tangent/covariance and detector-noise propagation are separate open gates. Dense Floquet, pump-only phase-frame, Beer-Lambert, independent adaptive ODE, and zero-coupling regressions cover this reference. Production retains the previous propagation pending numerical and experimental comparison.",
       "implementation_2026_11_24": "⟦AI⟧ The signed pump-minus-probe Floquet gauge on both 1-D branches preserves the pump-only state as the seed is scanned. At identical dipole normalization the minus branch used by both Kim presets is unchanged. Vacuum geometric phase mismatch and diagonal dispersion still enter once. Exact focused intensity and phase readouts share gains and covariance at the selected coordinate; the ancillary Floquet comparison follows that numerical source. The self-consistent longitudinal pump-depletion and experimental validation gates remain open.",
@@ -3773,6 +3776,7 @@
     },
     {
       "id": "fwm-coupling-normalization-audit",
+      "reconciliation_2026_12_09": "⟦AI⟧ 2026-12-09 reconciliation: still valid. Add the 24-level route to the ledger: explicit CG factors, no averaged line-strength factor, the same trace-one population; the lumped residual and penalties stay legacy-only.",
       "implementation_2026_11_25": "⟦AI⟧ Raw and strict JSON views now record the fine-structure and drive dipoles, each transition's drive and reciprocal polarization factors, normalized decay branches, p_F inside the trace-one state, and the pure-85Rb density convention. Explicit Zeeman factors belong to the separate Zeeman model. The displayed Jasperse readout records the actual post-cell efficiency product or override. Each phenomenological knob now declares unavailable uncertainty and held-out data. Changing the residual or any one of the three coupling penalties by the same factor produces identical gain and cannot identify the individual factors. At Sim Gold, a -10% change gives G_s=2298.47 from 5871.52, and a +/-10% reset-rate sweep gives G_s=4974.27 to 6901.52. The kappa sweep changes only the gain-referred PSD diagnostic; setting it to zero or twice the inherited value gives -8.60 and -7.04 dB at the same raw gains. These are sensitivities under fixed inputs. Independent coefficient evidence remains open.",
       "implementation_2026_11_24": "⟦AI⟧ Production drives and polarization now share uniform-manifold RMS dipoles. The thermal trace-one state supplies p_F once. Unity-residual pump-off, infinitesimal-probe alpha agrees with per-manifold OD for all four 85Rb D1 transitions. The earlier calculation produced alpha ratios 5/12 and 7/12. The historical summed-dipole source remains explicitly identifiable. At the current Sim Gold preset (-8 MHz, 121 C, 600 mW pump), switching only from historical to corrected dipoles takes raw G_s from 395.00 to 5871.52: stronger passive-limit agreement has not validated high-density nonlinear gain. Participation, radial projection and the inherited residual are still experiment-dependent.",
       "area": "gabes/schemes/fwm.py + gabes/observables.py + gabes/hyperfine.py + sabes/calibration_sim2025.json",
@@ -5190,6 +5194,8 @@
     },
     {
       "id": "fwm-joint-tolerance-and-robust-operating-region",
+      "depends_on_2026_12_09": ["fwm-noise-path-on-zeeman24-response"],
+      "reconciliation_2026_12_09": "⟦AI⟧ 2026-12-09 reconciliation: parked until the 24-level noise path exists; physical squeezing tolerances need that covariance.",
       "area": "analysis/squeezing + gabes/observables.py + sabes/calibration.py",
       "title": "Calculate coupled operating regions, drift tolerance and shared noise budgets",
       "problem": "V7 demonstrates conditional connected intervals and finite distributed-model optima, but one-variable ranges cannot be combined into an independent tolerance box. Gain-only maps prefer the detection floor, and missing electronics/RIN/transport can produce unrealistically broad seed or geometry tolerances.",
@@ -5201,7 +5207,7 @@
       ],
       "priority": "P2",
       "effort": "large",
-      "status": "ready",
+      "status": "parked",
       "depends_on": [
         "fwm-gain-only-trust-boundary",
         "sabes-calibration-trust-schema"
@@ -5236,6 +5242,7 @@
     },
     {
       "id": "fwm-tpd-gain-physical-replacement",
+      "reconciliation_2026_12_09": "⟦AI⟧ 2026-12-09 reconciliation: still the umbrella for microscopic gain validation; its 24-level sub-question is fwm-zeeman24-overgain-residual. Raw-gain comparisons should state which model (lumped_legacy or zeeman24_b0) they use.",
       "gold_transverse_refinement_2026_11_25": "⟦AI⟧ Including the complex pump on the same Sim Gold preset gives (G_s,G_c)=(1.70217,0.77410), (0.93740,0.001143), (0.94006,0.003767) for transverse orders 2, 3, and 4 respectively at 64 segments, dv=2.5 m/s, cutoff=6 sigma, and Floquet order three. Orders 3 and 4 both fail the full axial check on the near-dark conjugate. The strong sensitivity of the three-carrier solution to the pump phase and transverse projection explains a limitation of the frozen-pump gain model inside this comparison. It does not establish an absolute replacement for the measured Gold gain. 10/13 v3 remains separately fitted. Its 23 nominal detector-reference nodes still agree within 4.2e-13 relative; independent experimental validation remains pending.",
       "native_scan_and_kim_refinement_2026_11_25": "⟦AI⟧ On the native 401-point -550 to +550 MHz raw branch, the probe-gain maxima for Kim probe, Kim conjugate, and Sim Gold are (delta_MHz, G_s)=(-115.5,1.5723), (-110,3.4687), and (+11,18748.6). In the three-carrier Kim runs with transverse order four, dv=1.25 m/s, cutoff=6 sigma and Floquet order three, the 8-to-16 axial-segment comparisons pass and give (G_s,G_c)=(1.100504,0.140853) and (1.073491,0.091477) at the experimental delta -16 MHz. Relative to the order-three and dv=2.5 m/s runs, both probe gains change by less than 0.21%; the conjugates change by about 2.6% and 1.6% respectively. This was a joint refinement.",
       "implementation_2026_11_25": "⟦AI⟧ At 2936bc5, Fast focused exact Maxwell with the v3 lab calibration selected and disabled gives raw (G_s,G_c) of (1.029918,0.072736), (1.025171,0.043750), and (5871.522,5911.849) for the two Kim points and Sim Gold. Both Kim measurements are probe output/input 5.6 and 3.8 with 8 uW seed assumed in the model. Sim reports probe gain about 15-16. An independent fixed-pump weak resolvent and scipy matrix exponentials reproduce the gross gap. Finite-seed angular averaging with 24 and 32 transverse velocity nodes barely changes it. With the same 2-point transverse quadrature in the three-carrier reference, Sim Gold gives G_s=535.39 with the complex pump fixed, 464.62 with pump amplitude evolving at fixed phase, and 1.702 with full evolution (pump phase -9.88 rad). The 32-to-64-segment result agrees with the adaptive full-evolution solve on that transverse grid, which is a conditional numerical result. No coefficient was fitted to any of these literature targets.",
@@ -8463,6 +8470,8 @@
     },
     {
       "id": "fwm-zeeman24-b0-default-reference",
+      "default_switch_gate": {"fast_gate": "fwm-lumped-fast-approximation-of-zeeman24 passes its frozen numerical and 1.0 s application timing gate on a quiet host.", "residual_gate": "⟦AI⟧ fwm-zeeman24-overgain-residual identifies the measurable cause of the Sim/Liu/SABES over-gain, and the default readouts at the shipped presets fall inside a tolerance the user sets.", "decision_needed": "User: residual-gate tolerance (for example a log-ratio band against Sim Gold, Liu and the lab nodes) before the switch.", "source": "User approved the head-manager briefing plan in the Claude chat, 2026-12-09 KST: \"그대로 진행\"."},
+      "progress_2026_12_09": "⟦AI⟧ Selectable reference landed in 4fe590a (Advanced seeded selector: lumped_legacy default, zeeman24_b0 opt-in; six default records bit-identical; 2,406 opt-in rows match the direct 24-level reference). Screen default unchanged.",
       "user_decision_release_order_2026_12_09": "User answers in the Claude head-manager chat, 2026-12-09 KST, after the lane F validation (hub 20261209-1549). Selected: \"선택지 먼저, 기본은 나중\" — ship the 24-level response as a selectable reference first; switch the screen default only after a same-model Fast (responsive) gate passes. ⟦AI⟧ Validation that prompted it: lab log RMS probe 2.389→1.550, conjugate 3.547→0.848, peak +51.98→+5.23 MHz (measured −3…−2); Sim Gold G_s 1.13→711 (measured 13.9), Liu 3.06→833 (8), SABES default 1.11→696, Kim 2.53/2.02/1.94→1.08/1.13/0.74 (5.6/3.8/1.9); +1 °C response 0.275→3.72 s.",
       "area": "gabes/fwm_zeeman_gain.py + gabes/fwm_zeeman_response.py + gabes/schemes/fwm/",
       "title": "FWM: make the 24-level B=0 Zeeman response the default gain reference; plan lumped retirement",
@@ -8470,7 +8479,7 @@
       "user_decision": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'. 주로 FWM에 추가할 것이고, lumped 모델은 퇴역 예정하고, 디폴트는 24준위 B=0 Zeeman, lumped는 그 기준의 Fast 근사로 강등, 노이즈 경로는 24준위 응답으로 옮기기, F4 재보정은 24준위 기준 위에서.",
       "priority": "P1",
       "effort": "large",
-      "status": "ready",
+      "status": "in_progress",
       "owner": "Codex archive chat (lane F)",
       "problem": "⟦AI⟧ The seeded-FWM default gain comes from the lumped (m_F-summed) double-Λ model. Its peak position is about 50 MHz off the lab measurement and its coupling cannot carry Zeeman interference. The 24-level B=0 crossed-linear response exists as an opt-in diagnostic (fwm-zeeman-resolved-reference-mode) and costs about 2–3 s per spectrum.",
       "acceptance_criteria": [
@@ -8488,6 +8497,7 @@
     },
     {
       "id": "fwm-lumped-fast-approximation-of-zeeman24",
+      "progress_2026_12_09": "⟦AI⟧ Fixed-grid exact sparse candidate (archive analysis/fwm_lane_f_parallel_2026_12_09/fast/): 13/13 numerical cases, worst tube 5.79e-11/1.36e-11 dex; default model-only median 0.81 s vs 4.13 s dense; compute 0.98-1.05 s and compute+headless 1.29-1.31 s on a shared host, so the 1.0 s gate (five quiet-host warm trials) is not certified. Contiguous COO indices removed a second Numba signature (first pump-off 12.86 s -> 0.49 s, bit-identical). Gemini review levers: fold the exact selected point into the 401-point sweep, lazy finite-seed QRT absorption readout, sparse backward-defect matvecs. Conditioning: a manufactured case shows the backward-defect guard can miss a sign-flipping cancellation; Gemini proposes Schur-pivot and readout-cancellation ratios with uneliminated replay of flagged rows. No physical occurrence claimed; activate only after the physical distribution and cost are measured.",
       "user_decision_fast_tier_2026_12_09": "User answers in the Claude head-manager chat, 2026-12-09 KST, after the lane F validation (hub 20261209-1549). Selected: \"24준위 자체 Fast 구축\" — build the Fast tier from the 24-level model itself; lumped stays only as planned-retirement legacy, not as an approximation. ⟦AI⟧ Lumped-vs-24-level screening failed 0/13 (worst tube 6.19/6.45 dex vs 0.010 dex; Sim peak shift 110 MHz vs 1 MHz).",
       "area": "gabes/schemes/fwm/ (Fast/Balanced tiers) + gabes-fast-tier skill",
       "title": "FWM: same-model Fast tier for the 24-level reference (lumped stays legacy only)",
@@ -8495,7 +8505,7 @@
       "user_decision": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'. 주로 FWM에 추가할 것이고, lumped 모델은 퇴역 예정하고, 디폴트는 24준위 B=0 Zeeman, lumped는 그 기준의 Fast 근사로 강등, 노이즈 경로는 24준위 응답으로 옮기기, F4 재보정은 24준위 기준 위에서.",
       "priority": "P1",
       "effort": "medium",
-      "status": "ready",
+      "status": "in_progress",
       "owner": "Codex archive chat (lane F)",
       "problem": "⟦AI⟧ Once the 24-level response is the reference, the lumped model is an approximation of it. Its error must be measured on the operating tube like the Fast-vs-Ultra gate, not assumed.",
       "acceptance_criteria": [
@@ -8573,6 +8583,87 @@
       "related": [
         "fwm-zeeman24-b0-default-reference"
       ]
+    },
+    {
+      "id": "fwm-zeeman24-overgain-residual",
+      "area": "GABES-archive analysis/fwm_lane_f_parallel_2026_12_09/ + gabes/fwm_zeeman_gain.py (read-only until a value decision)",
+      "title": "FWM: identify why the 24-level reference over-predicts gain at Sim, Liu and SABES",
+      "origin": "ai_execution_of_human_request",
+      "user_decision": "2026-12-09 KST (Claude chat): \"진단 진행\" for the one-change-at-a-time residual diagnosis; no new fitted factor, input-value or default change. User approved the head-manager briefing plan in the Claude chat, 2026-12-09 KST: \"그대로 진행\".",
+      "priority": "P1",
+      "effort": "research",
+      "status": "in_progress",
+      "owner": "Codex archive chat (lane F); Claude/Gemini review",
+      "problem": "⟦AI⟧ At the measured operating points the 24-level B=0 response gives Sim Gold G_s 711 (measured 13.9), Liu 833 (8) and the SABES default 696, while lab and Kim move the other way. One coupling factor cannot close both directions.",
+      "results_2026_12_09": [
+        "⟦AI⟧ A (prescribed crossed Gaussian pump, synthetic coherent projection): signed ln(G/G_obs) probe/conjugate Sim +2.844/+3.217, Liu +3.784/+4.431, Kim probe -1.633, lab node means -0.900/-1.520.",
+        "⟦AI⟧ B (A + signed Im chi_p pump absorption only): Sim +2.790/+3.163, Liu +3.724/+4.382, Kim -1.632, lab -0.946/-1.571. Pump absorption 6.28 %/9.22 %. Sim/Liu still 16-24x / 41-80x over.",
+        "⟦AI⟧ Claude pump skeleton (f247b1a, lumped table): in-cell self-(de)focusing changes G_s < 3 %; transverse averaging dominates."
+      ],
+      "next_steps": [
+        "⟦AI⟧ C: co-propagate conversion and absorption with the complex pump and a local energy ledger (positive pump power, zero-pump passive endpoint, no-absorption limit). Prior evidence: fwm-tpd-gain-physical-replacement 2026-11-25 three-carrier reference gave Sim Gold G_s 535 with the pump fixed, 465 with amplitude evolving at fixed phase, and 1.70 with full evolution (pump phase -9.88 rad). Pump-phase evolution is the leading candidate.",
+        "⟦AI⟧ D: density only as a labelled hypothesis bounded by independent pump-off OD evidence; keep reported temperatures and the nominal vapor law otherwise.",
+        "⟦AI⟧ Controls each step: Kim negative OPD, lab 23 nodes, both arms together."
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ Each change measured in isolation with signed log ratios per arm, peak detuning, gain balance and convergence.",
+        "⟦AI⟧ A combined candidate is proposed only when the one-change results identify the measurable driver; any value change is a separate user decision and its own commit."
+      ],
+      "related": [
+        "fwm-zeeman24-b0-default-reference",
+        "fwm-tpd-gain-physical-replacement",
+        "fwm-option-a-and-loss-ledger",
+        "fwm-pump-transverse-profile-and-self-focusing"
+      ]
+    },
+    {
+      "id": "magneto-budker-regime-proposals",
+      "area": "gabes/magneto_multilevel.py + gabes/schemes/magneto_budker.py",
+      "title": "⟦AI⟧ Budker NMOR: four scoped proposals from the 2026-12-09 regime validation",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P2",
+      "effort": "medium",
+      "status": "parked",
+      "decision_needed": "User: adopt, defer or reject each proposal; each adopted one is its own change.",
+      "proposals": [
+        "⟦AI⟧ Pair excited_fraction_max with virtual_excitation_bound and document the low-intensity/far-detuned linear-Faraday limit (open D1: OBE excited fraction <= 0.0011 at 15 mW/cm^2 while the virtual bound reads 1.67; far detuned slope error 82 %).",
+        "⟦AI⟧ Opt-in multi-slice Schur-coupled shared-dark longitudinal propagation for OD > 0.1 (rotation slope -12.5 % at OD 0.10 to -97 % at OD 1.5).",
+        "⟦AI⟧ Expose abs_peak_delta_mhz and improvement_over_abs_peak next to the centroid reference for Budker Figs. 4-6.",
+        "⟦AI⟧ Keep static PSN labelled as a photon-shot-noise floor until frequency response and technical/atomic noise PSDs exist."
+      ],
+      "evidence": [
+        "f6a2e5e (checklist evidence on magneto-budker-quantitative-regime); runs/magneto_budker_regime_20261209/ (Gemini, gitignored)"
+      ],
+      "related": [
+        "magneto-budker-quantitative-regime"
+      ]
+    },
+    {
+      "id": "archive-engine-pin-bump-2026-12-09",
+      "area": "GABES-archive engine gitlink",
+      "title": "Archive: move the engine pin from 58c1696 to current main and rerun GC checks",
+      "origin": "ai_execution_of_human_request",
+      "user_decision": "User approved the head-manager briefing plan in the Claude chat, 2026-12-09 KST: \"그대로 진행\".",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "ready",
+      "owner": "Codex archive chat",
+      "problem": "⟦AI⟧ The archive pins 58c1696 while main carries the rebased transit unification, OD Gaussian default, Rydberg readout fixes, the FWM Zeeman24 selector (4fe590a), Lambda/SABES contracts and the pump skeleton. Engine paths GC uses changed (transit, FWM seeded readout).",
+      "acceptance_criteria": [
+        "⟦AI⟧ Bump to a pushed main SHA in its own archive commit; run the archive's affected GC checks; report any GC metric movement with the responsible main commit."
+      ]
+    },
+    {
+      "id": "agent-commit-in-own-worktree-rule",
+      "area": "AGENTS.md (Branches and worktrees)",
+      "title": "Agents commit only in their own worktree on a freshly fetched origin/main",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P2",
+      "effort": "small",
+      "status": "parked",
+      "decision_needed": "User: add this rule to AGENTS.md (instruction change).",
+      "problem": "⟦AI⟧ On 2026-12-09 the canonical main diverged from origin three times because sessions committed on a stale canonical checkout while another lane pushed. Each needed a rebase plus a three-way merge of other sessions' uncommitted files.",
+      "proposal": "⟦AI⟧ Commit in your own worktree created from a just-fetched origin/main; push fast-forward only; leave the canonical checkout to fast-forward afterwards. Small doc-only commits on the canonical checkout only after git fetch shows it equal to origin."
     }
   ],
   "_daily_report_sync_history": [
