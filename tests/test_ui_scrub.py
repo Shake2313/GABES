@@ -175,6 +175,34 @@ let rejected=mount('draft',{ack:1,value:0.6,text:'0.6',note:'expected mW'});
 assert.equal(rejected.root._sf.pending,0);
 assert.equal(rejected.children.get('.sf-num').textContent,'0.6');
 rejected.dispose();rejected.root.isConnected=false;
+// Unchanged Enter and blur must never send rounded display text as a value.
+const preciseValue=1.7324390000003405, roundedText='1.732439';
+let untouched=mount('untouched',{value:preciseValue,text:roundedText});
+let untouchedKnob=untouched.children.get('.sf-value'), untouchedInput=untouched.children.get('.sf-input');
+const beforeUntouched=sent.length;
+untouchedKnob.onkeydown(event({key:'Enter'}));
+assert.equal(untouchedInput.value,roundedText);
+untouchedInput.onkeydown(event({key:'Enter'}));
+assert.equal(sent.length,beforeUntouched);
+assert.equal(untouchedKnob.attributes['aria-valuenow'],String(preciseValue));
+assert.equal(untouchedKnob.focused,true);
+untouchedKnob.onkeydown(event({key:'Enter'}));
+untouched.dispose();untouched.root.isConnected=false;
+untouched=mount('untouched',{value:preciseValue,text:String(preciseValue)});
+await Promise.resolve();
+untouchedKnob=untouched.children.get('.sf-value');
+untouchedInput=untouched.children.get('.sf-input');
+assert.equal(untouchedInput.value,roundedText);
+untouchedInput.onblur();
+assert.equal(sent.length,beforeUntouched);
+assert.equal(untouchedKnob.attributes['aria-valuenow'],String(preciseValue));
+assert.notEqual(untouchedKnob.focused,true);
+untouchedKnob.onkeydown(event({key:'Enter'}));
+untouchedInput.value='1.75';
+untouchedInput.onkeydown(event({key:'Enter'}));
+assert.equal(sent.length,beforeUntouched+1);
+assert.equal(sent.at(-1).t,'1.75');
+untouched.dispose();untouched.root.isConnected=false;
 // A valid entry finer than one step is readable and resettable. Blurring
 // the editor (Tab) commits without taking focus back from the next control.
 const fine=mount('precise',{value:0.50789,text:'0.50789'});

@@ -7640,7 +7640,8 @@
       "review_id": "review-2026-10-31-ux-preset-roundtrip-name",
       "priority": "P3",
       "effort": "small",
-      "status": "ready",
+      "status": "done",
+      "completed_at": "2026-12-09",
       "problem": "⟦AI⟧ 11-21 실제 Chrome: FWM 2026-10-13 experiment 프리셋에서 Two-photon Detuning 직접 편집창을 열고 무편집 Enter하면 1.7324390000003405 → 1.732439 MHz(약 3.4e-13 MHz)로 바뀌고 프리셋 이름이 Current settings로 해제된다. 물리 영향은 극소하나 저장 상태를 불필요하게 의심하게 한다.",
       "acceptance_criteria": [
         "⟦AI⟧ 값이 편집되지 않은 확정(Enter/blur)은 내부 전체 정밀도 값과 선택된 프리셋 이름을 유지한다.",
@@ -7650,10 +7651,12 @@
         "GABES-archive docs/daily_report/2026-11-21_ux-review.md",
         "GABES-archive docs/daily_report/2026-11-21_ux/fwm_noedit_precision.png"
       ],
-      "scope_note": "⟦AI⟧ 미채택 AI UX 관찰의 등록. 구현 승인은 아님.",
+      "scope_note": "2026-12-09 사용자가 이번 패치에 구현과 허브 인계를 포함하도록 요청함.",
+      "resolution": "⟦AI⟧ 편집을 시작할 때 표시한 문자열을 보관한다. 변경 없는 Enter와 포커스 이탈은 값 저장 이벤트를 보내지 않는다.",
+      "validation": "⟦AI⟧ Chrome에서 FWM 2026-10-13 experiment의 1.7324390000003405 MHz와 프리셋 이름을 Enter/Tab에서 유지했다. 1.75 MHz를 입력하면 Current settings로 전환됐다. 관련 pytest 147개 통과.",
       "origin": "ai_execution_of_human_request",
       "user_request": "사용자 승인 2026-11-26: \"이러면 유효한 미해결 관찰 신규 등록하고, 물리 모델 미채택 관찰도 신규 등록하고, 체크리스트에 done인 것 중 후속 분리 및 보충이 필요한 것도 수정하고, 기존 in-progress에 최신 리뷰 근거 보충하면 되는 건은 보충해주세요.\"",
-      "last_reviewed_at": "2026-11-26"
+      "last_reviewed_at": "2026-12-09"
     },
     {
       "id": "magneto-optical-sensitivity-channel-label",
