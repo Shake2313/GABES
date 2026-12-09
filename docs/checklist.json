@@ -1073,7 +1073,7 @@
       "step": "BP1",
       "priority": "P1",
       "effort": "medium",
-      "status": "ready",
+      "status": "done",
       "depends_on": [],
       "acceptance_criteria": [
         "⟦AI⟧ 현재 모든 Link의 source/branch/stage와 path_m, 측정·보정·가정·미측정 출처를 목록화. 그림 좌표에서 실제 길이 추정 금지. 새 위치 조회는 미측정 길이를 0 m로 조용히 해석하지 않고 기준면 근사 또는 위치 미확정으로 반환.",
@@ -1082,7 +1082,8 @@
         "⟦AI⟧ SABES 장치 모드의 셀 중심 기준을 입구로 변환하는 기존 계약과 physical frequency/geometry wavelength 구분 보존. 길이·waist·주파수 기준의 값 변경은 기존 기록과 분리해 체크리스트에 근거·결정 등록.",
         "⟦AI⟧ 알려진 거리의 시작/중간/끝, 렌즈 직전·직후, 두 경로 교차, 미측정 구간에서 위치 해석을 검증. 기존 layout/가상 계측기 호출자의 결과 보존 범위를 스냅샷으로 확인."
       ],
-      "last_reviewed_at": "2026-11-17"
+      "last_reviewed_at": "2026-12-09",
+      "resolution_note": "⟦AI⟧ 2026-12-09: added sabes/layout/planes.py (exported via sabes/layout/__init__.py) with complete 69-link provenance inventory, schematic-independent ObservationPlane ID, overlap candidate selection, element/cell boundaries matching single_beam -L/2 and frequency/wavelength split, and inspect vs beam_probe click-collision policy. Zero value changes."
     },
     {
       "id": "sabes-profiler-linked-gaussian-inspector",
