@@ -43,7 +43,7 @@ RF_DIPOLE_STRETCHED_EA0 = 1326.257_243_451_434_3
 # the counter-propagating geometry the static model assumes.
 COUPLING_WAVELENGTH_NM = 481.0
 
-# Ω_P/2π [MHz] at 6 µW / 0.15 mm. Kept as a live model/calibration input:
+# Ω_P/2π [MHz] at 6 µW / 0.15 mm. Assumed effective GABES reference input:
 # Ju Fig. 2(b)'s ~1.6 MHz point occurs at low probe power, not at 6 µW.
 # No claim that this default reproduces the full measured power dependence.
 PROBE_RABI_REF_MHZ = 2.0
@@ -260,15 +260,16 @@ class RydbergEITScheme(Scheme):
                 help="Coldest reservoir temperature that fixes the sealed-cell vapor "
                      "pressure. Local density is P_cold/(k_B T_effective). It must not "
                      "exceed the effective vapor temperature."),
-            ParamSpec("coupling_rabi_mhz", "Coupling Rabi (anchor)", "Fields",
+            ParamSpec("coupling_rabi_mhz", "Coupling Rabi (reference model)", "Fields",
                       r["coupling_rabi_mhz"], 0.1, 20.0, 0.1, "MHz", advanced=True,
-                      help="Anchor Ω_c/2π at the reference power & waist. The "
-                           "Coupling power and Beam diameter sliders scale the "
-                           "effective Ω_c around this value."),
-            ParamSpec("probe_rabi_ref_mhz", "Probe Rabi (anchor)", "Fields",
+                      help="Effective Ω_c/2π at 30 mW and 0.15 mm. The default "
+                           "3.0 MHz is an input to the Maxwell model of Ju et al. "
+                           "Coupling power and beam diameter scale it as √(P)/d."),
+            ParamSpec("probe_rabi_ref_mhz", "Probe Rabi (assumed)", "Fields",
                       r["probe_rabi_ref_mhz"], 0.01, 30.0, 0.01, "MHz", advanced=True,
-                      help="Model Ω_P/2π at 6 µW and 0.15 mm; scales as sqrt(P)/d. "
-                           "This is a calibration parameter, not a measured Gold Rabi rate."),
+                      help="Effective Ω_P/2π at 6 µW and 0.15 mm. The default "
+                           "2.0 MHz is a GABES model assumption. Probe power and "
+                           "beam diameter scale it as √(P)/d."),
             ParamSpec("lo_rabi_mhz", "Microwave Rabi Ω_RF", "Fields",
                       r["lo_rabi_mhz"], 0.0, 20.0, 0.1, "MHz",
                       visible_if={"view": "AT electrometry"},
@@ -294,12 +295,12 @@ class RydbergEITScheme(Scheme):
                       r["mw_frequency_ghz"], 1.0, 100.0, 0.1, "GHz", recompute=False,
                       advanced=True,
                       help="Display-only metadata; not used in the solve."),
-            ParamSpec("rydberg_dephasing_mhz", "Intrinsic dephasing (5S–40D)", "Atomic",
+            ParamSpec("rydberg_dephasing_mhz", "Excess dephasing (5S–40D)", "Atomic",
                       r["rydberg_dephasing_mhz"], 0.0, 5.0, 0.01, "MHz", advanced=True,
-                      help="Intrinsic (non-transit) 5S–40D coherence broadening "
-                           "from laser linewidth etc. The EIT linewidth is the sum "
-                           "of this, the transit-time term (from beam diameter), and "
-                           "the residual Zeeman term when uncompensated."),
+                      help="Assumed baseline pure-dephasing rate γ/2π for 5S–40D "
+                           "coherence, for effects such as laser linewidth. It "
+                           "adds to the transit and any temperature or density "
+                           "dephasing rates. EIT FWHM is extracted from the spectrum."),
             ParamSpec("temp_dephasing_mhz_per_c", "Temperature dephasing slope", "Atomic",
                       r["temp_dephasing_mhz_per_c"], 0.0, 0.2, 0.001, "MHz/°C",
                       advanced=True,
@@ -313,15 +314,15 @@ class RydbergEITScheme(Scheme):
                 help="Optional phenomenological 5S–40D broadening above the "
                      "20 °C reference density. Temperature and density slopes are "
                      "kept separate; a heating sweep alone may not identify both."),
-            ParamSpec("residual_zeeman_mhz", "Residual Zeeman (uncompensated)", "Atomic",
+            ParamSpec("residual_zeeman_mhz", "Residual Zeeman FWHM", "Atomic",
                       r["residual_zeeman_mhz"], 0.0, 3.0, 0.01, "MHz", advanced=True,
-                      help="Extra 5S–40D broadening present WITHOUT B-field "
-                           "compensation (Ju et al. Fig. 2a blue curve). The EIT "
-                           "figure overlays compensated (0) and uncompensated."),
-            ParamSpec("rf_dephasing_mhz", "RF dephasing (40D–39F)", "Atomic",
+                      help="Assumed Gaussian FWHM on the scanned laser's detuning "
+                           "axis. This convolution applies to the uncompensated "
+                           "EIT curve (Ju et al. Fig. 2a)."),
+            ParamSpec("rf_dephasing_mhz", "Excess RF dephasing (40D–39F)", "Atomic",
                       r["rf_dephasing_mhz"], 0.0, 5.0, 0.01, "MHz", advanced=True,
-                      help="Phenomenological 40D–39F Rydberg–Rydberg coherence "
-                           "broadening on the RF-dressed leg."),
+                      help="Assumed pure-dephasing rate γ/2π for the 40D–39F "
+                           "coherence on the RF-dressed leg."),
             ParamSpec("if_khz", "IF offset", "Detection & scaling", r["if_khz"],
                       1.0, 500.0, 1.0, "kHz", advanced=True, recompute=False,
                       help="LO–SIG beat frequency used by the finite-IF linear-response "
@@ -382,13 +383,13 @@ class RydbergEITScheme(Scheme):
                 help="Used only to convert the field ASD to an RMS noise floor; "
                      "the displayed sensitivity remains per sqrt(Hz)."),
             ParamSpec(
-                "effective_opacity_participation", "Effective opacity participation",
+                "effective_opacity_participation", "Effective opacity participation (assumed)",
                 "Detection & scaling", r["effective_opacity_participation"],
                 0.0, 1.0, 0.0001, "×", advanced=True, recompute=False,
                 format="%.4f",
-                help="Uncalibrated effective multiplier of the atomic optical "
-                     "response. The legacy value 0.001 preserves the reference "
-                     "spectrum. It is independent of the atom-number fraction."),
+                help="Uncalibrated optical-response multiplier. The default "
+                     "0.001 comes from the legacy compact model. Atom-number "
+                     "participation is set independently."),
             ParamSpec(
                 "effective_opacity_relative_uncertainty", "Opacity scenario half-width",
                 "Detection & scaling", r["effective_opacity_relative_uncertainty"],
@@ -532,7 +533,7 @@ class RydbergEITScheme(Scheme):
         """Effective coupling Rabi Ω_c/2π [MHz] from the 481 nm beam power and
         waist, FWM-style (fwm.py `_fields_from_params`): Ω ∝ E ∝ √(intensity) =
         √(P / area), area ∝ d². Anchored to the reference operating point, so at
-        (P_ref, d_ref) it reproduces the fitted Coupling Rabi anchor exactly."""
+        (P_ref, d_ref) it reproduces the effective Coupling Rabi anchor exactly."""
         oc_ref = float(params.get("coupling_rabi_mhz", self._REF["coupling_rabi_mhz"]))
         p = float(params.get("coupling_power_mw", self._REF["coupling_power_mw"]))
         d = float(params.get("beam_diameter_mm", self._REF["beam_diameter_mm"]))
@@ -711,9 +712,8 @@ class RydbergEITScheme(Scheme):
         T = effective_temp_c + 273.15
         N = self._local_density_from_temperature_state(temperature_state)
 
-        # 5S-40D dephasing budget: intrinsic (laser etc.) + transit-time (beam
-        # diameter) is always present; the residual Zeeman term is added only on
-        # the uncompensated curve (B-field compensation off).
+        # Homogeneous 5S-40D dephasing sums the assumed excess terms and transit.
+        # The uncompensated curve applies the residual Zeeman convolution separately.
         intrinsic_base = float(params.get(
             "rydberg_dephasing_mhz", self._REF["rydberg_dephasing_mhz"]))
         temp_slope = float(params.get(
@@ -752,11 +752,8 @@ class RydbergEITScheme(Scheme):
         # residual two-photon shift carried by atom.S_v (per-level k ratios).
         vapor = (T, constants.MASS_85RB, k_vec) if params.get("doppler", "off") == "on" else None
 
-        # Compensated EIT: one solve. Uncompensated: residual Zeeman scatters the
-        # m-sublevel shifts, so the EIT line is INHOMOGENEOUSLY broadened — model
-        # it as a Gaussian (FWHM = residual_zeeman) convolution of the compensated
-        # susceptibility over the probe detuning. (A homogeneous dephasing knob
-        # only lowers the peak in this Ω_c-limited regime; it does not widen it.)
+        # Approximate uncompensated Zeeman shifts by a Gaussian convolution of
+        # the compensated susceptibility along the scan axis.
         key = (probe, self._atomic_scan_key(h_fields, params, scan, gd, rf_deph, vapor))
 
         def solve():
@@ -1848,7 +1845,7 @@ class RydbergEITScheme(Scheme):
              f"{float(params.get('mw_frequency_ghz', self._REF['mw_frequency_ghz'])):.1f} GHz"),
             ("Coupling Rabi Ω_c / 2π", f"{raw['coupling_rabi_mhz']:.3f} MHz"),
             ("Probe Rabi Ω_P / 2π", f"{raw['probe_rabi_mhz']:.3f} MHz"),
-            ("Probe Rabi anchor / 2π", f"{raw['probe_rabi_ref_mhz']:.3f} MHz at 6 µW, 0.15 mm"),
+            ("Probe Rabi anchor Ω_P / 2π (assumed)", f"{raw['probe_rabi_ref_mhz']:.3f} MHz at 6 µW, 0.15 mm"),
             ("Optical scan axis", self._scan_axis(params)),
             ("Fixed probe detuning", f"{raw['fixed_probe_detuning_mhz']:+.3f} MHz (used for coupling scan)"),
             ("Fixed coupling detuning", f"{raw['fixed_coupling_detuning_mhz']:+.3f} MHz (used for probe scan)"),
@@ -1861,8 +1858,8 @@ class RydbergEITScheme(Scheme):
             ("Effective vapor temperature", f"{raw['effective_temp_c']:.2f} °C"),
             ("Cold-spot temperature", f"{raw['cold_spot_temp_c']:.2f} °C"),
             ("Transit broadening / 2π", f"{raw['transit_mhz']:.3f} MHz"),
-            ("Residual Zeeman (uncomp.) / 2π", f"{raw['residual_zeeman_mhz']:.3f} MHz"),
-            ("Intrinsic 5S–40D dephasing / 2π", f"{raw['rydberg_dephasing_mhz']:.3f} MHz"),
+            ("Residual Zeeman FWHM (uncompensated)", f"{raw['residual_zeeman_mhz']:.3f} MHz"),
+            ("Excess 5S–40D dephasing γ / 2π (assumed)", f"{raw['rydberg_dephasing_mhz']:.3f} MHz"),
             ("Temperature dephasing / 2π", f"{raw['temperature_dephasing_mhz']:.3f} MHz"),
             ("Density dephasing / 2π", f"{raw['density_dephasing_mhz']:.3f} MHz"),
             ("N(85Rb)", f"{raw['N']:.3e} /m³"),
@@ -1870,7 +1867,7 @@ class RydbergEITScheme(Scheme):
             ("Effective overlap area", f"{effective_atoms.effective_area_m2:.3e} m²"),
             ("Prediction status", "PREDICTED; opacity UNCALIBRATED"),
             ("Atomic line strength", f"{float(raw.get('atomic_line_strength', 1.0)):g}"),
-            ("Effective opacity participation", f"{ro['effective_opacity']['value']:.6g}"),
+            ("Effective opacity participation (assumed)", f"{ro['effective_opacity']['value']:.6g}"),
             ("Opacity source", ro["effective_opacity"]["source"]),
             ("Opacity scenario half-width",
              f"{ro['effective_opacity']['relative_uncertainty']:.0%} assumed; "

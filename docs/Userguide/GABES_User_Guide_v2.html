@@ -803,8 +803,12 @@ streamlit run streamlit_app.py</pre>
       AT 스펙트럼의 fitted RF Rabi로 장을 환산하며, 단순 피크 분리는 optical line pulling의
       영향을 받는 근사 추정입니다. LO-dressed 정상상태의 finite-IF 약신호 응답과 검출기
       PSN·RIN·전자잡음으로 조건부 절대 감도를 계산합니다.</p>
-    <p class="out">Advanced의 <b>Effective opacity participation</b>은 기존 기본값
-      <b>0.001</b>을 노출합니다. 원자 line strength와 atom-number participation은 별개입니다.
+    <p class="out">Advanced의 <b>Coupling Rabi (reference model)</b> 기본값 3.0 MHz는 Ju 등의
+      Maxwell 계산에 쓰인 입력값입니다. <b>Probe Rabi (assumed)</b> 기본값 2.0 MHz와 초과 결맞음
+      감쇠율은 GABES 모형의 가정값입니다. <b>Residual Zeeman FWHM</b>은 자기장 보상 전
+      곡선에 적용하는 가우스 합성곱의 폭이며, 스캔한 레이저의 디튜닝 축에서 정의합니다.</p>
+    <p class="out">Advanced의 <b>Effective opacity participation (assumed)</b> 기본값은
+      <b>0.001</b>입니다. 원자 line strength와 atom-number participation은 별개입니다.
       이 opacity는 <b>UNCALIBRATED</b>이며 온도·프로브 파워 sweep은 <b>PREDICTED</b>입니다.
       기본 ±50% opacity 범위는 가정 시나리오로, 실측 불확도나 신뢰구간이 아닙니다.
       각 시나리오의 예측값·최적점과 출처를 함께 확인할 수 있습니다.</p>

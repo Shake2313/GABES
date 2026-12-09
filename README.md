@@ -467,7 +467,7 @@ back to RF field through an explicit 40D–39F dipole and peak/RMS convention.
 Displayed absolute sensitivities are conditional predictions: the literature
 11.2/12.5 nV/cm/√Hz values are not injected as anchors.
 
-Advanced **Effective opacity participation** exposes the legacy `0.001` optical
+Advanced **Effective opacity participation (assumed)** exposes the legacy `0.001` optical
 scaling factor. It multiplies the atomic susceptibility once in transmission
 and finite-IF propagation, separately from atomic line strength and the
 atom-number participation control. It remains **UNCALIBRATED**. Temperature
