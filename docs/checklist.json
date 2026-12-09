@@ -7609,12 +7609,13 @@
     },
     {
       "id": "rydberg-affine-test-cache-isolation",
-      "area": "tests/test_doppler_on_scheme_matches_a_resolving_velocity_grid (Rydberg) + gabes/schemes/rydberg.py cache",
+      "area": "tests/test_affine_doppler.py::test_doppler_on_scheme_matches_a_resolving_velocity_grid",
       "title": "⟦AI⟧ 계측형 affine 테스트의 선행 캐시 격리",
       "review_id": "review-2026-11-25-rydberg-affine-test-cache-isolation",
       "priority": "P2",
       "effort": "small",
-      "status": "ready",
+      "status": "done",
+      "completed_at": "2026-12-09",
       "problem": "⟦AI⟧ 11-25 결합 pytest(177)에서 test_doppler_on_scheme_matches_a_resolving_velocity_grid[rydberg_eit-params3]만 checked=[]로 실패. AT 단독 1 passed, EIT/AT 쌍 2 passed. 같은 AT 입력을 먼저 계산한 인스턴스에서는 실패, 새 인스턴스에서는 통과하며 두 chi_bar는 비트 동일. 캐시 적중이 계측 함수를 우회하므로 수치 불일치가 아니라 테스트 격리 부족이다. 최초로 캐시를 데운 선행 테스트는 특정하지 못했다.",
       "acceptance_criteria": [
         "⟦AI⟧ 계측형 affine 테스트는 parameter마다 새 인스턴스를 쓰거나 명시적으로 캐시를 비운다. 제품 계산·캐시 키는 바꾸지 않는다.",
@@ -7625,10 +7626,12 @@
         "GABES-archive docs/daily_report/2026-11-25_rydberg/cache_isolation_tests.json",
         "GABES-archive docs/daily_report/2026-11-25_rydberg/cache-audit/report.json"
       ],
-      "scope_note": "⟦AI⟧ 리뷰 관찰 등록. 제품·테스트 수정 승인은 아님; 우선순위는 AI 제안.",
+      "scope_note": "2026-12-09 사용자가 테스트 격리 수정과 허브 전달을 요청함.",
+      "resolution": "⟦AI⟧ 계측 테스트는 파라미터별로 새 스킴 인스턴스를 생성한다. 제품 캐시와 계산은 그대로다.",
+      "validation": "⟦AI⟧ 동일한 리드버그 AT 입력으로 레지스트리 인스턴스의 캐시를 채운 뒤 실행하면 수정 전에는 checked=[]로 실패하고 수정 후에는 통과했다. 계측 테스트 4조건 단독 통과. 11-25 결합 명령의 동일한 10개 파일과 실행 순서에서 177개 통과.",
       "origin": "ai_execution_of_human_request",
       "user_request": "사용자 승인 2026-11-26: \"이러면 유효한 미해결 관찰 신규 등록하고, 물리 모델 미채택 관찰도 신규 등록하고, 체크리스트에 done인 것 중 후속 분리 및 보충이 필요한 것도 수정하고, 기존 in-progress에 최신 리뷰 근거 보충하면 되는 건은 보충해주세요.\"",
-      "last_reviewed_at": "2026-11-26"
+      "last_reviewed_at": "2026-12-09"
     },
     {
       "id": "fwm-preset-roundtrip-name-on-noedit-confirm",
