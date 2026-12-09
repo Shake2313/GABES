@@ -202,3 +202,84 @@ def test_optical_reference_exports_view_evidence_in_strict_json(scheme_name, ref
         evidence = saved[expected_key] if scheme_name == "od" else saved[expected_key]["optical_collisions"]
         assert evidence["shift_mhz"] == pytest.approx(-11.0)
         assert evidence["shift_sources"][0]["source"].startswith("https://doi.org/")
+
+
+def test_shared_x_axis_subplots_inherit_xlabel_and_unit_in_json_csv_and_zip():
+    """Shared-x subplots must not fall back to 'Axis 0 X' / empty unit in exports."""
+    import io
+    import zipfile
+    import matplotlib.pyplot as plt
+
+    fig, (ax0, ax1) = plt.subplots(2, 1, sharex=True)
+    x = np.linspace(-10.0, 10.0, 21)
+    ax0.plot(x, np.exp(-x**2 / 10.0), label="Gain G_s")
+    ax0.set_ylabel("Gain [1]")
+    ax1.plot(x, -3.0 * np.exp(-x**2 / 10.0), label="Noise [dB]")
+    ax1.set_ylabel("Noise [dB]")
+    ax1.set_xlabel("Two-photon detuning [MHz]")
+
+    try:
+        payloads = export.collect_view_plot_payloads({}, fig)
+    finally:
+        plt.close(fig)
+
+    traces = payloads[0]["traces"]
+    assert len(traces) == 2
+    for tr in traces:
+        assert tr["x_label"] == "Two-photon detuning"
+        assert tr["x_unit"] == "MHz"
+        assert not tr["x_label"].startswith("Axis ")
+        csv_text = export._curve_csv_bytes(tr).decode("utf-8")
+        assert csv_text.splitlines()[0].startswith("Two-photon detuning [MHz],")
+
+    zbytes = export._build_plot_zip_bytes(payloads)
+    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+        for name in zf.namelist():
+            hdr = zf.read(name).decode("utf-8").splitlines()[0]
+            assert hdr.startswith("Two-photon detuning [MHz],"), (name, hdr)
+
+
+@pytest.mark.parametrize("scheme_name", ["lambda", "rydberg_eit", "magneto"])
+def test_scheme_figure_export_inherits_shared_axis_and_roundtrips_params(scheme_name):
+    """Real scheme figures have no 'Axis 0 X' headers and exported params reproduce curves."""
+    import matplotlib.pyplot as plt
+
+    scheme = get(scheme_name)
+    params = dict(scheme.defaults())
+    if scheme_name == "lambda":
+        params["doppler"] = "off"
+    with blas_single_thread():
+        raw1 = scheme.compute(params)
+        view1 = scheme.observables(raw1, params, include_figures=True)
+        try:
+            plots1 = export.collect_view_plot_payloads(view1, view1.get("figure"))
+        finally:
+            if view1.get("figure") is not None:
+                plt.close(view1["figure"])
+
+        bundle = export.build_export_payload(
+            scheme=scheme, raw=raw1, params=params, view=view1,
+            plot_payloads=plots1, comparison_payload=None,
+            cache_version=scheme.cache_version, readout_cache_version="rt-test")
+        saved = json.loads(json.dumps(bundle, allow_nan=False))
+
+        for plot in saved["plots"]:
+            for tr in plot["traces"]:
+                assert not tr["x_label"].startswith("Axis "), (scheme_name, tr["figure_curve_label"], tr["x_label"])
+
+        # Re-run using the exported parameter set and verify curve arrays reproduce.
+        re_params = saved["params"]
+        raw2 = scheme.compute(re_params)
+        view2 = scheme.observables(raw2, re_params, include_figures=True)
+        try:
+            plots2 = export.collect_view_plot_payloads(view2, view2.get("figure"))
+        finally:
+            if view2.get("figure") is not None:
+                plt.close(view2["figure"])
+
+    named1 = export.named_plot_arrays(saved["plots"])
+    named2 = export.named_plot_arrays(plots2)
+    assert set(named1) == set(named2)
+    for key in named1:
+        np.testing.assert_allclose(named2[key]["x_data"], named1[key]["x_data"], rtol=1e-12, atol=1e-15)
+        np.testing.assert_allclose(named2[key]["y_data"], named1[key]["y_data"], rtol=1e-12, atol=1e-15)

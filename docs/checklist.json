@@ -5023,7 +5023,9 @@
           ]
         }
       ],
-      "implementation_2026_11_13": "⟦AI⟧ ca8e86c exposes named arrays from the exact renderer payload, lazy extra-view result export, FWM branch claims, and empty/partial sweep status. Lambda parameter round-trip met rtol 1e-12/atol 1e-15. Focused checks 41 passed. Scheme-wide native headless curve production remains open."
+      "implementation_2026_11_13": "⟦AI⟧ ca8e86c exposes named arrays from the exact renderer payload, lazy extra-view result export, FWM branch claims, and empty/partial sweep status. Lambda parameter round-trip met rtol 1e-12/atol 1e-15. Focused checks 41 passed. Scheme-wide native headless curve production remains open.",
+      "last_reviewed_at": "2026-12-09",
+      "implementation_2026_12_09": "⟦AI⟧ Fixed gabes_ui/export.py to inherit shared-x axis labels and units across linked subplots (x_label/x_unit no longer fall back to 'Axis 0 X'/'' in JSON, CSV, or ZIP exports), with unit/round-trip regression coverage in tests/test_result_export_roundtrip.py. Kept status in_progress; two open points remain: (1) scheme-wide native headless curve production without matplotlib figures, (2) live Chrome + FWM 7-condition export re-audit."
     },
     {
       "id": "fwm-reference-parameter-provenance",

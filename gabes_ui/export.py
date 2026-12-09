@@ -69,6 +69,28 @@ def _split_label_unit(label):
     return text, ""
 
 
+def _effective_axis_label(axis, which):
+    """Resolve an axis label, inheriting from shared-axis siblings when empty."""
+    getter = "get_xlabel" if which == "x" else "get_ylabel"
+    label = str(getattr(axis, getter)() or "").strip()
+    if label:
+        return label
+    shared_getter = "get_shared_x_axes" if which == "x" else "get_shared_y_axes"
+    shared = getattr(axis, shared_getter, None)
+    if callable(shared):
+        try:
+            siblings = list(shared().get_siblings(axis))
+        except Exception:
+            siblings = []
+        for sibling in siblings:
+            if sibling is axis:
+                continue
+            cand = str(getattr(sibling, getter)() or "").strip()
+            if cand:
+                return cand
+    return ""
+
+
 def _collect_figure_curve_payloads(fig):
     payload = {"traces": []}
     if not hasattr(fig, "axes"):
@@ -79,8 +101,8 @@ def _collect_figure_curve_payloads(fig):
         or "Figure"
     )
     for axis_index, axis in enumerate(fig.axes):
-        x_axis_label = axis.get_xlabel() or f"Axis {axis_index} X"
-        y_axis_label = axis.get_ylabel() or f"Axis {axis_index} Y"
+        x_axis_label = _effective_axis_label(axis, "x") or f"Axis {axis_index} X"
+        y_axis_label = _effective_axis_label(axis, "y") or f"Axis {axis_index} Y"
         x_name, x_unit = _split_label_unit(x_axis_label)
         y_name, y_unit = _split_label_unit(y_axis_label)
         for curve_index, curve in enumerate(axis.get_lines()):
