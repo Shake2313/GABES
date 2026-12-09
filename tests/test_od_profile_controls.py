@@ -94,9 +94,9 @@ def test_changed_spectrum_uses_the_grid_that_apply_will_commit(workspace, monkey
         samples["chart"] = np.asarray(x).copy(), np.asarray(y).copy(), window
         chart(box, trace, alignment, invert, window, indices, x, y, result)
 
-    def capture_matcher(panel, trace, window, indices, tx, ty, initial):
+    def capture_matcher(panel, trace, window, indices, tx, ty, initial, *, native_grid=False):
         samples["matcher"] = np.asarray(tx).copy(), np.asarray(ty).copy(), window
-        return alignment_editor(panel, trace, window, indices, tx, ty, initial)
+        return alignment_editor(panel, trace, window, indices, tx, ty, initial, native_grid=native_grid)
 
     monkeypatch.setattr(profile, "_chart", capture_chart)
     monkeypatch.setattr(od_fit_panel, "_trace_alignment_editor", capture_matcher)
