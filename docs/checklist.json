@@ -1,4 +1,18 @@
 {
+  "_fwm_reference_model_direction_2026_12_09": {
+    "decision_date": "2026-12-09",
+    "provenance": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'.",
+    "decision": "주로 FWM에 추가할 것이고, lumped 모델은 퇴역 예정하고, 디폴트는 24준위 B=0 Zeeman, lumped는 그 기준의 Fast 근사로 강등, 노이즈 경로는 24준위 응답으로 옮기기, F4 재보정은 24준위 기준 위에서. 그리고 펌프의 가우시안 반경 방향 분포 및 셀프 (디)포커싱 현상에 대한 스켈레톤 구축입니다. 이건 클로드가 맡아봅시다. 매우 근사된 형태의 스켈레톤부터 구축하고, 그걸 구체화하는 건 코덱스가 맡습니다. Kim의 마이너스 OPD 측정은 디포커싱 현상을 고려해야 할 수도 있을 것 같습니다.",
+    "status": "decided",
+    "evidence": "⟦AI⟧ Lane F/H diagnosis (hub 20261209-1318, 20261209-1346 Gemini review, 20261209-1503 Kim input audit): the lumped model omits the conjugate-arm off-resonant F=3→F′ dispersion, so its lab gain peak sits at sheet TPD +51.73 MHz against measured −3…−2 MHz; the 24-level B=0 crossed-linear response puts it at +4.48 MHz. Crossed-linear Zeeman interference gives about 0.59× the lumped |M01|, which lumped can only mimic with a hand-set factor (the retired ls 0.74 kind). Residuals remain on the 24-level response: Sim/Liu over, Kim single-resonance under (1.08 vs 5.6 measured; the 1503 audit found no input error that explains it). Per the practical-FWM policy these residuals are reported limits, not blockers.",
+    "items": [
+      "fwm-zeeman24-b0-default-reference",
+      "fwm-lumped-fast-approximation-of-zeeman24",
+      "fwm-noise-path-on-zeeman24-response",
+      "fwm-lab-refit-on-zeeman24",
+      "fwm-pump-transverse-profile-and-self-focusing"
+    ]
+  },
   "_od_gaussian_default_and_fixed_retirement_2026_12_09": {
     "decision_date": "2026-12-09",
     "provenance": "User decision relayed in Claude's OD lane handoff, 20261209-1450_claude-to-codex_od-lane-gaussian-default-and-fixed-retirement.md and adopted in the Codex chat.",
@@ -3926,6 +3940,7 @@
     },
     {
       "id": "fwm-zeeman-resolved-reference-mode",
+      "user_decision_2026_12_09": "⟦AI⟧ Overtaken by the 2026-12-09 user decision (_fwm_reference_model_direction_2026_12_09): the 24-level B=0 response becomes the default reference (fwm-zeeman24-b0-default-reference); the 'remains opt-in' criterion below no longer applies.",
       "area": "gabes/zeeman.py + gabes/schemes/fwm.py",
       "title": "Add a held-out, Zeeman-resolved seeded-FWM reference only when it is identifiable",
       "problem": "The current 24-level object is CG-sum diagnostic bookkeeping, not a full Floquet solve. Promoting it before the four-level propagation, normalization, Floquet, and geometry gates are closed would add large runtime and polarization/field freedom without showing that the missing manifold is the dominant error.",
@@ -3934,7 +3949,7 @@
       ],
       "priority": "P2",
       "effort": "research",
-      "status": "parked",
+      "status": "superseded",
       "depends_on": [
         "fwm-option-a-and-loss-ledger",
         "fwm-floquet-convergence-gate",
@@ -8445,6 +8460,119 @@
       "group": "C",
       "result_change": "Omega_c = species.pump_rabi_from_power(P, d/2, Gamma, iso, line) (I = 2P/(pi w^2), Omega = Gamma sqrt(I/2 I_sat), line-specific I_sat): 30.6 MHz at 1 mW, 1 mm for Rb D1. Regime default powers became 0.32, 2.26 and 0.04 mW (Omega_c/2pi 17.3, 46.0, 6.1 MHz; former anchors 17.25, 46.0, 5.75 MHz). Any non-default power or diameter now gives a different Omega_c than before, and species and line now change Omega_c through Gamma and I_sat.",
       "follow_up": "Manual Rabi (coupling_rabi_source=Manual) and legacy Gamma-unit coupling_rabi inputs stay as hidden API overrides. Rydberg keeps its anchored coupling and probe Rabi: its coupling drives a Rydberg transition whose dipole is not a D-line I_sat, so the FWM conversion does not apply without a Rydberg radial matrix element."
+    },
+    {
+      "id": "fwm-zeeman24-b0-default-reference",
+      "user_decision_release_order_2026_12_09": "User answers in the Claude head-manager chat, 2026-12-09 KST, after the lane F validation (hub 20261209-1549). Selected: \"선택지 먼저, 기본은 나중\" — ship the 24-level response as a selectable reference first; switch the screen default only after a same-model Fast (responsive) gate passes. ⟦AI⟧ Validation that prompted it: lab log RMS probe 2.389→1.550, conjugate 3.547→0.848, peak +51.98→+5.23 MHz (measured −3…−2); Sim Gold G_s 1.13→711 (measured 13.9), Liu 3.06→833 (8), SABES default 1.11→696, Kim 2.53/2.02/1.94→1.08/1.13/0.74 (5.6/3.8/1.9); +1 °C response 0.275→3.72 s.",
+      "area": "gabes/fwm_zeeman_gain.py + gabes/fwm_zeeman_response.py + gabes/schemes/fwm/",
+      "title": "FWM: make the 24-level B=0 Zeeman response the default gain reference; plan lumped retirement",
+      "origin": "human_request",
+      "user_decision": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'. 주로 FWM에 추가할 것이고, lumped 모델은 퇴역 예정하고, 디폴트는 24준위 B=0 Zeeman, lumped는 그 기준의 Fast 근사로 강등, 노이즈 경로는 24준위 응답으로 옮기기, F4 재보정은 24준위 기준 위에서.",
+      "priority": "P1",
+      "effort": "large",
+      "status": "ready",
+      "owner": "Codex archive chat (lane F)",
+      "problem": "⟦AI⟧ The seeded-FWM default gain comes from the lumped (m_F-summed) double-Λ model. Its peak position is about 50 MHz off the lab measurement and its coupling cannot carry Zeeman interference. The 24-level B=0 crossed-linear response exists as an opt-in diagnostic (fwm-zeeman-resolved-reference-mode) and costs about 2–3 s per spectrum.",
+      "acceptance_criteria": [
+        "⟦AI⟧ The default seeded gain, peak and spectrum readouts come from the 24-level B=0 response; the readout names the model.",
+        "⟦AI⟧ Lumped stays callable for sealed records and replays and is labelled planned-retirement in code, README and this checklist.",
+        "⟦AI⟧ Own value commit: report lab, Sim Gold, Kim, Liu and SABES default shifts; recapture affected baselines only with the user's approval.",
+        "⟦AI⟧ Runtime: the default screen stays responsive through the Fast tier below; report the reference-tier time.",
+        "⟦AI⟧ GC uses this engine path: hand the change to the archive for its pin and checks."
+      ],
+      "related": [
+        "fwm-zeeman-resolved-reference-mode",
+        "fwm-lumped-fast-approximation-of-zeeman24",
+        "fwm-pump-index-phase-mismatch-2026-12-08"
+      ]
+    },
+    {
+      "id": "fwm-lumped-fast-approximation-of-zeeman24",
+      "user_decision_fast_tier_2026_12_09": "User answers in the Claude head-manager chat, 2026-12-09 KST, after the lane F validation (hub 20261209-1549). Selected: \"24준위 자체 Fast 구축\" — build the Fast tier from the 24-level model itself; lumped stays only as planned-retirement legacy, not as an approximation. ⟦AI⟧ Lumped-vs-24-level screening failed 0/13 (worst tube 6.19/6.45 dex vs 0.010 dex; Sim peak shift 110 MHz vs 1 MHz).",
+      "area": "gabes/schemes/fwm/ (Fast/Balanced tiers) + gabes-fast-tier skill",
+      "title": "FWM: same-model Fast tier for the 24-level reference (lumped stays legacy only)",
+      "origin": "human_request",
+      "user_decision": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'. 주로 FWM에 추가할 것이고, lumped 모델은 퇴역 예정하고, 디폴트는 24준위 B=0 Zeeman, lumped는 그 기준의 Fast 근사로 강등, 노이즈 경로는 24준위 응답으로 옮기기, F4 재보정은 24준위 기준 위에서.",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "ready",
+      "owner": "Codex archive chat (lane F)",
+      "problem": "⟦AI⟧ Once the 24-level response is the reference, the lumped model is an approximation of it. Its error must be measured on the operating tube like the Fast-vs-Ultra gate, not assumed.",
+      "acceptance_criteria": [
+        "⟦AI⟧ Freeze the tolerance and tube before building (gabes-fast-tier skill); measure lumped-vs-24-level peak position, gain and spectrum error.",
+        "⟦AI⟧ Outside tolerance the readout warns and names the reference; no hand-set coupling or shift factor is added to close the gap.",
+        "⟦AI⟧ Retirement of the lumped path is a later user decision, after the noise path no longer depends on it."
+      ],
+      "depends_on": [
+        "fwm-zeeman24-b0-default-reference"
+      ]
+    },
+    {
+      "id": "fwm-noise-path-on-zeeman24-response",
+      "area": "gabes/schemes/fwm/ noise and covariance (hardened noise, Floquet, SABES) + GC chain in GABES-archive",
+      "title": "FWM: move the noise and covariance path onto the 24-level response",
+      "origin": "human_request",
+      "user_decision": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'. 주로 FWM에 추가할 것이고, lumped 모델은 퇴역 예정하고, 디폴트는 24준위 B=0 Zeeman, lumped는 그 기준의 Fast 근사로 강등, 노이즈 경로는 24준위 응답으로 옮기기, F4 재보정은 24준위 기준 위에서.",
+      "priority": "P1",
+      "effort": "research",
+      "status": "parked",
+      "owner": "Codex archive chat (lane F); Claude/Gemini review",
+      "problem": "⟦AI⟧ Squeezing, twin-beam noise, SABES and the GC chain are built on the lumped response. The 24-level module gives mean-field gain only and has no quantum Langevin diffusion map.",
+      "activation_trigger": "⟦AI⟧ After fwm-zeeman24-b0-default-reference lands. GC-facing changes follow the archive's own acceptance rules.",
+      "acceptance_criteria": [
+        "⟦AI⟧ A 24-level diffusion (noise) map from the same Liouvillian, checked for positivity and against the lumped map in the degenerate limit.",
+        "⟦AI⟧ Squeezing and SABES readouts switch in their own value commits with reported shifts.",
+        "⟦AI⟧ The archive is told which engine paths moved so it can bump its pin and rerun its checks."
+      ],
+      "depends_on": [
+        "fwm-zeeman24-b0-default-reference"
+      ]
+    },
+    {
+      "id": "fwm-lab-refit-on-zeeman24",
+      "area": "gabes/schemes/fwm/ + gabes/fwm_calibration_common.py + lab calibration profile",
+      "title": "FWM: redo the lab gain calibration (F4) on the 24-level B=0 reference",
+      "origin": "human_request",
+      "user_decision": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'. 주로 FWM에 추가할 것이고, lumped 모델은 퇴역 예정하고, 디폴트는 24준위 B=0 Zeeman, lumped는 그 기준의 Fast 근사로 강등, 노이즈 경로는 24준위 응답으로 옮기기, F4 재보정은 24준위 기준 위에서.",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "parked",
+      "owner": "Codex archive chat (lane F)",
+      "problem": "⟦AI⟧ The active 10/13 calibration (v3) was fitted on the lumped model, so its correction also absorbs the lumped peak-position error. A fit on the 24-level reference should only absorb what that model still misses.",
+      "activation_trigger": "⟦AI⟧ After fwm-zeeman24-b0-default-reference lands.",
+      "acceptance_criteria": [
+        "⟦AI⟧ Same 23 detector-plane measurements and contract as fwm-lab-gain-calibration-refit; report coefficients and maximum training errors.",
+        "⟦AI⟧ The correction continues outside the measured interval with extrapolation tags (practical-FWM rule).",
+        "⟦AI⟧ v3 stays as the historical contract; own value commit with lab and SABES default shifts."
+      ],
+      "depends_on": [
+        "fwm-zeeman24-b0-default-reference"
+      ],
+      "related": [
+        "fwm-lab-gain-calibration-refit"
+      ]
+    },
+    {
+      "id": "fwm-pump-transverse-profile-and-self-focusing",
+      "skeleton_2026_12_09": "⟦AI⟧ 2026-12-09 coarse skeleton (Claude): gabes/fwm_pump_propagation.py + tests/test_fwm_pump_propagation.py (vacuum Gaussian diffraction, exact lossless power, lens sign, absorption, plane-wave limit = undepleted_transfer). Lumped response table, unsplit Crank-Nicolson pump, probe-mode-weighted local drift. Plane-wave limit matches the engine to 1.7e-13. Lens: lab and Sim (blue OPD) focusing, f_NL 0.42/0.38 m, axis-to-1/e^2 phase 3.2/4.7 rad; Kim (OPD -1.05 GHz) defocusing, f_NL -9 to -10 m, 0.8-0.9 rad. In-cell effect on gain is small: lens changes G_s by <+3 % (lab, Sim) and <0.1 % (Kim); pump absorption removes 4-6 % (lab, Sim) and 1.4 % (Kim). Transverse averaging dominates (lab peak 9.1 -> 4.7, Sim 367 -> 165). The in-cell defocusing does not explain Kim's single-resonance deficit (2.52 vs 5.6). Next (Codex): probe/conjugate cross-phase lens and projection on the detection mode after the cell, 24-level table, convergence. Run: runs/agent_hub/attachments/20261209-pump-skeleton/.",
+      "area": "gabes/schemes/fwm/ pump propagation (new shared module)",
+      "title": "FWM: Gaussian radial pump profile and self-(de)focusing, coarse skeleton first",
+      "origin": "human_request",
+      "user_decision": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'. 그리고 펌프의 가우시안 반경 방향 분포 및 셀프 (디)포커싱 현상에 대한 스켈레톤 구축입니다. 이건 클로드가 맡아봅시다. 매우 근사된 형태의 스켈레톤부터 구축하고, 그걸 구체화하는 건 코덱스가 맡습니다. Kim의 마이너스 OPD 측정은 디포커싱 현상을 고려해야 할 수도 있을 것 같습니다.",
+      "priority": "P1",
+      "effort": "research",
+      "status": "in_progress",
+      "owner": "Codex archive chat (refinement); Claude review",
+      "problem": "⟦AI⟧ The pump Rabi uses the peak intensity 2P/(πw²) everywhere (lane H2): no radial average, no change of the beam with z except depletion, and the pump self-index enters Δk as one number. Self-(de)focusing and the cross-phase lens on probe and conjugate are absent. Kim's negative-OPD points may need the defocusing sign.",
+      "acceptance_criteria": [
+        "⟦AI⟧ Skeleton: χ_pump(Ω) table from the atomic response, cylindrical (r, z) pump propagation with that index and absorption, and probe and conjugate gain projected on the detection mode. Use an unsplit integrator (Gemini diagnosis: Strang splitting π-aliasing in the 12-08 prototype).",
+        "⟦AI⟧ With the lens off it reproduces the H2 transverse-average limits, and in the plane-wave limit the current peak-intensity result.",
+        "⟦AI⟧ Report on-axis pump intensity versus z and the gain change at the lab and Kim settings, including the sign of the lens at Kim's negative OPD.",
+        "⟦AI⟧ Opt-in; any default change is a separate user decision. Independent check: pump profile at the cell exit (camera)."
+      ],
+      "related": [
+        "fwm-zeeman24-b0-default-reference"
+      ]
     }
   ],
   "_daily_report_sync_history": [
