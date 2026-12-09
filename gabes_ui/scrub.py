@@ -261,7 +261,8 @@ export default function (component) {
   function beginEdit() {
     if (S.keyDeadline) send({ v: S.shown });
     S.editing = true;
-    S.draft = el.num.textContent;
+    S.editStartText = el.num.textContent;
+    S.draft = S.editStartText;
     el.input.value = S.draft;
     el.value.hidden = true;
     el.input.hidden = false;
@@ -275,8 +276,12 @@ export default function (component) {
     el.value.hidden = false;
     S.draft = el.input.value;
     if (returnFocus) el.value.focus({ preventScroll: true });
-    if (commit) send({ t: S.draft });
-    else paint(data.value, data.text);
+    if (commit && S.draft !== S.editStartText) {
+      send({ t: S.draft });
+    } else {
+      const current = commit ? S.shown : data.value;
+      paint(current, current === data.value ? data.text : undefined);
+    }
   }
   const saveDraft = () => {
     S.draft = el.input.value;
