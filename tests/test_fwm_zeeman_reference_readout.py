@@ -1,0 +1,137 @@
+"""Lane F gain selection and separation from the existing noise source."""
+
+import numpy as np
+import pytest
+
+from gabes import fwm_zeeman_gain
+from gabes.schemes import fwm
+from sabes import bridge
+
+
+@pytest.fixture(scope="module")
+def raw_case():
+    scheme = fwm.FWMScheme()
+    params = dict(scheme.defaults(), tpd=-8.125, seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+    raw = scheme.compute(params)
+    return scheme, params, raw
+
+
+def test_default_and_saved_legacy_settings_skip_zeeman_solve(monkeypatch):
+    scheme = fwm.FWMScheme()
+    control = next(spec for spec in scheme.param_schema() if spec.name == "seeded_gain_model")
+    assert control.advanced and control.visible_if == {"mode": fwm.MODE_SEEDED}
+    assert control.choice_labels[fwm.SEEDED_GAIN_ZEEMAN24] == "Zeeman24 (B=0, crossed linear)"
+    assert control.default == fwm.SEEDED_GAIN_LUMPED
+    assert {fwm.SEEDED_GAIN_LUMPED, fwm.SEEDED_GAIN_ZEEMAN24}.issubset(control.choices)
+    params = scheme.defaults()
+    assert params["seeded_gain_model"] == fwm.SEEDED_GAIN_LUMPED
+    zeeman = dict(params, seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+    assert bridge.solve_key(params, scheme) != bridge.solve_key(zeeman, scheme)
+    assert scheme.migrate_default_params(zeeman)["seeded_gain_model"] == fwm.SEEDED_GAIN_ZEEMAN24
+
+    source = {"G_s": np.array([2.0, 3.0]), "G_c": np.array([1.0, 2.0]),
+              "propagation_snapshot": {}}
+
+    def reject_zeeman(*args, **kwargs):
+        pytest.fail("legacy gain must not compute Zeeman24")
+
+    monkeypatch.setattr(fwm, "compute_spectrum", lambda *args, **kwargs: source.copy())
+    monkeypatch.setattr(fwm_zeeman_gain, "build_response", reject_zeeman)
+    old_params = dict(params)
+    old_params.pop("seeded_gain_model")
+    for settings in (params, old_params):
+        raw = scheme.compute(settings)
+        assert "seeded_gain_reference" not in raw
+        for arm in ("G_s", "G_c"):
+            np.testing.assert_array_equal(raw[arm], source[arm])
+
+
+def test_explicit_zeeman_selection_uses_exact_seeded_and_sabes_gain(raw_case):
+    _, params, raw = raw_case
+    center = raw["raman_center_minus_GHz"]
+    reference = raw["seeded_gain_reference"]
+    expected = fwm_zeeman_gain.build_response(raw, [params["tpd"]])
+    view = fwm.seeded_operating_readout(raw, params)
+    assert "zeeman" in view["gain_reference_model"].lower()
+    assert "B=0" in view["gain_reference_model"]
+    peak_row = int(np.nanargmax(reference["G_s"]))
+    assert view["gain_peak"]["G_s"] == reference["G_s"][peak_row]
+    assert view["gain_peak"]["two_photon_detuning_mhz"] == reference["internal_delta_mhz"][peak_row]
+    assert not view["experimental_gain_calibration"]["applied"]
+    np.testing.assert_allclose(reference["probe_axis_GHz"], raw["probe_axis_GHz"], rtol=0, atol=1e-14)
+    assert not np.any(np.isclose(raw["probe_axis_GHz"], center + params["tpd"] * 1e-3, rtol=0, atol=1e-13))
+    sabes_view = bridge.noise_observables(raw, params)
+    for arm in ("G_s", "G_c"):
+        curve = view["gain_curve"]
+        np.testing.assert_allclose(
+            np.interp(raw["probe_axis_GHz"], curve["probe_axis_GHz"], curve[arm]),
+            reference[arm], rtol=1e-10, atol=1e-12,
+        )
+        selected = view["gain_operating_point"][arm]
+        assert selected == pytest.approx(expected[arm][0], rel=1e-10, abs=1e-12)
+        assert sabes_view["gain_operating_point"][arm] == selected
+        assert not np.allclose(reference[arm], raw[arm])
+
+
+def test_zeeman_selection_preserves_legacy_jasperse_noise_at_curve_and_cursor(raw_case):
+    _, params, raw = raw_case
+    legacy = dict(raw)
+    legacy.pop("seeded_gain_reference")
+    old_params = dict(params)
+    old_params.pop("seeded_gain_model")
+    previous = fwm.seeded_operating_readout(legacy, old_params)
+    assert "lumped" in previous["gain_reference_model"].lower()
+    for arm in ("G_s", "G_c"):
+        assert previous["gain_operating_point"][arm] == previous["atomic_operating_point"][arm]
+    promoted = fwm.seeded_operating_readout(raw, params)
+    for key in ("NF", "NF_dB", "input_G_s", "input_G_c"):
+        np.testing.assert_array_equal(promoted["jasperse_readout"][key], previous["jasperse_readout"][key])
+    assert promoted["noise_operating_point"]["NF_dB"] == previous["noise_operating_point"]["NF_dB"]
+    assert promoted["gain_operating_point"]["G_s"] != previous["gain_operating_point"]["G_s"]
+
+
+def test_explicit_empirical_lab_correction_stays_on_original_gain_source(raw_case):
+    _, params, raw = raw_case
+    calibrated_params = dict(params, experimental_gain_calibration=True)
+    legacy = dict(raw)
+    legacy.pop("seeded_gain_reference")
+    previous = fwm.seeded_operating_readout(legacy, calibrated_params)
+    view = fwm.seeded_operating_readout(raw, calibrated_params)
+    assert view["experimental_gain_calibration"]["applied"]
+    assert "lumped" in view["gain_reference_model"].lower()
+    assert view["experimental_gain_calibration"]["selected_point"] == previous["experimental_gain_calibration"]["selected_point"]
+    for arm in ("G_s", "G_c"):
+        np.testing.assert_array_equal(view["gain_curve"][arm], previous["gain_curve"][arm])
+        assert view["gain_operating_point"][arm] == previous["gain_operating_point"][arm]
+
+
+def test_zeeman_reference_withholds_overbudget_and_clipped_rows(monkeypatch):
+    from gabes.schemes.fwm.readout import _with_seeded_gain_reference
+
+    raw = {
+        "branch": -1,
+        "raman_center_minus_GHz": -2.0,
+        "probe_axis_GHz": np.array([-2.01, -2.0, -1.99]),
+        "input_pump_power_W": 99e-6,
+        "input_seed_power_W": 1e-6,
+        "propagation_snapshot": {},
+        "G_s": np.ones(3),
+        "G_c": np.zeros(3),
+    }
+
+    def response(_raw, delta_mhz):
+        assert len(delta_mhz) == 3
+        return {
+            "G_s": np.array([1.3, 80.0, 2.0]),
+            "G_c": np.array([0.3, 30.0, 1.2]),
+            "stability_clipped": np.array([False, False, True]),
+            "zeeman_response_provenance": {},
+        }
+
+    monkeypatch.setattr(fwm_zeeman_gain, "build_response", response)
+    selected = _with_seeded_gain_reference(raw)
+    np.testing.assert_array_equal(selected["seeded_gain_reference"]["available"], [True, False, False])
+    for arm in ("G_s", "G_c"):
+        assert np.isfinite(selected["seeded_gain_reference"][arm][0])
+        assert np.isnan(selected["seeded_gain_reference"][arm][1:]).all()
+        np.testing.assert_array_equal(selected[arm], raw[arm])

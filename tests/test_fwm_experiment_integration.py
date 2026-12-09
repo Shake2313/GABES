@@ -87,11 +87,15 @@ def test_operating_condition_changes_keep_correction_active_and_model_responsive
                            changed["experimental_gain_calibration"]["G_s"])
 
 
-@pytest.mark.parametrize("calibrated", [False, True])
-def test_focused_plot_marker_headless_and_strict_export_agree(experimental_case, calibrated):
+@pytest.mark.parametrize("calibrated, zeeman", [(False, False), (True, False), (False, True)],
+                         ids=["lumped", "calibrated", "zeeman24"])
+def test_focused_plot_marker_headless_and_strict_export_agree(experimental_case, calibrated, zeeman):
     import matplotlib.pyplot as plt
     scheme, params, raw = experimental_case
     params = dict(params, experimental_gain_calibration=calibrated)
+    if zeeman:
+        params["seeded_gain_model"] = fwm.SEEDED_GAIN_ZEEMAN24
+        raw = scheme.compute(params)
     rendered = scheme.observables(raw, params)
     headless = scheme.headless_observables(raw, params)
     try:
@@ -101,7 +105,15 @@ def test_focused_plot_marker_headless_and_strict_export_agree(experimental_case,
         conjugate_label = "Calibrated conjugate" if calibrated else "Conjugate"
         conjugate = gain_axis.lines[labels.index(conjugate_label)]
         assert conjugate_label in gain_axis.get_legend_handles_labels()[1]
-        if not calibrated:
+        if zeeman:
+            reference = raw["seeded_gain_reference"]
+            coords, values = conjugate.get_data()
+            indices = np.searchsorted(coords, reference["internal_delta_mhz"])
+            np.testing.assert_array_equal(values[indices], reference["G_c"])
+            assert np.interp(params["tpd"], coords, values) == pytest.approx(
+                headless["gain_operating_point"]["G_c"])
+            assert "Zeeman24" in headless["gain_reference_model"]
+        elif not calibrated:
             np.testing.assert_array_equal(conjugate.get_ydata(), raw["G_c"])
         point = rendered["noise_operating_point"]
         axis = rendered["figure"].axes[1]
@@ -113,6 +125,8 @@ def test_focused_plot_marker_headless_and_strict_export_agree(experimental_case,
             cache_version=scheme.cache_version, readout_cache_version="experiment-test")
         decoded = json.loads(json.dumps(payload, allow_nan=False))
         assert decoded["view"]["experimental_gain_calibration"]["applied"] is calibrated
+        assert decoded["view"]["gain_reference_model"] == headless["gain_reference_model"]
+        assert decoded["view"]["gain_peak"] == headless["gain_peak"]
         assert decoded["view"]["experimental_jasperse_readout"] is not None
         assert decoded["view"]["noise_operating_point"]["NF"] == pytest.approx(point["NF"])
         ledger = decoded["view"]["seeded_normalization_audit"]
@@ -239,11 +253,12 @@ def test_failed_off_grid_floquet_audit_reaches_selected_readout(monkeypatch):
 
 def test_off_grid_operating_table_uses_the_selected_jasperse_fit():
     scheme = fwm.FWMScheme()
-    params = dict(scheme.defaults(), tpd=85.5)
+    params = dict(scheme.defaults(), tpd=85.5, seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
     raw = scheme.compute(params)
     view = scheme.headless_observables(raw, params)
     assert view["readout_coordinate_status"] == "DENSE_POLE_READOUT_COORDINATES"
-    gain = view["gain_operating_point"]
+    gain = fwm.seeded_operating_readout(raw, params)["atomic_operating_point"]
+    assert "Zeeman24" in view["gain_operating_point"]["model"]
     coordinate = raw["raman_center_minus_GHz"] + 1e-3 * params["tpd"]
     modes = {key: np.interp(coordinate, raw["probe_axis_GHz"], raw[key])
              for key in ("omega_probe_rad_s", "omega_conjugate_rad_s")}

@@ -1,16 +1,17 @@
 """FWM gain calibration, noise and selected-point readout."""
 from .. import fwm
 from ...fwm_gain_calibration import (
-    MODEL_LAB_CURRENT, normalize_model, calibrate_spectrum as calibrate_experimental_gain, evaluate as
+    MODEL_LAB_CURRENT, MODEL_ZEEMAN, normalize_model, calibrate_spectrum as calibrate_experimental_gain, evaluate as
     evaluate_experimental_gain,
 )
 from .common import (
     FIDELITY_BALANCED, FIDELITY_FAST, FIDELITY_ULTRA, NOISE_CONSTANT, NOISE_GAIN_PROPORTIONAL,
     PUMP_OVERLAP_EXCLUSION_MHZ, QE_DETECTOR,
     RESPONSE_GRID, RESPONSE_POLE, SEEDED_POST_CELL_LOSS_PCT,
+    SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
 )
 from .seeded import branch_center_GHz
-from ... import constants, fwm_experiment_gain, fwm_measured_gain, observables
+from ... import constants, fwm_experiment_gain, fwm_measured_gain, fwm_zeeman_gain, observables
 import functools
 import json
 import numpy as np
@@ -356,6 +357,39 @@ def _seeded_readout_rows(result, rows, source_size):
     return projected
 
 
+def _zeeman_reference_gains(raw, delta_mhz):
+    resolved = fwm_zeeman_gain.build_response(raw, delta_mhz)
+    gs, gc = resolved["G_s"], resolved["G_c"]
+    seed = raw["input_seed_power_W"]
+    budget = 1.0 + raw["input_pump_power_W"] / seed if seed > 0.0 else 0.0
+    available = ((seed > 0.0) & np.isfinite(gs) & np.isfinite(gc) & (gs >= 0.0) & (gc >= 0.0)
+                 & (gs <= budget) & (gc <= budget - gs) & ~resolved["stability_clipped"])
+    return dict(G_s=np.where(available, gs, np.nan), G_c=np.where(available, gc, np.nan),
+                available=available, provenance=resolved["zeeman_response_provenance"])
+
+
+def _with_seeded_gain_reference(raw):
+    """Attach the practical uncalibrated gain without changing the noise source."""
+    if "propagation_snapshot" not in raw:
+        return raw
+    axis = raw["probe_axis_GHz"]
+    center = raw["raman_center_minus_GHz"] if raw["branch"] == -1 else raw["raman_center_plus_GHz"]
+    delta = (axis - center) * 1e3
+    gain = _zeeman_reference_gains(raw, delta)
+    return dict(raw, seeded_gain_reference=dict(gain, probe_axis_GHz=axis, internal_delta_mhz=delta))
+
+
+def _zeeman_reference_point(raw, reference, tpd):
+    axis = reference["internal_delta_mhz"]
+    if not axis[0] <= tpd <= axis[-1]:
+        return dict(G_s=np.nan, G_c=np.nan)
+    i = int(np.searchsorted(axis, tpd))
+    if axis[i] == tpd:
+        return {key: reference[key][i] for key in ("G_s", "G_c")}
+    gain = _zeeman_reference_gains(raw, [tpd])
+    return {key: gain[key][0] for key in ("G_s", "G_c")}
+
+
 def seeded_operating_readout(raw, params):
     """Resolve FWM gain and NF selections without figures or absorption solves."""
     tpd = params["tpd"]
@@ -432,10 +466,24 @@ def seeded_operating_readout(raw, params):
                 **{key: float(point_noise[key]) for key in _JASPERSE_POINT_FIELDS},
             }
 
+    gain_reference = raw.get("seeded_gain_reference") if not gain_active else None
+    gain_model_name = SEEDED_GAIN_MODELS[SEEDED_GAIN_LUMPED]
+    display_axis = raw["raman_center_minus_GHz"] + gain_axis * 1e-3 if gain_active else raw["probe_axis_GHz"]
+    if gain_active:
+        gain_model_name = experimental_gain.get("display_name", gain_model)
+        if gain_model != MODEL_ZEEMAN:
+            gain_model_name += " · lumped-based calibration"
+    elif gain_reference is not None:
+        gain_model_name = SEEDED_GAIN_MODELS[SEEDED_GAIN_ZEEMAN24]
+        displayed_gs, displayed_gc = gain_reference["G_s"], gain_reference["G_c"]
+        gain_axis = gain_reference["internal_delta_mhz"]
+        display_axis = gain_reference["probe_axis_GHz"]
+        displayed_point = _zeeman_reference_point(raw, gain_reference, tpd)
     gain_point = {
         "G_s": float(displayed_point["G_s"]),
         "G_c": float(displayed_point["G_c"]),
         "two_photon_detuning_mhz": float(tpd),
+        "model": gain_model_name,
         "gain_basis": (experimental_gain.get("gain_quantity", "effective source power gain")
                        if gain_active else "atomic-medium power gain"),
         "phase_independent": True,
@@ -453,14 +501,20 @@ def seeded_operating_readout(raw, params):
     elif exact_coordinate and statuses == {"CONVERGED"} and (not gain_active or lab_calibration):
         certification = ("FOCUSED_EXACT_MAXWELL_TESTED_CASES" if automatic_coordinates
                          else "LAB_AND_UNCALIBRATED_EXACT_COORDINATES")
+    peak = None
+    if np.isfinite(displayed_gs).any():
+        i = int(np.nanargmax(np.where(np.isfinite(displayed_gs), displayed_gs, np.nan)))
+        peak = {"G_s": float(displayed_gs[i]), "two_photon_detuning_mhz": float(gain_axis[i])}
     return {
         "phase_readout_input": (phase_noise, phase_axis),
         "atomic_operating_point": op,
         "gain_operating_point": gain_point,
+        "gain_reference_model": gain_model_name,
+        "gain_peak": peak,
         "gain_curve": {
-            "probe_axis_GHz": raw["raman_center_minus_GHz"] + gain_axis * 1e-3
-            if gain_active else raw["probe_axis_GHz"],
+            "probe_axis_GHz": display_axis,
             "internal_delta_mhz": gain_axis, "G_s": displayed_gs, "G_c": displayed_gc,
+            "model": gain_model_name,
         },
         "experimental_gain_calibration": experimental_gain,
         "noise_model": NOISE_EXPERIMENTAL_JASPERSE,

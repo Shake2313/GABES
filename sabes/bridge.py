@@ -161,6 +161,7 @@ class SabesResult:
             },
             "gain": {
                 "basis": gain_point["gain_basis"],
+                "reference_model": gain_point.get("model"),
                 "evidence_class": ("calibrated_reproduction"
                                    if calibration["applied"] else "mean_field_diagnostic"),
                 "calibration_applied": calibration["applied"],

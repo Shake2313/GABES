@@ -69,6 +69,7 @@ from .common import (
     pump_weak_response_reference_provenance, noncollinear_doppler_reference_provenance,
     seeded_atomic_solver_provenance, seeded_parameter_provenance, seeded_validation_claim_gate,
     seeded_sideband_beat, seeded_floquet_frequency, NM, MHZ_ANG, MODE_SEEDED, MODE_SEEDED_LEGACY, MODE_BIPHOTON, MODE_LABELS,
+    SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24,
     NOISE_CONSTANT, NOISE_GAIN_PROPORTIONAL, NOISE_MODE_LABELS, BIPHOTON_PREDICTIVE,
     BIPHOTON_CALIBRATED, BIPHOTON_MODELS, BIPHOTON_MODEL_LABELS, GROUND_DEPHASING_FRAC,
     PRED_RHO_CLIP, PRED_V_OVERSAMPLE, PRED_V_FWHM_TOL, PRED_V_MAX_REFINE, PRED_V_MAX_POINTS,

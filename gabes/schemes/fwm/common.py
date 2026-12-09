@@ -719,6 +719,13 @@ MHZ_ANG = 2 * np.pi * 1e6
 MODE_SEEDED = "Gain diagnostic"  # stored value; UI label is "Squeezing"
 MODE_SEEDED_LEGACY = "Squeezing"  # accepted implicitly by compute() as seeded
 MODE_BIPHOTON = "Biphoton"
+SEEDED_GAIN_LUMPED = "lumped_legacy"
+SEEDED_GAIN_ZEEMAN24 = "zeeman24_b0"
+SEEDED_GAIN_MODELS = {
+    SEEDED_GAIN_LUMPED: "Lumped double-Λ (legacy, retirement planned)",
+    SEEDED_GAIN_ZEEMAN24: "Zeeman24 (B=0, crossed linear)",
+}
+
 MODE_LABELS = {
     MODE_SEEDED: "Squeezing",
     MODE_BIPHOTON: "Biphoton",

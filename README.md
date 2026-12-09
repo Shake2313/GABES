@@ -28,7 +28,14 @@ Refactors keep results unchanged. Choosing between duplicated values, convention
 or measures changes results, so each choice is a separate user decision recorded
 in `docs/checklist.json`. Working rules: [AGENTS.md → Unified engine](AGENTS.md#unified-engine-development-principle).
 
-## Experimental FWM (2026-10-13 calibration)
+## Seeded FWM gain and experimental calibration
+
+In **Advanced → Uncalibrated gain model**, select **Zeeman24 (B=0, crossed
+linear)** to compute the 24-level reference with a uniform pump and
+infinitesimal weak fields. With empirical gain calibration enabled, the
+selected calibration still supplies the displayed gain. The default lumped
+double-Λ model is retained for historical replay and the current Jasperse
+noise path. Retirement is planned.
 
 Choose **DEFAULTS → 2026-10-13 experiment**. **Sim Gold Reference** restores
 the simulation reference settings. **Save as default** names the current settings:
@@ -38,8 +45,9 @@ The gain toggle corrects peak position, width and both arm gains using the 23
 measured points. It continues the current model outside the measured interval
 and after changing operating conditions; extrapolation is labelled.
 Both probe and conjugate gain curves are shown with calibration on or off.
-The active 10/13 lab profile (v3) uses the corrected per-manifold dipoles and
-the untruncated Ultra Maxwell solution at each arm's fitted detunings. All 23
+The 10/13 lab profile (v3) retains its lumped-model calibration with corrected
+per-manifold dipoles and the untruncated Ultra Maxwell solution at each arm's
+fitted detunings. All 23
 measured detector ratios per arm trained the correction. The operating-point
 report distinguishes directly solved training rows from native-grid interpolation.
 The v1/v2 profiles are retired. Older saved lab selections migrate to v3.
@@ -75,7 +83,8 @@ held-out predictions are 0.890 / 0.972 / 0.699 versus 5.6 / 3.8 / 1.9.
 Grouped prediction error is 5.74 versus the constant baseline's 2.20, so this
 mode is not a validated improvement over the previous Stark model.
 [Zeeman diagnosis, preserved failures and validation](https://github.com/Shake2313/GABES-archive/blob/pre-split-2026-11-09/analysis/fwm_zeeman_calibration_20261030/README.md).
-The seeded spectrum uses the untruncated **Exact Maxwell** velocity average.
+The legacy lumped spectrum uses the untruncated **Exact Maxwell** velocity
+average. Zeeman24 uses its resolved collinear velocity quadrature.
 **Experimental Jasperse** computes noise with distributed vacuum loss in both arms
 and an explicit common cell-loss assumption. Older saved settings load with these models.
 These practical approximations are separate from Grand Challenge acceptance.

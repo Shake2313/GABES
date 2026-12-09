@@ -7,6 +7,7 @@ from .common import (
     MODE_BIPHOTON, MODE_LABELS, MODE_SEEDED, PRED_V_FWHM_TOL,
     PROBE_WAVELENGTH_NM, QE_DETECTOR, SEEDED_FLOQUET_ORDER, SEEDED_PHASE_ANGLE_DEG,
     SEEDED_POST_CELL_LOSS_PCT, SEEDED_REFERENCE_RESIDUAL, SIDE_CHOICES, SIDE_PLUS, TOPOLOGY_CS_BTW,
+    SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
     TOPOLOGY_DIAMOND, TOPOLOGY_LABELS, TOPOLOGY_RB87_TELECOM, TPD_LIMIT_MHZ, WINDOW_GHZ, W_PROBE,
     W_PUMP, normalize_fidelity, seeded_transit,
 )
@@ -20,7 +21,7 @@ from .readout import (
     SQUEEZING_QUADRATURE_PHASE, _detection_efficiency_from_params, _label_noise_axis,
     post_cell_loss_pct,
     _measured_gain_context, _plot_reference, _power_gain_metric, _seeded_noise_caption,
-    _seeded_sidebar_readouts,
+    _seeded_sidebar_readouts, _with_seeded_gain_reference,
 )
 from .biphoton import (
     _biphoton_source_items, _cached_biphoton_source, _default_biphoton_geometry,
@@ -36,18 +37,22 @@ from ...fwm_quadrature import experimental_quadrature_phase_scan
 import numpy as np
 
 
+def _uses_zeeman24_gain(params):
+    return (params.get("seeded_gain_model", SEEDED_GAIN_LUMPED) == SEEDED_GAIN_ZEEMAN24
+            and not params.get("legacy_gain_calibration_fixture", False)
+            and not params.get("legacy_coupling_fixture", False))
+
+
 class FWMScheme(Scheme):
     name = "fwm"
     cluster = "D — Wave mixing"
     title = "Four-wave mixing (Squeezing / Biphoton)"
-    cache_version = "fwm-v35-zeeman-response-v2-gaussian-transit"
+    cache_version = "fwm-v36-selectable-seeded-gain"
     defaults_version = "fwm-experimental-jasperse-v4"
     cache_observables = True
     supports_headless_observables = True
-    # Dev note: Gain diagnostic is the original 85Rb double-Lambda seeded-gain
-    # model (regression-anchored); Biphoton is a newer, less-calibrated
-    # spontaneous-FWM source estimate shared across cascade/diamond level
-    # schemes rather than fit per atom/transition.
+    # The legacy lumped model and the uncalibrated Zeeman24 reference
+    # share the historical noise and calibration paths.
     caption = ("Seeded ⁸⁵Rb D1 mean-field Squeezing indicator and spontaneous "
                "biphoton estimates.")
 
@@ -66,7 +71,10 @@ class FWMScheme(Scheme):
     retired_squeezing_controls = frozenset(("velocity_measure", "noise_model"))
 
     def normalize_params(self, params):
-        return dict(params, gain_calibration_model=normalize_model(
+        model = params.get("seeded_gain_model", SEEDED_GAIN_LUMPED)
+        if model not in SEEDED_GAIN_MODELS:
+            raise ValueError(f"Unknown uncalibrated FWM gain model: {model!r}")
+        return dict(params, seeded_gain_model=model, gain_calibration_model=normalize_model(
             params.get("gain_calibration_model", MODEL_LAB_CURRENT)))
 
     def migrate_default_params(self, params):
@@ -163,6 +171,11 @@ class FWMScheme(Scheme):
                       SEEDED_PHASE_ANGLE_DEG, 0.0, 2.0, 0.05, "°",
                       visible_if=seeded,
                       help="Crossing angle used in the longitudinal phase mismatch."),
+            ParamSpec("seeded_gain_model", "Uncalibrated gain model", "Model", SEEDED_GAIN_LUMPED,
+                      choices=tuple(SEEDED_GAIN_MODELS), choice_labels=SEEDED_GAIN_MODELS,
+                      advanced=True, visible_if=seeded,
+                      help="Turn off Empirical gain calibration to display this model's uncalibrated gains. "
+                           "Jasperse noise keeps its existing inputs."),
             ParamSpec("experimental_gain_calibration", "Empirical gain calibration",
                       "Detection & scaling", False, control="checkbox", recompute=False,
                       visible_if=seeded,
@@ -391,7 +404,7 @@ class FWMScheme(Scheme):
         return [
             Preset("2026-10-13 experiment", practical,
                    help="113 °C, nominal blue OPD ≈1 GHz, pump 294.804 mW. "
-                        "Experimental Jasperse noise with empirical peak/width/gain correction. "
+                        "Experimental Jasperse noise with the lumped-based v3 gain correction. "
                         "Correction continues outside the measured range and at changed conditions. "
                         "Seed power uses the pre-window incident proxy P_off/(0.8046×0.9709)."),
             Preset("Sim Gold Reference", gold,
@@ -417,6 +430,7 @@ class FWMScheme(Scheme):
                     seed_classical_rin_scaled=0.0,
                     measured_gain_calibration=False, seed_input_assumption="",
                     experimental_gain_calibration=False,
+                    seeded_gain_model=SEEDED_GAIN_LUMPED,
                     gain_calibration_model=MODEL_LAB_CURRENT,
                     jasperse_loss_pct=0.0,
                     eom_residual_carrier_uw=0.0,
@@ -560,6 +574,8 @@ class FWMScheme(Scheme):
         raw = fwm.compute_spectrum(detuning, **inputs)
         if "stark_recompute_context" in raw:
             raw["focused_readout_reference"] = True
+        if _uses_zeeman24_gain(params):
+            return _with_seeded_gain_reference(raw)
         return raw
 
     def _seeded_compute_inputs(self, params):
@@ -657,7 +673,9 @@ class FWMScheme(Scheme):
         gain_axis = gain_curve["internal_delta_mhz"]
         displayed_gs = gain_curve["G_s"]
         displayed_gc = gain_curve["G_c"]
-        displayed_point = experimental_gain["selected_point"] if gain_active else op
+        reference_model = selected["gain_reference_model"]
+        gain_peak = selected["gain_peak"]
+        zeeman_reference = reference_model == SEEDED_GAIN_MODELS[SEEDED_GAIN_ZEEMAN24]
         noise_model = selected["noise_model"]
         experimental_noise = selected["experimental_jasperse_readout"]
         noise_point = selected["noise_operating_point"]
@@ -668,6 +686,8 @@ class FWMScheme(Scheme):
             "The two gains and assumed common cell loss set the effective parameters. "
             "This experimental approximation is separate from microscopic atomic-noise theory.")
         noise_delta = "effective Jasperse model"
+        if zeeman_reference:
+            noise_delta += "; legacy lumped gain inputs"
         if gain_active:
             noise_delta += "; calibrated-gain approximation"
             if literature_gain:
@@ -713,11 +733,18 @@ class FWMScheme(Scheme):
             fig, (axG, axS) = plt.subplots(2, 1, figsize=(8.5, 6.4), sharex=True)
             for ax in (axG, axS):
                 ax.grid(alpha=0.3)
-            axG.plot(gain_axis, displayed_gs, color="#1f77b4", lw=1.8,
+            plot_gain_axis, plot_gs, plot_gc = gain_axis, displayed_gs, displayed_gc
+            if zeeman_reference and gain_axis[0] <= tpd <= gain_axis[-1]:
+                i = int(np.searchsorted(gain_axis, tpd))
+                if gain_axis[i] != tpd:
+                    plot_gain_axis = np.insert(gain_axis, i, tpd)
+                    plot_gs = np.insert(displayed_gs, i, gain_point["G_s"])
+                    plot_gc = np.insert(displayed_gc, i, gain_point["G_c"])
+            axG.plot(plot_gain_axis, plot_gs, color="#1f77b4", lw=1.8,
                      label="Calibrated probe" if gain_active else "Probe")
             axG.axvline(tpd, color="crimson", ls="--", lw=1.2)
             _plot_reference(axG, 1.0, "G = 1 (unity gain)")
-            axG.plot(gain_axis, displayed_gc, color="#ff7f0e", lw=1.4,
+            axG.plot(plot_gain_axis, plot_gc, color="#ff7f0e", lw=1.4,
                      ls="-" if gain_active else "--",
                      label="Calibrated conjugate" if gain_active else "Conjugate")
             if gain_active and not literature_gain:
@@ -727,17 +754,18 @@ class FWMScheme(Scheme):
                             edgecolor="#8a5d21", linestyle="--", linewidth=.9,
                             label="Measured RF interval; outside: gain extrapolation")
             axG.legend(fontsize=8)
-            axG.scatter([tpd], [displayed_point["G_s"]], color="crimson", zorder=5)
+            axG.scatter([tpd], [gain_point["G_s"]], color="crimson", zorder=5)
             axG.set_ylabel("Zeeman pump + chi propagation gain" if gain_active and zeeman_gain else
                            "Stark + chi propagation gain" if gain_active and stark_gain else
                            "Chi-corrected propagation gain" if gain_active and chi_gain else
                            "Literature-corrected power gain" if gain_active and literature_gain else
                            "Calibrated pump-off-reference gain" if gain_active else
-                           "Atomic probe / conjugate gain" if measured_reference["requested"] else
+                           "Zeeman24 power gain" if zeeman_reference else
+                            "Atomic probe / conjugate gain" if measured_reference["requested"] else
                            "Gain")
-            if max(np.nanmax(displayed_gs), np.nanmax(displayed_gc)) > 50:
+            if np.any(displayed_gs > 50) or np.any(displayed_gc > 50):
                 axG.set_yscale("log")
-            noise_axis = gain_axis
+            noise_axis = experimental_noise["internal_delta_mhz"]
             plot_noise = noise_db
             # Include the exact selected point so marker, curve and metric
             # share log10 of the selected linearly interpolated NF.
@@ -761,13 +789,12 @@ class FWMScheme(Scheme):
                  numeric_value=float(selected_noise_db) if np.isfinite(selected_noise_db) else None,
                  quantity="intensity_difference_noise_db",
                  delta=noise_delta, help=noise_help, tier="hero"),
-            _power_gain_metric("Seed gain G_s", op["G_s"],
-                 delta=("semi-empirical estimate" if raw.get(
-                     "gain_closure", {}).get("applied") else None),
-                 help="Probe power at the atomic-medium exit / seed power at its entrance. "
+            _power_gain_metric("Seed gain G_s", gain_point["G_s"],
+                  delta=reference_model,
+                  help="Probe power at the atomic-medium exit / seed power at its entrance. "
                       "The retired empirical gain correction is disabled in current runs.",
                  tier="hero"),
-            _power_gain_metric("Conjugate gain G_c", op["G_c"],
+            _power_gain_metric("Conjugate gain G_c", gain_point["G_c"],
                  help="Generated conjugate power gain at the selected detuning."),
         ]
         measured_rows = ""
@@ -1002,7 +1029,7 @@ class FWMScheme(Scheme):
             if depletion_limited else ""
         )
         seed = experimental_noise["seed_noise"]
-        axis = gain_curve["probe_axis_GHz"]
+        axis = raw["raman_center_minus_GHz"] + 1e-3 * experimental_noise["internal_delta_mhz"]
         at_point = lambda value: float(np.interp(op["probe_GHz"], axis, value))
         noise_rows = (
             f"| Noise model | {noise_model} |\n"
@@ -1012,7 +1039,7 @@ class FWMScheme(Scheme):
             f"| Seed shot RIN b = 2ℏω/P | {at_point(seed['shot_rin_per_Hz']):.6g} Hz⁻¹ |\n"
             f"| Input seed Fano factor = 1+a/b | {at_point(seed['seed_fano']):.6g} |\n"
             "| Noise convention | One-sided PSD per Hz; integrated variance requires effective bandwidth |\n"
-            "| Transfer gain basis | Effective Jasperse fit to displayed gains; assumed common cell loss |\n"
+            f"| Transfer gain basis | Effective Jasperse fit to {'legacy lumped' if zeeman_reference else 'selected'} gains; assumed common cell loss |\n"
             "| Cell losses in NF | Already in propagation; total efficiencies are not applied a second time |\n"
         )
         cell = raw.get("dressed_cell_transmission", {})
@@ -1154,7 +1181,10 @@ class FWMScheme(Scheme):
             f"| Maxwell average | "
             f"{raw.get('response_estimator', {}).get('velocity_average', 'unavailable')} |\n"
             f"| Atomic readout source coordinates | {selected['readout_coordinate_status']} |\n"
-            f"| Displayed readout scope | {certification} |\n"
+            f"| Gain reference | {reference_model} |\n"
+            + (f"| Probe gain peak | {gain_peak['G_s']:.4g} at {gain_peak['two_photon_detuning_mhz']:+.4g} MHz |\n"
+               if gain_peak is not None else "")
+            + f"| Legacy noise/source coordinate scope | {certification} |\n"
             + readout_audit
             + f"| Transit reset γ_t / 2π | "
             f"{raw.get('transit_reset_rate_rad_s', np.nan)/(2*np.pi*1e3):.4g} kHz · "
@@ -1174,6 +1204,8 @@ class FWMScheme(Scheme):
             "squeezing_view": squeezing_view,
             "quadrature_phase_scan": phase_scan,
             "gain_operating_point": gain_point,
+            "gain_reference_model": reference_model,
+            "gain_peak": gain_peak,
             "jasperse_readout": experimental_noise,
             "experimental_jasperse_readout": experimental_noise,
             "experimental_gain_calibration": experimental_gain,
@@ -1701,7 +1733,7 @@ class FWMScheme(Scheme):
             w_pump = params.get("pump_waist_um", W_PUMP * 1e6) * 1e-6
             transit_rate, transit_model = seeded_transit(
                 T, w_pump, params.get("transit_rate_khz"))
-            return fwm.full_spectrum(
+            full = fwm.full_spectrum(
                 params["opd"], T,
                 params["pump_mw"], params["probe_uw"], params["line_strength"],
                 # Post-cell loss enters only the legacy fixture's detection product;
@@ -1743,6 +1775,12 @@ class FWMScheme(Scheme):
                 eom_seed_spectrum_application=params.get(
                     "eom_seed_spectrum_application", "unapplied"))
 
+            if _uses_zeeman24_gain(params):
+                for branch in ("minus", "plus"):
+                    if branch in full:
+                        full[branch] = _with_seeded_gain_reference(full[branch])
+            return full
+
         def _render_full(full, params=None):
             import matplotlib.pyplot as plt
             params = params or {}
@@ -1762,6 +1800,7 @@ class FWMScheme(Scheme):
             experimental_gains, experimental_noises = {}, {}
             calibration_requested = params.get("experimental_gain_calibration", False)
             use_log_gain = False
+            reference_shown = False
             for key, style in styles.items():
                 spec = full[key]
                 if params.get("measured_gain_calibration", False):
@@ -1774,12 +1813,12 @@ class FWMScheme(Scheme):
                 if probe.shape != axis.shape:
                     probe = np.full(axis.shape, np.nan)
                 probe = np.where(np.isfinite(probe) & (probe >= 0), probe, np.nan)
-                use_log_gain |= bool(np.any(probe > 50))
                 if (conjugate.shape != axis.shape or not np.all(np.isfinite(probe))
                         or not np.all(np.isfinite(conjugate) & (conjugate >= 0))):
                     # Stored scans can lack an arm or individual gain samples.
                     branch_label = style["label"]
                     gain_label = branch_label + (" (uncalibrated)" if calibration_requested else "")
+                    use_log_gain |= bool(np.any(probe > 50))
                     aG.plot(axis, probe, lw=1.4, color=style["color"], label=gain_label)
                     aS.plot(axis, np.full(axis.shape, np.nan), lw=1.4, color=style["color"],
                             label=f"{branch_label} (unavailable with incomplete gains)")
@@ -1789,6 +1828,11 @@ class FWMScheme(Scheme):
                     calibration = calibrate_experimental_gain(spec, enabled=True, model=gain_model)
                     experimental_gains[key] = calibration
                 displayed = calibration["G_s"] if calibration is not None else probe
+                reference = spec.get("seeded_gain_reference")
+                if calibration is None and reference is not None:
+                    displayed = reference["G_s"]
+                    reference_shown = True
+                use_log_gain |= bool(np.any(displayed > 50))
                 aG.plot(axis, displayed, lw=1.4, **style)
                 noise = fwm.experimental_jasperse_readout(spec, params, gains=calibration)
                 experimental_noises[key] = noise
@@ -1799,6 +1843,7 @@ class FWMScheme(Scheme):
                            "Chi-corrected propagation gain" if experimental_gains and chi_gain else
                            "Literature-corrected power gain" if experimental_gains and literature_gain else
                            "Calibrated pump-off-reference gain" if experimental_gains else
+                           "Zeeman24 probe gain G_s" if reference_shown else
                            "Atomic probe gain G_s" if measured_readouts else "Seed gain G_s")
             title = _seeded_noise_caption(params)
             if experimental_gains and literature_gain:
@@ -1812,6 +1857,8 @@ class FWMScheme(Scheme):
             if use_log_gain:
                 aG.set_yscale("log")
             _label_noise_axis(aS)
+            if reference_shown:
+                aS.set_title("Effective Jasperse noise · legacy lumped gain inputs", fontsize=8)
             if experimental_gains and literature_gain and experimental_noises:
                 aS.set_title("Gain validation does not validate noise; effective Jasperse model", fontsize=8)
             aS.set_xlabel("Probe detuning from F=2 -> F'=3 [GHz]")

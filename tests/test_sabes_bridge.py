@@ -296,6 +296,20 @@ def test_corrected_absolute_normalization_exposes_paper_power_mismatch(detector_
     assert not any("linearity limit" in w for w in result.warnings)
 
 
+def test_detector_uses_zeeman_gain_on_explicit_selection():
+    """Report either model's detector power without retuning it to measured power."""
+    result = bridge.run(seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+    legacy = detection.readout(result.geometry, result.chain, result.raw_gains, result.settings)
+    assert legacy.total_power_w < 1.0e-4
+    assert not legacy.measurable
+    assert not any("linearity limit" in warning for warning in legacy.warnings)
+    assert result.readout.total_power_w > 10.0 * legacy.total_power_w
+    assert "Zeeman24" in result.readout_evidence["gain"]["reference_model"]
+    for geom, arm, gain in zip(result.geometry.arms, result.readout.arms, result.gains, strict=True):
+        unwanted = result.readout.eom_noise.unwanted_detector_power_w if arm.name == "probe" else 0.0
+        assert arm.power_w == pytest.approx(result.chain.seed_power_w * gain * geom.optics_transmission + unwanted)
+
+
 def test_more_seed_power_buys_clearance_the_atoms_do_not_notice():
     """The free lunch: seed power is inert for the physics but sets clearance."""
     settings = SetupSettings()
