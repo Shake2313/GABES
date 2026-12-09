@@ -161,7 +161,8 @@ def test_singular_expansion_falls_back_to_a_resolving_grid(monkeypatch):
     ("rydberg_eit", {"view": "AT electrometry"}),
 ])
 def test_doppler_on_scheme_matches_a_resolving_velocity_grid(monkeypatch, name, params):
-    scheme = schemes.get(name)
+    # Use a fresh instance so prior solves cannot bypass the grid comparison.
+    scheme = type(schemes.get(name))()
     p = scheme.defaults()
     p.update(params, doppler="on")
     class_sum, maxwell_mean = AffineScan._class_sum, AffineScan.maxwell_mean
