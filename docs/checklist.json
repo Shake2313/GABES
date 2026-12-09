@@ -1270,7 +1270,7 @@
       "origin": "ai_execution_of_human_request",
       "priority": "P2",
       "effort": "research",
-      "status": "ready",
+      "status": "in_progress",
       "source_reports": [
         "docs/magneto_budker_20261030/README.md"
       ],
@@ -1282,7 +1282,8 @@
         "⟦AI⟧ 유한 주파수 응답·기술/전자/원자 잡음 추가 시 각각 전달함수·PSD와 실측 근거 보존. 정적 PSN 예측을 전체 검출 감도로 승격하지 않음."
       ],
       "depends_on": [],
-      "last_reviewed_at": "2026-10-30"
+      "last_reviewed_at": "2026-12-09",
+      "evidence_2026_12_09": "⟦AI⟧ 2026-12-09: read-only regime validation (runs/magneto_budker_regime_20261209/{validate_budker_regime.py,results.json,REPORT.md}): (1) Rb87 D1 16-level full OBE vs adiabatic elimination shows open-D1 error <=0.32% up to I=15 mW/cm2 (v_bound=1.67, actual ef_OBE=0.0011), while low-I/far-detuned slope error reaches 82.4% from omitted linear Faraday background; (2) 10-slice Schur-coupled shared-dark propagation confirms uniform-intensity slope error -12.5% at OD=0.10 to -97.3% at OD=1.5-2.8; (3) Rb85 D2/D1 Budker Figs. 4-6 comparison quantifies absorption-peak vs centroid zero offset (-50/+100 MHz) and keeps static PSN strictly bounded. Scoped proposal awaits user decision."
     },
     {
       "id": "fwm-measured-gain-reference-20261013",
