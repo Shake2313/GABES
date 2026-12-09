@@ -911,7 +911,7 @@
       "priority": "P2",
       "effort": "large",
       "depends_on": [],
-      "proposal_summary": "⟦AI⟧ Gemini 제안(미채택): R1 정상 상태의 상시 설명문 제거(조건부 경고만), R2 이미 선택한 값의 열·축 제목 반복 금지, R3 굵게는 섹션 제목과 핵심 수치만, R4 화면 표시 유효숫자 3–4자리와 -0 정규화, R5 핵심 조작·관측량과 참고값·셀 상수 분리, R6 같은 물리량의 세로 중복 뷰 금지. Rydberg-EIT Model spectra 화면 개선 목록과 4단계 절차는 원문 참조.",
+      "proposal_summary": "⟦AI⟧ Gemini 제안(2026-12-01 R1–R6 전부 채택, user_decision_2026_12_01 참조): R1 정상 상태의 상시 설명문 제거(조건부 경고만), R2 이미 선택한 값의 열·축 제목 반복 금지, R3 굵게는 섹션 제목과 핵심 수치만, R4 화면 표시 유효숫자 3–4자리와 -0 정규화, R5 핵심 조작·관측량과 참고값·셀 상수 분리, R6 같은 물리량의 세로 중복 뷰 금지. Rydberg-EIT Model spectra 화면 개선 목록과 4단계 절차는 원문 참조.",
       "activation_trigger": "⟦AI⟧ 1단계(전 스킴 캡처, R1–R6 위반 표, 정량 기록)는 읽기 전용이라 바로 시작할 수 있다. 2–4단계(규약 개정, 공통 컴포넌트, 스킴 적용)는 OD/SAS AutoOD 통합 마감 뒤 시작하고, 고칠 파일마다 허브에서 담당을 정한다. Rydberg 시범 적용은 rydberg-readout-validity-guardrails와 조율한다.",
       "acceptance_criteria": [
         "⟦AI⟧ 1단계: ui_audit --tag pre_anti_slop와 전 스킴 캡처(Rydberg EIT·AT의 Model spectra·Single-condition details, OD와 실험 CSV 비교, SAS, FWM, 그 밖의 활성 스킴; SABES는 충돌 여부만)로 스킴별 R1–R6 위반 표를 만든다. 상시 문장 수, 첫 그래프 시작 Y, 중복 열·라벨 수, 굵은 요소 목록을 기록한다.",
@@ -1629,6 +1629,36 @@
           "docs/daily_report/reconciliation_2026-10-19/scheme_5.json#FWM-21"
         ]
       }
+    },
+    {
+      "id": "biphoton-gc-transfer-port",
+      "area": "gabes/schemes/fwm/biphoton.py + shared gabes/ modules ported from GC FWM Phase 1",
+      "title": "Replace biphoton reference anchors with GC FWM normalization and thermal-kernel methods",
+      "problem": "⟦AI⟧ The spontaneous-biphoton scheme still anchors the absolute pair rate to a reference and applies a per-source absolute width correction; OD reshaping is off by default. GC FWM Phase 1 (GABES-archive, analysis/fwm_history_complex_pump_2026_12_01) is building the pieces that could replace them: an absolute chi(3) coupling normalization ladder (N1-N3, mode-profile area, Nambu readout), a thermal nonlocal transit/history kernel, and complex pump propagation with a two-sided z boundary-value solve.",
+      "user_decision": "2026-12-03 KST (chat with Claude): record as a biphoton follow-up. Full Grand Challenge completion is NOT a prerequisite. Each sub-scope may start once its enabling GC milestone below is recorded as passed, and only when the user requests it.",
+      "priority": "P3",
+      "effort": "research",
+      "status": "parked",
+      "group": "C",
+      "activation_trigger": "User request, after at least one enabling milestone below is recorded as passed in the GABES-archive GC FWM Phase 1 registry. A sub-scope may start only when its own milestone has passed.",
+      "enabling_milestones": {
+        "absolute_pair_rate": "GC FWM normalization ladder N1+N2+N3 passed on the adopted pumped production discretization (Phase 1 gain-eligible). Removes the pair-rate reference anchor.",
+        "absolute_waveform_width": "GC FWM thermal nonlocal kernel (Liouville occupancy + Rao-Blackwell compact equivalence) passed together with the N1/N2 thermal re-verification. Removes the per-source width correction.",
+        "od_reshaping_and_pump_propagation": "GC FWM complex-pump (pumped) stage passed, including the pumped N3 and the depletion gate. Enables default-on OD reshaping.",
+        "accidentals_and_CAR": "GC noise (Langevin diffusion) stage passed. This stage is not yet defined in the GC registry; until it exists, CAR stays phenomenological."
+      },
+      "acceptance_criteria": [
+        "Ported methods live in shared gabes/ modules with a level-structure parameter (double-Lambda and ladder/cascade); no biphoton-local copy of GC physics.",
+        "Each replaced anchor or correction is switched only with a recorded user decision and its own commit; outputs keep the evidence labels required by biphoton-source-trust-boundary.",
+        "Validation uses biphoton-heldout-validation-dataset held-out points where available; GC evidence alone does not confer PREDICTIVE status on spontaneous-pair outputs.",
+        "A ladder/cascade source passes the same normalization checks re-run on its own level structure before its anchor is removed."
+      ],
+      "depends_on": [
+        "biphoton-source-trust-boundary"
+      ],
+      "related": [
+        "biphoton-heldout-validation-dataset"
+      ]
     },
     {
       "id": "collisional-coefficient-provenance-and-pressure-shift",
@@ -2607,10 +2637,8 @@
       "unblocked_2026_11_13": "⟦AI⟧ The in-flight gabes/schemes/fwm.py, sabes and scanner work this waited on has landed (main clean at 627aff0, no other session editing); ready to start.",
       "user_decision_2026_11_06": "User decision 2026-11-06: judge the Rydberg linewidth, AT and sensitivity readouts with the SAS sub-Doppler rule: at least one feature FWHM between a half-height edge and the scan edge, at least six sample intervals per FWHM, and an optimum that moves by at most 5 % over the final two deterministic refinements. Low transmission or contrast is judged only from a calibrated detector-noise SNR; without one the status is 'not assessed'. ⟦AI⟧ Reuse lineshape.MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM and MIN_SUBDOPPLER_SAMPLES_PER_FWHM; implement after the in-flight gabes/schemes/rydberg.py work.",
       "user_decision": "User decision 2026-11-04: keep the numeric linewidth and sensitivity readouts and attach a validity status (for example unresolved, scan-edge-limited, low contrast, near-zero transmitted power), as the SAS sub-Doppler readout does; do not withhold values on an arbitrary transmission cutoff.",
-      "decision_required": [
-        "Choose the policy for minimum transmitted power/contrast: detector-noise-derived when calibration exists, and an explicit not-assessed state otherwise.",
-        "Choose the minimum scan-edge margin and successive-refinement tolerance used to suppress hero values."
-      ],
+      "decision_required": [],
+      "decision_required_resolved": "⟦AI⟧ 2026-12-09: both former questions (minimum transmitted power/contrast policy; scan-edge margin and refinement tolerance) are answered by user_decision_2026_11_06 (SAS sub-Doppler rule; calibrated detector-noise SNR, else not assessed). No open user decision.",
       "acceptance_criteria": [
         "Report contrast, transmitted power, samples per feature width, scan-edge distance, and readout-validity status for named default, high-temperature/low-transmission, and edge-limited fixtures.",
         "⟦AI⟧ Suppress a numeric hero only when that observable fails its own numerical resolution/edge/convergence or calibrated detector-SNR gate. Unresolved static AT splitting does not by itself invalidate finite-IF sensitivity; without measured noise, report experimental visibility not assessed.",
