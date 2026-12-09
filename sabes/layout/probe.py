@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from ..beamstate import BeamState
-from .table import Layout, Link, polyline_length, polyline_projection
+from .table import GEOMETRIC_CENTERLINE, Layout, Link, polyline_length, polyline_projection
 
 #: How close a click must land to a beam, in display units, to count as being on
 #: it. Generous on purpose: the drawn stroke is a visual encoding rather than the
@@ -149,10 +149,14 @@ def beam_at(layout: Layout, x, y, chain, *, twin_states=None,
     if state is None:
         return None
 
-    post_cell = (_post_cell_mode(layout, link, state, fraction,
-                                detection, calibration)
-                 if link.beam in ("probe", "conjugate") else None)
-    if post_cell is not None:
+    physical = link.length_kind == GEOMETRIC_CENTERLINE
+    post_cell = (_post_cell_mode(layout.legacy_probe_layout or layout, link, state,
+                                fraction, detection, calibration)
+                 if not physical and link.beam in ("probe", "conjugate") else None)
+    if physical:
+        along_m = link.path_m * fraction
+        scope = "Diagram centreline distance; beam mode from the existing Sim reference stage"
+    elif post_cell is not None:
         state, along_m, scope = post_cell
     else:
         # No physical length means no inferred propagation on the SQL bypass
@@ -171,6 +175,8 @@ def optic_at(layout: Layout, x, y):
     """Node whose drawn body contains a point, preferring clickable ones."""
     hits = []
     for node in layout.nodes:
+        if node.kind == "plane":
+            continue
         half_w = max(node.w, 10.0) / 2.0
         half_h = max(node.h, 10.0) / 2.0
         if abs(x - node.x) <= half_w and abs(y - node.y) <= half_h:

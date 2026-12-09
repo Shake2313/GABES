@@ -1,0 +1,934 @@
+{
+  "schema_version": "sabes_sim_gold_geometry_v1",
+  "record_id": "lab-2026-12-09",
+  "date": "2026-12-09",
+  "transfer_boundary": {
+    "probe": "dm_probe:reflection",
+    "conjugate": "dm_conj:reflection"
+  },
+  "grid": {
+    "pitch_mm": 25.4,
+    "pitch_status": "assumed",
+    "origin_photo": "첨부 확대 사진 / 16716.jpg",
+    "origin_pixel": [
+      929.0,
+      339.0
+    ],
+    "x_direction": "photo right",
+    "y_direction": "toward camera"
+  },
+  "sources": {
+    "fwm_setup_input_coordinates.csv": {
+      "sha256": "3332a7f939a5157c8864cc523a0705b85ee0372a9838b69193b59b7a9d3ea9ef",
+      "hub_attachment": "20261209-2106_codex-to-claude_sabes-sim-gold-geometry-roadmap/fwm_setup_input_coordinates.csv"
+    },
+    "fwm_setup_additional_coordinates.csv": {
+      "sha256": "cb922e52c64551759f45c2603ca98a35b386d9252e0309e7c202be624734532b",
+      "hub_attachment": "20261209-2106_codex-to-claude_sabes-sim-gold-geometry-roadmap/fwm_setup_additional_coordinates.csv"
+    },
+    "fwm_setup_opticalsetup.json": {
+      "sha256": "84d85e46045fd791680e37165b0cf253b94c22c487990d5694e58cc8c1a70241",
+      "hub_attachment": "20261209-2106_codex-to-claude_sabes-sim-gold-geometry-roadmap/fwm_setup_opticalsetup.json"
+    }
+  },
+  "reference_conventions": {
+    "length_kind": "geometric_centerline",
+    "length_note": "Plane-to-plane geometric lengths from the dated table coordinates; no refractive-index factors.",
+    "uncertainty_note": "Non-statistical placement bounds use the sum of endpoint photo-pick estimates. D1 and D2 use the authored-versus-photo centre discrepancy since their CSV has no tolerance. Common pitch, cell-face separation, and angular calibration uncertainties were not quantified.",
+    "cell_length_mm": 12.5,
+    "cell_length_provenance": "Sim 2025, doi:10.1038/s41598-025-86479-w",
+    "cell_plane_note": "Table-model centre is the intersection by construction. The entrance and exit are atomic-vapour faces normal to the pump; the angled ray uses its longer centreline."
+  },
+  "diagram_alignment": {
+    "angle_deg_by_branch": {
+      "pump": 0.0,
+      "seed": 0.32,
+      "probe": 0.32,
+      "conjugate": -0.32
+    },
+    "positive_angle": "counterclockwise from pump toward the back of the table in plan view",
+    "crossing_plane": "cell:model_centre",
+    "status": "modelled"
+  },
+  "separate_lab_alignment": {
+    "observation_date": "2026-12-03",
+    "reported_in_deck_date": "2026-12-04",
+    "source": "20261209-2109_claude-to-codex_re-sabes-sim-gold-geometry-roadmap.md",
+    "angle_deg": 0.296,
+    "crossing_relative_to_cell_centre_mm": -24.95,
+    "upstream_probe_radius_um": 220,
+    "status": "observation at another alignment; not applied to this record"
+  },
+  "optics": {
+    "col_seed": {
+      "csv_id": "S0",
+      "xy_pitch": [
+        26.0,
+        3.0
+      ],
+      "photo_xy_pitch": [
+        23.6,
+        3.37
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        993.0,
+        415.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.55,
+      "note": "케이지 안 출사면 추정. 사용자 보정: 파장판 조합 중심에서 +X로 4인치인 파이버 기준점"
+    },
+    "qwp_seed": {
+      "csv_id": "SQ",
+      "xy_pitch": [
+        22.5,
+        3.0
+      ],
+      "photo_xy_pitch": [
+        22.53,
+        3.36
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        901.0,
+        414.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.3,
+      "note": "사용자 보정: 파장판 조합 중심 X=22에서 파이버 쪽 0.5인치"
+    },
+    "hwp_seed": {
+      "csv_id": "SH",
+      "xy_pitch": [
+        21.5,
+        3.0
+      ],
+      "photo_xy_pitch": [
+        21.73,
+        3.36
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        832.0,
+        414.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.3,
+      "note": "사용자 보정: 파장판 조합 중심 X=22에서 렌즈 쪽 0.5인치"
+    },
+    "seed_l1": {
+      "csv_id": "S1",
+      "xy_pitch": [
+        20.0,
+        3.0
+      ],
+      "photo_xy_pitch": [
+        20.19,
+        3.35
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        698.0,
+        413.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.35,
+      "note": "초점거리는 사용자 모식도. 사용자 보정: f=400·300 공통 열 X=20",
+      "focal_length_mm": 400.0
+    },
+    "seed_l2": {
+      "csv_id": "S2",
+      "xy_pitch": [
+        -1.4249,
+        3.0
+      ],
+      "photo_xy_pitch": [
+        -1.42,
+        3.33
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        789.0,
+        321.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.4,
+      "note": "모식도 및 후방 이동 스테이지",
+      "focal_length_mm": 150.0
+    },
+    "m_seed_a": {
+      "csv_id": "SM1",
+      "xy_pitch": [
+        -7.0,
+        3.0
+      ],
+      "photo_xy_pitch": [
+        -6.77,
+        3.17
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        432.0,
+        281.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.45,
+      "note": "",
+      "surface_angle_screen_deg": -45.0
+    },
+    "gtp_seed": {
+      "csv_id": "SG",
+      "xy_pitch": [
+        -7.0,
+        5.8888
+      ],
+      "photo_xy_pitch": [
+        -6.85,
+        5.89
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        359.0,
+        436.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.5,
+      "note": "Glan–Taylor 편광자 배럴에서 통과면 추정"
+    },
+    "m_seed_b": {
+      "csv_id": "SM2",
+      "xy_pitch": [
+        -7.0,
+        11.047396374724425
+      ],
+      "photo_xy_pitch": [
+        -6.9,
+        11.0
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        194.0,
+        804.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.45,
+      "note": "기존 X에서 셀 중심을 향하는 +0.32° 프로브 광로에 맞춤",
+      "surface_angle_screen_deg": 44.84
+    },
+    "col_pump": {
+      "csv_id": "P0",
+      "xy_pitch": [
+        26.0,
+        6.0
+      ],
+      "photo_xy_pitch": [
+        23.47,
+        6.03
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        1005.0,
+        632.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.55,
+      "note": "케이지 안 출사면 추정. 사용자 보정: 파장판 조합 중심에서 +X로 4인치인 파이버 기준점"
+    },
+    "qwp_pump": {
+      "csv_id": "PQ",
+      "xy_pitch": [
+        22.5,
+        6.0
+      ],
+      "photo_xy_pitch": [
+        22.35,
+        6.04
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        900.0,
+        633.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.3,
+      "note": "사용자 보정: 파장판 조합 중심 X=22에서 파이버 쪽 0.5인치"
+    },
+    "hwp_pump": {
+      "csv_id": "PH",
+      "xy_pitch": [
+        21.5,
+        6.0
+      ],
+      "photo_xy_pitch": [
+        21.59,
+        6.04
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        828.0,
+        633.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.3,
+      "note": "사용자 보정: 파장판 조합 중심 X=22에서 렌즈 쪽 0.5인치"
+    },
+    "pump_l1": {
+      "csv_id": "P1",
+      "xy_pitch": [
+        20.0,
+        6.0
+      ],
+      "photo_xy_pitch": [
+        20.0,
+        6.18
+      ],
+      "photo": "16715.jpg (왼쪽으로 90° 회전)",
+      "photo_pixel": [
+        676.0,
+        646.0
+      ],
+      "photo_feature_height_mm": 112.0,
+      "photo_pick_uncertainty_pitch": 0.35,
+      "note": "사진 LA1484-B f=300 표기. 사용자 보정: f=400·300 공통 열 X=20",
+      "focal_length_mm": 300.0
+    },
+    "pump_l2": {
+      "csv_id": "P2",
+      "xy_pitch": [
+        2.1225,
+        6.0
+      ],
+      "photo_xy_pitch": [
+        2.12,
+        6.24
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        1038.0,
+        544.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.4,
+      "note": "모식도 및 전방 이동 스테이지",
+      "focal_length_mm": 150.0
+    },
+    "m_pump_a": {
+      "csv_id": "PM",
+      "xy_pitch": [
+        -3.0,
+        6.0
+      ],
+      "photo_xy_pitch": [
+        -2.8,
+        6.14
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        639.0,
+        487.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.4,
+      "note": "",
+      "surface_angle_screen_deg": -45.0
+    },
+    "gtp_pump": {
+      "csv_id": "PG",
+      "xy_pitch": [
+        -3.0,
+        8.687
+      ],
+      "photo_xy_pitch": [
+        -2.92,
+        8.69
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        573.0,
+        672.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.5,
+      "note": "Glan–Taylor 편광자 배럴에서 통과면 추정"
+    },
+    "pbs_in": {
+      "csv_id": "PBS",
+      "xy_pitch": [
+        -3.0,
+        11.0
+      ],
+      "photo_xy_pitch": [
+        -2.63,
+        11.04
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        513.0,
+        866.0
+      ],
+      "photo_feature_height_mm": 130.0,
+      "photo_pick_uncertainty_pitch": 0.4,
+      "note": "CCM1-PBS252/M 상면 중심에서 약 19 mm 아래. 펌프 반사 · 프로브 투과"
+    },
+    "cell": {
+      "csv_id": "Rb",
+      "xy_pitch": [
+        1.4862,
+        11.0
+      ],
+      "photo_xy_pitch": [
+        1.49,
+        10.91
+      ],
+      "photo": "첨부 확대 사진 / 16716.jpg",
+      "photo_pixel": [
+        925.0,
+        947.0
+      ],
+      "photo_feature_height_mm": 110.0,
+      "photo_pick_uncertainty_pitch": 0.45,
+      "note": "히터 안 증기부 중심의 근사"
+    },
+    "pbs_out": {
+      "csv_id": "OP",
+      "xy_pitch": [
+        8.9711,
+        11.0
+      ],
+      "photo_xy_pitch": [
+        8.97,
+        11.27
+      ],
+      "photo": "16721.jpg",
+      "photo_pixel": [
+        777.0,
+        419.0
+      ],
+      "photo_feature_height_mm": 130.0,
+      "photo_pick_uncertainty_pitch": 0.65,
+      "note": "LASER LINE PBS2. 위치 참고. 셀 입사 추적 범위 밖. 출사축 연장선 Y=11에 표시"
+    },
+    "dm_probe": {
+      "csv_id": "D1",
+      "xy_pitch": [
+        22.5,
+        10.882635580214453
+      ],
+      "photo_xy_pitch": [
+        20.95,
+        11.05
+      ],
+      "photo": "16718 · 16719 · 16721 · 사용자 수정",
+      "photo_pixel": [
+        1209.0,
+        408.0
+      ],
+      "photo_pick_uncertainty_pitch": null,
+      "surface_angle_screen_deg": 44.84,
+      "note": "입사부 QWP와 같은 X=22.5에서 프로브 +0.32° 광선을 받음"
+    },
+    "dm_conj": {
+      "csv_id": "D2",
+      "xy_pitch": [
+        27.0,
+        11.142497422337915
+      ],
+      "photo_xy_pitch": [
+        25.63,
+        11.38
+      ],
+      "photo": "16718 · 16719 · 16721 · 사용자 수정",
+      "photo_pixel": [
+        1386.0,
+        408.0
+      ],
+      "photo_pick_uncertainty_pitch": null,
+      "surface_angle_screen_deg": 45.16,
+      "note": "파이버 기준 X=26에서 +X로 1인치. 셀에서 −0.32°로 출사한 켤레광을 받음"
+    },
+    "cell_entrance": {
+      "xy_pitch": [
+        1.2401370078740157,
+        11.0
+      ],
+      "note": "Axial vapour face, derived from the adopted 12.5 mm cell length and the modelled centre."
+    },
+    "cell_exit": {
+      "xy_pitch": [
+        1.7322629921259842,
+        11.0
+      ],
+      "note": "Axial vapour face, derived from the adopted 12.5 mm cell length and the modelled centre."
+    }
+  },
+  "routes": {
+    "pump": [
+      {
+        "a": "col_pump",
+        "b": "qwp_pump",
+        "start_plane": "col_pump:collimator_exit",
+        "end_plane": "qwp_pump:before_element",
+        "start_xy_pitch": [
+          26.0,
+          6.0
+        ],
+        "end_xy_pitch": [
+          22.5,
+          6.0
+        ],
+        "path_m": 0.0889,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02159
+      },
+      {
+        "a": "qwp_pump",
+        "b": "hwp_pump",
+        "start_plane": "qwp_pump:after_element",
+        "end_plane": "hwp_pump:before_element",
+        "start_xy_pitch": [
+          22.5,
+          6.0
+        ],
+        "end_xy_pitch": [
+          21.5,
+          6.0
+        ],
+        "path_m": 0.0254,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.01524
+      },
+      {
+        "a": "hwp_pump",
+        "b": "pump_l1",
+        "start_plane": "hwp_pump:after_element",
+        "end_plane": "pump_l1:before_lens",
+        "start_xy_pitch": [
+          21.5,
+          6.0
+        ],
+        "end_xy_pitch": [
+          20.0,
+          6.0
+        ],
+        "path_m": 0.0381,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.01651
+      },
+      {
+        "a": "pump_l1",
+        "b": "pump_l2",
+        "start_plane": "pump_l1:after_lens",
+        "end_plane": "pump_l2:before_lens",
+        "start_xy_pitch": [
+          20.0,
+          6.0
+        ],
+        "end_xy_pitch": [
+          2.1225,
+          6.0
+        ],
+        "path_m": 0.4540885,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.01905
+      },
+      {
+        "a": "pump_l2",
+        "b": "m_pump_a",
+        "start_plane": "pump_l2:after_lens",
+        "end_plane": "m_pump_a:reflection",
+        "start_xy_pitch": [
+          2.1225,
+          6.0
+        ],
+        "end_xy_pitch": [
+          -3.0,
+          6.0
+        ],
+        "path_m": 0.1301115,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02032
+      },
+      {
+        "a": "m_pump_a",
+        "b": "gtp_pump",
+        "start_plane": "m_pump_a:reflection",
+        "end_plane": "gtp_pump:before_element",
+        "start_xy_pitch": [
+          -3.0,
+          6.0
+        ],
+        "end_xy_pitch": [
+          -3.0,
+          8.687
+        ],
+        "path_m": 0.0682498,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02286
+      },
+      {
+        "a": "gtp_pump",
+        "b": "pbs_in",
+        "start_plane": "gtp_pump:after_element",
+        "end_plane": "pbs_in:pump_reflection",
+        "start_xy_pitch": [
+          -3.0,
+          8.687
+        ],
+        "end_xy_pitch": [
+          -3.0,
+          11.0
+        ],
+        "path_m": 0.0587502,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02286
+      },
+      {
+        "a": "pbs_in",
+        "b": "cell_entrance",
+        "start_plane": "pbs_in:pump_reflection",
+        "end_plane": "cell:atomic_entrance",
+        "start_xy_pitch": [
+          -3.0,
+          11.0
+        ],
+        "end_xy_pitch": [
+          1.2401370078740157,
+          11.0
+        ],
+        "path_m": 0.10769948,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02159
+      },
+      {
+        "a": "cell_entrance",
+        "b": "cell",
+        "start_plane": "cell:atomic_entrance",
+        "end_plane": "cell:model_centre",
+        "start_xy_pitch": [
+          1.2401370078740157,
+          11.0
+        ],
+        "end_xy_pitch": [
+          1.4862,
+          11.0
+        ],
+        "path_m": 0.00625,
+        "provenance": "design",
+        "uncertainty_m": null
+      },
+      {
+        "a": "cell",
+        "b": "cell_exit",
+        "start_plane": "cell:model_centre",
+        "end_plane": "cell:atomic_exit",
+        "start_xy_pitch": [
+          1.4862,
+          11.0
+        ],
+        "end_xy_pitch": [
+          1.7322629921259842,
+          11.0
+        ],
+        "path_m": 0.00625,
+        "provenance": "design",
+        "uncertainty_m": null
+      },
+      {
+        "a": "cell_exit",
+        "b": "pbs_out",
+        "start_plane": "cell:atomic_exit",
+        "end_plane": "pbs_out:pump_reflection",
+        "start_xy_pitch": [
+          1.7322629921259842,
+          11.0
+        ],
+        "end_xy_pitch": [
+          8.9711,
+          11.0
+        ],
+        "path_m": 0.18386646,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02794
+      }
+    ],
+    "seed": [
+      {
+        "a": "col_seed",
+        "b": "qwp_seed",
+        "start_plane": "col_seed:collimator_exit",
+        "end_plane": "qwp_seed:before_element",
+        "start_xy_pitch": [
+          26.0,
+          3.0
+        ],
+        "end_xy_pitch": [
+          22.5,
+          3.0
+        ],
+        "path_m": 0.0889,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02159
+      },
+      {
+        "a": "qwp_seed",
+        "b": "hwp_seed",
+        "start_plane": "qwp_seed:after_element",
+        "end_plane": "hwp_seed:before_element",
+        "start_xy_pitch": [
+          22.5,
+          3.0
+        ],
+        "end_xy_pitch": [
+          21.5,
+          3.0
+        ],
+        "path_m": 0.0254,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.01524
+      },
+      {
+        "a": "hwp_seed",
+        "b": "seed_l1",
+        "start_plane": "hwp_seed:after_element",
+        "end_plane": "seed_l1:before_lens",
+        "start_xy_pitch": [
+          21.5,
+          3.0
+        ],
+        "end_xy_pitch": [
+          20.0,
+          3.0
+        ],
+        "path_m": 0.0381,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.01651
+      },
+      {
+        "a": "seed_l1",
+        "b": "seed_l2",
+        "start_plane": "seed_l1:after_lens",
+        "end_plane": "seed_l2:before_lens",
+        "start_xy_pitch": [
+          20.0,
+          3.0
+        ],
+        "end_xy_pitch": [
+          -1.4249,
+          3.0
+        ],
+        "path_m": 0.54419246,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.01905
+      },
+      {
+        "a": "seed_l2",
+        "b": "m_seed_a",
+        "start_plane": "seed_l2:after_lens",
+        "end_plane": "m_seed_a:reflection",
+        "start_xy_pitch": [
+          -1.4249,
+          3.0
+        ],
+        "end_xy_pitch": [
+          -7.0,
+          3.0
+        ],
+        "path_m": 0.14160754,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02159
+      },
+      {
+        "a": "m_seed_a",
+        "b": "gtp_seed",
+        "start_plane": "m_seed_a:reflection",
+        "end_plane": "gtp_seed:before_element",
+        "start_xy_pitch": [
+          -7.0,
+          3.0
+        ],
+        "end_xy_pitch": [
+          -7.0,
+          5.8888
+        ],
+        "path_m": 0.07337552,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02413
+      },
+      {
+        "a": "gtp_seed",
+        "b": "m_seed_b",
+        "start_plane": "gtp_seed:after_element",
+        "end_plane": "m_seed_b:reflection",
+        "start_xy_pitch": [
+          -7.0,
+          5.8888
+        ],
+        "end_xy_pitch": [
+          -7.0,
+          11.047396374724425
+        ],
+        "path_m": 0.131028348,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02413
+      },
+      {
+        "a": "m_seed_b",
+        "b": "pbs_in",
+        "start_plane": "m_seed_b:reflection",
+        "end_plane": "pbs_in:transmission_reference",
+        "start_xy_pitch": [
+          -7.0,
+          11.047396374724425
+        ],
+        "end_xy_pitch": [
+          -3.0,
+          11.025055928011207
+        ],
+        "path_m": 0.101601585,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02159
+      },
+      {
+        "a": "pbs_in",
+        "b": "cell_entrance",
+        "start_plane": "pbs_in:transmission_reference",
+        "end_plane": "cell:atomic_entrance",
+        "start_xy_pitch": [
+          -3.0,
+          11.025055928011207
+        ],
+        "end_xy_pitch": [
+          1.2401370078740157,
+          11.001374289290922
+        ],
+        "path_m": 0.10770116,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02159
+      },
+      {
+        "a": "cell_entrance",
+        "b": "cell",
+        "start_plane": "cell:atomic_entrance",
+        "end_plane": "cell:model_centre",
+        "start_xy_pitch": [
+          1.2401370078740157,
+          11.001374289290922
+        ],
+        "end_xy_pitch": [
+          1.4862,
+          11.0
+        ],
+        "path_m": 0.006250097,
+        "provenance": "design",
+        "uncertainty_m": null
+      }
+    ],
+    "probe": [
+      {
+        "a": "cell",
+        "b": "cell_exit",
+        "start_plane": "cell:model_centre",
+        "end_plane": "cell:atomic_exit",
+        "start_xy_pitch": [
+          1.4862,
+          11.0
+        ],
+        "end_xy_pitch": [
+          1.7322629921259842,
+          10.998625710709078
+        ],
+        "path_m": 0.006250097,
+        "provenance": "design",
+        "uncertainty_m": null
+      },
+      {
+        "a": "cell_exit",
+        "b": "pbs_out",
+        "start_plane": "cell:atomic_exit",
+        "end_plane": "pbs_out:transmission_reference",
+        "start_xy_pitch": [
+          1.7322629921259842,
+          10.998625710709078
+        ],
+        "end_xy_pitch": [
+          8.9711,
+          10.958195997599061
+        ],
+        "path_m": 0.183869328,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02794
+      },
+      {
+        "a": "pbs_out",
+        "b": "dm_probe",
+        "start_plane": "pbs_out:transmission_reference",
+        "end_plane": "dm_probe:reflection",
+        "start_xy_pitch": [
+          8.9711,
+          10.958195997599061
+        ],
+        "end_xy_pitch": [
+          22.5,
+          10.882635580214453
+        ],
+        "path_m": 0.34363942,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.05610894
+      }
+    ],
+    "conjugate": [
+      {
+        "a": "cell",
+        "b": "cell_exit",
+        "start_plane": "cell:model_centre",
+        "end_plane": "cell:atomic_exit",
+        "start_xy_pitch": [
+          1.4862,
+          11.0
+        ],
+        "end_xy_pitch": [
+          1.7322629921259842,
+          11.001374289290922
+        ],
+        "path_m": 0.006250097,
+        "provenance": "design",
+        "uncertainty_m": null
+      },
+      {
+        "a": "cell_exit",
+        "b": "pbs_out",
+        "start_plane": "cell:atomic_exit",
+        "end_plane": "pbs_out:transmission_reference",
+        "start_xy_pitch": [
+          1.7322629921259842,
+          11.001374289290922
+        ],
+        "end_xy_pitch": [
+          8.9711,
+          11.041804002400939
+        ],
+        "path_m": 0.183869328,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.02794
+      },
+      {
+        "a": "pbs_out",
+        "b": "dm_conj",
+        "start_plane": "pbs_out:transmission_reference",
+        "end_plane": "dm_conj:reflection",
+        "start_xy_pitch": [
+          8.9711,
+          11.041804002400939
+        ],
+        "end_xy_pitch": [
+          27.0,
+          11.142497422337915
+        ],
+        "path_m": 0.457941202,
+        "provenance": "diagram_estimate",
+        "uncertainty_m": 0.051827019
+      }
+    ]
+  }
+}

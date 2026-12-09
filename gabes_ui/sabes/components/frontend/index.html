@@ -208,8 +208,9 @@ function drawGrid(spec) {
   const pitch = spec.grid;
   if (!pitch) return;
   const dots = [];
-  for (let x = pitch; x < spec.width; x += pitch) {
-    for (let y = pitch; y < spec.height; y += pitch) dots.push(`M${x} ${y}h0.5`);
+  const [firstX, firstY] = spec.grid_origin || [pitch, pitch];
+  for (let x = firstX; x < spec.width; x += pitch) {
+    for (let y = firstY; y < spec.height; y += pitch) dots.push(`M${x} ${y}h0.5`);
   }
   stage.appendChild(el("path", {
     d: dots.join(""), stroke: spec.grid_color || "#CBD5E1",

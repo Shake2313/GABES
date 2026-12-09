@@ -42,6 +42,8 @@ from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
                             solve_seed_trim_deg, solve_split_angle_deg)
 from sabes.calibration import default_calibration
 from sabes.detection import DetectionSettings
+from sabes.layout.lab_sim_gold import SIM_GOLD_PHYSICAL_LAYOUT
+from sabes.layout.planes import probe_candidates_at
 from sabes.apparatus import default_apparatus
 from sabes.presets import (LAB_PROFILE, PAPER_PROFILE, PROFILES, power_targets,
                            profile_calibration, profile_settings)
@@ -205,6 +207,13 @@ def _render_bool_control(label, name, **kwargs):
                        on_change=_copy_widget, args=(name,), **kwargs)
 
 
+def _render_mode_choice(widget, name, label, choices, **kwargs):
+    selected = st.session_state.get(_key(name))
+    index = choices.index(selected) if selected in choices else 0
+    return widget(label, choices, index=index, key=_widget_key(name),
+                  on_change=_copy_widget, args=(name,), **kwargs)
+
+
 def _selected_profile():
     return st.session_state.get(_key("profile"), PAPER_PROFILE)
 
@@ -221,6 +230,7 @@ def _defaults(profile=PAPER_PROFILE):
         values[name] = float(base.etalon_detune_ghz[index])
     values.pop("etalon_detune_ghz", None)
     values["instrument"] = INSTRUMENTS[0]
+    values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
     values["use_recorded_waists"] = profile == LAB_PROFILE
     values["use_recorded_detection"] = profile == LAB_PROFILE
@@ -250,12 +260,18 @@ def _seed_session_state():
             st.session_state.setdefault(_key(name), value)
 
 
+def _table_parts():
+    # Both calculation profiles share the folded apparatus through D1 and D2.
+    return (layout.PART1, SIM_GOLD_PHYSICAL_LAYOUT)
+
+
 def _profile_changed():
     _reset_defaults()
     for name in ("selected", "open_optic", "_solver_error"):
         st.session_state.pop(_key(name), None)
-    for part in layout.LAYOUTS:
+    for part in (*layout.LAYOUTS, SIM_GOLD_PHYSICAL_LAYOUT):
         st.session_state.pop(_probe_key(part.key), None)
+        st.session_state.pop(_key(f"probe_route_{part.key}"), None)
         st.session_state.pop(_key(f"inspect_{part.key}"), None)
 
 
@@ -504,6 +520,7 @@ def _handle_canvas_event(event, part_key):
         st.session_state[_key("open_optic")] = event.get("id")
     else:
         st.session_state[_probe_key(part_key)] = [event["x"], event["y"]]
+        st.session_state.pop(_key(f"probe_route_{part_key}"), None)
         st.session_state[_key("selected")] = None
         st.session_state[_key(f"inspect_{part_key}")] = None
     return True
@@ -527,7 +544,10 @@ def _optic_dialog(part_key, node_id):
     widget straight into session state, so there is nothing to apply -- closing
     the dialog is enough, and the drawing behind it is already current.
     """
-    part = layout.get(part_key)
+    part = next((table for table in _table_parts() if table.key == part_key), None)
+    if part is None:
+        st.warning("This table view is unavailable.")
+        return
     try:
         node = part.node(node_id)
     except KeyError:
@@ -756,18 +776,57 @@ def _render_probe_panel(reading):
         return
     link = reading.link
     st.markdown(f"**{link.beam} beam** · {link.a} → {link.b}")
+    plane = getattr(reading, "plane", None)
+    distance = (plane.s_m if plane is not None else
+                reading.distance_along_m if link.path_m is not None else None)
     rows = [
-        ("Power", f"{reading.power_w * 1e3:.4g} mW"),
-        ("1/e² radius", f"{reading.radius_m * 1e6:.1f} µm"),
-        ("Along this segment", f"{reading.distance_along_m * 1e3:.1f} mm"
-                               + ("" if link.path_m is not None
-                                  else "  (segment has no modelled length)")),
+        ("Power", f"{reading.beam.total_power_w * 1e3:.4g} mW"),
+        ("1/e² radius", f"{reading.beam.mode.radius_m * 1e6:.4g} µm"),
+        ("Along this segment",
+         "Undetermined" if distance is None else f"{distance * 1e3:.4g} mm"),
         ("Spectral lines", str(len(reading.beam.lines))),
     ]
     if link.path_m is not None:
+        uncertainty = getattr(link, "uncertainty_m", None)
+        bound = "" if uncertainty is None else f" ± {uncertainty * 1e3:.3g} mm"
         rows.append(("Segment length",
-                     f"{link.path_m * 1e3:.1f} mm  ({link.provenance})"))
+                     f"{link.path_m * 1e3:.4g} mm{bound} ({link.provenance})"))
+    if plane is not None:
+        rows.append(("Reference plane", plane.reference_plane.replace("_", " ")))
     st.markdown(_markdown_table(("Quantity", "Value"), rows))
+
+
+def _physical_probe(part, point, chain, *, twin, detection, calibration):
+    """Resolve the folded-view click through the BP1 branch/plane contract."""
+    from sabes.sim_gold_gaussian import trace_sim_gold_gaussian
+
+    choices = probe_candidates_at(part, *point, chain, twin_states=twin,
+                                  detection=detection, calibration=calibration)
+    selected = choices.selected
+    if selected is None:
+        return None
+    if choices.overlap_count > 1:
+        by_id = {item.plane.segment_id: item for item in choices.candidates}
+
+        def route_label(segment_id):
+            link = by_id[segment_id].link
+            beam = "probe input" if link.beam == "seed" else link.beam
+            return f"{beam} · {link.a} → {link.b}"
+
+        key = _key(f"probe_route_{part.key}")
+        if st.session_state.get(key) not in by_id:
+            st.session_state.pop(key, None)
+        segment = st.selectbox("Beam at probe", tuple(by_id),
+                               format_func=route_label, key=key)
+        selected = by_id[segment]
+    if selected.plane.branch_id in ("pump", "seed"):
+        trace = trace_sim_gold_gaussian(selected.plane.branch_id)
+        sample = trace.at_plane(selected.plane)
+        if sample is not None:
+            inferred = replace(selected.plane, scope=trace.launch_provenance)
+            selected = replace(selected, plane=inferred,
+                               beam=selected.beam.with_mode(sample.mode))
+    return selected
 
 
 def _render_table_tab(result, calibration, host, detection):
@@ -779,14 +838,20 @@ def _render_table_tab(result, calibration, host, detection):
     # components inside an inactive tab, so a canvas that first mounts hidden
     # stays collapsed at zero height. Drawing one part at a time sidesteps that
     # and halves the work per rerun.
-    names = [p.title.split("—")[0].strip() for p in layout.LAYOUTS]
+    parts = _table_parts()
+    names = [p.title.split("—")[0].strip() for p in parts]
     choice = st.radio("Setup", names, key=_key("part"), horizontal=True,
                       label_visibility="collapsed")
-    part = layout.LAYOUTS[names.index(choice)]
+    part = parts[names.index(choice)]
+    folded = part is SIM_GOLD_PHYSICAL_LAYOUT
 
     st.caption(part.title)
-    st.caption("Drawing coordinates are schematic. Physical x/y/z, exact waist "
-               "positions and the crossing point still require measurement.")
+    if folded:
+        st.caption("Through D1 and D2 · Geometry estimated from table holes "
+                   "(25.4 mm pitch). The paths after the mirrors are schematic.")
+    else:
+        st.caption("Drawing coordinates are schematic. Physical x/y/z, exact "
+                   "waist positions and the crossing point still require measurement.")
     probe = st.session_state.get(_probe_key(part.key))
     spec = build_spec(part, result.chain, selected=selected,
                              probe=probe, twin_states=twin)
@@ -813,7 +878,7 @@ def _render_table_tab(result, calibration, host, detection):
     left, right = st.columns([1, 1])
     with left:
         st.markdown("###### Selected optic")
-        node_ids = [node.id for node in part.nodes]
+        node_ids = [node.id for node in part.nodes if node.kind != "plane"]
         selector_key = _key(f"inspect_{part.key}")
         inspected = st.selectbox(
             "Inspect hardware", [None] + node_ids, key=selector_key,
@@ -828,35 +893,43 @@ def _render_table_tab(result, calibration, host, detection):
                        "model, source and recorded status.")
     with right:
         st.markdown("###### Instrument")
-        choice = st.selectbox(
-            "Instrument", INSTRUMENTS, key=_key("instrument"),
+        choice = _render_mode_choice(
+            st.selectbox, "instrument", "Instrument", INSTRUMENTS,
             label_visibility="collapsed",
             help="Click anywhere on the table to put its head there. The "
                  "oscilloscope and the spectrum analyser read through a "
                  "photodiode, as they do on the bench.")
         if choice == "Beam profiler":
-            profiler_mode = st.radio("Profiler model", ("Gaussian optics", "Rb single-beam"),
-                                     key=_key("profiler_model"), horizontal=True)
+            modes = ("Gaussian optics", "Rb single-beam")
+            if folded:
+                modes += ("Sim Gold appearance",)
+            profiler_mode = _render_mode_choice(
+                st.radio, "profiler_model", "Profiler model", modes, horizontal=True)
         if choice == "Oscilloscope":
             st.caption("Bench: Monitor+ mainly probe, Monitor− mainly conjugate; "
                        "gain switch 10⁵ V/A. Output termination is unknown, so "
                        "virtual volts are not an absolute Monitor calibration.")
-            st.radio("Mode", ("Scan", "Time series"), key=_key("scope_mode"),
-                     horizontal=True, label_visibility="collapsed",
+            _render_mode_choice(st.radio, "scope_mode", "Mode", ("Scan", "Time series"),
+                                horizontal=True, label_visibility="collapsed",
                      help="Scan is a swept-laser trace and is computed. Time "
                           "series is sampled from the modelled noise PSD.")
         probed = None
-        if probe:
-            probed = layout.beam_at(part, probe[0], probe[1], result.chain,
-                                    twin_states=twin, detection=detection,
-                                    calibration=calibration)
-        if profiler_mode == "Rb single-beam":
+        if profiler_mode == "Gaussian optics":
+            if probe and folded:
+                probed = _physical_probe(part, probe, result.chain, twin=twin,
+                                         detection=detection, calibration=calibration)
+            elif probe:
+                probed = layout.beam_at(part, *probe, result.chain,
+                                        twin_states=twin, detection=detection,
+                                        calibration=calibration)
+            _render_probe_panel(probed)
+            if probed is not None:
+                scope = probed.plane.scope if folded else probed.mode_scope
+                if scope:
+                    st.caption(scope)
+        elif profiler_mode == "Rb single-beam":
             st.caption("Choose an incident cell beam below. Profiles are shown at the cell exit "
                        "and a free-space camera plane.")
-        else:
-            _render_probe_panel(probed)
-            if probed is not None and probed.mode_scope:
-                st.caption(probed.mode_scope)
 
     if choice == "Beam profiler" and profiler_mode == "Rb single-beam":
         from gabes_ui.sabes.beam_profiler import render_profiler
@@ -864,6 +937,16 @@ def _render_table_tab(result, calibration, host, detection):
         render_profiler(result.chain, temperature_c=settings.cell_temp_c,
                         cell_length_m=calibration.value("cell_length_mm")*1e-3)
         return
+
+    if choice == "Beam profiler" and folded:
+        from gabes_ui.sabes.sim_gold import render_appearance, render_gaussian
+
+        st.divider()
+        if profiler_mode == "Sim Gold appearance":
+            render_appearance(key=_key("sim_gold_camera"))
+            return
+        render_gaussian(key=_key("sim_gold_gaussian"),
+                        observation=probed.plane if probed is not None else None)
 
     if probed is not None:
         if probed.link.beam == "reference":

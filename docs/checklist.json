@@ -1108,7 +1108,7 @@
       "origin": "ai_execution_of_human_request",
       "priority": "P1",
       "effort": "medium",
-      "status": "ready",
+      "status": "done",
       "depends_on": [
         "sabes-profiler-route-plane-contract"
       ],
@@ -1117,7 +1117,8 @@
         "⟦AI⟧ 사진의 홀 피치, 출발·도착 기준면, 구간별 추정 거리와 불확도를 날짜가 있는 배치 기록에 저장. D1·D2의 길이를 각각 표시하고 기존 Sim Gold 보정과 수치 재현을 보존.",
         "⟦AI⟧ ⁸⁵Rb 입구까지의 Gaussian 전파는 후속 진단으로 연결. 매뉴얼 16쪽의 실측 영상에 대한 외형 재현과 독립 입력으로부터의 예측은 단계별 허브 계획을 따름."
       ],
-      "planning_note": "⟦AI⟧ 2026-12-09 Claude와 설계 검토 완료. runs/agent_hub/20261209-2111_codex-to-claude_sabes-sim-gold-adoption-plan.md 참조. 이번 작업은 계획 등록."
+      "planning_note": "⟦AI⟧ 2026-12-09 Claude와 설계 검토. runs/agent_hub/20261209-2111_codex-to-claude_sabes-sim-gold-adoption-plan.md 참조.",
+      "resolution_note": "⟦AI⟧ 2026-12-10 1~3단계 구현. D1·D2까지 날짜별 광로와 BP1 기준면 연결. ⁸⁵Rb 셀 중심 허리에서 콜리메이터 q를 역산하고 렌즈 간격의 추정 범위와 허리 불확도 미상 기록. 매뉴얼 16쪽의 상대 표시 외형을 원자 영역 출구면 뒤 304.8 mm로 가정한 카메라 평면에 구현. 기존 Sim Gold 설정과 솔버 입력의 재현 확인. 4단계는 fwm-finite-field-whole-beam-transport 및 독립 검출면 검증에 연동."
     },
     {
       "id": "sabes-profiler-linked-gaussian-inspector",

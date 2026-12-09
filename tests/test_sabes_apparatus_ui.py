@@ -64,7 +64,8 @@ def test_switching_profile_clears_hand_edits_and_optic_state_but_keeps_selection
     state[page._key("selected")] = "bpd"
     state[page._key("open_optic")] = "bpd"
     state[page._key("_solver_error")] = "old error"
-    for part in page.layout.LAYOUTS:
+    parts = (*page.layout.LAYOUTS, page.SIM_GOLD_PHYSICAL_LAYOUT)
+    for part in parts:
         state[page._probe_key(part.key)] = [20.0, 30.0]
         state[page._key(f"inspect_{part.key}")] = "bpd"
     state[page._key("profile")] = PAPER_PROFILE
@@ -74,7 +75,7 @@ def test_switching_profile_clears_hand_edits_and_optic_state_but_keeps_selection
     assert page._key("t_noise_eater") not in state
     for name in ("selected", "open_optic", "_solver_error"):
         assert page._key(name) not in state
-    for part in page.layout.LAYOUTS:
+    for part in parts:
         assert page._probe_key(part.key) not in state
         assert page._key(f"inspect_{part.key}") not in state
     settings, detection = page._current()
@@ -256,3 +257,31 @@ st.write("Active transmission", detection.post_cell_transmission_override)
     assert app.number_input(key=field).value == 0.9709
     assert app.checkbox(key=flag).value is True
     assert not app.warning
+
+
+
+def test_instrument_and_profiler_choice_survive_canvas_rerun():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string("""
+import streamlit as st
+from gabes_ui.sabes import page
+page._seed_session_state()
+if st.checkbox("Render instrument", key="show", value=True):
+    instrument = page._render_mode_choice(
+        st.selectbox, "instrument", "Instrument", page.INSTRUMENTS)
+    if instrument == "Beam profiler":
+        page._render_mode_choice(st.radio, "profiler_model", "Profiler model",
+                                 ("Gaussian optics", "Sim Gold appearance"))
+""").run()
+    instrument = page._widget_key("instrument")
+    profiler = page._widget_key("profiler_model")
+    app.selectbox(key=instrument).select("Beam profiler").run()
+    app.radio(key=profiler).set_value("Sim Gold appearance").run()
+    app.checkbox(key="show").uncheck().run()
+    assert instrument not in app.session_state
+    assert profiler not in app.session_state
+    app.checkbox(key="show").check().run()
+    assert not app.exception
+    assert app.selectbox(key=instrument).value == "Beam profiler"
+    assert app.radio(key=profiler).value == "Sim Gold appearance"

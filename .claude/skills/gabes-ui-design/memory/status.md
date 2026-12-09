@@ -18,6 +18,8 @@ and one line under "Recent work". Open work itself is tracked in
   - Still to do: OD/SAS `model_compare` R4, after the OD lane releases those
     files. Checklist `ui-anti-ai-slop-information-hierarchy` stays in_progress.
 - D21 colour/brightness tokens are waiting for a user decision; D2 holds.
+- SABES Part 2 uses the dated folded geometry through D1/D2. The Beam profiler
+  shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
 
 ## Open work (checklist ids)
 
@@ -32,6 +34,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.
 - 2026-12-09 · Rydberg distinguishes EIT peaks from bare resonance and flags finite-IF scan-edge results.
 - 2026-12-09 · ⟦AI⟧ Retired the fixed-transit choice from OD fitting and added a notice when saved controls migrate.
 - 2026-12-09 · Rydberg Advanced labels identify reference-model and assumed inputs, including scan-axis Zeeman FWHM.
@@ -45,9 +48,3 @@ and one line under "Recent work". Open work itself is tracked in
   readout weight, R4 input tails, Rydberg R5 reference group, audit receipt.
 - 2026-12-01 · D22 stage 3a (`8f4a602`, `2e59d29`): shared format, readout and
   spectral_compare; grid-coordinate precision.
-- 2026-12-01 · D22 R1-R6 adopted (`fb4ea43`).
-- 2026-11-26 · OD and SAS transmission model switch automatically with pump on
-  and off.
-- 2026-11-25 · Precise fitting window: spectrum left, alignment sliders and
-  numbers right.
-- 2026-11-24 · Measured-CSV fitting merged into the OD/SAS spectrum screen.

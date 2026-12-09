@@ -24,6 +24,7 @@ from .table import (
     BEAM_PUMP,
     BEAM_REFERENCE,
     BEAM_SEED,
+    GEOMETRIC_CENTERLINE,
     Layout,
     Link,
     Node,
@@ -85,9 +86,17 @@ class LinkInventoryEntry:
     provenance: str
     position_measurable: bool
     note: str = ""
+    length_kind: str = ""
+    uncertainty_m: Optional[float] = None
+    start_plane: str = ""
+    end_plane: str = ""
 
     def as_dict(self):
-        return asdict(self)
+        data = asdict(self)
+        if not self.length_kind:
+            for key in ("length_kind", "uncertainty_m", "start_plane", "end_plane"):
+                data.pop(key)
+        return data
 
 
 @dataclass(frozen=True)
@@ -105,6 +114,8 @@ class ObservationPlane:
     provenance: str = PROVENANCE_UNMEASURED
     position_status: str = POSITION_UNDETERMINED
     scope: str = ""
+    length_kind: str = ""
+    uncertainty_m: Optional[float] = None
 
     @property
     def plane_id(self) -> str:
@@ -115,6 +126,9 @@ class ObservationPlane:
     def as_dict(self):
         data = asdict(self)
         data["plane_id"] = self.plane_id
+        if not self.length_kind:
+            data.pop("length_kind")
+            data.pop("uncertainty_m")
         return data
 
 
@@ -177,6 +191,10 @@ def link_inventory(layout: Layout) -> Tuple[LinkInventoryEntry, ...]:
             provenance=prov,
             position_measurable=measurable,
             note=link.note,
+            length_kind=link.length_kind,
+            uncertainty_m=link.uncertainty_m,
+            start_plane=link.start_plane,
+            end_plane=link.end_plane,
         ))
     return tuple(entries)
 
@@ -245,9 +263,10 @@ def resolve_segment_plane(
     state = resolve_link_beam(chain, link, twin_states)
     seg_id = segment_id(layout.key, link)
 
+    physical = link.length_kind == GEOMETRIC_CENTERLINE
     post_cell = (
-        _post_cell_mode(layout, link, state, frac, detection, calibration)
-        if state is not None and link.beam in (BEAM_PROBE, BEAM_CONJUGATE)
+        _post_cell_mode(layout.legacy_probe_layout or layout, link, state, frac, detection, calibration)
+        if not physical and state is not None and link.beam in (BEAM_PROBE, BEAM_CONJUGATE)
         else None
     )
     if post_cell is not None:
@@ -297,21 +316,25 @@ def resolve_segment_plane(
         along_m = float(s_m if s_m is not None else link.path_m * frac)
         propagated_state = (
             state.with_mode(state.mode.propagated(along_m))
-            if state is not None and along_m != 0.0
+            if not physical and state is not None and along_m != 0.0
             else state
         )
+        reference = (link.end_plane if frac >= 1.0 - 1e-6 else link.start_plane) if physical else "segment_start"
         plane = ObservationPlane(
             layout_key=layout.key,
             branch_id=link.beam,
             segment_id=seg_id,
             stage=link.carries,
             s_m=along_m,
-            reference_plane="segment_start",
+            reference_plane=reference,
             side=resolved_side,
             element_id=resolved_elem,
             provenance=link.provenance,
-            position_status=POSITION_RESOLVED,
-            scope="propagated along segment with declared path_m",
+            position_status=POSITION_REFERENCE_APPROX if physical else POSITION_RESOLVED,
+            scope=("diagram centreline distance; existing Sim reference-stage mode"
+                   if physical else "propagated along segment with declared path_m"),
+            length_kind=link.length_kind,
+            uncertainty_m=link.uncertainty_m,
         )
     else:
         # Unmeasured segment: do NOT silently report s_m = 0.0 m.

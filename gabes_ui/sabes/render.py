@@ -232,12 +232,16 @@ def build_spec(layout, chain, *, selected=None, probe=None, twin_states=None):
             if power is not None else 0.45))
 
     for node in layout.nodes:
-        shapes.append(node_shape(node, selected=(node.id == selected)))
+        if node.kind != "plane":
+            shapes.append(node_shape(node, selected=(node.id == selected)))
 
     spec = canvas_module.make_spec(
         shapes, width=layout.width, height=layout.height,
         background=TABLE_BG, probe=probe)
     spec["grid"] = 24.0
+    if layout.display_grid is not None:
+        pitch, x, y = layout.display_grid
+        spec.update(grid=pitch, grid_origin=[x, y])
     spec["grid_color"] = GRID_COLOR
     return spec
 

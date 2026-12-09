@@ -18,7 +18,7 @@ Only segments where the beam meaningfully diverges need a real `path_m`; the
 rest carry `None` and are geometry for the eye alone. That is why this does not
 require surveying the table with a tape measure.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Tuple
 
 import math
@@ -36,6 +36,8 @@ BEAM_REFERENCE = "reference"
 PROVENANCE_DESIGN = "design"
 PROVENANCE_MEASURED = "measured"
 PROVENANCE_NOMINAL = "nominal"
+PROVENANCE_DIAGRAM_ESTIMATE = "diagram_estimate"
+GEOMETRIC_CENTERLINE = "geometric_centerline"
 
 
 @dataclass(frozen=True)
@@ -106,12 +108,23 @@ class Link:
     note: str = ""
     a_offset: Tuple[float, float] = (0.0, 0.0)  # display ports, not path lengths
     b_offset: Tuple[float, float] = (0.0, 0.0)
+    length_kind: str = ""
+    uncertainty_m: Optional[float] = None
+    start_plane: str = ""
+    end_plane: str = ""
 
     def __post_init__(self):
         if self.path_m is not None and self.path_m < 0.0:
             raise ValueError(f"{self.a}->{self.b}: negative path length")
+        if self.length_kind == GEOMETRIC_CENTERLINE and (
+                self.path_m is None or not math.isfinite(self.path_m)
+                or not self.start_plane or not self.end_plane):
+            raise ValueError(f"{self.a}->{self.b}: geometric length requires two reference planes")
+        if self.uncertainty_m is not None and (
+                not math.isfinite(self.uncertainty_m) or self.uncertainty_m < 0.0):
+            raise ValueError(f"{self.a}->{self.b}: invalid uncertainty")
         if self.provenance not in (PROVENANCE_DESIGN, PROVENANCE_MEASURED,
-                                   PROVENANCE_NOMINAL):
+                                   PROVENANCE_NOMINAL, PROVENANCE_DIAGRAM_ESTIMATE):
             raise ValueError(f"{self.a}->{self.b}: bad provenance "
                              f"{self.provenance!r}")
 
@@ -125,6 +138,9 @@ class Layout:
     height: float
     nodes: Tuple[Node, ...] = ()
     links: Tuple[Link, ...] = ()
+    # Display variants can retain the recorded downstream reference-mode model.
+    legacy_probe_layout: Optional["Layout"] = field(default=None, repr=False, compare=False)
+    display_grid: Optional[Tuple[float, float, float]] = None  # pitch, x and y offsets
 
     def __post_init__(self):
         ids = [n.id for n in self.nodes]
