@@ -33,6 +33,7 @@ def _reading(key,label,value,unit="",*,status=None,reason=None,group=None):
 
 def _if_status(status):
     return {"PREDICTED":"predicted · uncalibrated", "NOT_APPLICABLE_NO_LO":"RF off",
+            "PROVISIONAL_SCAN_EDGE_LIMITED":"provisional · scan edge",
             "UNAVAILABLE_DOPPLER_UNCONVERGED":"Doppler integral unconverged",
             "UNAVAILABLE_ZERO_OPACITY":"zero effective opacity"}.get(status,"no finite optical response")
 
@@ -89,6 +90,8 @@ def _features(scheme,raw,params,chi):
 def _analysis(scheme,raw,params,superhet):
     comp=_features(scheme,raw,params,raw["chi_bar"])
     residual=_features(scheme,raw,params,raw["chi_bar_uncomp"])
+    if superhet is not None and superhet["validity"]["status"] == "scan-edge-limited":
+        superhet = None
     return dict(comp=comp,residual=residual,
                 total=(_number(superhet["sensitivity"].total_field_asd_nv_cm_per_sqrt_hz) if superhet else None),
                 psn=(_number(superhet["sensitivity"].psn_field_asd_nv_cm_per_sqrt_hz) if superhet else None),
@@ -144,7 +147,7 @@ def _native_row(scheme,condition,raw,view,key,index):
                  _reading("best_response","Current responsivity at that point",analysis["response"],"A/(V/m)"),
                  _reading("best_x","Best sampled optical coordinate",finite["optimum_detuning_mhz"],"MHz",
                           reason=finite.get("optimization_scope") or status)]
-        if sh is not None:
+        if sh is not None and finite["status"] != "PROVISIONAL_SCAN_EDGE_LIMITED":
             optimum=dict(x=float(sh["optimum_detuning_mhz"]),label="Inspect sampled optimum",
                          scope=sh["optimization_scope"])
     bare = scheme._resonance_scan_mhz(condition)
@@ -274,7 +277,9 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
                                curves=[dict(series_id=row["id"],observable=observable) for row in rows]))
     selected=next((r for r in rows if r["parameter"]["value"]==float(params[key])),rows[0])
     center=scheme._resonance_scan_mhz(params)
-    feature_center = center if at else scheme._feature_scan_reference_mhz(params)
+    feature_center = scheme._feature_scan_reference_mhz(params)
+    if at and selected.get("optimum"):
+        feature_center = selected["optimum"]["x"]
     half=max(2.5,2.5*(next((r["value"] for r in selected["readouts"] if r["key"]=="fwhm"),None) or 0.))
     if at: half=max(5.,float(params["lo_rabi_mhz"])*1.5+abs(float(params["mw_detuning_mhz"])))
     center_display=0.0 if center==0.0 else float(center)
@@ -306,6 +311,6 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
                  readout_description="Best values refer to solved IF samples; the table reports the cursor's native sample.")]
         data["display"]["profile"]="sensitivity" if key=="if_khz" else "spectra"
         data["notes"] += ["Finite-IF Liouvillian response is separate from the static transmission gradient.",
-                          "Doppler on: only the declared static-slope sample points are evaluated; no full-detuning optimum is claimed.",
+                          "Doppler-on sensitivity searches across the scan and refines the best region. Only evaluated samples are displayed.",
                           "Peak = √2 × RMS for sinusoidal fields. Optical peak spacing can differ from input ΩRF through detuning and line pulling."]
     return data

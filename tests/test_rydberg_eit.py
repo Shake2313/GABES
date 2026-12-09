@@ -396,7 +396,7 @@ def test_detector_change_reuses_finite_if_atomic_phasors():
         base["sensitivity"].total_field_asd_v_m_per_sqrt_hz)
 
 
-def test_doppler_cache_tracks_the_selected_static_slope_point():
+def test_doppler_cache_reuses_global_samples_and_tracks_refinement_points():
     sc = RydbergEITScheme()
     scan = np.linspace(-2.0, 2.0, 5)
     raw = dict(
@@ -419,9 +419,13 @@ def test_doppler_cache_tracks_the_selected_static_slope_point():
             raw, params, scan, first)
         second_result = sc._cached_superheterodyne_atomic_phasors(
             raw, params, scan, second)
+        local = sc._cached_superheterodyne_atomic_phasors(
+            raw, params, scan, second, static_indices=np.array([1, 2]))
 
     assert solve.call_count == 2
-    assert first_result[0][0] != second_result[0][0]
+    assert first_result is second_result
+    np.testing.assert_array_equal(first_result[0], [0, 4])
+    np.testing.assert_array_equal(local[0], [1, 2])
 
 
 def test_static_slope_keeps_both_mirror_points_of_a_symmetric_line():
@@ -441,32 +445,51 @@ def test_static_slope_has_one_point_without_a_tie():
     assert RydbergEITScheme._static_slope_indices(x, np.ones(x.size)).size == 1
 
 
-def test_doppler_superhet_keeps_the_more_sensitive_mirror_point():
+@pytest.mark.parametrize("fixed, expected_detuning, expected_asd", [
+    (0.0, 0.0, 1806.0),
+    (40.0, -24.67, 1817.0),
+])
+def test_doppler_superhet_refines_a_global_noise_minimum(fixed, expected_detuning, expected_asd):
     sc = RydbergEITScheme()
-    params = dict(sc.recommended_defaults(sc.defaults())["AT electrometry"], doppler="on")
+    params = dict(sc.recommended_defaults(sc.defaults())["AT electrometry"], doppler="on",
+                  coupling_detuning_mhz=fixed)
     raw = sc.compute(params)
     superhet = sc._readout(raw, params)["superhet"]
     detunings = superhet["response_detuning_mhz"]
-    assert detunings.size == 2
-    np.testing.assert_allclose(detunings, -detunings[::-1])
+    assert 101 < detunings.size < raw["scan"].size
+    np.testing.assert_array_equal(detunings[[0, -1]], raw["scan"][[0, -1]] / MHZ)
     assert superhet["optimum_detuning_mhz"] == detunings[
         int(np.argmin(superhet["total_field_asd_v_m_per_sqrt_hz"]))]
+    assert superhet["optimum_detuning_mhz"] == pytest.approx(expected_detuning, abs=0.03)
+    assert superhet["sensitivity"].total_field_asd_nv_cm_per_sqrt_hz == pytest.approx(
+        expected_asd, rel=2e-3)
+    assert superhet["validity"]["status"] == "resolved"
+
+
+def test_doppler_superhet_flags_a_minimum_at_the_scan_edge(monkeypatch):
+    sc = RydbergEITScheme()
+    params = dict(sc._defaults("AT electrometry"), doppler="on", coupling_detuning_mhz=40.0)
+    monkeypatch.setattr(sc, "_scan", lambda _: np.linspace(-51.1, -28.9, 801) * MHZ)
+    raw = sc.compute(params)
+    finite_if = sc._readout(raw, params)["rydberg_readout"]["finite_if"]
+    assert finite_if["status"] == "PROVISIONAL_SCAN_EDGE_LIMITED"
+    assert finite_if["validity"]["status"] == "scan-edge-limited"
 
 
 def test_doppler_finite_if_phasor_is_converged_in_velocity(monkeypatch):
     sc = RydbergEITScheme()
     params = dict(sc.recommended_defaults(sc.defaults())["AT electrometry"], doppler="on")
     raw = sc.compute(params)
-    readout = sc._readout(raw, params)
-    x, transmission = readout["x"], readout["T_trans"]
-    _, phasors, _ = sc._superheterodyne_atomic_phasors(raw, params, x, transmission)
+    x, transmission, _ = sc._transmission(raw["chi_bar"], raw, params)
+    indices = np.array([200, 400, 600])
+    _, phasors, _ = sc._superheterodyne_atomic_phasors(raw, params, x, transmission, indices)
     grid = doppler.maxwell_strip_grid
 
     def finer(T, mass, k_vec, strip, error, cutoff_sigma):
         return grid(T, mass, k_vec, strip, error=1e-11, cutoff_sigma=8.0)
 
     monkeypatch.setattr(doppler, "maxwell_strip_grid", finer)
-    _, refined, _ = sc._superheterodyne_atomic_phasors(raw, params, x, transmission)
+    _, refined, _ = sc._superheterodyne_atomic_phasors(raw, params, x, transmission, indices)
     np.testing.assert_allclose(phasors, refined, rtol=1e-5, atol=0.0)
 
 
@@ -725,6 +748,30 @@ def test_cell_heating_extra_view_reports_absolute_sensitivity():
     plt.close(figure)
 
 
+def test_temperature_sweep_does_not_choose_or_plot_a_scan_edge(monkeypatch):
+    scheme = RydbergEITScheme()
+    params = dict(scheme._defaults("AT electrometry"), effective_opacity_relative_uncertainty=0.0)
+    original = scheme._readout
+
+    def mark_edge(raw, condition, **kwargs):
+        readout = original(raw, condition, **kwargs)
+        if raw["lo_rabi_mhz"] > 0.0 and condition["temp_c"] == 20.0:
+            finite_if = readout["rydberg_readout"]["finite_if"]
+            finite_if.update(status=rydberg_scheme.FINITE_IF_SCAN_EDGE,
+                             total_field_asd_nv_cm_per_sqrt_hz=1.0e-9)
+        return readout
+
+    monkeypatch.setattr(scheme, "_readout", mark_edge)
+    view = scheme.extra_views()[1]
+    sweep = view.compute(params)
+    assert sweep["total_sensitivity_nv_cm_sqrt_hz"][0] == 1.0e-9
+    assert sweep["finite_if_status"][0] == rydberg_scheme.FINITE_IF_SCAN_EDGE
+    assert sweep["best_sensitivity_temperature_c"] in sweep["temperatures_c"][1:]
+    figure = view.render(sweep)
+    assert np.isnan(figure.axes[2].lines[1].get_ydata()[0])
+    plt.close(figure)
+
+
 def test_rydberg_view_declares_experimental_csv_overlay():
     sc = schemes.get("rydberg_eit")
     params = sc.recommended_defaults(sc.defaults())["EIT"]
@@ -758,7 +805,7 @@ def test_rejected_finite_if_row_recovers_direct_complex_response(monkeypatch):
     assert rows[0]["refinements"] == 2
     np.testing.assert_array_equal(phasors[:1], accepted[:1])
     np.testing.assert_allclose(phasors, stationary[selected], rtol=1e-10, atol=0.0)
-    monkeypatch.setattr(scheme, "_static_slope_indices", lambda *args: selected)
+    monkeypatch.setattr(scheme, "_finite_if_coarse_indices", lambda *args: selected)
     view = scheme.headless_observables(raw, params)
     assert view["rydberg_readout"]["finite_if"]["status"] == "PREDICTED"
     assert view["rydberg_readout"]["finite_if"]["doppler_fallback_rows"] == list(rows)
@@ -777,7 +824,7 @@ def test_finite_if_unresolved_phase_withholds_sensitivity_at_real_cap(monkeypatc
     params = dict(scheme.recommended_defaults(scheme.defaults())["AT electrometry"], doppler="on")
     raw = scheme.compute(params)
     indices = np.array([140, 660])
-    monkeypatch.setattr(scheme, "_static_slope_indices", lambda *args: indices)
+    monkeypatch.setattr(scheme, "_finite_if_coarse_indices", lambda *args: indices)
     monkeypatch.setattr(affine_doppler.AffineScan, "_guarded_poles",
                         lambda self, scan, sigma: (None, np.array([sigma, np.inf]), np.array([False, True])))
     calls = []

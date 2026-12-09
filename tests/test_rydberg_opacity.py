@@ -133,7 +133,7 @@ def test_reused_doppler_scenario_keeps_nominal_sample_and_discloses_scope(refere
                                                 atomic_response=fixed)
     assert result["optimum_index"] == indices[100]
     assert result["optimization_scope"] == (
-        "fixed nominal static-gradient sampled point (opacity scenario)")
+        "nominal finite-IF sample grid (opacity scenario)")
 
 
 @pytest.mark.parametrize("mode", ["EIT", "AT electrometry"])

@@ -19,7 +19,7 @@ import threading
 from collections import OrderedDict
 
 import numpy as np
-from scipy.signal import peak_prominences
+from scipy.signal import find_peaks, peak_prominences
 
 from .. import affine_doppler, atoms, beam, constants, core, detection, observables, species
 from .. import rydberg_electrometry as electrometry
@@ -51,10 +51,14 @@ STATIC_ATOMIC_CACHE_SIZE = 64
 SUPERHET_ATOMIC_CACHE_SIZE = 32
 SWEEP_PROPAGATION_CACHE_SIZE = 160
 SUPERHET_CLASS_CHUNK = 16384     # velocity classes per finite-IF batch solve
+FINITE_IF_COARSE_STRIDE = 8      # 101 global solves on the nominal 801-point grid
+FINITE_IF_ADAPTIVE_SCOPE = "global optical-detuning search + local refinement (coherent Doppler average)"
+FINITE_IF_REUSED_SCOPE = "nominal finite-IF sample grid (opacity scenario)"
 MIRROR_TIE_RTOL = 1e-5           # mirror slope maxima of a symmetric line are one tie
 READOUT_REFINEMENT_RTOL = 0.05
 DOPPLER_PARTIAL = "PARTIALLY_AVAILABLE_DOPPLER_UNCONVERGED"
 DOPPLER_UNAVAILABLE = "UNAVAILABLE_DOPPLER_UNCONVERGED"
+FINITE_IF_SCAN_EDGE = "PROVISIONAL_SCAN_EDGE_LIMITED"
 
 
 def _finite_scenario_envelope(curves):
@@ -110,7 +114,7 @@ class RydbergEITScheme(Scheme):
     caption = ("85Rb cascade EIT / microwave Autler-Townes electrometry. "
                "The static optical spectrum follows the 5S-5P-40D ladder; "
                "the 37 GHz RF leg dresses 40D-39F.")
-    cache_version = "rydberg-eit-v12-eit-window"
+    cache_version = "rydberg-eit-v12-readout-search"
     defaults_version = "rydberg-eit-v7-optical-detunings"
     supports_headless_observables = True
     model_comparison_parameter = "lo_rabi_mhz"
@@ -964,6 +968,62 @@ class RydbergEITScheme(Scheme):
         return support, offset
 
     @staticmethod
+    def _finite_if_coarse_indices(axis):
+        indices = np.arange(0, axis.size, FINITE_IF_COARSE_STRIDE)
+        return indices if indices[-1] == axis.size - 1 else np.r_[indices, axis.size - 1]
+
+    @staticmethod
+    def _finite_if_refinement_indices(indices, total_asd):
+        # Padding considers a descending edge and find_peaks merges flat minima.
+        minima = find_peaks(np.r_[-np.inf, -total_asd, -np.inf])[0] - 1
+        brackets = [np.arange(indices[max(0, i - 1)],
+                              indices[min(indices.size - 1, i + 1)] + 1)
+                    for i in minima]
+        if not brackets:
+            return np.empty(0, dtype=int)
+        return np.setdiff1d(np.concatenate(brackets), indices)
+
+    @classmethod
+    def _adaptive_finite_if_validity(cls, x, indices, total_asd):
+        axis = x[indices]
+        best = int(np.argmin(total_asd))
+        response = np.divide(1.0, total_asd, out=np.zeros_like(total_asd),
+                             where=np.isfinite(total_asd) & (total_asd > 0))
+        support = cls._feature_support(axis, response, best, response[best])
+        support.update(numerical_convergence="not-assessed",
+                       refinement_max_relative_change=None, refinement_sample_counts=None)
+        if best in (0, indices.size - 1):
+            support.update(status="scan-edge-limited", scan_edge_distance_mhz=0.0)
+            return support
+        width = support["fwhm_mhz"]
+        if width is None or support["status"] != "resolved":
+            return support
+
+        # Global samples establish half-height support. Compare the resolved
+        # local bracket to its every-second sample inside the same optimum basin.
+        if (indices[best] - indices[best - 1] != 1
+                or indices[best + 1] - indices[best] != 1):
+            support.update(status="provisional-sparse-sampling")
+            return support
+        neighborhood = np.flatnonzero(np.abs(indices - indices[best]) <= FINITE_IF_COARSE_STRIDE)
+        brackets = np.split(neighborhood, np.flatnonzero(np.diff(indices[neighborhood]) > 1) + 1)
+        local = next(bracket for bracket in brackets if bracket[0] <= best <= bracket[-1])
+        half_step = local[(indices[local] % 2 == 0) & np.isfinite(total_asd[local])]
+        if half_step.size < 3:
+            support.update(status="provisional-sparse-sampling")
+            return support
+        coarse_best = int(half_step[np.argmin(total_asd[half_step])])
+        movement = max(abs(axis[coarse_best] - axis[best]) / width,
+                       abs(total_asd[coarse_best] / total_asd[best] - 1.0))
+        convergence = "converged" if movement <= READOUT_REFINEMENT_RTOL else "not-converged"
+        support.update(numerical_convergence=convergence,
+                       refinement_max_relative_change=float(movement),
+                       refinement_sample_counts=[half_step.size, local.size])
+        if convergence != "converged":
+            support["status"] = convergence
+        return support
+
+    @staticmethod
     def _interpolate_sample(values, index, offset):
         if offset == 0.0:
             return values[index]
@@ -1165,7 +1225,7 @@ class RydbergEITScheme(Scheme):
 
         if params.get("doppler", self._REF["doppler"]) == "on":
             if static_indices is None:
-                static_indices = self._static_slope_indices(x, transmission)
+                static_indices = self._finite_if_coarse_indices(x)
             indices = np.asarray(static_indices, dtype=int)
             affine = affine_doppler.AffineScan(
                 atom, lambda s: self._hamiltonian_at_scan_detuning(raw, params, s),
@@ -1184,9 +1244,9 @@ class RydbergEITScheme(Scheme):
             absorption_phasors = affine.quadrature_mean(
                 raw["scan"][indices], raw["T"], constants.MASS_85RB, raw["k_vec"],
                 coherent_phasor, fallback_rows=fallback_rows)
-            optimization_scope = "static-slope points; coherent Doppler average"
+            optimization_scope = "sampled optical-detuning grid (coherent Doppler average)"
             if fallback_rows:
-                # Store scan indices rather than positions in the slope-point subset.
+                # Store scan indices rather than positions in the sampled subset.
                 rows = tuple(dict(row, row=int(indices[row["row"]])) for row in fallback_rows)
                 return indices, absorption_phasors, optimization_scope, rows
         else:
@@ -1212,16 +1272,16 @@ class RydbergEITScheme(Scheme):
 
     @classmethod
     def _static_slope_indices(cls, x, transmission):
-        """Scan points of the steepest static slope; the readout keeps the most
-        sensitive of them."""
+        """Steepest static slope points, for reproducing historical IF comparisons."""
         return cls._mirror_maxima(np.abs(np.gradient(transmission, x)))
 
     def _cached_superheterodyne_atomic_phasors(
-            self, raw, params, x, transmission):
+            self, raw, params, x, transmission, *, static_indices=None):
         doppler_on = params.get("doppler", self._REF["doppler"]) == "on"
-        # The Doppler path evaluates only the current propagated slope points.
-        # Cell/opacity edits reuse phasors when that exact index set is unchanged.
-        static_indices = self._static_slope_indices(x, transmission) if doppler_on else None
+        # Coarse samples do not depend on detector or propagation settings. A
+        # local solve also reuses phasors when its exact optical points agree.
+        if doppler_on and static_indices is None:
+            static_indices = self._finite_if_coarse_indices(x)
         vapor = (raw["T"], constants.MASS_85RB, raw["k_vec"]) if doppler_on else None
         ground_dephasing, rf_dephasing = self._finite_if_dephasing(raw)
         key = (self._atomic_scan_key(raw, params, raw["scan"], ground_dephasing,
@@ -1243,15 +1303,46 @@ class RydbergEITScheme(Scheme):
 
     def _superheterodyne_readout(
             self, raw, params, x, transmission, atomic_response=None, *, fallback_rows=None):
-        """Finite-IF atomic response with RF and detector calibration."""
+        """Optimize the detector ASD on the solved finite-IF optical grid."""
         if raw["lo_rabi_mhz"] <= 0.0 or self._opacity_scale(raw, params) == 0.0:
             return None
 
-        response_reused = atomic_response is not None
-        if atomic_response is None:
-            atomic_response = self._cached_superheterodyne_atomic_phasors(
-                raw, params, x, transmission)
+        if atomic_response is not None:
+            return self._scaled_superheterodyne_readout(
+                raw, params, x, transmission, atomic_response, fallback_rows=fallback_rows,
+                response_reused=True)
+
+        coarse = self._cached_superheterodyne_atomic_phasors(raw, params, x, transmission)
+        result = self._scaled_superheterodyne_readout(
+            raw, params, x, transmission, coarse, fallback_rows=fallback_rows)
+        if (result is None or params.get("doppler", self._REF["doppler"]) != "on"
+                or coarse[0].size < 9):
+            return result
+
+        extra_indices = self._finite_if_refinement_indices(
+            coarse[0], result["total_field_asd_v_m_per_sqrt_hz"])
+        response = (coarse[0], coarse[1], FINITE_IF_ADAPTIVE_SCOPE, *coarse[3:])
+        if extra_indices.size:
+            extra = self._cached_superheterodyne_atomic_phasors(
+                raw, params, x, transmission, static_indices=extra_indices)
+            indices = np.r_[coarse[0], extra[0]]
+            order = np.argsort(indices)
+            phasors = np.r_[coarse[1], extra[1]]
+            rows = (coarse[3] if len(coarse) > 3 else ()) + (extra[3] if len(extra) > 3 else ())
+            response = (self._cache_array(indices[order]), self._cache_array(phasors[order]),
+                        FINITE_IF_ADAPTIVE_SCOPE)
+            if rows:
+                response += (tuple(sorted(rows, key=lambda row: row["row"])),)
+            if fallback_rows is not None and len(extra) > 3:
+                fallback_rows.extend(row.copy() for row in extra[3])
+        return self._scaled_superheterodyne_readout(raw, params, x, transmission, response)
+
+    def _scaled_superheterodyne_readout(
+            self, raw, params, x, transmission, atomic_response, *,
+            fallback_rows=None, response_reused=False):
+        """Apply optical propagation, RF conversion and detector noise at sampled points."""
         indices, absorption_phasors, optimization_scope = atomic_response[:3]
+        adaptive = optimization_scope == FINITE_IF_ADAPTIVE_SCOPE
         if len(atomic_response) > 3:
             rows = atomic_response[3]
             if fallback_rows is not None:
@@ -1260,7 +1351,7 @@ class RydbergEITScheme(Scheme):
             if any(row["status"] == "unresolved" for row in rows):
                 return None
         if response_reused and str(params.get("doppler", self._REF["doppler"])) == "on":
-            optimization_scope = "fixed nominal static-gradient sampled point (opacity scenario)"
+            optimization_scope = FINITE_IF_REUSED_SCOPE
 
         # chi_bar = rho_10 / Omega_probe.  Linearizing
         # T=exp[-k Im(chi_phys)L] gives the complex transmission phasor below.
@@ -1344,7 +1435,11 @@ class RydbergEITScheme(Scheme):
             return None
         current_phasor = current_phasors[local_best]
         response_axis = x[indices]
-        validity, offset = self._finite_if_validity(response_axis, total_field_asd)
+        if adaptive:
+            validity = self._adaptive_finite_if_validity(x, indices, total_field_asd)
+            offset = 0.0  # the adaptive optimum is an actual computed response
+        else:
+            validity, offset = self._finite_if_validity(response_axis, total_field_asd)
         optimum_detuning = float(self._interpolate_sample(response_axis, local_best, offset))
         optimum_transmission = float(self._interpolate_sample(
             transmission[indices], local_best, offset))
@@ -1756,7 +1851,8 @@ class RydbergEITScheme(Scheme):
         )
         if superhet is not None:
             sensitivity_readout.update(
-                status="PREDICTED",
+                status=(FINITE_IF_SCAN_EDGE
+                        if finite_if_validity["status"] == "scan-edge-limited" else "PREDICTED"),
                 total_field_asd_nv_cm_per_sqrt_hz=float(
                     superhet["sensitivity"].total_field_asd_nv_cm_per_sqrt_hz),
                 psn_field_asd_nv_cm_per_sqrt_hz=float(
@@ -1878,8 +1974,12 @@ class RydbergEITScheme(Scheme):
                     axR.plot(response_x, response_per_khz,
                              color="#dc2626", lw=1.6)
                 if superhet is not None:
-                    axR.axvline(superhet["optimum_detuning_mhz"], color="gray",
-                                ls=":", lw=0.8)
+                    if superhet["validity"]["status"] == "scan-edge-limited":
+                        axR.text(0.02, 0.95, "Scan-edge-limited sensitivity",
+                                 transform=axR.transAxes, va="top")
+                    else:
+                        axR.axvline(superhet["optimum_detuning_mhz"], color="gray",
+                                    ls=":", lw=0.8)
                 else:
                     status = ro["rydberg_readout"]["finite_if"]["status"]
                     message = ("Doppler integral unconverged" if status == DOPPLER_UNAVAILABLE
@@ -2094,7 +2194,7 @@ class RydbergEITScheme(Scheme):
             )
             doppler_on = str(params.get("doppler", self._REF["doppler"])) == "on"
             scenario_scope = (
-                "fixed nominal static-gradient sampled point at each temperature"
+                "nominal finite-IF sample grid at each temperature"
                 if doppler_on else "full optical-detuning scan at each temperature")
             scenarios = [dict(
                 sample, **{key: [] for key in scenario_fields},
@@ -2157,7 +2257,8 @@ class RydbergEITScheme(Scheme):
                     scenario["finite_if_status"].append(sensitivity["status"])
             for scenario in scenarios:
                 values = np.asarray(scenario["total_sensitivity_nv_cm_sqrt_hz"])
-                valid = np.isfinite(values)
+                scan_edge = np.asarray(scenario["finite_if_status"]) == FINITE_IF_SCAN_EDGE
+                valid = np.isfinite(values) & ~scan_edge
                 best_index = int(np.argmin(np.where(valid, values, np.inf)))
                 has_optimum = valid.any() and DOPPLER_UNAVAILABLE not in scenario["finite_if_status"]
                 scenario["best_sensitivity_temperature_c"] = (
@@ -2212,26 +2313,29 @@ class RydbergEITScheme(Scheme):
             ax_width.set_ylabel("EIT FWHM [MHz]", color="#7c3aed")
             ax_feature.set_title("EIT contrast and linewidth")
 
+            scan_edges = np.asarray(sweep["finite_if_status"]) == FINITE_IF_SCAN_EDGE
             ax_sensitivity.semilogy(
-                temperatures, sweep["psn_sensitivity_nv_cm_sqrt_hz"],
+                temperatures, np.where(scan_edges, np.nan, sweep["psn_sensitivity_nv_cm_sqrt_hz"]),
                 "o--", label="PSN limit")
             ax_sensitivity.semilogy(
-                temperatures, sweep["total_sensitivity_nv_cm_sqrt_hz"],
+                temperatures, np.where(scan_edges, np.nan, sweep["total_sensitivity_nv_cm_sqrt_hz"]),
                 "s-", label="total")
             scenarios = sweep["opacity_scenarios"]
-            curves = np.asarray([v["total_sensitivity_nv_cm_sqrt_hz"]
-                                 for v in scenarios])
+            scenario_edges = np.asarray([v["finite_if_status"] for v in scenarios]) == FINITE_IF_SCAN_EDGE
+            curves = np.where(scenario_edges, np.nan,
+                              [v["total_sensitivity_nv_cm_sqrt_hz"] for v in scenarios])
             lower, upper, counts = _finite_scenario_envelope(curves)
             incomplete = np.any(counts < curves.shape[0])
             ax_sensitivity.fill_between(
                 temperatures, lower, upper, alpha=0.15,
-                label=("finite opacity scenarios only" if incomplete else
+                label=("available opacity scenarios only" if incomplete else
                        "assumed opacity scenarios"))
             if incomplete:
+                annotation = ("Scan-edge-limited sensitivity omitted. The band covers available cases."
+                              if scenario_edges.any() else
+                              "Unavailable scenario sensitivity: no finite range bound")
                 ax_sensitivity.text(
-                    0.02, 0.03,
-                    "Unavailable scenario sensitivity: no finite range bound; "
-                    "band covers finite cases only",
+                    0.02, 0.03, annotation,
                     transform=ax_sensitivity.transAxes, fontsize=7, wrap=True)
             if sweep["best_sensitivity_temperature_c"] is not None:
                 ax_sensitivity.axvline(

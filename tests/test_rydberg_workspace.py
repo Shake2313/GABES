@@ -89,8 +89,8 @@ def test_separated_temperature_scan_does_not_replace_heater_or_other_temperature
 def test_finite_if_grid_and_export_are_sparse_with_doppler_not_interpolated():
     _,_,data,_,views,_=compare("AT electrometry","RF Rabi",single=True,doppler="on")
     row=data["series"][0];native=next(iter(views.values()))["rydberg_spectrum"]["finite_if"]
-    assert 0<len(row["observable_x"]["total_sensitivity"])<801
-    assert "static-slope" in row["finite_if_scope"]
+    assert 101<len(row["observable_x"]["total_sensitivity"])<801
+    assert "global optical-detuning search + local refinement" in row["finite_if_scope"]
     assert all(p["sampled_only"] for p in data["panels"] if p["key"]!="transmission")
     trace=next(p for p in comparison_plots(data) if p["label"]=="Total noise-equivalent field")["traces"][0]
     np.testing.assert_array_equal(trace["x_data"],native["response_detuning_mhz"])
