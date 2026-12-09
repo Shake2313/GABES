@@ -7845,11 +7845,10 @@
       "title": "⟦AI⟧ B=0 선형편광 optical_bloch pi-프레임 대칭 축소(M-even 실수 기저) 및 pole_doppler 도플러 평균",
       "origin": "ai_review_of_external_feedback",
       "user_request": "2026-11-26 사용자 요청 (Gemini chat): \"별도 AI 에이전트에서 리뷰한 수학적 패치 내용입니다. 한번 검증하고, ... 허브에 인계해서 다른 에이전트들의 의견 취합해서 체크리스트에 추가하도록 해주세요.\" / \"좋습니다. 이 사항들 허브에 올려서 다른 AI들이랑 검토해보고, 체크리스트에 올려주세요. 지금은 당분간 OD와 FWM을 제일 주요하게 쓸 거라서, 그 쪽과 거리가 먼 패치는 후순위로 밀면 됩니다.\" 사용자 요청 (Claude chat, 2026-11-26): \"곧 Gemini 제안사항이 추가로 올 겁니다. 같이 검토해주세요. 이 작업은 현실적인 사용량 이슈 때문에 Gemini 쪽에 작업을 많이 넘겨 주세요.\" 착수 보류 (Claude chat, 2026-11-26, 20261126-1820): \"Gemini 최적화 제안과 Codex 제안은 아직 패치하지 않고, 일단 이번 GABES & AutoOD transit time 패치 관련 사항들 푸시하겠습니다.\"",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P1",
       "effort": "medium",
       "owner": "Gemini (engine implementation, when user says go); Claude (review)",
-      "hold_note": "⟦AI⟧ 2026-11-26 사용자 보류(1820) 유지: 사용자 착수 지시 전까지 구현 미착수.",
       "problem": "⟦AI⟧ B=0 선형편광 optical_bloch.solve_optical_pump 및 nonlinear_response._maxwell_mean이 z-양자화 전체 복소 공간에서 속도점마다 밀집 풀이를 반복해 single_beam_profile 원자표 생성 등에 ~40 s(Rb85 D2 단건 4.08 s)를 소모한다. pi-양자화 회전과 M-반사 실수 에르미트 기저는 정확 대칭으로 차원을 축소(Rb87 D1 256->28, Rb85 D1 576->44, Rb87 D2 576->53, Rb85 D2 1296->89)하며, pole_doppler.discrete_mean으로 기존 velocity_quadrature 노드에서 2.2e-15..1.5e-14 일치(벤치마크 784x–3,463x, 단건 직접 실수 풀이 132x–211x)를 확인했다.",
       "acceptance_criteria": [
         "⟦AI⟧ B=0 및 선형편광 적격 조건을 명시하고, 그 외 모든 입력(B!=0, 타원/원편광)은 기존 참조 경로를 유지한다.",
@@ -7868,7 +7867,7 @@
         "runs/agent_hub/20261201-1100_claude-to-gemini_g1-step2-go-and-wing-reexamine.md",
         "runs/gemini_g1_step2_20261201/comparison_g1_step2.json"
       ],
-      "last_reviewed_at": "2026-12-01",
+      "last_reviewed_at": "2026-12-09",
       "related_items": [
         "od-sas-exact-maxwell-remaining-cell-regimes",
         "sabes-profiler-state-cache-performance",
@@ -7882,7 +7881,8 @@
         "quote": "G1 2단계: 더 정밀하게 가면서 속도 손해도 거의 안 보는 건가요? 그렇다면 승인하겠습니다.",
         "scope": "Switch nonlinear_response._maxwell_mean(legacy=False) pole path and zero-drive path to untruncated 1D Gaussian Maxwell mean (PoleResidues.gaussian_mean / Faddeeva wofz), keeping 3-node direct guard and discrete fallback documented explicitly."
       },
-      "implementation_step2_2026_12_01": "⟦AI⟧ ba9dd0f: untruncated Gaussian Maxwell mean in gabes/nonlinear_response.py (model_id rb_dline_maxwell_full_obe_v2 / rb_mixture_dline_maxwell_full_obe_v2; discrete fallback keeps v1 and velocity_measure='conditional finite-tail Maxwell distribution (discrete fallback)'; omitted_maxwell_probability=0.0 on untruncated). 2,146-entry before/after snapshot (runs/gemini_g1_step2_20261201/): pump/psr/legacy_mean 0.0 bit-identical; rb_mean max rel 9.71e-7 (eliminating order-6/6sigma quadrature error; matches dense order-24/9sigma <=1e-12); sbp table_chi max rel 5.55e-7, displayed transmission/radius_m rel <=3.47e-8 (identical to 7 sig figs), sbp.build_table_nat_d1 13.25s->0.86s. Focused 5-file pytest: 97 passed."
+      "implementation_step2_2026_12_01": "⟦AI⟧ ba9dd0f: untruncated Gaussian Maxwell mean in gabes/nonlinear_response.py (model_id rb_dline_maxwell_full_obe_v2 / rb_mixture_dline_maxwell_full_obe_v2; discrete fallback keeps v1 and velocity_measure='conditional finite-tail Maxwell distribution (discrete fallback)'; omitted_maxwell_probability=0.0 on untruncated). 2,146-entry before/after snapshot (runs/gemini_g1_step2_20261201/): pump/psr/legacy_mean 0.0 bit-identical; rb_mean max rel 9.71e-7 (eliminating order-6/6sigma quadrature error; matches dense order-24/9sigma <=1e-12); sbp table_chi max rel 5.55e-7, displayed transmission/radius_m rel <=3.47e-8 (identical to 7 sig figs), sbp.build_table_nat_d1 13.25s->0.86s. Focused 5-file pytest: 97 passed.",
+      "status_cleanup_2026_12_09": "⟦AI⟧ 2026-12-09: marked done and retired stale 2026-11-26 hold_note; both Step 1 (2ed05fb) and Step 2 (ba9dd0f) are landed on origin/main and verified (79 passed)."
     },
     {
       "id": "fwm-zeeman-mirror-symmetry-and-sector-assembly",
