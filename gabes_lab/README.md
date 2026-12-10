@@ -17,6 +17,8 @@
 
 - [SAS 피크 기반 스캔 주파수 보정](../docs/sas_frequency_calibration.md)
 
+- `python -m gabes_lab.tools.jasperse_invert <G_probe> <G_conj> --eta 1 0.97 0.9`: Jasperse 2011 식 (15) 역산. 측정 양팔 이득(입사 시드 기준, 셀 이후 효율 포함)에서 고유 이득 G=cosh²S·probe 셀 안 투과율 T_a를 구하고 예측 NF를 냄. `--measured-db`는 측정 squeezing과의 초과 잡음(논문 §5 진단), `--tb`는 conjugate 투과율 가정(기본 1). 범위 밖 쌍은 `solvable=False`와 필요한 T_a>1을 보고. 함수는 `gabes.jasperse.invert_jasperse_gains`.
+
 - `python -m gabes_lab.tools.single_beam_ui_audit`: SABES 단일 빔 UI의 실제 원자 계산·카메라 이동·seed 선택·데스크톱/모바일 검사. 캡처·상호작용 기록은 `runs/ui_audit/single_beam_live/`. 최초 계산 수 분 소요 가능.
 
 ## 블록

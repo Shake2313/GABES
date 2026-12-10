@@ -150,3 +150,95 @@ def jasperse_distributed_noise(
             "bright seed, vacuum conjugate/reservoirs, static linearization; "
             "external efficiencies exclude in-cell transmissions"),
     }
+
+
+def invert_jasperse_gains(
+        probe_gain, conjugate_gain, *, probe_efficiency=1.0,
+        conjugate_efficiency=1.0, conjugate_transmission=1.0,
+        seed_fano=1.0, measured_squeezing_dB=None, tolerance=1e-9):
+    """Infer Jasperse ``(S, Ta)`` from one measured gain pair (OE 2011 §5).
+
+    Solves Eq. (15), ``G_a = eta_a*alpha_1**2`` and ``G_b = eta_b*alpha_2**2``
+    with ``(alpha_1, alpha_2) = expm(A0) (1, 0)``, for the squeeze parameter
+    ``S`` and the probe in-cell transmission ``Ta`` at a declared conjugate
+    transmission ``Tb`` (paper: ``Tb = 1``). Gains count output photons per
+    *incident* seed photon and include the external efficiencies. The same
+    uniform, real, phase-matched reference applies. The solve uses the closed form of
+    ``expm(A0)(1, 0)``; NF comes from :func:`jasperse_distributed_noise`.
+    ``Ta`` must lie in ``(0, 1]``.
+
+    A pair outside the model's range (for example ``G_a - G_b`` above what
+    ``Tb`` permits) returns ``solvable=False``; ``unclipped_probe_transmission``
+    then shows the ``Ta > 1`` (probe self-gain) it would need. It is never
+    forced into range. The returned NF is the model prediction for the
+    inferred parameters; ``measured_squeezing_dB`` adds its excess over that
+    prediction (the paper's diagnostic). Scalar inputs only.
+    """
+    from scipy.optimize import least_squares
+
+    values = [float(x) for x in (
+        probe_gain, conjugate_gain, probe_efficiency, conjugate_efficiency,
+        conjugate_transmission, seed_fano)]
+    g_a, g_b, eta_p, eta_c, t_b, fano = values
+    if not all(np.isfinite(values)):
+        raise ValueError("inputs must be finite scalars")
+    if g_a <= 0.0 or g_b <= 0.0:
+        raise ValueError("probe_gain and conjugate_gain must be positive")
+    for name, value in (("probe_efficiency", eta_p),
+                        ("conjugate_efficiency", eta_c),
+                        ("conjugate_transmission", t_b)):
+        if value <= 0.0 or value > 1.0:
+            raise ValueError(f"{name} must be in (0, 1]")
+
+    log_tb = np.log(t_b)
+
+    def column(squeeze, log_ta):
+        # Closed form of expm(A0) (1, 0) for the same generator A0, Eq. (13).
+        mean = 0.25 * (log_ta + log_tb)
+        half_gap = 0.25 * (log_ta - log_tb)
+        xi = np.hypot(half_gap, squeeze)
+        sinhc = np.sinh(xi) / xi if xi > 1e-12 else 1.0
+        scale = np.exp(mean)
+        return (scale * (np.cosh(xi) + half_gap * sinhc),
+                scale * squeeze * sinhc)
+
+    def residual(params):
+        alpha_1, alpha_2 = column(*params)
+        return [np.log(eta_p * alpha_1 ** 2 / g_a),
+                np.log(eta_c * alpha_2 ** 2 / g_b)]
+
+    start_s = float(np.arcsinh(np.sqrt(g_b / eta_c)))
+    # log Ta may run above 0 during the solve so that Ta = 1 is an interior
+    # point; a solution needing Ta > 1 is reported as unsolvable.
+    fit = least_squares(residual, [max(start_s, 1e-3), -0.1],
+                        bounds=([0.0, -50.0], [np.inf, 5.0]),
+                        xtol=1e-15, ftol=1e-15, gtol=1e-15)
+    squeeze, log_ta = (float(x) for x in fit.x)
+    worst = float(np.max(np.abs(fit.fun)))
+    in_range = log_ta <= 1e-9
+    unclipped = float(np.exp(log_ta))
+    log_ta = min(log_ta, 0.0)
+    out = jasperse_distributed_noise(
+        squeeze, np.exp(log_ta), t_b, seed_fano=fano,
+        probe_efficiency=eta_p, conjugate_efficiency=eta_c)
+    result = {
+        "squeeze_parameter": squeeze,
+        "intrinsic_gain": float(np.cosh(squeeze) ** 2),
+        "probe_transmission": float(np.exp(log_ta)),
+        "unclipped_probe_transmission": unclipped,
+        "conjugate_transmission": t_b,
+        "probe_efficiency": eta_p,
+        "conjugate_efficiency": eta_c,
+        "max_log_residual": worst,
+        "solvable": bool(worst <= tolerance and in_range),
+        "predicted_NF": float(out["NF"]),
+        "predicted_squeezing_dB": float(out["squeezing_degree_dB"]),
+        "scope": ("Jasperse OE 2011 Eq. (15) inversion; uniform real "
+                  "phase-matched gain/loss; declared Tb; gains per incident "
+                  "seed photon including external efficiency"),
+    }
+    if measured_squeezing_dB is not None:
+        result["measured_squeezing_dB"] = float(measured_squeezing_dB)
+        result["excess_noise_dB"] = (float(measured_squeezing_dB)
+                                     - result["predicted_squeezing_dB"])
+    return result
