@@ -91,7 +91,7 @@ class SetupSettings:
 
     # --- geometry / cell ---
     opd_ghz: float = 0.9
-    cell_temp_c: float = 121.0
+    cell_temp_c: float = 107.0
     dmirror_separation_mm: float = 3.2628
 
     # --- recorded but not modelled (see module docstring) ---

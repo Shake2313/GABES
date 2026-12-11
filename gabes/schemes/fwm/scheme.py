@@ -133,7 +133,7 @@ class FWMScheme(Scheme):
                       -TPD_LIMIT_MHZ, TPD_LIMIT_MHZ, 1.0, "MHz", recompute=False,
                       visible_if=seeded,
                       help="Selects the operating point on the cached curve."),
-            ParamSpec("temp_c", "Temperature", "Cell", 121.0,
+            ParamSpec("temp_c", "Temperature", "Cell", 107.0,
                       60.0, 150.0, 1.0, "°C", visible_if=seeded),
             ParamSpec("cell_mm", "Cell length", "Cell", 12.5,
                       1.0, 100.0, 0.5, "mm", visible_if=seeded,
@@ -408,7 +408,7 @@ class FWMScheme(Scheme):
                         "Correction continues outside the measured range and at changed conditions. "
                         "Seed power uses the pre-window incident proxy P_off/(0.8046×0.9709)."),
             Preset("Sim Gold Reference", gold,
-                   help="Sim reference: 121 °C, OPD 0.9 GHz, pump 600 mW and seed 8 µW. "
+                   help="Sim reference: 107 °C (OD-based; reported sensor reading 121 °C), OPD 0.9 GHz, pump 600 mW and seed 8 µW. "
                         "Resets empirical calibration and measured-reference provenance."),
             # The literature record converts the two F′=2 detunings to F′=3.
             Preset("Kim & Marino 2018 — singly resonant probe", dict(kim, opd=-1.04858),
@@ -426,7 +426,9 @@ class FWMScheme(Scheme):
     def _squeezing_defaults(self):
         # Sim 2025 reports TPD = -8 MHz in the lab convention TPD = f_EOM - nu_HF,
         # which is the opposite sign of the internal delta (user, 2026-12-09).
-        return dict(mode=MODE_SEEDED, opd=0.9, tpd=8.0, temp_c=121.0,
+        # Temperature: OD-based 107 °C instead of Sim's reported 121 °C sensor
+        # reading (user, 2026-12-12; docs/checklist.json).
+        return dict(mode=MODE_SEEDED, opd=0.9, tpd=8.0, temp_c=107.0,
                     cell_mm=12.5, pump_mw=600.0, probe_uw=8.0,
                     after_cell_eff_pct=100.0-SEEDED_POST_CELL_LOSS_PCT,
                     seed_classical_rin_scaled=0.0,

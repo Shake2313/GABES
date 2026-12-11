@@ -82,7 +82,7 @@ def test_preset_explicit_proxy_and_default_off_preserve_full_view_identity():
     assert gold["experimental_gain_calibration"] is False
     assert gold["measured_gain_calibration"] is False
     assert gold["seed_input_assumption"] == ""
-    assert gold["opd"] == 0.9 and gold["temp_c"] == 121.0
+    assert gold["opd"] == 0.9 and gold["temp_c"] == 107.0
     assert gold["pump_mw"] == 600.0 and gold["probe_uw"] == 8.0
 
 
