@@ -8726,6 +8726,19 @@
       "proposal": "⟦AI⟧ Approve these nine in advance, each with conditions and a backup path. Record each use as standing:#N in the hub and report the uses once at session end. Value changes, GC gates, public main pushes, sealed records, messages to people, Notion page creation or deletion, hook guards and secrets still ask."
     },
     {
+      "id": "lab-fwm-blind-angle-gain-remeasurement",
+      "area": "Lab FWM (user apparatus) + GC Lab anchor",
+      "title": "Re-measure Lab FWM gain with a profiler-measured crossing angle and full launch record; compare with a frozen model prediction",
+      "origin": "ai_proposal",
+      "priority": "P2",
+      "effort": "medium",
+      "status": "pending",
+      "user_statement_2026_12_11": "User in the Claude chat, 2026-12-11 KST: \"그때 정확히 어떻게 진행했는지 그 뒤로 각도를 많이 건드려서 복원 불가능합니다. 차라리 새로 측정하는 게 더 유리할 것 같습니다.\"",
+      "problem": "⟦AI⟧ In the Lab +1 GHz/113 C diagnostic (archive tmp/gc-work/gc-overnight-2026-12-09/14-lab-pump-angle), angle alone moves the model gain peak from -7.0 MHz at 0.32 deg to +2.2/+2.5 MHz at 0.41 deg, inside the measured window, and cuts the anchor gain residual from about 5x to 1.7x. The Oct 13 angle came from a beam card and cannot be reconstructed, so the hypothesis cannot be tested on the old data.",
+      "proposal": "⟦AI⟧ New measurement on one day:\n(1) the crossing angle from pump/probe profiler centroids at three or more planes spanning 0.5 m or more, with the in-cell crossing position (model peak moves about 1 MHz per 0.01 deg near 0.4 deg, so 0.02 deg or better is needed);\n(2) pump and probe waists at the cell;\n(3) pump power at the cell and seed power;\n(4) the OPD from an absolute reference;\n(5) the same-day sensor voltage plus a low-power OD scan;\n(6) pump-off probe transmission and per-arm power-to-detector transfer;\n(7) G_s/G_c against TPD at 0.5 MHz steps or finer across the peak.\nBefore the run, freeze the model prediction (peak TPD and gain) from the recorded launch inputs. Compare afterwards without fitting.",
+      "status_note": "Pending: the user schedules the apparatus time."
+    },
+    {
       "id": "fwm-finite-field-whole-beam-transport",
       "area": "gabes/ (new shared module) + FWM 24-level path; SABES profiler stage 4",
       "title": "Shared finite-field paraxial transport of pump, probe and conjugate with pump work and a whole-power receiver",
