@@ -1560,7 +1560,9 @@ class SASScheme(Scheme):
 
         sigma_v = constants.thermal_speed(T_doppler, constants.MASS_85RB)
         dopp_fwhm = np.sqrt(8 * np.log(2)) * K_VEC * sigma_v
-        v, wt = doppler.velocity_grid(T_doppler, dv=3.0, cutoff_sigma=3.5)
+        # k·dv must stay below the Lorentzian HWHM Γ/2 (2.9 MHz); 3 m/s (3.8 MHz)
+        # aliased a 3 % ripple into the Doppler profile (user, 2026-12-12).
+        v, wt = doppler.velocity_grid(T_doppler, dv=1.0, cutoff_sigma=3.5)
         kv = K_VEC * v
         N = vapor_cell.cold_spot_limited_density(
             species.rb85_natural_density(T_density), T_density, T_doppler)

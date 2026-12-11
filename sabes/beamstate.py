@@ -153,23 +153,22 @@ class GaussianMode:
         return replace(self, m2=m2, waist_m=waist, z_m=z_ratio * rayleigh)
 
     def clipping_transmission(self, aperture_radius_m, offset_m=0.0):
-        """Power through a centred circular aperture, or past a knife edge.
+        """Power through a circular aperture whose centre is `offset_m` from the beam's.
 
-        With `offset_m` = 0 this is the exact circular-aperture result
-        1 - exp(-2 a^2 / w^2). With a non-zero offset it degrades to the 1-D
-        knife-edge form, which is what an iris cutting a beam whose centre is
-        `offset_m` away actually approximates. Good enough to answer "does the
-        pump leak past the iris"; it is not a diffraction calculation.
+        Exact for a Gaussian beam: the intensity exp(-2 r^2 / w^2) is a 2-D
+        normal of per-axis standard deviation w/2, so the enclosed fraction is
+        the noncentral chi-square CDF with 2 degrees of freedom,
+            T = F_ncx2((2a/w)^2; 2, (2d/w)^2) = 1 - Q_1(2d/w, 2a/w),
+        which reduces to 1 - exp(-2 a^2 / w^2) at d = 0. Geometric clipping only,
+        not a diffraction calculation.
         """
         w = self.radius_m
         a = max(float(aperture_radius_m), 0.0)
         offset = abs(float(offset_m))
         if offset == 0.0:
             return 1.0 - math.exp(-2.0 * a * a / (w * w))
-        # Fraction of a Gaussian centred at `offset` that falls inside |x| < a.
-        lo = (offset - a) * math.sqrt(2.0) / w
-        hi = (offset + a) * math.sqrt(2.0) / w
-        return 0.5 * (math.erfc(lo) - math.erfc(hi))
+        from scipy.stats import ncx2
+        return float(ncx2.cdf((2.0 * a / w) ** 2, 2, (2.0 * offset / w) ** 2))
 
 
 @dataclass(frozen=True)

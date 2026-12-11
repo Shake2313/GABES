@@ -6,16 +6,14 @@ share another. Vacuum/geometric phase mismatch is retained exactly.
 """
 from __future__ import annotations
 
-import cmath
 import copy
-import math
 from pathlib import Path
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 from . import kernels
-from .core import matrix_exp_2x2
+from .core import _EXP_ARG_CLAMP, matrix_exp_2x2
 from .fwm_calibration_common import (
     cached_profile_loader, calibration_axis, literature_domain, literature_features,
     LITERATURE_TRAINING_DIPOLES, reduced_literature_validation, sample_model_gain,
@@ -58,50 +56,6 @@ def correct_drift(drift, mismatch, cross_scale, diagonal_scale):
     return matrix
 
 
-@kernels.njit(cache=True)
-def _propagate_rows(matrix, lengths, profiles, budget, area_ratio, dynamic):
-    """Serial batched version of the existing 2x2 depletion recurrence.
-
-    Unit input seed. Normalize amplitudes in log space for finite extreme
-    continuation. The local exponential uses the same clamp as core.py.
-    """
-    n, nseg = matrix.shape[0], profiles.shape[1]
-    gs, gc, clipped = np.empty(n), np.empty(n), np.zeros(n, np.bool_)
-    for i in range(n):
-        a0, a1, log_norm = 1.+0j, 0.+0j, 0.
-        remaining = budget[i]
-        dz = lengths[i]/nseg
-        for seg in range(nseg):
-            pump_scale = math.sqrt(min(max(remaining/max(budget[i], 1e-30), 0.), 1.)) if dynamic[i] else 1.
-            scale = profiles[i, seg]*pump_scale
-            m00, m11 = matrix[i, 0, 0], matrix[i, 1, 1]
-            m01, m10 = matrix[i, 0, 1]*scale, matrix[i, 1, 0]*scale
-            half = .5*(m00+m11)
-            q00, q11 = m00-half, m11-half
-            root = cmath.sqrt(-(q00*q11-m01*m10)+0j)
-            cL, sL = root*dz, half*dz
-            cL = min(max(cL.real, -350.), 350.)+1j*cL.imag
-            sL = min(max(sL.real, -350.), 350.)+1j*sL.imag
-            sinh = cmath.sinh(cL)/root if abs(root)>1e-30 else dz+0j
-            cosine, exp = cmath.cosh(cL), cmath.exp(sL)
-            t00, t01 = exp*(cosine+sinh*q00), exp*sinh*m01
-            t10, t11 = exp*sinh*m10, exp*(cosine+sinh*q11)
-            tnorm = max(abs(t00), abs(t01), abs(t10), abs(t11), 1e-300)
-            b0, b1 = (t00/tnorm)*a0+(t01/tnorm)*a1, (t10/tnorm)*a0+(t11/tnorm)*a1
-            norm = max(abs(b0), abs(b1), 1e-300)
-            a0, a1 = b0/norm, b1/norm
-            log_norm += math.log(tnorm)+math.log(norm)
-            lp = 2*log_norm+2*math.log(max(abs(a0), 1e-300))
-            lc = 2*log_norm+2*math.log(max(abs(a1), 1e-300))
-            gp, gcf = math.exp(min(lp, 690.)), math.exp(min(lc, 690.))
-            if abs(a0)==0.: gp=0.
-            if abs(a1)==0.: gcf=0.
-            if lp>690. or lc>690.: clipped[i]=True
-            remaining = max(budget[i]-max(gp-1., 0.)-gcf*area_ratio[i], 0.)
-        gs[i], gc[i] = gp, gcf*area_ratio[i]
-    return gs, gc, clipped
-
-
 def propagate(drift, length_m, segment_profile, pump_power_W, seed_power_W,
               conjugate_power_ratio=1., dynamic_depletion=True):
     """Segmented propagation with dynamic pump depletion (no post-hoc cap)."""
@@ -122,9 +76,10 @@ def propagate(drift, length_m, segment_profile, pump_power_W, seed_power_W,
     if np.max(np.abs(matrix), initial=0.) > 1e150:
         raise ValueError("drift magnitude exceeds representable 2x2 propagation range")
     budget = pump/np.maximum(seed, 1e-30)
-    gs, gc, clipped = _propagate_rows(np.ascontiguousarray(matrix), lengths.astype(float),
-        np.ascontiguousarray(profile_array), budget.astype(float), area.astype(float), dynamic.astype(bool))
-    return gs, gc, clipped
+    gs, gc, clipped = kernels.depletion_propagation_rows(
+        np.ascontiguousarray(matrix), lengths.astype(float), np.ascontiguousarray(profile_array),
+        budget.astype(float), area.astype(float), dynamic.astype(bool), _EXP_ARG_CLAMP)
+    return gs, gc*area, clipped
 
 
 def sample_snapshot(raw, delta_mhz):

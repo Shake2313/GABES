@@ -100,6 +100,19 @@ def test_generic_pump_off_skips_pump_population_solve():
     assert np.all(np.isfinite(raw["alpha_unit"]))
 
 
+
+def test_generic_pump_off_profile_is_free_of_velocity_grid_ripple():
+    """k·dv below Γ/2: the pump-off Doppler sum matches a smooth Voigt shape."""
+    from gabes import doppler
+    raw = SAS.compute(_params(species=GENERIC, transitions="single line",
+                              pump_power_mw=0.0, scan_points=1201))
+    scan, alpha = raw["scan"], raw["alpha_unit"]
+    sigma = raw["dopp_fwhm"] / np.sqrt(8 * np.log(2))
+    voigt = doppler.voigt_profile(scan, raw["gamma_eff"], sigma)
+    core = np.abs(scan) < 2 * sigma
+    ratio = alpha[core] / voigt[core]
+    assert np.ptp(ratio) / np.mean(ratio) < 1e-3
+
 def _spectrum(**over):
     raw = SAS.compute(_params(**over))
     return raw["scan"] / (2 * np.pi) / 1e9, raw["alpha_unit"], raw     # GHz, 1/m

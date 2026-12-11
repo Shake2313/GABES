@@ -17,30 +17,14 @@ import math
 from .beamstate import SpectralLine, apply_jones_matrix, linear_jones
 
 # ---------------------------------------------------------------------------
-# Bessel functions of the first kind, integer order.
-# scipy is not a dependency of this repo, and the phase-modulator sideband
-# ladder needs integer orders up to about |x| + 10 over the UI's full RF range;
-# the ascending series still converges rapidly there.
+# Bessel functions of the first kind, integer order (phase-modulator ladder).
 # ---------------------------------------------------------------------------
 
 
-def bessel_j(order, x, terms=60):
-    """J_n(x) for integer n by the ascending series, via stable term recursion."""
-    n = int(order)
-    x = float(x)
-    if n < 0:
-        return (-1.0) ** (-n) * bessel_j(-n, x, terms)
-    if x == 0.0:
-        return 1.0 if n == 0 else 0.0
-    half = 0.5 * x
-    term = half ** n / math.factorial(n)
-    total = term
-    for k in range(terms):
-        term *= -(half * half) / ((k + 1.0) * (k + 1.0 + n))
-        total += term
-        if abs(term) < 1e-18 * max(abs(total), 1e-30):
-            break
-    return total
+def bessel_j(order, x):
+    """J_n(x) for integer n (``scipy.special.jv``)."""
+    from scipy.special import jv
+    return float(jv(int(order), float(x)))
 
 
 def dbm_to_watt(dbm):
@@ -150,7 +134,7 @@ class WaistRescale:
 
 @dataclass(frozen=True)
 class Aperture:
-    """Iris or knife edge. `offset_m` is the beam centre's distance from centre."""
+    """Circular iris. `offset_m` is the beam centre's distance from the iris centre."""
     radius_m: float
     offset_m: float = 0.0
 

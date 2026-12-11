@@ -1,4 +1,18 @@
 {
+  "_math_audit_fixes_2026_12_12": {
+    "decision_date": "2026-12-12",
+    "provenance": "User in the Claude chat, 2026-12-12 KST, after the main-repository math audit: '네. 모두 권장안대로 고쳐주세요.'",
+    "decisions": {
+      "sabes_offset_iris": "SABES Aperture with a nonzero offset uses the exact enclosed power of an offset Gaussian, T = ncx2.cdf((2a/w)^2, 2, (2d/w)^2) = 1 - Q_1(2d/w, 2a/w), instead of the 1-D slit formula. The old form jumped at d = 0 (a = 0.5w: 0.394 -> 0.683) and overestimated by up to +0.29. Centred iris unchanged; no product default uses an offset.",
+      "sas_generic_velocity_grid": "SAS generic (Gamma-unit toy) Doppler sum uses dv = 1 m/s instead of 3 m/s. k*dv/2pi was 3.77 MHz > Gamma/2 = 2.88 MHz and aliased a 3.4e-2 peak-to-peak ripple into the pump-off profile; 1 m/s leaves 2.4e-6.",
+      "sabes_bessel": "SABES EOM sideband ladder uses scipy.special.jv; the hand-written series and its claim that scipy is not a dependency are removed.",
+      "depletion_recurrence_single_kernel": "The segmented pump-depletion recurrence has one compiled implementation, kernels.depletion_propagation_rows (log-normalized, per-row inputs); kernels.segmented_depletion_gain wraps it and fwm_chi_gain uses it instead of its private copy. fwm._ultra_segmented_gain stays the NumPy reference."
+    },
+    "not_changed": {
+      "depletion_pump_exponent": "⟦AI⟧ The depletion law scales the off-diagonal coupling by sqrt(P_remaining/P_pump). Measured at Sim Gold (107 C, 600 mW, peak G_s 14.5): d ln|chi_sc|/d ln P = 0.40 (P to 0.8P) and 0.48 (to 0.5P), close to 0.5; d ln|chi_ss|/d ln P = -0.72 to -0.82 is not rescaled. Pump used there is 0.04 %, so the law has no practical effect; revisit only for strongly depleted operating points."
+    },
+    "validation": "pytest -n 4: test_fwm_fast_tiers, test_fwm_chi_gain, test_fwm_chi_integration, test_fwm_stark_gain, test_fwm_stark_integration, test_fwm_zeeman_gain, test_fwm_zeeman_integration, test_fwm_pump_propagation, test_kernels, test_regression, test_sas, test_sabes_optics, test_sabes_apparatus, test_sabes_apparatus_optics, test_sabes_bridge: 289 passed. Full suite not run."
+  },
   "_fwm_reference_model_direction_2026_12_09": {
     "decision_date": "2026-12-09",
     "provenance": "User in the Claude head-manager chat, 2026-12-09 KST, after the side-chat diagnosis 'btw: 랩 재보정 결정 사항'.",

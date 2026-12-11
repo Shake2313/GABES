@@ -950,64 +950,83 @@ def pole_discrete_mean(lam, res, c0, nodes, weights):
 
 
 @njit(cache=True, parallel=True)
-def segmented_depletion_gain(M, dz, profile, P_pump, P_seed,
-                             conjugate_power_ratio, clamp):
-    """Row-parallel G_s, G_c of ``fwm._ultra_segmented_gain``.
+def depletion_propagation_rows(M, lengths, profiles, budget, area_ratio, dynamic, clamp):
+    """Segmented 2x2 propagation with dynamic pump depletion, one row per drift.
 
-    Same recurrence: per segment, scale the off-diagonal Maxwell couplings by
-    ``profile[s]·sqrt(pump_remaining/P_pump)``, step the amplitudes with the
-    closed-form 2×2 exponential of ``core.matrix_exp_2x2`` (including its
-    exponent clamp), then debit the pump by the added seed and conjugate power.
-    ``M`` is the (rows, 2, 2) matrix of ``observables._gain_matrix_from_chi``.
+    The one compiled implementation of the recurrence of
+    ``fwm._ultra_segmented_gain`` (its NumPy reference). Per segment the
+    off-diagonal couplings are scaled by ``profiles[i, s]`` and, when
+    ``dynamic[i]``, by ``sqrt(remaining/budget)``; the amplitudes are stepped
+    with the closed-form exponential of ``core.matrix_exp_2x2`` (exponent clamp
+    ``clamp``); the pump is debited by the added seed and the collected
+    conjugate power ``area_ratio[i]*|a_c|^2``. Seed power is one: ``budget`` is
+    P_pump/P_seed. Amplitudes are renormalized in log space, so gains past
+    exp(690) are capped and flagged instead of overflowing.
+    Returns (G_s, G_c in the conjugate's own mode, clipped).
     """
-    n = M.shape[0]
-    nseg = profile.size
-    P_ref = max(P_pump, 1e-30)
-    P_norm = max(P_seed, 1e-30)
-    G_s = np.empty(n, np.float64)
-    G_c = np.empty(n, np.float64)
+    n, nseg = M.shape[0], profiles.shape[1]
+    gs = np.empty(n, np.float64)
+    gc = np.empty(n, np.float64)
+    clipped = np.zeros(n, np.bool_)
     for i in prange(n):
-        a0 = math.sqrt(P_norm) + 0.0j
-        a1 = 0.0 + 0.0j
-        remaining = P_ref
+        a0, a1, log_norm = 1.0 + 0.0j, 0.0 + 0.0j, 0.0
+        remaining = budget[i]
+        dz = lengths[i] / nseg
+        gp, gcf = 1.0, 0.0
         for seg in range(nseg):
-            ratio = remaining / P_ref
-            if ratio < 0.0:
-                ratio = 0.0
-            elif ratio > 1.0:
-                ratio = 1.0
-            scale = profile[seg] * math.sqrt(ratio)
-            m00 = M[i, 0, 0]
-            m01 = M[i, 0, 1] * scale
-            m10 = M[i, 1, 0] * scale
-            m11 = M[i, 1, 1]
+            pump_scale = 1.0
+            if dynamic[i]:
+                pump_scale = math.sqrt(min(max(remaining / max(budget[i], 1e-30), 0.0), 1.0))
+            scale = profiles[i, seg] * pump_scale
+            m00, m11 = M[i, 0, 0], M[i, 1, 1]
+            m01, m10 = M[i, 0, 1] * scale, M[i, 1, 0] * scale
             half = 0.5 * (m00 + m11)
-            q00 = m00 - half
-            q11 = m11 - half
-            c = cmath.sqrt(-(q00 * q11 - m01 * m10) + 0.0j)
-            cL = c * dz
-            sL = half * dz
+            q00, q11 = m00 - half, m11 - half
+            root = cmath.sqrt(-(q00 * q11 - m01 * m10) + 0.0j)
+            cL, sL = root * dz, half * dz
             cL = min(max(cL.real, -clamp), clamp) + 1j * cL.imag
             sL = min(max(sL.real, -clamp), clamp) + 1j * sL.imag
-            if abs(c) > 1e-30:
-                sinh_over_c = cmath.sinh(cL) / c
-            else:
-                sinh_over_c = dz + 0.0j
-            cosh_cL = cmath.cosh(cL)
-            exp_sL = cmath.exp(sL)
-            t00 = exp_sL * (cosh_cL + sinh_over_c * q00)
-            t01 = exp_sL * (sinh_over_c * m01)
-            t10 = exp_sL * (sinh_over_c * m10)
-            t11 = exp_sL * (cosh_cL + sinh_over_c * q11)
-            b0 = t00 * a0 + t01 * a1
-            b1 = t10 * a0 + t11 * a1
-            a0 = b0
-            a1 = b1
-            seed_added = max(abs(a0) ** 2 - P_seed, 0.0)
-            conj_power = max(abs(a1) ** 2 * conjugate_power_ratio, 0.0)
-            remaining = max(P_pump - seed_added - conj_power, 0.0)
-        G_s[i] = abs(a0) ** 2 / P_norm
-        G_c[i] = abs(a1) ** 2 / P_norm
+            sinh = cmath.sinh(cL) / root if abs(root) > 1e-30 else dz + 0.0j
+            cosine, exp = cmath.cosh(cL), cmath.exp(sL)
+            t00, t01 = exp * (cosine + sinh * q00), exp * sinh * m01
+            t10, t11 = exp * sinh * m10, exp * (cosine + sinh * q11)
+            tnorm = max(abs(t00), abs(t01), abs(t10), abs(t11), 1e-300)
+            b0 = (t00 / tnorm) * a0 + (t01 / tnorm) * a1
+            b1 = (t10 / tnorm) * a0 + (t11 / tnorm) * a1
+            norm = max(abs(b0), abs(b1), 1e-300)
+            a0, a1 = b0 / norm, b1 / norm
+            log_norm += math.log(tnorm) + math.log(norm)
+            lp = 2.0 * log_norm + 2.0 * math.log(max(abs(a0), 1e-300))
+            lc = 2.0 * log_norm + 2.0 * math.log(max(abs(a1), 1e-300))
+            gp, gcf = math.exp(min(lp, 690.0)), math.exp(min(lc, 690.0))
+            if abs(a0) == 0.0:
+                gp = 0.0
+            if abs(a1) == 0.0:
+                gcf = 0.0
+            if lp > 690.0 or lc > 690.0:
+                clipped[i] = True
+            remaining = max(budget[i] - max(gp - 1.0, 0.0) - gcf * area_ratio[i], 0.0)
+        gs[i], gc[i] = gp, gcf
+    return gs, gc, clipped
+
+
+def segmented_depletion_gain(M, dz, profile, P_pump, P_seed,
+                             conjugate_power_ratio, clamp):
+    """Row-parallel G_s, G_c of ``fwm._ultra_segmented_gain`` (shared profile).
+
+    Thin wrapper of `depletion_propagation_rows` for one cell length, one
+    segment profile and one power pair. ``M`` is the (rows, 2, 2) matrix of
+    ``observables._gain_matrix_from_chi``; G_c is in the conjugate's own mode.
+    """
+    M = np.ascontiguousarray(M, dtype=np.complex128)
+    n = M.shape[0]
+    profile = np.ascontiguousarray(profile, dtype=np.float64)
+    budget = max(float(P_pump), 1e-30) / max(float(P_seed), 1e-30)
+    G_s, G_c, _ = depletion_propagation_rows(
+        M, np.full(n, float(dz) * profile.size),
+        np.ascontiguousarray(np.broadcast_to(profile, (n, profile.size))),
+        np.full(n, budget), np.full(n, float(conjugate_power_ratio)),
+        np.ones(n, np.bool_), float(clamp))
     return G_s, G_c
 
 

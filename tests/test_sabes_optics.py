@@ -13,6 +13,7 @@ Three things are pinned here:
 """
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 
@@ -151,6 +152,22 @@ def test_aperture_clipping_is_monotone_and_bounded():
     # A beam pushed well off the aperture is rejected.
     assert mode.clipping_transmission(1e-3, offset_m=1e-2) < 1e-12
 
+
+
+def test_offset_aperture_matches_exact_enclosed_power_and_is_continuous():
+    """Off-centre iris = enclosed power of the offset Gaussian (2-D quadrature)."""
+    w = 1e-3
+    mode = beamstate.GaussianMode(waist_m=w, wavelength_m=WAVELENGTH)
+    for a, d in ((0.5 * w, 0.25 * w), (w, 0.5 * w), (w, w), (1.5 * w, w)):
+        r = np.linspace(0.0, a, 801)
+        phi = np.linspace(0.0, 2 * np.pi, 801)
+        rr, pp = np.meshgrid(r, phi, indexing="ij")
+        x2 = (rr * np.cos(pp) - d) ** 2 + (rr * np.sin(pp)) ** 2
+        density = 2 / (np.pi * w * w) * np.exp(-2 * x2 / (w * w)) * rr
+        expected = np.trapezoid(np.trapezoid(density, phi, axis=1), r)
+        assert mode.clipping_transmission(a, d) == pytest.approx(expected, rel=1e-5)
+    centred = mode.clipping_transmission(0.5 * w)
+    assert mode.clipping_transmission(0.5 * w, 1e-12) == pytest.approx(centred, rel=1e-9)
 
 # ---------------------------------------------------------------- etalon model
 
