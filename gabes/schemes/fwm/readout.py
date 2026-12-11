@@ -453,33 +453,33 @@ def seeded_operating_readout(raw, params):
     if source is not raw and not gain_active:
         displayed_gs, displayed_gc = (source[key][native_indices] for key in ("G_s", "G_c"))
         noise_raw = dict(raw, G_s=displayed_gs, G_c=displayed_gc)
-    experimental_noise = fwm.experimental_jasperse_readout(
-        noise_raw, params, gains=displayed_gain if gain_active else None)
-    experimental_noise["internal_delta_mhz"] = gain_axis
-    noise_point = _experimental_noise_selected(experimental_noise, raw, tpd)
-    phase_noise, phase_axis = experimental_noise, gain_axis
-    if not gain_active and source is not raw:
-        selected_idx = np.searchsorted(source["probe_axis_GHz"], op["probe_GHz"])
-        if (selected_idx < source["probe_axis_GHz"].size
-                and source["probe_axis_GHz"][selected_idx] == op["probe_GHz"]):
-            point_source = dict(source)
-            for key in ("omega_probe_rad_s", "omega_conjugate_rad_s"):
-                if key in source and np.ndim(source[key]):
-                    point_source[key] = source[key][selected_idx]
-            point_gain = {key: source[key][selected_idx] for key in ("G_s", "G_c")}
-            point_noise = fwm.experimental_jasperse_readout(point_source, params, gains=point_gain)
-            phase_noise, phase_axis = point_noise, np.array([tpd])
-            noise_point = {
-                "NF": float(point_noise["NF"]), "NF_dB": float(point_noise["NF_dB"]),
-                "available": bool(np.isfinite(point_noise["NF"])),
-                "model": NOISE_EXPERIMENTAL_JASPERSE,
-                "inference_approximate": bool(point_noise["inference_approximate"]),
-                "fit_relative_residual": float(point_noise["fit_relative_residual"]),
-                **{key: float(point_noise[key]) for key in _JASPERSE_POINT_FIELDS},
-            }
-
     gain_reference = raw.get("seeded_gain_reference") if not gain_active else None
-    if gain_reference is not None:
+    if gain_reference is None:
+        experimental_noise = fwm.experimental_jasperse_readout(
+            noise_raw, params, gains=displayed_gain if gain_active else None)
+        experimental_noise["internal_delta_mhz"] = gain_axis
+        noise_point = _experimental_noise_selected(experimental_noise, raw, tpd)
+        phase_noise, phase_axis = experimental_noise, gain_axis
+        if not gain_active and source is not raw:
+            selected_idx = np.searchsorted(source["probe_axis_GHz"], op["probe_GHz"])
+            if (selected_idx < source["probe_axis_GHz"].size
+                    and source["probe_axis_GHz"][selected_idx] == op["probe_GHz"]):
+                point_source = dict(source)
+                for key in ("omega_probe_rad_s", "omega_conjugate_rad_s"):
+                    if key in source and np.ndim(source[key]):
+                        point_source[key] = source[key][selected_idx]
+                point_gain = {key: source[key][selected_idx] for key in ("G_s", "G_c")}
+                point_noise = fwm.experimental_jasperse_readout(point_source, params, gains=point_gain)
+                phase_noise, phase_axis = point_noise, np.array([tpd])
+                noise_point = {
+                    "NF": float(point_noise["NF"]), "NF_dB": float(point_noise["NF_dB"]),
+                    "available": bool(np.isfinite(point_noise["NF"])),
+                    "model": NOISE_EXPERIMENTAL_JASPERSE,
+                    "inference_approximate": bool(point_noise["inference_approximate"]),
+                    "fit_relative_residual": float(point_noise["fit_relative_residual"]),
+                    **{key: float(point_noise[key]) for key in _JASPERSE_POINT_FIELDS},
+                }
+    else:
         # Practical approximation (user, 2026-12-11): the effective Jasperse noise
         # takes the selected Zeeman24 gains, as it does for calibrated gains.
         experimental_noise = _zeeman_jasperse(raw, params, gain_reference)
@@ -511,7 +511,7 @@ def seeded_operating_readout(raw, params):
         displayed_gs, displayed_gc = gain_reference["G_s"], gain_reference["G_c"]
         gain_axis = gain_reference["internal_delta_mhz"]
         display_axis = gain_reference["probe_axis_GHz"]
-        displayed_point = _zeeman_reference_point(raw, gain_reference, tpd)
+        displayed_point = point_gain
     gain_point = {
         "G_s": float(displayed_point["G_s"]),
         "G_c": float(displayed_point["G_c"]),

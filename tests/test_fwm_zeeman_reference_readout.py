@@ -73,7 +73,8 @@ def test_explicit_zeeman_selection_uses_exact_seeded_and_sabes_gain(raw_case):
         assert not np.allclose(reference[arm], raw[arm])
 
 
-def test_zeeman_selection_drives_jasperse_noise_at_curve_and_cursor(raw_case):
+def test_zeeman_selection_drives_jasperse_noise_at_curve_and_cursor(raw_case, monkeypatch):
+    from gabes.schemes.fwm import readout
     # User decision 2026-12-11: with Zeeman24 selected, the effective Jasperse
     # noise uses the Zeeman24 gains instead of the legacy lumped gains.
     _, params, raw = raw_case
@@ -82,7 +83,16 @@ def test_zeeman_selection_drives_jasperse_noise_at_curve_and_cursor(raw_case):
     old_params = dict(params)
     old_params.pop("seeded_gain_model")
     previous = fwm.seeded_operating_readout(legacy, old_params)
+    point_calls = []
+    reference_point = readout._zeeman_reference_point
+
+    def tracked_point(raw_spectrum, gain_reference, detuning):
+        point_calls.append(detuning)
+        return reference_point(raw_spectrum, gain_reference, detuning)
+
+    monkeypatch.setattr(readout, "_zeeman_reference_point", tracked_point)
     promoted = fwm.seeded_operating_readout(raw, params)
+    assert point_calls == [params["tpd"]]
     reference = raw["seeded_gain_reference"]
     expected = fwm.experimental_jasperse_readout(raw, params, gains=reference)
     for key in ("NF", "NF_dB"):
