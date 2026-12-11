@@ -20,31 +20,6 @@
     "status": "decided",
     "evidence": "⟦AI⟧ Lane F/H diagnosis (hub 20261209-1318, 20261209-1346 Gemini review, 20261209-1503 Kim input audit): the lumped model omits the conjugate-arm off-resonant F=3→F′ dispersion, so its lab gain peak sits at sheet TPD +51.73 MHz against measured −3…−2 MHz; the 24-level B=0 crossed-linear response puts it at +4.48 MHz. Crossed-linear Zeeman interference gives about 0.59× the lumped |M01|, which lumped can only mimic with a hand-set factor (the retired ls 0.74 kind). Residuals remain on the 24-level response: Sim/Liu over, Kim single-resonance under (1.08 vs 5.6 measured; the 1503 audit found no input error that explains it). Per the practical-FWM policy these residuals are reported limits, not blockers.",
     "items": [
-      {
-        "id": "rust-native-kernel-evaluation",
-        "area": "엔진 성능·배포",
-        "title": "⟦AI⟧ Rust(PyO3) 네이티브 커널 도입 여부 평가",
-        "origin": "user_request_2026_12_12",
-        "status": "pending",
-        "priority": "P3",
-        "effort": "large",
-        "user_request": "사용자, 2026-12-12: Rust 도입의 유용성 확인과 체크리스트 보강 요청. 도입 결정은 아님.",
-        "existing_reference": "_frontend_startup_review_2026_11_20.architecture가 Rust 네이티브 앱과 Rust/C 약한 프로브 엔진을 선택지로만 적었다.",
-        "assessment": [
-          "⟦AI⟧ 계산 속도 이득은 작다. 무거운 부분은 stationary_solve·Floquet의 조밀 LU(LAPACK)와 BLAS 행렬곱이다. Rust도 같은 LAPACK을 부르거나 더 느린 순수 Rust 선형대수를 쓴다.",
-          "⟦AI⟧ 스칼라 루프 커널은 이미 numba로 컴파일돼 있다(kernels.py 17개, pole_doppler 2, _ballistic_kernel 2, _fwm_zeeman_optical 3; FWM 8.6–10×, magneto 4.9–10.9×). 같은 루프를 Rust로 옮겨도 기대 이득은 대략 1–2배다(측정 없음).",
-          "⟦AI⟧ 실제 이득 후보는 JIT 비용 제거다. numba 첫 컴파일 수 분(기록 230 s), ctypes 포인터 커널의 캐시 불가, 2026-12-12 병렬 pytest 첫 실행에서 새 커널 동시 컴파일 중 단발 실패 1건(재현 안 됨). AOT 바이너리는 배포 앱 콜드 스타트와 CI 워커 경합을 없앤다.",
-          "⟦AI⟧ 두 번째 후보는 브라우저 실행(WASM)이다. 정적 웹 전환을 고를 때만 의미가 있고, LAPACK 대체가 필요하다.",
-          "⟦AI⟧ 비용: Streamlit 배포에 Rust 툴체인 또는 플랫폼별 사전 빌드 wheel(maturin, CI)이 필요하다. 3-에이전트 유지보수 언어가 하나 늘고, NumPy 참조와 컴파일 미러의 이중 구현은 numba일 때와 같이 남는다. 통합 원칙(한 물리 한 구현)상 Rust 미러도 비트 동등성 테스트가 필요하다."
-        ],
-        "activation_trigger": "⟦AI⟧ 배포 앱에서 numba 첫 컴파일이나 캐시 미스가 첫 그래프 지연의 주원인으로 측정되거나, 사용자가 정적 웹/WASM 경로를 고를 때.",
-        "acceptance_criteria": [
-          "⟦AI⟧ 착수 전 측정: 배포 환경 콜드 스타트에서 numba 컴파일 시간, 캐시 적중률, 첫 그래프 시간을 커널별로 기록한다.",
-          "⟦AI⟧ 시범은 한 커널만(예: kernels.depletion_propagation_rows 또는 SAS 속도합): Rust 결과가 NumPy 참조와 기존 테스트 허용오차 안에서 일치하고, 콜드 스타트 시간이 줄어야 한다.",
-          "⟦AI⟧ numba 대비 실행 시간이 같거나 빠르고, 배포 빌드가 사전 빌드 wheel로 재현돼야 채택한다. 아니면 numba AOT·캐시 개선(cache 디렉터리 고정, 시작 시 예열)을 먼저 택한다."
-        ],
-        "cheaper_alternative": "⟦AI⟧ Rust 전에: 배포 시작 시 백그라운드 예열 호출, NUMBA_CACHE_DIR 고정, ctypes 의존 커널의 캐시 가능 형태로 정리. 이것으로 콜드 스타트 문제 대부분을 먼저 확인할 수 있다."
-      },
       "fwm-zeeman24-b0-default-reference",
       "fwm-lumped-fast-approximation-of-zeeman24",
       "fwm-noise-path-on-zeeman24-response",
@@ -717,6 +692,209 @@
     }
   ],
   "items": [
+    {
+      "id": "rust-native-kernel-evaluation",
+      "area": "엔진 성능·배포",
+      "title": "⟦AI⟧ Rust(PyO3) 네이티브 커널 도입 여부 평가",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P3",
+      "effort": "large",
+      "user_request": "사용자, 2026-12-12: Rust 도입의 유용성 확인과 체크리스트 보강 요청. 도입 결정은 아님.",
+      "existing_reference": "_frontend_startup_review_2026_11_20.architecture가 Rust 네이티브 앱과 Rust/C 약한 프로브 엔진을 선택지로만 적었다.",
+      "assessment": [
+        "⟦AI⟧ 계산 속도 이득은 작다. 무거운 부분은 stationary_solve·Floquet의 조밀 LU(LAPACK)와 BLAS 행렬곱이다. Rust도 같은 LAPACK을 부르거나 더 느린 순수 Rust 선형대수를 쓴다.",
+        "⟦AI⟧ 스칼라 루프 커널은 이미 numba로 컴파일돼 있다(kernels.py 17개, pole_doppler 2, _ballistic_kernel 2, _fwm_zeeman_optical 3; FWM 8.6–10×, magneto 4.9–10.9×). 같은 루프를 Rust로 옮겨도 기대 이득은 대략 1–2배다(측정 없음).",
+        "⟦AI⟧ 실제 이득 후보는 JIT 비용 제거다. numba 첫 컴파일 수 분(기록 230 s), ctypes 포인터 커널의 캐시 불가, 2026-12-12 병렬 pytest 첫 실행에서 새 커널 동시 컴파일 중 단발 실패 1건(재현 안 됨). AOT 바이너리는 배포 앱 콜드 스타트와 CI 워커 경합을 없앤다.",
+        "⟦AI⟧ 두 번째 후보는 브라우저 실행(WASM)이다. 정적 웹 전환을 고를 때만 의미가 있고, LAPACK 대체가 필요하다.",
+        "⟦AI⟧ 비용: Streamlit 배포에 Rust 툴체인 또는 플랫폼별 사전 빌드 wheel(maturin, CI)이 필요하다. 3-에이전트 유지보수 언어가 하나 늘고, NumPy 참조와 컴파일 미러의 이중 구현은 numba일 때와 같이 남는다. 통합 원칙(한 물리 한 구현)상 Rust 미러도 비트 동등성 테스트가 필요하다."
+      ],
+      "activation_trigger": "⟦AI⟧ 배포 앱에서 numba 첫 컴파일이나 캐시 미스가 첫 그래프 지연의 주원인으로 측정되거나, 사용자가 정적 웹/WASM 경로를 고를 때.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 착수 전 측정: 배포 환경 콜드 스타트에서 numba 컴파일 시간, 캐시 적중률, 첫 그래프 시간을 커널별로 기록한다.",
+        "⟦AI⟧ 시범은 한 커널만(예: kernels.depletion_propagation_rows 또는 SAS 속도합): Rust 결과가 NumPy 참조와 기존 테스트 허용오차 안에서 일치하고, 콜드 스타트 시간이 줄어야 한다.",
+        "⟦AI⟧ numba 대비 실행 시간이 같거나 빠르고, 배포 빌드가 사전 빌드 wheel로 재현돼야 채택한다. 아니면 numba AOT·캐시 개선(cache 디렉터리 고정, 시작 시 예열)을 먼저 택한다."
+      ],
+      "cheaper_alternative": "⟦AI⟧ Rust 전에: 배포 시작 시 백그라운드 예열 호출, NUMBA_CACHE_DIR 고정, ctypes 의존 커널의 캐시 가능 형태로 정리. 이것으로 콜드 스타트 문제 대부분을 먼저 확인할 수 있다.",
+      "placement_fix_2026_12_12": "⟦AI⟧ 50a6a80이 이 항목을 _fwm_reference_model_direction_2026_12_09.items(id 문자열 목록) 안에 잘못 넣었다. 최상위 items로 옮김. 내용 변경 없음."
+    },
+    {
+      "id": "preview-precision-dual-tier",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "프리뷰 / 정밀 계산 이중 구조 도입 준비",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "large",
+      "user_request": "사용자, 2026-12-12: '프론트엔드를 빠르게 할 방안으로, 프리뷰 / 정밀 계산의 이중 구조를 도입하기 위한 준비' — 8개 방안(Numba 미로드 프리뷰·지연 로드, 적응 스캔 허용오차 완화·분할 상한, 프리뷰 속도적분 해석적 가우시안·가드 off, recompute=False 분리 확대, complex64/float64 선택, 후처리 브라우저 오프로드, 디바운스+AbortController, 파라미터 해시 캐싱)을 고려해 체크리스트에 넣으라는 요청. 이어서: '이렇게 프리뷰를 잘 만들어놓으면, GC 헤드 매니저가 스켈레톤 구조로 빠르게 훑어볼 때 재사용할 수 있는 구조로도 사용할 수 있으므로, 유용성이 클 것 같습니다.' 도입 결정이 아니라 준비 항목 등록.",
+      "sub_items": [
+        "preview-numba-free-lazy-load",
+        "preview-adaptive-scan-visual-tolerance",
+        "preview-velocity-average-analytic-no-guard",
+        "recompute-knob-separation-audit",
+        "preview-complex64-conditioned-solve",
+        "postprocess-browser-offload",
+        "compute-debounce-and-cancellation",
+        "parameter-hash-result-cache"
+      ],
+      "design_constraints": [
+        "⟦AI⟧ 프리뷰는 gabes/ 엔진 API(예: Scheme.compute(params, fidelity='preview'))로 둔다. gabes_ui 전용으로 만들지 않는다. 그래야 GC 헤드 매니저의 스켈레톤 훑어보기, gabes_lab 스캔, 앱이 같은 프리뷰를 쓴다(사용자 2026-12-12 언급).",
+        "⟦AI⟧ 한 물리 한 구현: 프리뷰는 정밀 경로의 별도 사본이 아니라 같은 공유 모듈에 허용오차·격자·dtype·가드 인자를 주는 형태로 만든다. 별개 근사 수식(예: 해석적 가우시안)은 gabes-fast-tier 스킬 절차로 정밀 경로 대비 오차를 동결·측정한다.",
+        "⟦AI⟧ 프리뷰 결과에는 tier='preview' 표지와 사용한 허용오차를 붙인다. 판독(readout)·내보내기·GC 증거·baseline에는 정밀 결과만 쓴다. GC 결론이나 게이트 판정은 정밀 재계산으로 확인한다.",
+        "⟦AI⟧ 앱 흐름: 노브 변경 → 프리뷰 즉시 표시 → 정밀 계산은 출력 버튼(또는 유휴 후) → 정밀 결과로 교체. 기존 Fast/Balanced/Ultra 등급과의 관계(프리뷰=Fast 이하 별도 등급인지, Fast 재사용인지)는 사용자 결정."
+      ],
+      "activation_trigger": "⟦AI⟧ 착수 전 측정: 배포 앱 콜드 스타트와 노브 1회 변경당 지연을 스킴별로 기록(numba 컴파일, 정상상태 풀이, 속도적분, 직렬화·렌더 분해). 이 측정으로 하위 항목 순서를 정한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 스킴별 프리뷰와 정밀 결과의 표시 곡선 차이가 동결한 시각 허용오차(예: 표시 y범위의 1 %) 안.",
+        "⟦AI⟧ 노브 변경 후 프리뷰 표시까지 시간이 측정 기준 대비 줄고, 정밀 결과와 baseline은 비트 동일(프리뷰 경로는 정밀 경로 기본값을 바꾸지 않음).",
+        "⟦AI⟧ gabes_lab에서 UI 없이 프리뷰를 부를 수 있고, 결과에 tier 표지가 남는다."
+      ],
+      "decision_needed": [
+        "⟦AI⟧ 프리뷰 등급 이름과 기존 Fast/Balanced/Ultra와의 관계.",
+        "⟦AI⟧ 정밀 계산 시작 방식: 출력 버튼만 / 유휴 n초 후 자동.",
+        "⟦AI⟧ postprocess-browser-offload는 '프론트엔드는 물리를 모른다' 규칙의 예외가 필요한지(아래 항목)."
+      ]
+    },
+    {
+      "id": "preview-numba-free-lazy-load",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "Numba를 불러오지 않는 프리뷰(순수 NumPy 배치) + 정밀 계산 최초 요청 시 지연 로드",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "medium",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ 스킴 모듈은 이미 지연 로드(307dff8, gabes.schemes import_module)지만, 스킴 하나를 열면 kernels·pole_doppler 등을 통해 numba가 함께 import된다(2026-12-12 확인: 레지스트리 6개 스킴 param_schema 호출 후 'numba' in sys.modules=True). numba 커널 첫 컴파일은 기록상 최대 230 s, ctypes 커널은 캐시 불가.",
+      "proposal": "⟦AI⟧ numba 의존 import를 함수 안으로 옮기고, 프리뷰 경로는 NumPy 배치(einsum/@, np.linalg.solve 배치)만 쓴다. 정밀 계산 첫 요청 시 numba를 로드하고, 가능하면 그 직후 백그라운드 예열. kernels.py의 NumPy 참조 구현(예: fwm._ultra_segmented_gain)이 프리뷰 후보.",
+      "risks": "⟦AI⟧ numba 커널과 NumPy 참조가 두 구현으로 남는 기존 구조를 그대로 쓴다(새 사본 금지). 지연 import로 import 오류가 늦게 드러날 수 있어 테스트에서 강제 로드 경로를 따로 검사.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 앱 첫 화면과 프리뷰 계산 동안 'numba' not in sys.modules.",
+        "⟦AI⟧ 정밀 결과 비트 동일. 첫 정밀 요청 지연은 따로 측정·표시."
+      ],
+      "related": [
+        "rust-native-kernel-evaluation (cheaper_alternative: 예열·NUMBA_CACHE_DIR)"
+      ]
+    },
+    {
+      "id": "preview-adaptive-scan-visual-tolerance",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "적응 스캔: cubic_spline 유지, 프리뷰만 정지 허용오차를 시각 해상도 수준으로 + 분할 상한",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "small",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ 적응 스캔(gabes/adaptive_scan.py refine_scan_nodes + cubic_spline)은 현재 FWM seeded 경로만 쓴다. 정지 조건(fwm/common.py): 판독 0.05 dB(≈1.2 %), log10 G_s 0.01(≈2.3 %)인데, 곡선 자체 범위의 5 %보다 느슨해지지 않게 min()으로 조이고 하한 2e-3 dB·2e-4(≈0.05 %)를 둔다. max_rounds=16(사실상 전 격자 가능). 즉 절대값으로는 이미 0.5–1 % 근처이고, 평평한 곡선에서 범위 비례 조임이 분할을 늘리는 쪽이 비용 원인일 가능성이 크다(측정 없음).",
+      "proposal": "⟦AI⟧ 프리뷰는 정지 기준을 표시 y범위 대비 상대값(0.5–1 %, 픽셀 수준)으로 바꾸고 0.05 % 하한·범위 5 % 조임을 끈다. max_rounds를 작게(예: 3–4) 제한하고, 상한에 걸리면 '미수렴' 표지. 주파수 축 초기 간격(start_stride)은 건드리지 않아 좁은 피크 탐지 능력 유지. 다른 스킴(OD/SAS·Lambda·Magneto)의 스캔에도 같은 공용 함수로 확장 검토.",
+      "risks": "⟦AI⟧ 초기 노드 사이에 완전히 숨은 좁은 피크는 정지 허용오차와 무관하게 놓친다. 정밀 경로가 최종 판정.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 정밀 경로 상수(SCAN_TOLERANCE_*) 불변, baseline 비트 동일.",
+        "⟦AI⟧ 프리뷰 곡선이 정밀 곡선 대비 표시 범위 1 % 안, 풀이 점수 감소량 기록."
+      ]
+    },
+    {
+      "id": "preview-velocity-average-analytic-no-guard",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "프리뷰 속도 적분: 가드 끄고 해석적 가우시안(극점-잔류/Faddeeva) 평균으로",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "medium",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ 극점-잔류 경로(pole_doppler)는 이미 Maxwell 평균을 극점별 Faddeeva 합으로 정확히 계산하는 해석적 가우시안 평균이다. 그 위에 POLE_GUARD_RTOL=1e-6 가드가 행마다 컴파일 커널과 대조하고(fwm/common.py, magneto.py), 실패 행은 격자 적분으로 대체한다. 격자 적분이 남은 경로(SAS 속도합, Floquet 등)는 별도.",
+      "proposal": "⟦AI⟧ 프리뷰는 가드 호출을 생략하고 극점-잔류 값만 쓴다. 극점 분해가 없는 경로는 (a) 균질 선폭 응답 ⊗ 가우시안 = Voigt(Faddeeva) 치환이 성립하는 약한 프로브·선형 응답에 한해 쓰고, (b) 아니면 거친 Gauss–Hermite 구적. 어느 경우든 gabes-fast-tier 절차로 오차를 동결.",
+      "risks": "⟦AI⟧ 가드는 A_NN 특이(paraffin B⊥=0 등) 같은 극점 분해 실패를 잡는 장치다. 가드를 끄면 그런 점에서 프리뷰가 틀린 값을 낼 수 있으므로, 조건수·잔차 같은 싼 지표 하나는 남기고 실패 시 '프리뷰 불가' 표지. 포화·광펌핑 응답은 속도 분리가 성립하지 않아 Voigt 치환 금지.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 가드가 실패하던 기존 테스트 사례에서 프리뷰가 오류 대신 표지를 낸다.",
+        "⟦AI⟧ 프리뷰 대 정밀 차이 동결 허용오차 안, 정밀 경로 가드 유지."
+      ]
+    },
+    {
+      "id": "recompute-knob-separation-audit",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "재계산 계층 분리 확대: recompute=False로 옮길 수 있는 노브 감사",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "medium",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ 2026-12-12 집계(재계산/후처리 노브 수): sas 33/2, lambda 16/3, rydberg_eit 22/34, magneto 32/10, fwm 36/24, psr 21/6. SAS·Lambda는 거의 전부 재계산.",
+      "proposal": "⟦AI⟧ 후보(검증 전): FWM cell_mm(원자 응답 χ̄와 2×2 전파가 분리돼 있으면 전파만 후처리), line_strength·mode_overlap_penalty·polarization_penalty·zeeman_participation_penalty(χ 배율이면 후처리); PSR cell_mm; SAS·OD 약한 프로브에서 밀도(=광학 깊이 선형 배율, 단 Doppler 온도를 따로 고정한 경우만)와 transitions 선택(선형 합일 때); Rydberg cold_spot_temp_c(Beer–Lambert 밀도 배율). 각 노브가 compute 안에서 실제로 어디에 들어가는지 추적해 '응답 이후 선형/전파 단계에만 들어감'을 확인한 것만 옮긴다.",
+      "risks": "⟦AI⟧ 노브를 옮기면 compute 결과 dict의 계약이 바뀐다(χ̄ 같은 중간량을 돌려줘야 함). 비선형 전파(펌프 고갈·포화)가 걸린 경로에서는 길이·밀도가 응답과 얽혀 분리 불가.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 옮긴 노브마다: 옮기기 전후 관측량 비트 동일(또는 1e-12) 테스트, 노브 변경 시 compute 미호출 테스트.",
+        "⟦AI⟧ 감사 결과표(노브 → 들어가는 단계 → 분리 가능 여부)를 docs에 남긴다."
+      ]
+    },
+    {
+      "id": "preview-complex64-conditioned-solve",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "프리뷰 dtype 선택: 조건수 안정 경로는 complex64, 스퀴징 등 민감 경로는 complex128 유지",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P3",
+      "effort": "medium",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ gabes/에 complex64 사용 없음. 정상상태 풀이는 trace-bordered 조밀 LU(complex128 또는 실수 Hermitian 기저 float64).",
+      "proposal": "⟦AI⟧ 프리뷰에서만 cgesv/sgesv(단정밀도)를 쓰되, 풀이마다 싼 조건수 추정(예: LU 후 1-norm 추정 또는 잔차 1회)으로 cond·eps32 > 시각 허용오차면 자동으로 배정밀도 재풀이. 스퀴징·Floquet·twin-beam 잡음(G_s−G_c 상쇄)은 항상 배정밀도.",
+      "risks": "⟦AI⟧ OBE 리우빌리안은 Γ/γ_ground가 1e3–1e6이라 EIT·CPT·Hanle 좁은 공명에서 조건수가 크다. float32 eps 6e-8 × cond 1e6 ≈ 6e-2로 표시 오차를 넘는다. 이득은 대략 LAPACK 2배·메모리 절반이 상한(측정 없음). 실익이 작으면 닫는다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 착수 전 스킴별 cond 분포와 단정밀도 속도 이득을 측정하고, 2배 미만이면 이 항목을 닫는다.",
+        "⟦AI⟧ 자동 승격이 발생한 점 수를 프리뷰 표지에 남긴다."
+      ]
+    },
+    {
+      "id": "postprocess-browser-offload",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "후처리 브라우저 오프로드: χ̄(δ)만 받고 투과율·손실·배율은 JS에서 슬라이더에 맞춰 갱신",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "large",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ gabes_ui/liveplot.py가 이미 Streamlit components v2로 정적 Matplotlib 배경 + 브라우저 로컬 SVG 곡선·커서를 그리고, 제스처 완료만 Python으로 보낸다. recompute=False 노브도 현재는 Python 재실행(서버 왕복)으로 갱신된다.",
+      "proposal": "⟦AI⟧ 스킴이 compute에서 χ̄(δ)(또는 동등 중간 배열)와 함께 후처리 단계를 선언형으로 내준다(예: 'T = exp(-k·L·Im χ̄·n)·(1-loss)·scale' 같은 소수의 허용된 연산 그래프). 브라우저 컴포넌트가 이 그래프를 JS로 평가해 슬라이더 이동마다 1 ms 단위로 다시 그린다. Python 쪽 같은 그래프 평가기가 정본이고, 판독·내보내기는 Python 값으로 확정.",
+      "risks": "⟦AI⟧ AGENTS.md 'front-end knows no physics' 규칙과 충돌 소지: 물리 수식을 JS에 쓰면 안 되고, 스킴이 선언한 연산 그래프만 해석하는 범용 평가기여야 한다. 그래도 Python·JS 이중 평가기의 일치 테스트가 필요하다. Matplotlib 축은 정적 배경이라 축 범위 변경은 서버 왕복.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 같은 그래프·입력에 대해 JS와 Python 평가 결과 상대 1e-12(float64) 일치 테스트.",
+        "⟦AI⟧ 후처리 노브 이동 시 서버 rerun 없음(네트워크 기록으로 확인), 놓을 때 한 번만 Python 확정.",
+        "⟦AI⟧ 규칙 예외 여부는 사용자 결정 후 AGENTS.md에 반영."
+      ]
+    },
+    {
+      "id": "compute-debounce-and-cancellation",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "디바운스 + 요청 취소(AbortController)로 낭비 계산 줄이기",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "medium",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ Streamlit은 위젯 변경마다 스크립트를 다시 실행하고, 진행 중인 Python 계산은 중단되지 않는다(새 rerun이 기다리거나 결과를 버림). liveplot은 이미 제스처 완료만 보낸다. OD 피팅은 별도 job 모듈(gabes_ui/od_fit_job.py, od_field_job.py)을 쓴다.",
+      "proposal": "⟦AI⟧ (1) 커스텀 컴포넌트 입력(ScrubField·슬라이더)에 JS 디바운스(예: 150–250 ms)와 AbortController로 이전 요청 취소. (2) 서버 쪽은 협조적 취소: 정밀 계산을 job으로 돌리고 스캔 청크 사이에서 취소 토큰을 확인. 프리뷰는 짧아서 취소 없이 최신 것만 표시. (3) 결과에 파라미터 해시를 붙여 늦게 도착한 옛 결과를 버린다.",
+      "risks": "⟦AI⟧ AbortController는 브라우저 fetch만 끊는다. Streamlit 위젯 rerun이나 진행 중인 LAPACK 호출은 끊지 못하므로 서버 측 협조적 취소가 실제 계산 절감의 본체. numba nogil 커널 안에서는 취소 확인 불가 → 청크 경계에서만.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 슬라이더 연속 드래그 1회당 시작된 정밀 계산 수와 버려진 계산 수를 측정·기록.",
+        "⟦AI⟧ 취소 후 캐시에 부분 결과가 남지 않는다."
+      ]
+    },
+    {
+      "id": "parameter-hash-result-cache",
+      "area": "엔진·프론트엔드 응답성",
+      "title": "파라미터 해시 캐싱: 프리뷰·정밀 결과를 정규화 키로 재사용",
+      "origin": "user_request_2026_12_12",
+      "status": "pending",
+      "priority": "P3",
+      "effort": "small",
+      "parent": "preview-precision-dual-tier",
+      "current_state": "⟦AI⟧ 두 계층 계산은 이미 recompute 노브로 캐시된다(base.py recompute_keys), 앱에 st.cache_data/resource 16곳. 디스크 영속 캐시는 없음(sas-default-startup-snapshot은 superseded로 닫힘).",
+      "proposal": "⟦AI⟧ 키 = (스킴, recompute 노브 값 정규화, tier, 코드·데이터 버전 해시). 프리뷰 키는 노브를 표시 해상도로 양자화해 근접 값 재사용 허용, 정밀 키는 양자화 없음. 프로세스 메모리 LRU 우선, 영속 캐시는 측정 후.",
+      "risks": "⟦AI⟧ 양자화가 정밀 결과에 섞이면 값이 바뀐다(정밀 키는 절대 양자화 금지). 코드 버전이 키에 없으면 배포 후 옛 결과가 남는다. 실험 파일·사용자 입력은 영속 캐시 금지(기존 결정 유지).",
+      "acceptance_criteria": [
+        "⟦AI⟧ 키 충돌·버전 무효화 테스트, 정밀 결과 비트 동일.",
+        "⟦AI⟧ 앱 세션 기록에서 캐시 적중률 측정."
+      ]
+    },
     {
       "id": "sas-default-startup-snapshot",
       "area": "GABES 기본 OD/SAS 이론 화면과 모델 비교",
