@@ -20,6 +20,31 @@
     "status": "decided",
     "evidence": "⟦AI⟧ Lane F/H diagnosis (hub 20261209-1318, 20261209-1346 Gemini review, 20261209-1503 Kim input audit): the lumped model omits the conjugate-arm off-resonant F=3→F′ dispersion, so its lab gain peak sits at sheet TPD +51.73 MHz against measured −3…−2 MHz; the 24-level B=0 crossed-linear response puts it at +4.48 MHz. Crossed-linear Zeeman interference gives about 0.59× the lumped |M01|, which lumped can only mimic with a hand-set factor (the retired ls 0.74 kind). Residuals remain on the 24-level response: Sim/Liu over, Kim single-resonance under (1.08 vs 5.6 measured; the 1503 audit found no input error that explains it). Per the practical-FWM policy these residuals are reported limits, not blockers.",
     "items": [
+      {
+        "id": "rust-native-kernel-evaluation",
+        "area": "엔진 성능·배포",
+        "title": "⟦AI⟧ Rust(PyO3) 네이티브 커널 도입 여부 평가",
+        "origin": "user_request_2026_12_12",
+        "status": "pending",
+        "priority": "P3",
+        "effort": "large",
+        "user_request": "사용자, 2026-12-12: Rust 도입의 유용성 확인과 체크리스트 보강 요청. 도입 결정은 아님.",
+        "existing_reference": "_frontend_startup_review_2026_11_20.architecture가 Rust 네이티브 앱과 Rust/C 약한 프로브 엔진을 선택지로만 적었다.",
+        "assessment": [
+          "⟦AI⟧ 계산 속도 이득은 작다. 무거운 부분은 stationary_solve·Floquet의 조밀 LU(LAPACK)와 BLAS 행렬곱이다. Rust도 같은 LAPACK을 부르거나 더 느린 순수 Rust 선형대수를 쓴다.",
+          "⟦AI⟧ 스칼라 루프 커널은 이미 numba로 컴파일돼 있다(kernels.py 17개, pole_doppler 2, _ballistic_kernel 2, _fwm_zeeman_optical 3; FWM 8.6–10×, magneto 4.9–10.9×). 같은 루프를 Rust로 옮겨도 기대 이득은 대략 1–2배다(측정 없음).",
+          "⟦AI⟧ 실제 이득 후보는 JIT 비용 제거다. numba 첫 컴파일 수 분(기록 230 s), ctypes 포인터 커널의 캐시 불가, 2026-12-12 병렬 pytest 첫 실행에서 새 커널 동시 컴파일 중 단발 실패 1건(재현 안 됨). AOT 바이너리는 배포 앱 콜드 스타트와 CI 워커 경합을 없앤다.",
+          "⟦AI⟧ 두 번째 후보는 브라우저 실행(WASM)이다. 정적 웹 전환을 고를 때만 의미가 있고, LAPACK 대체가 필요하다.",
+          "⟦AI⟧ 비용: Streamlit 배포에 Rust 툴체인 또는 플랫폼별 사전 빌드 wheel(maturin, CI)이 필요하다. 3-에이전트 유지보수 언어가 하나 늘고, NumPy 참조와 컴파일 미러의 이중 구현은 numba일 때와 같이 남는다. 통합 원칙(한 물리 한 구현)상 Rust 미러도 비트 동등성 테스트가 필요하다."
+        ],
+        "activation_trigger": "⟦AI⟧ 배포 앱에서 numba 첫 컴파일이나 캐시 미스가 첫 그래프 지연의 주원인으로 측정되거나, 사용자가 정적 웹/WASM 경로를 고를 때.",
+        "acceptance_criteria": [
+          "⟦AI⟧ 착수 전 측정: 배포 환경 콜드 스타트에서 numba 컴파일 시간, 캐시 적중률, 첫 그래프 시간을 커널별로 기록한다.",
+          "⟦AI⟧ 시범은 한 커널만(예: kernels.depletion_propagation_rows 또는 SAS 속도합): Rust 결과가 NumPy 참조와 기존 테스트 허용오차 안에서 일치하고, 콜드 스타트 시간이 줄어야 한다.",
+          "⟦AI⟧ numba 대비 실행 시간이 같거나 빠르고, 배포 빌드가 사전 빌드 wheel로 재현돼야 채택한다. 아니면 numba AOT·캐시 개선(cache 디렉터리 고정, 시작 시 예열)을 먼저 택한다."
+        ],
+        "cheaper_alternative": "⟦AI⟧ Rust 전에: 배포 시작 시 백그라운드 예열 호출, NUMBA_CACHE_DIR 고정, ctypes 의존 커널의 캐시 가능 형태로 정리. 이것으로 콜드 스타트 문제 대부분을 먼저 확인할 수 있다."
+      },
       "fwm-zeeman24-b0-default-reference",
       "fwm-lumped-fast-approximation-of-zeeman24",
       "fwm-noise-path-on-zeeman24-response",
