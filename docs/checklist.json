@@ -91,6 +91,7 @@
   },
   "_agent_instruction_provenance_2026_12_01": {
     "commit_in_own_worktree_2026_12_09": "User policy, 2026-12-09 (Claude chat): agents commit in their own worktree from a freshly fetched origin/main and push fast-forward only; the shared main checkout only fast-forwards. Reason: the canonical main diverged three times on 2026-12-09. Checklist item agent-commit-in-own-worktree-rule.",
+    "standing_approvals_2026_12_11": "User in the Claude chat, 2026-12-11 KST, after Claude proposed nine candidates: \"네. 전부 진행해도 좋을 것 같습니다.\" Nine standing approvals for harmless or reversible actions, written to AGENTS.md, Standing approvals. Checklist item agent-standing-approvals-2026-12-11.",
     "provenance": "User request 2026-12-01 (Claude chat): approved restructure steps 1-5 of the agent-instruction diagnosis, the three proposed hooks, and moving the dated source lines out of AGENTS.md into this checklist.",
     "moved_from_agents_md": {
       "gabes_lab_section": "User request, 2026-11-09: document the consolidated layout and block usage so agents stop rewriting the same helpers; a guide, not an iron rule. Now the gabes-lab-blocks skill.",
@@ -8711,7 +8712,19 @@
       "user_decision_2026_12_09": "User in the Claude chat, 2026-12-09 KST: \"과대 이득 잔차는 헤드 매니저 자체 결정으로 진행하고, 커밋 관련 규정은 AGENTS.md에 추가하는 게 좋을 듯합니다.\" Added to AGENTS.md, Branches and worktrees.",
       "problem": "⟦AI⟧ On 2026-12-09 the canonical main diverged from origin three times because sessions committed on a stale canonical checkout while another lane pushed. Each needed a rebase plus a three-way merge of other sessions' uncommitted files.",
       "proposal": "⟦AI⟧ Commit in your own worktree created from a just-fetched origin/main; push fast-forward only; leave the canonical checkout to fast-forward afterwards. Small doc-only commits on the canonical checkout only after git fetch shows it equal to origin."
-    },
+    },
+    {
+      "id": "agent-standing-approvals-2026-12-11",
+      "area": "AGENTS.md (Standing approvals)",
+      "title": "Standing approvals for harmless or reversible agent actions",
+      "origin": "ai_execution_of_human_request",
+      "priority": "P2",
+      "effort": "small",
+      "status": "done",
+      "user_decision_2026_12_11": "User in the Claude chat, 2026-12-11 KST, after Claude proposed nine candidates: \"네. 전부 진행해도 좋을 것 같습니다.\" The user had asked for candidates among actions that are harmless, reversible, or can be made reversible with a backup.",
+      "problem": "⟦AI⟧ Agents stopped for approval on low-risk steps: diagnostic axis extensions, Notion wording fixes, local commits, archive pushes, new tests and tools, local cleanup, pending checklist notes, package installs, paper copies.",
+      "proposal": "⟦AI⟧ Approve these nine in advance, each with conditions and a backup path. Record each use as standing:#N in the hub and report the uses once at session end. Value changes, GC gates, public main pushes, sealed records, messages to people, Notion page creation or deletion, hook guards and secrets still ask."
+    },
     {
       "id": "fwm-finite-field-whole-beam-transport",
       "area": "gabes/ (new shared module) + FWM 24-level path; SABES profiler stage 4",

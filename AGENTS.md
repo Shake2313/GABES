@@ -164,6 +164,52 @@ PowerShell's default code page here is CP949, not UTF-8, so non-ASCII text break
   `git fetch` shows it equal to `origin/main`, and keep other sessions'
   uncommitted edits.
 
+## Standing approvals
+
+User policy: some actions that would otherwise wait for the user are approved
+in advance because they are harmless or can be undone. Record each use in the
+hub as `standing:#N` and list all uses once in the session's final report.
+
+1. Extend an approved diagnostic card with more axes or points. Conditions:
+   - no fitting, and no change to defaults or Grand Challenge gates;
+   - results go only to `runs/` or archive `tmp/`;
+   - stay within the D2 budget;
+   - freeze the reading before the run.
+2. Edit wording, captions, labels or figure labels on a Notion page that an
+   agent created. Conditions:
+   - the numeric conclusion is unchanged;
+   - another agent has reviewed and passed the edit;
+   - user-chosen terms are kept;
+   - save the prior page text and its hash in the archive first.
+3. Commit your own tested work locally, following the commit rules under
+   Branches and worktrees. Conditions:
+   - no value change;
+   - keep other sessions' uncommitted edits.
+4. Push fast-forward to the private `GABES-archive`. Sealed records stay
+   untouched.
+5. Add new tests or `gabes_lab` tools. Do not touch code or values in `gabes`
+   or `gabes_ui`.
+6. Clean up local, git-ignored outputs. Move them to `runs/_trash/<date>/`
+   rather than deleting them; the user empties that folder.
+7. Record an AI proposal in `docs/checklist.json` as a pending item marked
+   ⟦AI⟧, never as a decision.
+8. Install or upgrade local Python packages from PyPI. Conditions:
+   - save `pip freeze` first;
+   - leave the requirements files unchanged.
+9. When the archive publishes a new edition of a paper, copy it into
+   `docs/papers/`.
+
+Before a batch of such work, you may set a local tag `pre-agent-<date>`. Do not
+push that tag.
+
+Everything else still asks the user, in particular:
+- value, convention or default changes, and baseline recapture;
+- Grand Challenge gates, tolerances or no-fit rules;
+- pushes to the public `main`, and deployment settings;
+- edits to sealed records or existing fixtures;
+- messages to people, new or deleted Notion pages;
+- lifting hook guards, and secrets.
+
 ## Grand Challenge
 
 Grand Challenge sessions run in the `GABES-archive` working copy and follow its
