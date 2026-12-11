@@ -41,21 +41,35 @@ def prepare_blocks(base, doppler, readout, optical):
 
 
 @njit(cache=True)
+def _original_drive_norms(rhs_retained, rhs_optical):
+    norms = np.empty(len(rhs_retained))
+    for v in range(len(norms)):
+        norms[v] = np.sqrt(np.sum(np.abs(rhs_retained[v])**2) + np.sum(np.abs(rhs_optical[v])**2))
+    return norms
+
+
+@njit(cache=True)
 def _solve(retained, optical, to_retained, to_optical, retained_doppler,
            optical_doppler, readout, schur_indices, schur_values, off_diagonal_norm_sq,
-           rhs_retained, rhs_optical, effective_detuning, relative_frequency):
+           rhs_retained, rhs_optical, drive_norms, effective_detuning, relative_frequency):
     nv = len(effective_detuning)
     chi = np.empty((nv, 2, 2), np.complex128)
     residual = np.zeros(nv)
     n = retained.shape[0]
     no = len(optical)
+    schur = np.empty_like(retained)
+    scale = np.empty((n, 1))
+    # Private to this detuning. BLAS outputs do not alias their inputs.
+    mapped_retained = np.empty((n, rhs_retained.shape[2]), np.complex128)
+    mapped_optical = np.empty((no, rhs_optical.shape[2]), np.complex128)
+    retained_action = np.empty_like(mapped_retained)
     for v in range(nv):
         shift = 1j*relative_frequency[v]
         d = effective_detuning[v]
         optical_diag = optical - d*optical_doppler + shift
         inverse = 1./optical_diag
         retained_shift = -d*retained_doppler + shift
-        schur = retained.copy()
+        schur[:, :] = retained
         for i in range(n):
             schur[i, i] += retained_shift[i]
         for k in range(len(schur_values)):
@@ -63,22 +77,25 @@ def _solve(retained, optical, to_retained, to_optical, retained_doppler,
             schur[i, j] -= schur_values[k]*inverse[o]
 
         driven_optical = inverse.reshape((no, 1))*rhs_optical[v]
-        reduced_rhs = rhs_retained[v] - to_retained @ driven_optical
-        scale = np.empty((n, 1))
+        np.dot(to_retained, driven_optical, mapped_retained)
+        reduced_rhs = rhs_retained[v] - mapped_retained
         for i in range(n):
             scale[i, 0] = np.max(np.abs(schur[i]))
         x = np.linalg.solve(schur/scale, reduced_rhs/scale)
-        y = driven_optical - inverse.reshape((no, 1))*(to_optical @ x)
+        np.dot(to_optical, x, mapped_optical)
+        y = driven_optical - inverse.reshape((no, 1))*mapped_optical
         chi[v] = 2.*(readout @ y)
 
         # Measure backward error in the original paired block.
-        r_retained = retained @ x + retained_shift.reshape((n, 1))*x + to_retained @ y - rhs_retained[v]
-        r_optical = to_optical @ x + optical_diag.reshape((no, 1))*y - rhs_optical[v]
+        np.dot(retained, x, retained_action)
+        np.dot(to_retained, y, mapped_retained)
+        r_retained = retained_action + retained_shift.reshape((n, 1))*x + mapped_retained - rhs_retained[v]
+        r_optical = mapped_optical + optical_diag.reshape((no, 1))*y - rhs_optical[v]
         matrix_norm_sq = off_diagonal_norm_sq + np.sum(np.abs(optical_diag)**2)
         for i in range(n):
             matrix_norm_sq += abs(retained[i, i] + retained_shift[i])**2
         solution_norm = np.sqrt(np.sum(np.abs(x)**2) + np.sum(np.abs(y)**2))
-        drive_norm = np.sqrt(np.sum(np.abs(rhs_retained[v])**2) + np.sum(np.abs(rhs_optical[v])**2))
+        drive_norm = drive_norms[v]
         defect = np.sqrt(np.sum(np.abs(r_retained)**2) + np.sum(np.abs(r_optical)**2))
         residual[v] = defect/max(np.sqrt(matrix_norm_sq)*solution_norm+drive_norm, 1e-300)
     return chi, residual
@@ -88,7 +105,7 @@ def _solve(retained, optical, to_retained, to_optical, retained_doppler,
 @njit(cache=True, parallel=True)
 def _solve_sweep(retained, optical, to_retained, to_optical, retained_doppler,
                  optical_doppler, readout, schur_indices, schur_values, off_diagonal_norm_sq,
-                 rhs_retained, rhs_optical, effective_detuning, frequency_scale, weights,
+                 rhs_retained, rhs_optical, drive_norms, effective_detuning, frequency_scale, weights,
                  frequencies, return_velocity_chi):
     count = len(frequencies)
     avg = np.zeros((count, 2, 2), np.complex128)
@@ -97,7 +114,7 @@ def _solve_sweep(retained, optical, to_retained, to_optical, retained_doppler,
     for i in prange(count):
         chi, defect = _solve(retained, optical, to_retained, to_optical, retained_doppler,
                             optical_doppler, readout, schur_indices, schur_values,
-                            off_diagonal_norm_sq, rhs_retained, rhs_optical, effective_detuning,
+                            off_diagonal_norm_sq, rhs_retained, rhs_optical, drive_norms, effective_detuning,
                             frequencies[i]*frequency_scale)
         for v in range(len(weights)):
             avg[i] += weights[v]*chi[v]
@@ -109,9 +126,10 @@ def _solve_sweep(retained, optical, to_retained, to_optical, retained_doppler,
 
 def evaluate(blocks, rhs_retained, rhs_optical, effective_detuning, frequency_scale,
              weights, frequencies, return_velocity_chi):
+    drive_norms = _original_drive_norms(rhs_retained, rhs_optical)
     args = (blocks.retained, blocks.optical, blocks.to_retained, blocks.to_optical,
             blocks.retained_doppler, blocks.optical_doppler, blocks.readout, blocks.schur_indices,
-            blocks.schur_values, blocks.off_diagonal_norm_sq, rhs_retained, rhs_optical,
+            blocks.schur_values, blocks.off_diagonal_norm_sq, rhs_retained, rhs_optical, drive_norms,
             effective_detuning)
     flat = frequencies.ravel()
     # Avoid scheduling overhead on cursor and short diagnostic queries.
