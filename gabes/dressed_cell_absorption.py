@@ -341,27 +341,52 @@ def selected_dressed_cell_absorption(*, D_GHz, T, P_pump, P_probe,
     channels can be neglected in that model.  It must not be applied again
     to a transfer/noise model already containing these atomic reservoirs.
     """
-    args = (D_GHz, T, P_pump, P_probe, w_pump, w_probe, delta_mhz, L,
+    args = (D_GHz, T, P_pump, P_probe, w_pump, w_probe, delta_mhz,
             weak_line_strength, constants.GAMMA_GG if transit_rate is None else transit_rate,
             velocity_cutoff, relative_tolerance, branch)
-    if not np.isfinite(np.asarray(args, float)).all():
+    if not np.isfinite(np.asarray((*args, L), float)).all():
         raise ValueError("selected-point absorption inputs must be finite")
     values = tuple(float(item) for item in args[:-1])+(int(branch),)
     if branch != -1:
         raise NotImplementedError("ordered dressed absorption supports the certified minus branch")
     if (T <= 0 or P_pump < 0 or P_probe < 0 or w_pump <= 0 or w_probe <= 0
-            or L < 0 or weak_line_strength <= 0 or values[9] <= 0
+            or L < 0 or weak_line_strength <= 0 or values[8] <= 0
             or velocity_cutoff <= 0 or not 0 < relative_tolerance < 0.1):
         raise ValueError("invalid selected-point absorption powers, lengths, rate or tolerance")
-    # Return a copy: downstream efficiency controls must not mutate cache facts.
+    # Only the homogeneous rate calculation is independent of cell length.
     with core.blas_single_thread():
-        return copy.deepcopy(_cached_selected_absorption(
-            *values, bool(legacy_coupling_fixture)))
+        means, error_bounds, absorption_relative_error, diagnostics = _cached_selected_absorption(
+            *values, bool(legacy_coupling_fixture))
+    L = float(L)
+    result = {}
+    for arm, offset in (("probe", 0), ("conjugate", 3)):
+        result[arm] = {
+            "alpha_abs_per_m": float(means[offset]),
+            "alpha_em_per_m": float(means[offset+1]),
+            "alpha_net_per_m": float(means[offset+2]),
+            "in_cell_absorption_transmission": float(np.exp(-means[offset]*L)),
+            "net_diagonal_transmission": float(np.exp(-means[offset+2]*L)),
+            "absorption_quadrature_absolute_error_per_m": float(error_bounds[offset]),
+            "absorption_quadrature_relative_error": float(absorption_relative_error[offset//3]),
+        }
+    result.update(copy.deepcopy(diagnostics))
+    result.update({
+        "cell_length_m": L,
+        "delta_internal_MHz": values[6],
+        "source_planes": "prescribed vapor-entry pump/seed; zero coherent conjugate; atomic medium before windows",
+        "scope": (
+            "absorption-only loss coefficient for the declared pump-dressed four-level "
+            "Lindblad; finite input seed and uniform pump prescribed locally; no mean-field "
+            "path, angular Doppler, Zeeman, physical squeezing or empirical fit claim"),
+        "emission_retained_separately": True,
+        "already_in_atomic_transfer_do_not_reapply": True,
+    })
+    return result
 
 
 @functools.lru_cache(maxsize=32)
 def _cached_selected_absorption(D_GHz, T, P_pump, P_probe, w_pump, w_probe,
-                                delta_mhz, L, weak_line_strength, transit_rate,
+                                delta_mhz, weak_line_strength, transit_rate,
                                 velocity_cutoff, relative_tolerance, branch,
                                 legacy_coupling_fixture):
     from .schemes import fwm
@@ -452,18 +477,7 @@ def _cached_selected_absorption(D_GHz, T, P_pump, P_probe, w_pump, w_probe,
         raise ValueError("adaptive Doppler absorption did not reach the declared tolerance")
     if np.any(means[[0, 1, 3, 4]] < 0):
         raise ValueError("Doppler-averaged ordered absorption/emission must be nonnegative")
-    result = {}
-    for arm, offset in (("probe", 0), ("conjugate", 3)):
-        result[arm] = {
-            "alpha_abs_per_m": float(means[offset]),
-            "alpha_em_per_m": float(means[offset+1]),
-            "alpha_net_per_m": float(means[offset+2]),
-            "in_cell_absorption_transmission": float(np.exp(-means[offset]*L)),
-            "net_diagonal_transmission": float(np.exp(-means[offset+2]*L)),
-            "absorption_quadrature_absolute_error_per_m": float(error_bounds[offset]),
-            "absorption_quadrature_relative_error": float(absorption_relative_error[offset//3]),
-        }
-    result.update({
+    diagnostics = {
         "status": "CONDITIONAL_REDUCED_LINDBLAD_ABSORPTION",
         "method": "connected periodic QRT plus adaptive normalized truncated Maxwell quadrature",
         "velocity_cutoff_sigma": velocity_cutoff,
@@ -481,14 +495,5 @@ def _cached_selected_absorption(D_GHz, T, P_pump, P_probe, w_pump, w_probe,
         "maximum_floquet_relative_rate_difference": maximum_floquet,
         "maximum_local_kubo_relative_residual": maximum_kubo,
         "runtime_seconds": time.perf_counter()-start,
-        "cell_length_m": L,
-        "delta_internal_MHz": delta_mhz,
-        "source_planes": "prescribed vapor-entry pump/seed; zero coherent conjugate; atomic medium before windows",
-        "scope": (
-            "absorption-only loss coefficient for the declared pump-dressed four-level "
-            "Lindblad; finite input seed and uniform pump prescribed locally; no mean-field "
-            "path, angular Doppler, Zeeman, physical squeezing or empirical fit claim"),
-        "emission_retained_separately": True,
-        "already_in_atomic_transfer_do_not_reapply": True,
-    })
-    return result
+    }
+    return means, error_bounds, absorption_relative_error, diagnostics

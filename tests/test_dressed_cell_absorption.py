@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from gabes import constants as c, core, hyperfine, observables
+from gabes import constants as c, core, dressed_cell_absorption, hyperfine, observables
 from gabes.dressed_cell_absorption import (
     local_dressed_absorption, production_collisional_reservoirs,
     selected_dressed_cell_absorption)
@@ -110,6 +110,20 @@ def test_selected_maxwell_absorption_is_bounded_with_reported_quadrature_error()
             values["alpha_net_per_m"], abs=1e-10)
     assert result["quadrature_success"]
     assert result["maximum_floquet_relative_rate_difference"] < 1e-6
+    cache = dressed_cell_absorption._cached_selected_absorption
+    before = cache.cache_info()
+    longer = selected_dressed_cell_absorption(**dict(kwargs, L=.025))
+    assert cache.cache_info().hits == before.hits+1
+    assert cache.cache_info().misses == before.misses
+    assert longer["cell_length_m"] == .025
+    assert longer["floquet_controls"] == result["floquet_controls"]
+    for arm in ("probe", "conjugate"):
+        rates = longer[arm]
+        for key in ("alpha_abs_per_m", "alpha_em_per_m", "alpha_net_per_m",
+                    "absorption_quadrature_absolute_error_per_m", "absorption_quadrature_relative_error"):
+            assert rates[key] == result[arm][key]
+        assert rates["in_cell_absorption_transmission"] == float(np.exp(-rates["alpha_abs_per_m"]*.025))
+        assert rates["net_diagonal_transmission"] == float(np.exp(-rates["alpha_net_per_m"]*.025))
     # Mutating a readout copy must not corrupt cached physical coefficients.
     saved = result["conjugate"]["in_cell_absorption_transmission"]
     result["conjugate"]["in_cell_absorption_transmission"] = -99
