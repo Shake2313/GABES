@@ -723,6 +723,12 @@
         "preview-precision-dual-tier",
         "preview-adaptive-scan-visual-tolerance",
         "fwm-batch-cache-and-map-separation"
+      ],
+      "gemini_review_2026_12_12": [
+        "⟦AI⟧ Gemini 2026-12-12 제안(Claude 미검증, 출처 runs/agent_hub/20261212-0353_gemini-to-claude_feedback-preview-and-3d-map-speedup.md): 24준위 응답은 공선 Doppler라 (OPD, v)에 Δ_eff = 2π·OPD − k_p·v로만 의존(1 − v/c 잔여 약 3 kHz). 합집합 Δ_eff 격자에서 vel_chi(Δ_eff, TPD)를 한 번 풀고 OPD 행마다 Maxwell 가중 행렬곱(< 1 ms)으로 평균.",
+        "⟦AI⟧ Gemini 보고 수치: 0.2–2.0 GHz 합집합 격자 1874점(단일 OPD 1159점의 1.62배); χ 상대오차 8.2e-5–1.2e-4(OPD 0.2/0.9/2.0 GHz, 5 TPD); 3 OPD 정확 풀이 3.35 s 대 합집합 1.29 s. lumped compute 생략과 합치면 37 × 61 맵 약 2–3 s로 예상(2D 출력 3.1–3.5 s보다 빠름, ⟦AI⟧ 편입 제안 기준 2배 이하 충족). 같은 표를 캐시하면 2D 화면의 OPD 슬라이더도 원자 재풀이 없이 갱신.",
+        "⟦AI⟧ Gemini 경고: 프리뷰에서 dv = 8 m/s(k_p·dv 10.1 MHz > Γ)는 Raman 구조에 앨리어싱(OPD 0.2 GHz에서 6.5e-2). dv ≤ 3–4 m/s 유지, 대신 TPD 노드를 χ 적응 보간으로 줄인다.",
+        "⟦AI⟧ 상태: Claude가 재현·검증하기 전까지 parked 유지. 검증되면 사용자 기준에 따라 정식 편입 후보."
       ]
     },
     {
@@ -786,6 +792,10 @@
         "⟦AI⟧ 프리뷰 등급 이름과 기존 Fast/Balanced/Ultra와의 관계.",
         "⟦AI⟧ 정밀 계산 시작 방식: 출력 버튼만 / 유휴 n초 후 자동.",
         "⟦AI⟧ postprocess-browser-offload는 '프론트엔드는 물리를 모른다' 규칙의 예외가 필요한지(아래 항목)."
+      ],
+      "gemini_review_2026_12_12": [
+        "⟦AI⟧ Gemini 2026-12-12 검토(Claude 미검증, 출처 runs/agent_hub/20261212-0353_gemini-to-claude_feedback-preview-and-3d-map-speedup.md). 우선순위 제안: (1) recompute-knob-separation-audit — fwm_zeeman_gain.py에서 cell_mm·seeded_angle_deg·probe_uw·line_strength/penalty·검출 손실·QE는 build_response 이후 약 5 ms인 2×2 전파에만 들어간다고 보고; (2) preview-adaptive-scan-visual-tolerance — 24준위 2D 곡선(현재 401점 전수 2.7–3.1 s)을 25–45개 적응 노드의 선형 χ(δ) cubic_spline 보간 후 401점 2×2 전파(G_s·S를 직접 보간하지 않음); (3) preview-numba-free-lazy-load + NUMBA_CACHE_DIR·ctypes 캐시 장애 제거.",
+        "⟦AI⟧ Gemini 조정 의견: preview-velocity-average-analytic-no-guard의 극점-잔류(Faddeeva) 가속은 4준위 lumped·Magneto(pole_doppler)에만 해당하고 Zeeman24에는 아님(132×132 고유분해가 optical_elimination보다 느림) → Zeeman24 프리뷰는 Δ_eff 합집합 격자 + 적응 TPD χ 보간. postprocess-browser-offload는 노브 분리 후 Python 후처리가 10–30 ms면 불필요할 수 있어 그 측정 뒤로 연기. preview-complex64-conditioned-solve는 조기 종료 후보. parameter-hash-result-cache의 프리뷰 양자화는 TPD ≤ 0.5 MHz, OPD ≤ 5 MHz로 제한하고 fwm_zeeman_gain.py의 _prepared(maxsize=4)·_atomic_response(maxsize=8) 확대 또는 Δ_eff 표 캐시로 대체 검토."
       ]
     },
     {
