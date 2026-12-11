@@ -693,6 +693,39 @@
   ],
   "items": [
     {
+      "id": "fwm-tpd-opd-map-view",
+      "area": "FWM 화면·최적화 분석",
+      "title": "FWM TPD(x)–OPD(y)–이득/잡음(색) 2차원 맵",
+      "origin": "user_request_2026_12_12",
+      "status": "parked",
+      "priority": "P3",
+      "effort": "medium",
+      "user_request": "사용자, 2026-12-12: TPD–Gain/Squeezing 곡선 대신 TPD(x)–OPD(y)–Gain 또는 Squeezing(색) 맵을 Sim Gold·대충 정밀도로 예시 요청. 이어서: '만약 2차원일 때보다 변수 하나 추가된 맵이 시간이 꽤 걸린다면, 충분히 빠른 기준 안에 들어올 때까지 테스트용(최적화 분석 등)으로만 두고, 시간이 얼마 안 걸리는 거면 정식 편입으로 체크리스트에 넣어도 될 것 같습니다.'",
+      "decision": "사용자 기준에 따라 테스트용(최적화 분석 전용)으로 둔다. 측정상 맵이 2D 출력보다 5–11배 걸려서 앱 정식 편입은 보류.",
+      "measurement_2026_12_12": [
+        "⟦AI⟧ 조건: Sim Gold 프리셋(107 °C, 600 mW, seed 8 µW), Fast, 24준위 Zeeman 기준 이득 + 유효 Jasperse 잡음, JIT 예열 후, 로컬 Windows 1프로세스.",
+        "⟦AI⟧ 2D 출력 1회(앱 경로: compute 0.20 s + 24준위 이득 곡선 401점 2.7–3.1 s + 판독 0.15–0.18 s) = 3.05–3.45 s.",
+        "⟦AI⟧ 맵 37 OPD(0.2–2.0 GHz) × 61 TPD(−150…150 MHz, 5 MHz): compute 7.6 s + 24준위 응답 25.3 s = 32.9 s ≈ 2D의 10–11배. 19 OPD × 61 TPD: 16.7 s ≈ 5배.",
+        "⟦AI⟧ 이상점: 19 OPD × 31 TPD(10 MHz)가 33.8 s로 61 TPD보다 느렸다(24준위 응답 30.1 s). 원인 미조사; 격자 간격에 따른 내부 세분·캐시 미스 가능성.",
+        "⟦AI⟧ 시간의 약 77 %는 OPD마다 새로 푸는 24준위 응답(fwm_zeeman_gain.build_response). compute 안의 lumped 401점 스펙트럼은 맵에 쓰이지 않는 낭비분(OPD당 0.2 s)."
+      ],
+      "example_reading_2026_12_12": "⟦AI⟧ 거친 격자 1회, 정밀 확인 없음: 프리셋 점(OPD 0.9 GHz, TPD 8 MHz) G_s 18.2·잡음 −8.20 dB(앱 판독 −8.22 dB와 일치); 잡음 최저 −8.41 dB @ OPD 0.8 GHz, TPD 20 MHz, G_s 31; OPD 0.5–1.5 GHz에 −6 dB 이하 쐐기; 이득 최대 G_s≈100 @ OPD 0.4 GHz, TPD 55 MHz(잡음 > 0 dB). 그림·npz는 runs/fwm_tpd_opd_map_test/(git 무시).",
+      "pitfall": "⟦AI⟧ compute 결과의 G_s 배열은 lumped 곡선이다(피크 δ≈−47 MHz, 12-09 진단의 lumped 오류). 맵은 readout._zeeman_reference_gains·_zeeman_jasperse 경로(24준위)로 그려야 앱 판독과 맞는다.",
+      "activation_trigger": "⟦AI⟧ 맵 1회 시간이 사용자 기준 안에 들어올 때 정식 편입(ExtraView, recompute 무거운 보기로 분리). 기준값은 사용자 결정; ⟦AI⟧ 제안: 같은 환경에서 2D 출력의 2배 이하(현재 약 6 s).",
+      "speedup_routes": [
+        "⟦AI⟧ preview-adaptive-scan-visual-tolerance: TPD 축을 거친 노드 + cubic_spline으로(24준위 응답은 선형량 χ를 보간).",
+        "⟦AI⟧ 맵 전용 compute에서 lumped 401점 스펙트럼 생략.",
+        "⟦AI⟧ OPD 축도 적응 세분(피크 쐐기 근처만 촘촘히), OPD 행 병렬.",
+        "⟦AI⟧ 10 MHz 격자가 더 느린 이상점 원인 확인.",
+        "⟦AI⟧ preview-precision-dual-tier의 프리뷰 등급이 생기면 맵은 프리뷰로 먼저, 정밀은 버튼으로."
+      ],
+      "related": [
+        "preview-precision-dual-tier",
+        "preview-adaptive-scan-visual-tolerance",
+        "fwm-batch-cache-and-map-separation"
+      ]
+    },
+    {
       "id": "rust-native-kernel-evaluation",
       "area": "엔진 성능·배포",
       "title": "⟦AI⟧ Rust(PyO3) 네이티브 커널 도입 여부 평가",
