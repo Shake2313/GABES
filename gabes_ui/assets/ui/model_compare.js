@@ -22,10 +22,11 @@ function sameReference(marker, saved) {
     && marker.label===saved.label && marker.x_mhz===saved.x_mhz;
 }
 
-function modelReferences(groups, groupId, [low,high], saved, [first,last]=[low,high]) {
+function modelReferences(groups, groupId, [low,high], saved, [first,last]=[low,high],
+                         kinds=['transition','crossover_candidate']) {
   return groups.filter(g=>!groupId || g.id===groupId).flatMap(g=>
     g.markers.filter(m=>Number.isFinite(m.x_mhz) && m.x_mhz>=first && m.x_mhz<=last
-      && ['transition','crossover_candidate'].includes(m.kind) && typeof m.label==='string' && m.label)
+      && kinds.includes(m.kind) && typeof m.label==='string' && m.label)
       .map(m=>({group_id:g.id,kind:m.kind,label:m.label,x_mhz:m.x_mhz})))
     .filter(m=>(m.x_mhz>=low && m.x_mhz<=high) || (!groupId && sameReference(m,saved)));
 }
@@ -78,7 +79,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
         <label class="mc-pick"><span></span><select></select></label>
         <dl class="mc-readings mc-sas-readings" hidden>
           <dt>Detuning from reference</dt><dd class="mc-offset"></dd>
-          <dt>Pump on − off, ΔT</dt><dd class="mc-delta"></dd>
+          <dt class="mc-delta-row">Pump on − off, ΔT</dt><dd class="mc-delta mc-delta-row"></dd>
         </dl>
         <div class="mc-cursor"><label>Sample frequency (MHz)<input type="number" step="any" inputmode="decimal"></label>
         <button type="button" class="prev" aria-label="Previous sample">←</button>
@@ -115,13 +116,15 @@ export default function mount({parentElement, data, key, setStateValue}) {
   const groupFor = () => d.groups.find(g=>g.id===state.group_id);
   const curveFor = () => d.series.find(c=>c.power_mw===d.default_power_mw) || base;
   const active=curveFor(), driven=active.power_mw*1e-3>0;
-  const peaks=driven ? [] : absorptionPeaks(active.optical_depth);
+  // OD has no crossover resonances; its detuning anchor is a hyperfine line.
+  const referenceKinds=driven ? ['transition','crossover_candidate'] : ['transition'];
   const picker=q('.mc-pick select');
   let pickerWindow='', references=[];
   q('.mc-od-reader h3').textContent=driven ? 'SAS detuning' : 'Optical depth';
-  q('.mc-pick span').textContent=driven ? 'Model reference' : 'Absorption peak';
-  q('.mc-sas-readings').hidden=!driven;
-  q('.mc-go-ref').hidden=!driven;
+  q('.mc-pick span').textContent=driven ? 'Model reference' : 'Hyperfine reference';
+  q('.mc-sas-readings').hidden=false;
+  for (const row of reader.querySelectorAll('.mc-delta-row')) row.style.display=driven ? '' : 'none';
+  q('.mc-go-ref').hidden=false;
   q('.mc-od-readings').hidden=driven;
   const onLabel='Pump '+format(active.power_mw,8)+' mW';
   q('.mc-legend .off').classList.toggle('mc-off-only',active===base);
@@ -244,10 +247,8 @@ export default function mount({parentElement, data, key, setStateValue}) {
   }
   q('.prev').onclick=()=>step(-1);q('.next').onclick=()=>step(1);
   picker.onchange=()=>{
-    if (driven) {
-      state.reference=references[picker.selectedIndex];
-      pickerWindow='';  // Remove a former off-screen anchor from the options.
-    } else if (picker.value) state.sample_index=Number(picker.value);
+    state.reference=references[picker.selectedIndex];
+    pickerWindow='';  // Remove a former off-screen anchor from the options.
     refresh();publish();
   };
   q('.mc-go-ref').onclick=()=>{
@@ -296,42 +297,27 @@ export default function mount({parentElement, data, key, setStateValue}) {
     if (pickerWindow!==windowKey) {
       pickerWindow=windowKey;
       picker.replaceChildren();
-      if (driven) {
-        references=modelReferences(d.groups,group?.id,limits,state.reference,full);
-        for (const m of references) {
-          const name=group ? m.label : d.groups.find(g=>g.id===m.group_id).label+' · '+m.label;
-          const outside=m.x_mhz<limits[0] || m.x_mhz>limits[1];
-          picker.append(element('option',name+' · '+format(m.x_mhz,8)+' MHz'+(outside?' · outside window':'')));
-        }
-        if (!references.length) picker.append(element('option','No named reference in window'));
-        picker.disabled=q('.mc-go-ref').disabled=!references.length;
-      } else {
-        const inWindow=peaks.filter(i=>d.x[i]>=limits[0] && d.x[i]<=limits[1]);
-        const cursor=element('option',inWindow.length ? 'Choose a peak…' : 'No sampled peak in window');
-        cursor.value='';picker.append(cursor);
-        for (const i of inWindow) {
-          const option=element('option',format(d.x[i],8)+' MHz');
-          option.value=String(i);picker.append(option);
-        }
-        picker.disabled=!inWindow.length;
+      references=modelReferences(d.groups,group?.id,limits,state.reference,full,referenceKinds);
+      for (const m of references) {
+        const name=group ? m.label : d.groups.find(g=>g.id===m.group_id).label+' · '+m.label;
+        const outside=m.x_mhz<limits[0] || m.x_mhz>limits[1];
+        picker.append(element('option',name+' · '+format(m.x_mhz,8)+' MHz'+(outside?' · outside window':'')));
       }
+      if (!references.length) picker.append(element('option','No named reference in window'));
+      picker.disabled=q('.mc-go-ref').disabled=!references.length;
     }
-    if (driven) {
-      state.reference=chooseReference(references,state.reference,x);
-      const offscreen=state.reference && (state.reference.x_mhz<limits[0] || state.reference.x_mhz>limits[1]);
-      q('.mc-pick span').textContent=offscreen ? 'Model reference · outside window' : 'Model reference';
-      if (state.reference) picker.selectedIndex=references.indexOf(state.reference);
-    } else {
-      picker.value=String(state.sample_index);
-      if (picker.selectedIndex<0) picker.value='';
-    }
+    state.reference=chooseReference(references,state.reference,x);
+    const offscreen=state.reference && (state.reference.x_mhz<limits[0] || state.reference.x_mhz>limits[1]);
+    const base=driven ? 'Model reference' : 'Hyperfine reference';
+    q('.mc-pick span').textContent=offscreen ? base+' · outside window' : base;
+    if (state.reference) picker.selectedIndex=references.indexOf(state.reference);
   }
 
   function showPoint(i) {
     freq.value=Number(d.x[i].toPrecision(12)).toString();
     const delta=active.delta?.[i], ref=state.reference;
+    q('.mc-offset').textContent=ref ? signedReadout(d.x[i]-ref.x_mhz,6)+' MHz' : '—';
     if (driven) {
-      q('.mc-offset').textContent=ref ? signedReadout(d.x[i]-ref.x_mhz,6)+' MHz' : '—';
       q('.mc-delta').textContent=Number.isFinite(delta) ? signedReadout(delta*100,5)+' pp' : '—';
     } else {
       renderOdReadings(q('.mc-od-readings'),{
@@ -399,7 +385,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
     conditions.push(d.x.length+' solved samples per curve',d.axis.reference);
     q('.mc-condition-note').textContent=conditions.filter(Boolean).join(' · ')+'. Zoom retains the original samples.';
     const ref=state.reference;
-    q('output').textContent='Sample '+format(d.x[i],8)+' MHz. '+(driven && ref
+    q('output').textContent='Sample '+format(d.x[i],8)+' MHz. '+(ref
       ? 'Detuning '+q('.mc-offset').textContent+' from '+ref.label+'.'
       : 'Transmission '+format(curve.transmission[i],6)+', optical depth '+format(curve.optical_depth[i],6)+'.');
     draw();

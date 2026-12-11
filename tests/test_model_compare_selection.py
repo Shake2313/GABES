@@ -47,8 +47,12 @@ def test_lock_reference_validated_and_signed_against_the_stored_model_frequency(
     assert comparison_selection(comparison, entry, "run")["detuning_mhz"] == 1.25
     entry.update(window_mhz=[1., 2.], group_id="right", sample_index=3)
     assert "reference" not in comparison_selection(comparison, entry, "run")
+    # OD (pump off) anchors detuning to a hyperfine line, never a crossover.
     comparison["default_power_mw"] = 0.
-    assert "reference" not in comparison_selection(comparison, None, "run")
+    od = comparison_selection(comparison, dict(entry, reference=dict(crossover, group_id="left"),
+                                               group_id="left", window_mhz=[-2., 0.], sample_index=1), "run")
+    assert od["reference"] == dict(transition, group_id="left")
+    assert od["detuning_mhz"] == -.25
 
 
 def test_sample_outside_group_cannot_appear_in_export(comparison):

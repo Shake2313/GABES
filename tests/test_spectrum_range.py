@@ -89,6 +89,8 @@ assert.equal(modelReferences(groups,'Rb85',[9,11],nearest,[3,13]).length,0);
 const shifted=modelReferences(groups,null,[11,13],nearest,[3,13]);
 assert.deepEqual(shifted.map(m=>m.label),['a','out']);
 assert.equal(chooseReference(shifted,nearest,12).label,'a');
+// OD offers only hyperfine lines as references.
+assert.deepEqual(modelReferences(groups,'Rb87',[4,8],null,[4,8],['transition']).map(m=>m.label),['a']);
 """
     result = subprocess.run([node, "--input-type=module"], input=module + assertions,
                             text=True, encoding="utf-8", capture_output=True, timeout=20)
