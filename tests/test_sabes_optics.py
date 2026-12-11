@@ -328,10 +328,11 @@ def test_small_etalon_centre_error_increases_the_output_admixture():
 
 def test_modulator_frequency_sets_the_two_photon_detuning_exactly():
     """No calibration coefficient stands between the dial and delta."""
-    assert SetupSettings().tpd_mhz == pytest.approx(-8.0, abs=1e-6)
+    # Sim 2025 lab TPD -8 MHz = internal delta +8 MHz (user decision 2026-12-09).
+    assert SetupSettings().tpd_mhz == pytest.approx(8.0, abs=1e-6)
     resonant = replace(SetupSettings(), eom_frequency_hz=constants.NU_GROUND_HF)
     assert resonant.tpd_mhz == pytest.approx(0.0, abs=1e-9)
-    # The "3.036 GHz" shorthand is NOT the -8 MHz operating point.
+    # The "3.036 GHz" shorthand is NOT the Sim 2025 operating point.
     shorthand = replace(SetupSettings(), eom_frequency_hz=3.036e9)
     assert shorthand.tpd_mhz == pytest.approx(-0.2676, abs=1e-3)
 

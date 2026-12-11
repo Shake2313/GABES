@@ -129,7 +129,7 @@ class FWMScheme(Scheme):
                       -3.0, 3.0, 0.1, "GHz",
                       visible_if=seeded,
                       help="Pump detuning from the F=2→F′=3 transition."),
-            ParamSpec("tpd", "Two-photon Detuning", "Detunings", -8.0,
+            ParamSpec("tpd", "Two-photon Detuning", "Detunings", 8.0,
                       -TPD_LIMIT_MHZ, TPD_LIMIT_MHZ, 1.0, "MHz", recompute=False,
                       visible_if=seeded,
                       help="Selects the operating point on the cached curve."),
@@ -424,7 +424,9 @@ class FWMScheme(Scheme):
         }
 
     def _squeezing_defaults(self):
-        return dict(mode=MODE_SEEDED, opd=0.9, tpd=-8.0, temp_c=121.0,
+        # Sim 2025 reports TPD = -8 MHz in the lab convention TPD = f_EOM - nu_HF,
+        # which is the opposite sign of the internal delta (user, 2026-12-09).
+        return dict(mode=MODE_SEEDED, opd=0.9, tpd=8.0, temp_c=121.0,
                     cell_mm=12.5, pump_mw=600.0, probe_uw=8.0,
                     after_cell_eff_pct=100.0-SEEDED_POST_CELL_LOSS_PCT,
                     seed_classical_rin_scaled=0.0,
@@ -687,7 +689,7 @@ class FWMScheme(Scheme):
             "This experimental approximation is separate from microscopic atomic-noise theory.")
         noise_delta = "effective Jasperse model"
         if zeeman_reference:
-            noise_delta += "; legacy lumped gain inputs"
+            noise_delta += "; Zeeman24 gain inputs"
         if gain_active:
             noise_delta += "; calibrated-gain approximation"
             if literature_gain:
@@ -760,7 +762,6 @@ class FWMScheme(Scheme):
                            "Chi-corrected propagation gain" if gain_active and chi_gain else
                            "Literature-corrected power gain" if gain_active and literature_gain else
                            "Calibrated pump-off-reference gain" if gain_active else
-                           "Zeeman24 power gain" if zeeman_reference else
                             "Atomic probe / conjugate gain" if measured_reference["requested"] else
                            "Gain")
             if np.any(displayed_gs > 50) or np.any(displayed_gc > 50):
@@ -1039,7 +1040,7 @@ class FWMScheme(Scheme):
             f"| Seed shot RIN b = 2ℏω/P | {at_point(seed['shot_rin_per_Hz']):.6g} Hz⁻¹ |\n"
             f"| Input seed Fano factor = 1+a/b | {at_point(seed['seed_fano']):.6g} |\n"
             "| Noise convention | One-sided PSD per Hz; integrated variance requires effective bandwidth |\n"
-            f"| Transfer gain basis | Effective Jasperse fit to {'legacy lumped' if zeeman_reference else 'selected'} gains; assumed common cell loss |\n"
+            f"| Transfer gain basis | Effective Jasperse fit to {'Zeeman24' if zeeman_reference else 'selected'} gains; assumed common cell loss |\n"
             "| Cell losses in NF | Already in propagation; total efficiencies are not applied a second time |\n"
         )
         cell = raw.get("dressed_cell_transmission", {})
@@ -1843,7 +1844,6 @@ class FWMScheme(Scheme):
                            "Chi-corrected propagation gain" if experimental_gains and chi_gain else
                            "Literature-corrected power gain" if experimental_gains and literature_gain else
                            "Calibrated pump-off-reference gain" if experimental_gains else
-                           "Zeeman24 probe gain G_s" if reference_shown else
                            "Atomic probe gain G_s" if measured_readouts else "Seed gain G_s")
             title = _seeded_noise_caption(params)
             if experimental_gains and literature_gain:
@@ -1858,7 +1858,7 @@ class FWMScheme(Scheme):
                 aG.set_yscale("log")
             _label_noise_axis(aS)
             if reference_shown:
-                aS.set_title("Effective Jasperse noise · legacy lumped gain inputs", fontsize=8)
+                aS.set_title("Effective Jasperse noise · Zeeman24 gain inputs", fontsize=8)
             if experimental_gains and literature_gain and experimental_noises:
                 aS.set_title("Gain validation does not validate noise; effective Jasperse model", fontsize=8)
             aS.set_xlabel("Probe detuning from F=2 -> F'=3 [GHz]")

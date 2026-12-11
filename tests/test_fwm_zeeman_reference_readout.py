@@ -73,21 +73,34 @@ def test_explicit_zeeman_selection_uses_exact_seeded_and_sabes_gain(raw_case):
         assert not np.allclose(reference[arm], raw[arm])
 
 
-def test_zeeman_selection_preserves_legacy_jasperse_noise_at_curve_and_cursor(raw_case):
+def test_zeeman_selection_drives_jasperse_noise_at_curve_and_cursor(raw_case):
+    # User decision 2026-12-11: with Zeeman24 selected, the effective Jasperse
+    # noise uses the Zeeman24 gains instead of the legacy lumped gains.
     _, params, raw = raw_case
     legacy = dict(raw)
     legacy.pop("seeded_gain_reference")
     old_params = dict(params)
     old_params.pop("seeded_gain_model")
     previous = fwm.seeded_operating_readout(legacy, old_params)
-    assert "lumped" in previous["gain_reference_model"].lower()
-    for arm in ("G_s", "G_c"):
-        assert previous["gain_operating_point"][arm] == previous["atomic_operating_point"][arm]
     promoted = fwm.seeded_operating_readout(raw, params)
-    for key in ("NF", "NF_dB", "input_G_s", "input_G_c"):
-        np.testing.assert_array_equal(promoted["jasperse_readout"][key], previous["jasperse_readout"][key])
-    assert promoted["noise_operating_point"]["NF_dB"] == previous["noise_operating_point"]["NF_dB"]
-    assert promoted["gain_operating_point"]["G_s"] != previous["gain_operating_point"]["G_s"]
+    reference = raw["seeded_gain_reference"]
+    expected = fwm.experimental_jasperse_readout(raw, params, gains=reference)
+    for key in ("NF", "NF_dB"):
+        np.testing.assert_array_equal(promoted["jasperse_readout"][key], expected[key])
+    for arm in ("G_s", "G_c"):
+        np.testing.assert_array_equal(promoted["jasperse_readout"][f"input_{arm}"], reference[arm])
+    np.testing.assert_array_equal(promoted["jasperse_readout"]["internal_delta_mhz"],
+                                  reference["internal_delta_mhz"])
+    point = promoted["gain_operating_point"]
+    probe_ghz = raw["raman_center_minus_GHz"] + params["tpd"] * 1e-3
+    point_source = dict(raw)
+    for key in ("omega_probe_rad_s", "omega_conjugate_rad_s"):
+        if key in raw and np.ndim(raw[key]):
+            point_source[key] = np.interp(probe_ghz, raw["probe_axis_GHz"], raw[key])
+    cursor = fwm.experimental_jasperse_readout(
+        point_source, params, gains={"G_s": point["G_s"], "G_c": point["G_c"]})
+    assert promoted["noise_operating_point"]["NF_dB"] == pytest.approx(float(cursor["NF_dB"]), abs=1e-9)
+    assert promoted["noise_operating_point"]["NF_dB"] != previous["noise_operating_point"]["NF_dB"]
 
 
 def test_explicit_empirical_lab_correction_stays_on_original_gain_source(raw_case):

@@ -68,7 +68,9 @@ class SetupSettings:
     # The upstream polarizer keeps EOM input below its ~10 mW operating limit.
     seed_polarizer_deg: float = 19.1607
     hwp_eom_deg: float = 0.0
-    eom_frequency_hz: float = NU_HF_HZ + 8.0e6
+    # Sim 2025 TPD = f_EOM - nu_HF = -8 MHz (lab convention, user 2026-12-09),
+    # so the internal delta = nu_HF - f_EOM is +8 MHz.
+    eom_frequency_hz: float = NU_HF_HZ - 8.0e6
     eom_rf_dbm: float = 18.0
     etalon_detune_ghz: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 

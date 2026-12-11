@@ -390,6 +390,18 @@ def _zeeman_reference_point(raw, reference, tpd):
     return {key: gain[key][0] for key in ("G_s", "G_c")}
 
 
+def _zeeman_jasperse(raw, params, gains):
+    """Effective Jasperse noise on Zeeman24 gains; withheld rows stay NaN."""
+    gs, gc = np.broadcast_arrays(np.asarray(gains["G_s"], float), np.asarray(gains["G_c"], float))
+    valid = np.isfinite(gs) & np.isfinite(gc)
+    filled = dict(G_s=np.where(valid, gs, 1.0), G_c=np.where(valid, gc, 1.0))
+    noise = fwm.experimental_jasperse_readout(raw, params, gains=filled)
+    for key in ("NF", "NF_dB", "squeezing_degree_dB"):
+        noise[key] = np.where(valid, noise[key], np.nan)
+    noise["input_G_s"], noise["input_G_c"] = gs.copy(), gc.copy()
+    return noise
+
+
 def seeded_operating_readout(raw, params):
     """Resolve FWM gain and NF selections without figures or absorption solves."""
     tpd = params["tpd"]
@@ -467,6 +479,27 @@ def seeded_operating_readout(raw, params):
             }
 
     gain_reference = raw.get("seeded_gain_reference") if not gain_active else None
+    if gain_reference is not None:
+        # Practical approximation (user, 2026-12-11): the effective Jasperse noise
+        # takes the selected Zeeman24 gains, as it does for calibrated gains.
+        experimental_noise = _zeeman_jasperse(raw, params, gain_reference)
+        experimental_noise["internal_delta_mhz"] = gain_reference["internal_delta_mhz"]
+        point_gain = _zeeman_reference_point(raw, gain_reference, tpd)
+        point_source = dict(raw)
+        probe_ghz = raw["raman_center_minus_GHz"] + tpd * 1e-3
+        for key in ("omega_probe_rad_s", "omega_conjugate_rad_s"):
+            if key in raw and np.ndim(raw[key]):
+                point_source[key] = np.interp(probe_ghz, raw["probe_axis_GHz"], raw[key])
+        point_noise = _zeeman_jasperse(point_source, params, point_gain)
+        phase_noise, phase_axis = point_noise, np.array([tpd])
+        noise_point = {
+            "NF": float(point_noise["NF"]), "NF_dB": float(point_noise["NF_dB"]),
+            "available": bool(np.isfinite(point_noise["NF"])),
+            "model": NOISE_EXPERIMENTAL_JASPERSE,
+            "inference_approximate": bool(point_noise["inference_approximate"]),
+            "fit_relative_residual": float(point_noise["fit_relative_residual"]),
+            **{key: float(point_noise[key]) for key in _JASPERSE_POINT_FIELDS},
+        }
     gain_model_name = SEEDED_GAIN_MODELS[SEEDED_GAIN_LUMPED]
     display_axis = raw["raman_center_minus_GHz"] + gain_axis * 1e-3 if gain_active else raw["probe_axis_GHz"]
     if gain_active:

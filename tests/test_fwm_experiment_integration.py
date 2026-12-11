@@ -257,12 +257,13 @@ def test_off_grid_operating_table_uses_the_selected_jasperse_fit():
     raw = scheme.compute(params)
     view = scheme.headless_observables(raw, params)
     assert view["readout_coordinate_status"] == "DENSE_POLE_READOUT_COORDINATES"
-    gain = fwm.seeded_operating_readout(raw, params)["atomic_operating_point"]
     assert "Zeeman24" in view["gain_operating_point"]["model"]
     coordinate = raw["raman_center_minus_GHz"] + 1e-3 * params["tpd"]
     modes = {key: np.interp(coordinate, raw["probe_axis_GHz"], raw[key])
              for key in ("omega_probe_rad_s", "omega_conjugate_rad_s")}
-    direct = fwm.experimental_jasperse_readout(dict(modes, G_s=gain["G_s"], G_c=gain["G_c"]), params)
+    # User decision 2026-12-11: Zeeman24 selection feeds its own gains to the noise.
+    selected = view["gain_operating_point"]
+    direct = fwm.experimental_jasperse_readout(dict(modes, G_s=selected["G_s"], G_c=selected["G_c"]), params)
     noise = view["noise_operating_point"]
     for key in ("effective_squeeze", "probe_transmission", "conjugate_transmission",
                 "fit_relative_residual"):

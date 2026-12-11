@@ -43,8 +43,8 @@ def test_defaults_cover_every_control_and_land_on_the_paper_point():
     for name in sabes_page.CONTROLS:
         assert name in defaults, name
     # The generator control is an offset from the hyperfine splitting, and the
-    # default offset is what produces the -8 MHz operating point.
-    assert defaults["eom_offset_mhz"] == pytest.approx(8.0, abs=1e-6)
+    # default offset is the Sim 2025 lab TPD of -8 MHz (internal delta +8 MHz).
+    assert defaults["eom_offset_mhz"] == pytest.approx(-8.0, abs=1e-6)
     assert "resolution" not in defaults
     # The shared etalon knob is gone; each stage carries its own.
     assert "etalon_detune_ghz" not in defaults

@@ -8739,6 +8739,22 @@
       "status_note": "Pending: the user schedules the apparatus time."
     },
     {
+      "id": "fwm-sim-gold-tpd-sign-zeeman24-label-and-noise-2026-12-11",
+      "area": "gabes/schemes/fwm/ (scheme.py defaults and plot labels, readout.py noise source); sabes/beamline.py default EOM",
+      "title": "Sim Gold default TPD sign, plain Gain axis label, Zeeman24 gains in the effective Jasperse noise",
+      "origin": "human_request",
+      "priority": "P2",
+      "effort": "small",
+      "status": "done",
+      "user_decision_2026_12_11": "User in the Claude chat, 2026-12-11 KST: \"일단 프론트엔드의 Sim Gold 디폴트가 반대 부호의 TPD를 선택하는 문제 해결해주세요. 그리고 그래프가 'Zeeman24 power gain'이라고 y축을 나타내고 있는데, 이런 아무도 안 궁금한 디테일을 표출하는 건 무의미할 것 같습니다. 저 축에는 Gain만 표시해주세요. Gain model을 Zeeman24로 바꾼 경우에도 IDS가 여전히 legacy lumped gain 모델을 이용해 스퀴징을 계산하고 있는데, Zeeman24 Gain 값을 알고 있으니 이걸로 effective Jasperse model에서 IDS 값을 추산하는 것이 더 정확해 보입니다. 이걸로 바로 바꿀 수 있나요?\"",
+      "changes": [
+        "Seeded default and the Sim Gold Reference preset: tpd -8.0 -> +8.0 MHz internal delta. Sim 2025 reports -8 MHz in the lab convention TPD = f_EOM - nu_HF = -delta (user decision 2026-12-09, '랩과 같은 규약'). Kim presets are unchanged. The SABES 'Sim 2025 model reference' profile follows the same decision: default EOM nu_HF + 8 MHz -> nu_HF - 8 MHz (lab TPD -8 MHz, internal delta +8 MHz). The dated SABES lab preset is unchanged.",
+        "The gain plot y-axis no longer names Zeeman24. It falls back to 'Gain', and the noise-figure companion axis to the default probe-gain label. The calibrated-gain labels are unchanged.",
+        "With seeded_gain_model = Zeeman24 and no empirical calibration, the effective Jasperse NF/IDS curve and cursor use the Zeeman24 G_s/G_c, the same treatment calibrated gains already get. Readout text now says 'Zeeman24 gain inputs'. The lumped default path is unchanged. This is a practical approximation: no 24-level diffusion map (fwm-noise-path-on-zeeman24-response stays parked for that)."
+      ],
+      "value_change": "⟦AI⟧ The default operating cursor moves from internal -8 to +8 MHz, which changes the default readouts. The Zeeman24 opt-in squeezing changes. FWM regression baseline: not affected (capture_baseline uses its own configs)."
+    },
+    {
       "id": "fwm-finite-field-whole-beam-transport",
       "area": "gabes/ (new shared module) + FWM 24-level path; SABES profiler stage 4",
       "title": "Shared finite-field paraxial transport of pump, probe and conjugate with pump work and a whole-power receiver",
