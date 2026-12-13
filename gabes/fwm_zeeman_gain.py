@@ -51,6 +51,25 @@ def profile(*, method=DEFAULT_RESPONSE_METHOD):
     return record
 
 
+def _factorized_residual(residual, context, fallback):
+    # Keep the historical left-to-right multiplication for Zeeman spectra.
+    for key in ("mode_overlap_penalty", "polarization_penalty", "zeeman_participation_penalty"):
+        residual *= context.get(key, fallback.get(key, 1.))
+    return float(residual)
+
+
+def _line_strength_residual(raw):
+    """Both pump phase and weak response use the same coupling selection."""
+    from .schemes import fwm
+
+    combined = raw.get("combined_line_strength_residual")
+    if combined is not None:
+        return float(combined)
+    context = raw.get("stark_recompute_context", {})
+    return _factorized_residual(
+        context.get("line_strength", fwm.SEEDED_REFERENCE_RESIDUAL), context, raw)
+
+
 def context_from_params(params):
     """Offline physical/geometry context without solving the native atom."""
     from .schemes import fwm
@@ -58,9 +77,7 @@ def context_from_params(params):
 
     settings = dict(fwm.FWMScheme().defaults(), **params)
     branch = int(settings.get("branch", -1))
-    residual = settings["line_strength"]
-    for key in ("mode_overlap_penalty", "polarization_penalty", "zeeman_participation_penalty"):
-        residual *= settings.get(key, 1.)
+    residual = _factorized_residual(settings["line_strength"], settings, {})
     T = float(settings["temp_c"]) + 273.15
     w_pump = float(settings["pump_waist_um"]) * 1e-6
     transit_rate, transit_model = seeded_transit(T, w_pump, settings.get("transit_rate_khz"))
@@ -123,17 +140,12 @@ def pump_phase_mismatch(raw, mean_pump_state):
     """
     from .schemes import fwm
     omega = constants.rabi_freq(raw["input_pump_power_W"], raw["w_pump_m"])
-    original = raw.get("stark_recompute_context", {})
-    residual = raw.get("combined_line_strength_residual")
-    if residual is None:
-        residual = original.get("line_strength", fwm.SEEDED_REFERENCE_RESIDUAL)
-        for key in ("mode_overlap_penalty", "polarization_penalty", "zeeman_participation_penalty"):
-            residual *= original.get(key, raw.get(key, 1.))
+    residual = _line_strength_residual(raw)
     model = atom.build_model(raw["temperature_K"],
         transit_rate=atomic_inputs(raw, 2., 6.)["transit_rate"])
     reduced = (np.trace(model.pump_coupling@np.asarray(mean_pump_state))/omega if omega > 0. else 0j)
     physical = complex(observables.chi_phys(reduced, hyperfine.number_density(raw["temperature_K"]),
-        dipole=constants.DIPOLE_D1, line_strength=float(residual)/3.))
+        dipole=constants.DIPOLE_D1, line_strength=residual/3.))
     pump_k, _, _ = fwm.seeded_option_a_wavenumbers(raw["D_GHz"], np.array([raw["D_GHz"]]))
     correction = observables.pump_refractive_mismatch(pump_k, physical)
     return correction, dict(pump_chi_real=float(physical.real), pump_chi_imag=float(physical.imag),
@@ -156,13 +168,7 @@ def build_response(raw, delta_mhz, *, velocity_step=2., velocity_cutoff=6., meth
     encoded = json.dumps(inputs, sort_keys=True, allow_nan=False)
     branch = int(raw.get("branch", -1))
     chi, state, diagnostics, provenance = _atomic_response(encoded, tuple(delta), branch, method)
-    original = raw.get("stark_recompute_context", {})
-    residual = raw.get("combined_line_strength_residual")
-    if residual is None:
-        residual = original.get("line_strength", fwm.SEEDED_REFERENCE_RESIDUAL)
-        for key in ("mode_overlap_penalty", "polarization_penalty", "zeeman_participation_penalty"):
-            residual *= original.get(key, raw.get(key, 1.))
-    residual = float(residual)
+    residual = _line_strength_residual(raw)
     center = raw["raman_center_minus_GHz"] if branch == -1 else raw["raman_center_plus_GHz"]
     axis = float(center)+delta*1e-3
     _, kp, kc = fwm.seeded_option_a_wavenumbers(raw["D_GHz"], axis)

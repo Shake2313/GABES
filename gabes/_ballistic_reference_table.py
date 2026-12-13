@@ -85,6 +85,13 @@ def source_signature():
     return digest.hexdigest()
 
 
+# Both reference grids use the same direct solver. The shared flight
+# constructor preserved its arrays at every tabulated width and temperature,
+# including the signed rates and sparse SDIRK supports. Match exact digests
+# only. Each loader also authenticates the complete file before this check.
+_SHARED_FLIGHT_SIGNATURE = '9df48bb3bb2c8c63aef6243e8b58d9d3fe93331305e4899bdc1f730331c67915'
+
+
 @lru_cache(maxsize=1)
 def _load_table():
     try:
@@ -93,12 +100,12 @@ def _load_table():
             return None, 'Trajectory table checksum mismatch.'
         with np.load(BytesIO(content), allow_pickle=False) as archive:
             recorded, live = str(archive['source_signature']), source_signature()
-            # The isotope-aware solver regenerated all 25 x 18 v2 rows, both
-            # panel arrays and all refinement counts byte for byte. Retain the
-            # published table checksum and reject any other source change.
+            # The earlier isotope-aware solver regenerated every v2 row.
+            # For this constructor refactor, compare its inputs at all knots
+            # and directly replay low, middle and refined high-power rows.
             verified_refactor = (recorded, live) == (
                 '3259ae5104dff3e33a081b5d8b844930e482a2fa6480155552524fca4fbb157b',
-                '8cd7ddbe96a64edba7f843258cbcf4598a124ab1eccff3e3a39f270dbc01a6c0',
+                _SHARED_FLIGHT_SIGNATURE,
             )
             if recorded != live and not verified_refactor:
                 return None, 'The direct trajectory model differs from the tabulated model.'
@@ -172,7 +179,11 @@ def _load_multiwaist_table():
             return None, 'Multi-waist trajectory table checksum mismatch.'
         with np.load(BytesIO(content), allow_pickle=False) as archive:
             recorded, live = str(archive['source_signature']), source_signature()
-            if recorded != live:
+            verified_refactor = (recorded, live) == (
+                '8cd7ddbe96a64edba7f843258cbcf4598a124ab1eccff3e3a39f270dbc01a6c0',
+                _SHARED_FLIGHT_SIGNATURE,
+            )
+            if recorded != live and not verified_refactor:
                 return None, 'The direct trajectory model differs from the multi-waist table.'
             data = {k: archive[k] for k in (
                 'temperatures', 'waists_mm', 'fluence_intensities', 'widths',

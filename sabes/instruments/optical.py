@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from gabes import beam as gaussian_beam
+
 from .base import COMPUTED, HEAD_OPTICAL, Quantity, Reading, Trace
 
 
@@ -74,7 +76,7 @@ class BeamProfiler:
         mode = beam.mode
         radius = mode.radius_m
         power = beam.total_power_w
-        peak_intensity = (2.0 * power / (np.pi * radius ** 2)) if radius > 0 else 0.0
+        peak_intensity = gaussian_beam.peak_intensity(power, radius) if radius > 0 else 0.0
 
         quantities = (
             Quantity("1/e² radius here", radius * 1e6, "µm"),

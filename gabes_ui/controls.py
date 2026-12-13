@@ -13,6 +13,7 @@ import math
 import streamlit as st
 
 from gabes_ui.format import slider_format
+from gabes_ui.parameters import integer_input
 from gabes_ui.scrub import scrub_field
 from gabes_ui.readout import caption_html
 
@@ -89,11 +90,6 @@ def _control_label(container, label, help_):
     else:
         markup = f"<div class='gabes-knob-label'>{escape(label)}</div>"
     container.markdown(markup, unsafe_allow_html=True)
-
-
-def _is_integer_knob(sp):
-    numbers = [v for v in (sp.default, sp.vmin, sp.vmax, sp.step) if v is not None]
-    return bool(numbers) and all(isinstance(v, int) for v in numbers)
 
 
 def selected_atom_row(rows, value, parameter_value):
@@ -228,7 +224,7 @@ def render_param(container, scheme_name, sp, scheme_obj=None):
         endpoints=getattr(sp, "endpoints", None),
         live=not getattr(sp, "recompute", True),
         preview_key=key if scheme_name == "fwm" and sp.name == "tpd" else None,
-        integer=_is_integer_knob(sp), on_change=on_change,
+        integer=integer_input(sp), on_change=on_change,
     )
 
 

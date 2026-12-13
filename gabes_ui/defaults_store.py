@@ -12,6 +12,8 @@ import math
 import re
 from numbers import Real
 
+from gabes_ui.parameters import integer_input
+
 
 FORMAT = "gabes-default"
 VERSION = 1
@@ -41,13 +43,6 @@ def _name(value):
     return value
 
 
-def _integer_input(spec):
-    numbers = [v for v in (spec.default, spec.vmin, spec.vmax, spec.step)
-               if v is not None]
-    return bool(numbers) and all(isinstance(v, int) and not isinstance(v, bool)
-                                 for v in numbers)
-
-
 def _parameter_value(spec, value):
     label = spec.label or spec.name
     if isinstance(spec.default, bool) or spec.control == "checkbox":
@@ -62,7 +57,7 @@ def _parameter_value(spec, value):
             finite = False
         if not finite:
             raise DefaultValidationError(f"{label} must be a finite number.")
-        if _integer_input(spec):
+        if integer_input(spec):
             if value != int(value):
                 raise DefaultValidationError(f"{label} must be a whole number.")
             value = int(value)

@@ -55,6 +55,29 @@ _MIXTURE_TABLES = {
 }
 
 
+# Exact (published, shared flight constructor) signatures. All four lines
+# retain the same thermal, free, sparse and driven arrays on their g grids.
+# Keep these separate from the checksums of the immutable table files.
+_SHARED_FLIGHT_SIGNATURES = {
+    ('Rb85', 'D1'): (
+        '1b84e2c40d5b5d9f7f57df91d87ad71c4596aef87fa374b65975b56251135bc9',
+        '0f46e447349858c345c5c0db207b92c5a75999baed27707e338553cd65adacac',
+    ),
+    ('Rb85', 'D2'): (
+        '3aa1367565a83ce5eb08d36478ffa6aa3e25525f6a97318330ba59c5faa10063',
+        'bfb95bfa3278bf4e3a78b33a73b5e2ae939a80149bd64b55560d415dfeeb0319',
+    ),
+    ('Rb87', 'D1'): (
+        '3aa1684dde238fa7d81733e871909c3de22466f678d85b8f88f031bb876f3eb2',
+        '11fe191aad33911df429aa062dced38b2f0f8ea18b17d044d1cc3febbb96546f',
+    ),
+    ('Rb87', 'D2'): (
+        'ade4e614b705ecc4500ba2d27a5b0f4e8770a86f49c92f14a81a60eea9a55d1a',
+        'd10b342454220d0ae4ebb2a1d374d5a15ada1930cae65688cdae0e05867308e5',
+    ),
+}
+
+
 def mixture_tau_ratio(waist_m, temp_k):
     """Dimensionless crossing-time ratio ``(w / 0.53 mm) * sqrt(372.15 K / T)``."""
     return float((float(waist_m) / _W_REF_M) * np.sqrt(_T_REF_K / float(temp_k)))
@@ -101,7 +124,8 @@ def _load_mixture_table(isotope_name, line):
             return None, f'Mixture Fast table checksum mismatch for {isotope_name} {line}.'
         with np.load(BytesIO(content), allow_pickle=False) as archive:
             recorded, live = str(archive['source_signature']), source_signature(isotope_name, line)
-            if recorded != live:
+            verified = _SHARED_FLIGHT_SIGNATURES.get((isotope_name, line))
+            if recorded != live and (recorded, live) != verified:
                 return None, f'The direct trajectory model differs from the {isotope_name} {line} mixture table.'
             data = {k: archive[k] for k in (
                 'natural_hwhm_rad_s', 'g_knots', 'tau_ratio_knots',

@@ -6,6 +6,7 @@ from contextvars import ContextVar
 
 
 SCHEMA = "gabes-model-comparison-v2"
+SPECTRAL_SCHEMA = "gabes-spectral-comparison-v1"
 
 _condition_values = ContextVar("comparison_condition_values", default=None)
 
@@ -48,6 +49,19 @@ def condition_views(scheme, params, key, values, *, resolve_raw,
         if view is None:
             view = scheme.headless_observables(raw, condition)
         yield condition, raw, view
+
+
+def numeric_series_id(prefix, value):
+    """Round-trip a numeric condition independently of its display precision."""
+    return f"{prefix}-{repr(float(value)).removesuffix('.0')}"
+
+
+def index_series(series):
+    """A repeated key would select different curves on screen and in exports."""
+    by_id = {row["id"]: row for row in series}
+    if len(by_id) != len(series):
+        raise ValueError("Comparison series IDs must be unique within each plot group.")
+    return by_id
 
 
 def sample_values(values):

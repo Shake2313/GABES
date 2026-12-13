@@ -1,5 +1,3 @@
-function opticalDepth(t) { return Number.isFinite(t) && t > 0 ? -Math.log(t) : null; }
-
 // Preserve endpoints and vertical extrema in display bins for each measured
 // interval. Nearest-point inspection uses the native arrays, including on zoom.
 export function measurementPath(x, y, intervals, limits, pixels) {

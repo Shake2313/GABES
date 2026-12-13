@@ -35,7 +35,7 @@ from typing import Tuple
 
 import math
 
-from gabes import constants, detection as photodetection
+from gabes import beam, constants, detection as photodetection
 
 from .calibration import default_calibration
 from .layout import parts as layout_parts
@@ -322,7 +322,7 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
         if arm.name == "probe":
             power += eom_noise.unwanted_detector_power_w
         residual = leakage_w
-        density = 2.0 * power / (math.pi * arm.spot_radius_m ** 2) / 1e4
+        density = beam.peak_intensity(power, arm.spot_radius_m) / 1e4
         total += power
         arms.append(ArmReadout(
             name=arm.name, power_w=power, residual_pump_w=residual,

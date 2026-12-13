@@ -44,6 +44,13 @@ function chooseReference(markers, saved, x) {
   return nearest;
 }
 
+function selectionSnapshot(state, grid) {
+  const {reference,detuning_mhz,...selection}=state, x=grid[state.sample_index];
+  return reference
+    ? {...selection,x_mhz:x,reference,detuning_mhz:x-reference.x_mhz}
+    : {...selection,x_mhz:x};
+}
+
 function signedReadout(value, digits) {
   if (!Number.isFinite(value)) return '—';
   return (value>0?'+':'')+format(value,digits);
@@ -115,9 +122,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
   q('.mc-frequency-reference').textContent='Frequency reference: '+d.axis.reference+'.';
   const groupFor = () => d.groups.find(g=>g.id===state.group_id);
   const curveFor = () => d.series.find(c=>c.power_mw===d.default_power_mw) || base;
-  const active=curveFor(), driven=active.power_mw*1e-3>0;
-  // OD has no crossover resonances; its detuning anchor is a hyperfine line.
-  const referenceKinds=driven ? ['transition','crossover_candidate'] : ['transition'];
+  const active=curveFor(), {driven,reference_kinds:referenceKinds}=data.controls;
   const picker=q('.mc-pick select');
   let pickerWindow='', references=[];
   q('.mc-od-reader h3').textContent=driven ? 'SAS detuning' : 'Optical depth';
@@ -134,9 +139,8 @@ export default function mount({parentElement, data, key, setStateValue}) {
   q('.mc-measured-point').hidden=!measured;
   if (measured) q('.mc-off-label').textContent='Theory';
   const nativeMeasurement=measured && {
-    sampleX:measured.x, sampleY:measured.y, coverage:measured.coverage
+    sampleX:measured.x, sampleY:measured.y, sampleDepth:measured.optical_depth, coverage:measured.coverage
   };
-  const measuredDepth=measured?.absolute ? measured.y.map(opticalDepth) : null;
   const bounds = () => state.window_mhz || groupFor()?.window_mhz || full;
   const visibleMarkers = () => {
     const group=groupFor();
@@ -194,12 +198,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
     state.window_mhz=exact ? [...exact.window_mhz] : result.window;
     pickSample(result.cursor);
   }
-  function snapshot() {
-    const {reference,detuning_mhz,...selection}=state, x=d.x[state.sample_index];
-    return reference && driven
-      ? {...selection,x_mhz:x,reference,detuning_mhz:x-reference.x_mhz}
-      : {...selection,x_mhz:x};
-  }
+  const snapshot = () => selectionSnapshot(state,d.x);
   function publish() {
     const value = {...snapshot(),context:data.context,navigation_revision:revision}, stamp=JSON.stringify(value);
     if (stamp===entry.lastSent) return;
@@ -272,7 +271,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
                 series:curves,yLabel:'Transmission T'};
     const panel=(selector,config)=>{
       const host=q(selector), chart={...spec,...config}, isDepth=selector==='.mc-od';
-      const samples=isDepth ? measuredDepth : measured?.y;
+      const samples=isDepth ? measured?.optical_depth : measured?.y;
       if (samples) {
         const path=measurementPath(measured.x,samples,measured.coverage,chart.xlim,host.clientWidth || 500);
         chart.series=[...chart.series,{...path,...nativeMeasurement,sampleY:samples,
@@ -329,7 +328,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
       const sample=curveSample(nativeMeasurement,d.x,d.x[i]);
       q('.mc-measured-point').textContent=!Number.isFinite(sample.y) ? 'No measured point at this frequency'
         : 'Measurement · '+format(sample.x,8)+' MHz · '+(measured.absolute
-          ? 'T '+format(100*sample.y,6)+'% · OD '+format(opticalDepth(sample.y),6)
+          ? 'T '+format(100*sample.y,6)+'% · OD '+format(sample.depth,6)
           : 'Relative signal '+format(sample.y,6));
     }
   }
@@ -362,7 +361,8 @@ export default function mount({parentElement, data, key, setStateValue}) {
       feature.push(group?'outside this group':'outside this window');
     }
     if (Number.isFinite(resolution.width_mhz)) feature.push('FWHM '+format(resolution.width_mhz,5)+' MHz');
-    if (Number.isFinite(resolution.samples_per_fwhm)) feature.push(format(resolution.samples_per_fwhm,3)+' samples/FWHM (minimum 6)');
+    if (Number.isFinite(resolution.samples_per_fwhm)) feature.push(
+      format(resolution.samples_per_fwhm,3)+' samples/FWHM (minimum '+data.controls.minimum_samples_per_fwhm+')');
     if (status) feature.push(status);
     q('.mc-feature').textContent=status?feature.join(' · '):'';
     const probe=q('.mc-probe');

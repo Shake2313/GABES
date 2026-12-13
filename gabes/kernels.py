@@ -30,6 +30,7 @@ try:                                                    # pragma: no cover
     if os.environ.get("GABES_DISABLE_NUMBA"):
         raise ImportError("disabled via GABES_DISABLE_NUMBA")
     from numba import njit, prange
+    from numba.extending import register_jitable
     NUMBA_AVAILABLE = True
 except ImportError:                                     # pragma: no cover
     NUMBA_AVAILABLE = False
@@ -42,6 +43,7 @@ except ImportError:                                     # pragma: no cover
         return wrap
 
     prange = range
+    register_jitable = njit
 
 
 _LU_OK = 0
@@ -106,7 +108,7 @@ def _lu_factor(A, piv):
 
 @njit(cache=True)
 def _lu_solve(A, piv, B):
-    """Solve A X = B in place for B (M, K) using a factored (A, piv)."""
+    """Solve A X = B in place for B (M, K) using real or complex factors."""
     n = A.shape[0]
     K = B.shape[1]
     for k in range(n):
@@ -133,6 +135,9 @@ def _lu_solve(A, piv, B):
             if not (math.isfinite(value.real) and math.isfinite(value.imag)):
                 return _LU_NONFINITE
     return _LU_OK
+
+
+_lu_solve_real = _lu_solve  # Compatibility name. Numba specializes on dtype.
 
 
 @njit(cache=True)
@@ -170,37 +175,6 @@ def _lu_factor_real(A, piv):
             A[i, k] = lik
             for j in range(k + 1, n):
                 A[i, j] -= lik * A[k, j]
-    return _LU_OK
-
-
-@njit(cache=True)
-def _lu_solve_real(A, piv, B):
-    """Solve A X = B in place for real B (M, K) using a factored (A, piv)."""
-    n = A.shape[0]
-    K = B.shape[1]
-    for k in range(n):
-        p = piv[k]
-        if p != k:
-            for j in range(K):
-                tmp = B[k, j]
-                B[k, j] = B[p, j]
-                B[p, j] = tmp
-    for i in range(1, n):                       # L y = P b (unit lower)
-        for k in range(i):
-            lik = A[i, k]
-            for j in range(K):
-                B[i, j] -= lik * B[k, j]
-    for i in range(n - 1, -1, -1):              # U x = y
-        for k in range(i + 1, n):
-            uik = A[i, k]
-            for j in range(K):
-                B[i, j] -= uik * B[k, j]
-        inv = 1.0 / A[i, i]
-        for j in range(K):
-            B[i, j] *= inv
-            value = B[i, j]
-            if not (math.isfinite(value.real) and math.isfinite(value.imag)):
-                return _LU_NONFINITE
     return _LU_OK
 
 
@@ -323,7 +297,7 @@ def _floquet_chi_grid_hermitian(L0_base, C_delta, S_v, Cp, delta_axis,
             rhs[0, 0] = 1.0
             status = _lu_factor_real(Aeff, piv)
             if status == _LU_OK:
-                status = _lu_solve_real(Aeff, piv, rhs)
+                status = _lu_solve(Aeff, piv, rhs)
             if status != _LU_OK:
                 failures[i, 0] = status
                 failures[i, 1], failures[i, 2] = j, 0
@@ -527,7 +501,7 @@ def _magneto_buffer_grid_real(L0_all, deff, S_v, n_levels):
             rhs[0, 0] = 1.0
             status = _lu_factor_real(A, piv)
             if status == _LU_OK:
-                status = _lu_solve_real(A, piv, rhs)
+                status = _lu_solve(A, piv, rhs)
             if status != _LU_OK:
                 failures[b, 0] = status
                 failures[b, 1], failures[b, 2] = j, 0
@@ -603,7 +577,7 @@ def _magneto_two_region_grid_real(L_light0, L_dark0, deff, S_v,
             rhs[0, 0] = 1.0
             status = _lu_factor_real(A, piv)
             if status == _LU_OK:
-                status = _lu_solve_real(A, piv, rhs)
+                status = _lu_solve(A, piv, rhs)
             if status != _LU_OK:
                 failures[b, 0] = status
                 failures[b, 1], failures[b, 2] = j, 0
@@ -682,7 +656,7 @@ def _affine_scan_chi_real(base, A_coef, B_coef, scan, kv, weights, w_coh, n_leve
             rhs[0, 0] = 1.0
             status = _lu_factor_real(A, piv)
             if status == _LU_OK:
-                status = _lu_solve_real(A, piv, rhs)
+                status = _lu_solve(A, piv, rhs)
             if status != _LU_OK:
                 failures[i, 0] = status
                 failures[i, 1], failures[i, 2] = j, 0
@@ -781,7 +755,7 @@ def _solve_pole_null_blocks(NN0, NN1, B, t, counts, rows):
             rhs[j, :] = B[row, :]
         status = _lu_factor_real(A, piv)
         if status == _LU_OK:
-            status = _lu_solve_real(A, piv, rhs)
+            status = _lu_solve(A, piv, rhs)
         if status != _LU_OK:
             return status
         for j in range(count):
@@ -832,7 +806,7 @@ def _pole_schur_rows(NN0, NN1, NR0, NR1, RN0, RN1, RR0, RR1, S_RR_inv,
                     A[a, b] = NN0[a, b] + ti * NN1[a, b]
             status = _lu_factor_real(A, piv)
             if status == _LU_OK:
-                status = _lu_solve_real(A, piv, B)
+                status = _lu_solve(A, piv, B)
         else:
             status = _solve_pole_null_blocks(NN0, NN1, B, ti, block_counts, block_rows)
         if status != _LU_OK:
@@ -949,6 +923,52 @@ def pole_discrete_mean(lam, res, c0, nodes, weights):
     return out
 
 
+@register_jitable
+def _depleted_coupling(profile, remaining, budget):
+    """Scale only cross-couplings by the remaining pump field fraction."""
+    fraction = remaining / np.maximum(budget, 1e-30)
+    return profile * np.sqrt(np.minimum(np.maximum(fraction, 0.0), 1.0))
+
+
+@register_jitable
+def _remaining_pump(budget, seed, probe, conjugate, area_ratio):
+    """Debit added probe and collected conjugate power, in W or seed units."""
+    added = np.maximum(probe - seed, 0.0)
+    collected = np.maximum(conjugate * area_ratio, 0.0)
+    return np.maximum(budget - added - collected, 0.0)
+
+
+def depleted_transfer_from_drift(M, L, profile, P_pump, P_seed, *, conjugate_power_ratio):
+    """Propagate in watts, retaining the full transfer and remaining pump per row.
+
+    Unlike the log-normalized gain-only kernel, the historical field transfer
+    starts with the power floor even for a dark input. Debit actual watts after
+    the first step. Both paths report conjugate gain in its own mode.
+    """
+    dz = L / max(int(profile.size), 1)
+    pump, seed, area = float(P_pump), float(P_seed), float(conjugate_power_ratio)
+    n = M.shape[0]
+    amp = np.zeros((n, 2), dtype=complex)
+    amp[:, 0] = math.sqrt(max(seed, 1e-30))
+    T_total = np.broadcast_to(np.eye(2, dtype=complex), (n, 2, 2)).copy()
+    pump_remaining = np.full(n, max(pump, 1e-30), dtype=float)
+
+    for coupling_scale in profile:
+        scale = _depleted_coupling(float(coupling_scale), pump_remaining, pump)
+        Mz = M.copy()
+        Mz[:, 0, 1] *= scale
+        Mz[:, 1, 0] *= scale
+        Tseg = core.matrix_exp_2x2(Mz, dz)
+        amp = np.einsum("nij,nj->ni", Tseg, amp)
+        T_total = Tseg @ T_total
+        pump_remaining = _remaining_pump(
+            pump, seed, np.abs(amp[:, 0]) ** 2, np.abs(amp[:, 1]) ** 2, area)
+
+    G_s = np.abs(amp[:, 0]) ** 2 / max(seed, 1e-30)
+    G_c = np.abs(amp[:, 1]) ** 2 / max(seed, 1e-30)
+    return G_s, G_c, T_total, pump_remaining
+
+
 @njit(cache=True, parallel=True)
 def depletion_propagation_rows(M, lengths, profiles, budget, area_ratio, dynamic, clamp):
     """Segmented 2x2 propagation with dynamic pump depletion, one row per drift.
@@ -974,10 +994,9 @@ def depletion_propagation_rows(M, lengths, profiles, budget, area_ratio, dynamic
         dz = lengths[i] / nseg
         gp, gcf = 1.0, 0.0
         for seg in range(nseg):
-            pump_scale = 1.0
+            scale = profiles[i, seg]
             if dynamic[i]:
-                pump_scale = math.sqrt(min(max(remaining / max(budget[i], 1e-30), 0.0), 1.0))
-            scale = profiles[i, seg] * pump_scale
+                scale = _depleted_coupling(scale, remaining, budget[i])
             m00, m11 = M[i, 0, 0], M[i, 1, 1]
             m01, m10 = M[i, 0, 1] * scale, M[i, 1, 0] * scale
             half = 0.5 * (m00 + m11)
@@ -1005,7 +1024,7 @@ def depletion_propagation_rows(M, lengths, profiles, budget, area_ratio, dynamic
                 gcf = 0.0
             if lp > 690.0 or lc > 690.0:
                 clipped[i] = True
-            remaining = max(budget[i] - max(gp - 1.0, 0.0) - gcf * area_ratio[i], 0.0)
+            remaining = _remaining_pump(budget[i], 1.0, gp, gcf, area_ratio[i])
         gs[i], gc[i] = gp, gcf
     return gs, gc, clipped
 

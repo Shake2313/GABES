@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from _streamlit_widgets import vega_charts
+
 
 def _run_fit_to_completion(app):
     app.button(key="sas_run_od_fit").click().run()
@@ -996,7 +998,7 @@ def test_dialog_calibration_conditions_and_reverse_apply_together(workspace):
     assert not app.exception
     assert app.button(key="sas___csv_apply").disabled
     assert app.slider(key="sas_precise_slider_shift")
-    assert app.get("arrow_vega_lite_chart")
+    assert vega_charts(app)
     app.number_input(key="sas_precise_detector_reference_signal").set_value(2.).run()
     assert not app.button(key="sas___csv_apply").disabled
     assert app.slider(key="sas_precise_slider_signal_scale").disabled

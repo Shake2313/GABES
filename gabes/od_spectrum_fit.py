@@ -7,7 +7,7 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.stats import qmc
 
-from . import species
+from . import beam, species
 from ._arrays import readonly_float_array
 from .experimental_alignment import AxisAlignment
 from .experimental_csv import ExperimentalCSV, transform_x
@@ -105,7 +105,7 @@ def probe_peak_intensity_mw_cm2(power_uw, waist_mm):
     With the transit rate fixed, the rate model's beam-averaged transmission
     depends on the probe only through I₀: equal I₀ gives identical spectra.
     """
-    return 2.0 * (power_uw * 1e-3) / (np.pi * (waist_mm * 0.1) ** 2)
+    return beam.peak_intensity(power_uw * 1e-3, waist_mm * 0.1)  # mW, cm
 
 
 def _calibration_vector(values, name, *, minimum_size=1):

@@ -6,6 +6,8 @@ import json
 import numpy as np
 import pytest
 
+from _streamlit_widgets import vega_charts
+
 
 def scope_csv(columns, signals):
     out = io.StringIO()
@@ -55,7 +57,7 @@ def test_ambiguous_scope_shows_waveforms_without_guessing_and_only_detects_once(
     assert app.selectbox[0].value is None
     assert "sas___csv_retained_file" not in app.session_state
     assert any("trigger" in info.value for info in app.info)
-    preview = app.get("arrow_vega_lite_chart")[0].proto
+    preview = vega_charts(app)[0].proto
     spec = json.loads(preview.spec)
     assert spec["encoding"]["detail"]["field"] == "segment"
     assert spec["encoding"]["row"]["sort"] == ["Column 1 · CH1", "Column 2 · CH1", "Column 3 · CH3"]

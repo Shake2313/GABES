@@ -4,10 +4,11 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import streamlit as st
 
+from gabes.observables import decadic_absorbance_from_depth
 from gabes.od_fit_actions import AUTOOD_BEAM_TRANSIT, FIT_MODEL_KEY
-from gabes.od_model import (MODEL_KEY, MODELS, ODConditions, ODEvaluation, ODUnsupportedError,
+from gabes.od_model import (MODEL_KEY, MODELS, ODConditions, ODUnsupportedError,
                             display_reference_offset_hz, evaluate_od_display, frequency_reference,
-                            od_fit_conditions, od_unavailable)
+                            od_fit_conditions, od_unavailable, reuse_od_display)
 from gabes.schemes.sas import (BALLISTIC_FIDELITIES, FIELD_HISTORY_KEYS, FIELD_HISTORY_REFERENCE,
                                GAUSSIAN_TRANSIT_D20_MODEL,
                                GEOMETRY_MODELS, SASScheme, TWO_LEVEL_MODELS)
@@ -105,20 +106,9 @@ def evaluate_workspace(params, raw):
         if explicit and explicit != scheme_id:
             raise ODUnsupportedError(reason)
         return None
-    if conditions.model_id == FIELD_HISTORY_REFERENCE:
-        solved = raw.get("field_history")
-        # The fixed replacement rate is absent from a history solve's cache
-        # key. Preserve its current displayed value in the measurement record.
-        if (scheme_id == conditions.model_id and solved is not None
-                and dict(solved["conditions"], transit_khz=conditions.transit_khz) == conditions.recorded_conditions()
-                and np.array_equal(solved["offsets_hz"], np.asarray(raw["scan"]) / (2*np.pi)
-                                   + display_reference_offset_hz(conditions))):
-            return ODEvaluation(offsets_hz=solved["offsets_hz"], transmission=solved["transmission"],
-                                optical_depth=raw["ballistic_depth"], od0=solved["od0"],
-                                model_id=scheme_id, frequency_reference=frequency_reference(conditions),
-                                conditions=conditions, diagnostics=raw["ballistic_diagnostics"])
-        if conditions.probe_power_uw > 0.0 and conditions.cell_mm > 0.0:
-            raise ODUnsupportedError("Calculate the field-history spectrum for the current conditions.")
+    solved = reuse_od_display(conditions, raw)
+    if solved is not None:
+        return solved
     return _spectrum(conditions, np.asarray(raw["scan"]))
 
 
@@ -134,7 +124,7 @@ def measurement_model_view(view, raw, evaluation):
     readout = ({k: old[k] for k in ("schema", "x", "x_unit", "unit", "conventions",
                                       "cell_length_m", "line_strength")} if changed else dict(old))
     readout.update(transmission=evaluation.transmission, optical_depth=evaluation.optical_depth,
-                   decadic_absorbance=evaluation.optical_depth / np.log(10.), od0=evaluation.od0,
+                   decadic_absorbance=decadic_absorbance_from_depth(evaluation.optical_depth), od0=evaluation.od0,
                    n_eff=old.get("n_eff"), effective=conditions.probe_power_uw > 0.,
                    model_id=evaluation.model_id)
     if evaluation.diagnostics is not None:

@@ -7,6 +7,8 @@ from math import isfinite
 
 import streamlit as st
 
+from gabes.schemes.sas_comparison import comparison_controls
+
 from .component_runtime import missing_apptest_component, spectrum_component_js
 from .paths import asset_text
 
@@ -87,9 +89,7 @@ def comparison_selection(dataset, entry, context):
                     _sample_nearest(grid, sum(limits) / 2)))
     point = dict(group_id=group["id"] if group else None, power_mw=dataset["default_power_mw"],
                  sample_index=index, x_mhz=grid[index], window_mhz=list(limits), show_powers=False)
-    # OD has no crossover resonances, so its detuning anchor is a hyperfine line.
-    kinds = (("transition", "crossover_candidate") if point["power_mw"] * 1e-3 > 0
-             else ("transition",))
+    kinds = comparison_controls(point["power_mw"])["reference_kinds"]
     ref = _frequency_reference(groups, group, limits, grid, point["x_mhz"],
                                saved.get("reference"), kinds)
     if ref is not None:
@@ -165,6 +165,7 @@ def render_model_compare(dataset, *, key="sas-model-compare", context, show_grou
     try:
         _COMPONENT(key=key, data=dict(dataset=dataset, context=context, selection=selection,
                                     show_groups=show_groups, outlet_group=key if split_readout else None,
+                                    controls=comparison_controls(dataset["default_power_mw"]),
                                     measurement=measurement,
                                     navigation_revision=st.session_state.get(key + "-navigation-revision", 0)),
                    default={"selection": None},

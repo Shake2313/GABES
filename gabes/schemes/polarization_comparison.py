@@ -6,10 +6,10 @@ series comes from the scheme's ordinary headless readout on explicit conditions.
 import numpy as np
 
 from .. import __version__
-from ..model_comparison import condition_views, sample_values, same_grid
-
-
-SCHEMA = "gabes-spectral-comparison-v1"
+from ..model_comparison import (
+    SPECTRAL_SCHEMA as SCHEMA, condition_samples, condition_views,
+    numeric_series_id, sample_values, same_grid,
+)
 
 
 def _number(value):
@@ -123,7 +123,7 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
         value = condition[varied_key]
         if mode == POLARIZATION_COMPARISON:
             label = f"QWP {value:g}°" + (" (linear)" if value == 0 else " (circular)" if value == 45 else "")
-            series_id = f"qwp-{value:g}"
+            series_id = numeric_series_id("qwp", value)
         else:
             label = f"{condition['line']} · F={readout['ground_f']:g} centroid"
             series_id = condition["line"].lower()
@@ -228,7 +228,8 @@ def _conditional_psr(scheme, params, *, resolve_raw, current_raw=None, current_v
     from .psr import PHASE_VIEW
 
     varied_key = "excess_noise_per_od"
-    values = sorted({0., 1., 2., float(params[varied_key])})
+    defaults = sorted({0., 1., 2., float(params[varied_key])})
+    values = list(dict.fromkeys(condition_samples(varied_key, defaults)))
     # This parameter is readout-only. All noise assumptions share the same raw
     # atomic response, including a cached direct solve at the selected detuning.
     raw = current_raw if current_raw is not None else resolve_raw(params)
@@ -269,7 +270,7 @@ def _conditional_psr(scheme, params, *, resolve_raw, current_raw=None, current_v
         else:
             same_grid(expected,x)
         result_series.append(dict(
-            id=f"excess-{excess:g}", label="nₑₓ = "+f"{excess:g}"+(" (omitted)" if excess == 0 else ""),
+            id=numeric_series_id("excess", excess), label="nₑₓ = "+f"{excess:g}"+(" (omitted)" if excess == 0 else ""),
             parameter=dict(key=varied_key,label="Assumed excess noise per OD",value=excess,unit="1"),
             x=sample_values(x), observables=dict(noise_a_db=sample_values(y1),noise_b_db=sample_values(y2)),
             sample_status=sample_status, sample_reasons=sample_reasons,
@@ -322,7 +323,7 @@ def _full_psr(scheme, params, *, resolve_raw, current_raw=None, current_view=Non
         population=np.r_[raw["ground_populations"],raw["excited_populations"]]
         intensity=float(condition[key])
         series.append(dict(
-            id=f"intensity-{intensity:g}",label=f"{intensity:g} mW/cm²",
+            id=numeric_series_id("intensity", intensity),label=f"{intensity:g} mW/cm²",
             parameter=dict(key=key,label="Local pump intensity",value=intensity,unit="mW/cm²"),
             x=list(range(len(population))),observables=dict(population=sample_values(population)),
             readouts=[_reading("absorption","Local absorption coefficient",raw["alpha_per_m"],"m⁻¹"),

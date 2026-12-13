@@ -15,6 +15,10 @@ from . import constants
 from .jasperse import jasperse_distributed_noise, seed_noise_components
 
 
+# Sim et al. reference detector and post-cell optics, also used by the schema.
+QE_DETECTOR = 0.92
+SEEDED_POST_CELL_LOSS_PCT = 5.5
+
 MODEL_ID = "effective_jasperse_common_plus_asymmetric_loss_v1"
 MIN_GAIN = 1e-24
 MAX_LOG_DETERMINANT = 300.0
@@ -163,23 +167,34 @@ def effective_parameters(probe_gain, conjugate_gain, *, common_loss_pct=0.0):
 
 
 def _external_efficiency_inputs(raw, params):
+    """Resolve total efficiency, its optional factors and their provenance.
+
+    The settings-only API (raw=None) defaults to the reference optics. A
+    stored spectrum without explicit controls retains its own eta. Keep the
+    two legacy product orders to avoid changing their last bit.
+    """
+    default_qe_pct = QE_DETECTOR * 100.0
     if "after_cell_eff_pct" in params:
         after = float(params["after_cell_eff_pct"]) / 100.0
-        qe = float(params.get("qe_pct", 92.0)) / 100.0
-        if not 0.0 <= after <= 1.0 or not 0.0 <= qe <= 1.0:
-            raise ValueError("after-cell transmission and QE must be in [0,100]%")
+        qe = float(params.get("qe_pct", default_qe_pct)) / 100.0
+        if not (0.0 <= after <= 1.0 and 0.0 <= qe <= 1.0):
+            label = "detector QE" if raw is None else "QE"
+            raise ValueError(f"after-cell transmission and {label} must be in [0,100]%")
         return after * qe, after, qe, "post_cell_transmission_times_QE"
-    loss = float(params.get("loss_pct", 5.5))
-    qe_pct = float(params.get("qe_pct", 92.0))
-    legacy = (1.0 - loss / 100.0) * qe_pct / 100.0
+
+    loss = float(params.get("loss_pct", SEEDED_POST_CELL_LOSS_PCT))
+    qe_pct = float(params.get("qe_pct", default_qe_pct))
     direct = params.get("detection_eff_pct")
-    legacy_changed = (not np.isclose(loss, 5.5, rtol=0.0, atol=1e-12)
-                      or not np.isclose(qe_pct, 92.0, rtol=0.0, atol=1e-12))
-    if direct is not None and not legacy_changed:
-        return float(direct) / 100.0, None, None, "total_efficiency_override"
-    if direct is not None or "loss_pct" in params or "qe_pct" in params:
-        return legacy, 1.0-loss/100.0, qe_pct/100.0, "post_cell_transmission_times_QE"
-    return float(raw.get("eta", 1.0)), None, None, "raw_external_efficiency"
+    if direct is not None:
+        if (np.isclose(loss, SEEDED_POST_CELL_LOSS_PCT, rtol=0.0, atol=1e-12)
+                and np.isclose(qe_pct, default_qe_pct, rtol=0.0, atol=1e-12)):
+            return float(direct) / 100.0, None, None, "total_efficiency_override"
+    elif raw is not None and "loss_pct" not in params and "qe_pct" not in params:
+        return float(raw.get("eta", 1.0)), None, None, "raw_external_efficiency"
+
+    after, qe = 1.0 - loss / 100.0, qe_pct / 100.0
+    legacy = qe * after if raw is None else after * qe_pct / 100.0
+    return legacy, after, qe, "post_cell_transmission_times_QE"
 
 
 def experimental_jasperse_readout(raw, params, *, gains=None):

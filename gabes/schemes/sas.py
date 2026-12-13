@@ -46,6 +46,21 @@ from ..constants import GAMMA, K_VEC
 from .. import core
 from ..lineshape import (MIN_SUBDOPPLER_SAMPLES_PER_FWHM, subdoppler_feature,
                          subdoppler_refinement)
+from ..od_models import (
+    AUTO_TRANSIT, BALLISTIC_FAST, BALLISTIC_FAST_TRANSIT, BALLISTIC_FAST_V1, BALLISTIC_FAST_V2,
+    BALLISTIC_FIDELITIES, BALLISTIC_MODELS, BALLISTIC_REFERENCE, BALLISTIC_TRANSIT, EXACT_MODEL,
+    EXACT_WEAK_PROBE, FIELD_HISTORY_KEYS, FIELD_HISTORY_REFERENCE, FIELD_HISTORY_TRANSIT,
+    GAUSSIAN_TRANSIT, GAUSSIAN_TRANSIT_D20_MODEL, GAUSSIAN_TRANSIT_MODEL, GAUSSIAN_TRANSIT_MODELS,
+    GAUSSIAN_TRANSIT_NTOTAL_MODEL, GEOMETRY_MODELS, GRID_NTOTAL_MODEL, LEGACY_MODEL,
+    LEGACY_WEAK_PROBE, MODELS, OD_MODELS_D20, OD_MODELS_D2SB, OD_MODELS_DEFAULT, OD_MODELS_NTOTAL,
+    OD_MODELS_PRE_D20, OD_MODEL_CHOICES, OD_MODEL_KEY, OD_MODEL_SETS, OD_TRANSIT_KEY, PUMPED_MODEL,
+    PUMPED_TRANSIT_MODEL, PUMPED_TRANSIT_MODEL_V2, PUMPED_TRANSIT_MODEL_V3, RATE_MODEL,
+    RATE_MODELS, RATE_MODEL_V2, RATE_MODEL_V3, RB_HISTORY_FAST, RB_HISTORY_FAST_V1,
+    RB_HISTORY_MODELS, RB_HISTORY_REFERENCE, RB_MIXTURE_HISTORY_MODELS, TRANSIT_WEAK_MODEL,
+    TRANSIT_WEAK_MODELS, TRANSIT_WEAK_MODEL_V2, TRANSIT_WEAK_MODEL_V3, TWO_LEVEL_MODEL,
+    TWO_LEVEL_MODELS, TWO_LEVEL_MODEL_V2, TWO_LEVEL_MODEL_V3, _EXPLICIT_OD_MODELS,
+    _NTOTAL_MODEL_IDS,
+)
 from ..optical_pumping import steady_populations as _pump_pops
 from ..transit import gaussian_transit_rate_s, rate_from_khz_over_2pi
 from ..report import derived_table
@@ -59,93 +74,9 @@ PROBE_REFERENCE_RB_D2_ISOTOPES = frozenset(("Rb85", "Rb87"))
 RB_COMPOSITION_NATURAL = "Natural"
 RB_COMPOSITION_CUSTOM = "Custom"
 AUTO_WEAK_PROBE = "Automatic"
-LEGACY_WEAK_PROBE = "Legacy velocity grid"
-EXACT_WEAK_PROBE = "Exact Maxwell Voigt"
 PUMPED_MAXWELL = "Exact Voigt + SAS correction"
 _RB_MEDIA = ("Rb (natural)", species.RB85.label, species.RB87.label)
 PROJECTED_PROBE_VIEW = "Finite-probe pumping reference"
-# OD model selection (decision D20). A model set chooses per regime; an explicit
-# pump-free model ID fixes the pump-off solve and selects its set for the rest.
-OD_MODEL_KEY = "od_model"
-OD_MODELS_PRE_D20 = "pre_d20"
-OD_MODELS_D20 = "d20"
-# d20 with the measured Rb D2 self-broadening coefficient (user decision
-# 2026-11-24, checklist rb-d2-self-broadening-default-value). Its model IDs
-# carry a _v2 suffix; every older set and ID keeps BETA_SELF on D2 and replays.
-OD_MODELS_D2SB = "d20_d2sb"
-# User decision 2026-11-26: all Rb isotopes act as collision partners.
-OD_MODELS_NTOTAL = "d20_ntotal"
-OD_MODEL_SETS = (OD_MODELS_PRE_D20, OD_MODELS_D20, OD_MODELS_D2SB, OD_MODELS_NTOTAL)
-OD_MODELS_DEFAULT = OD_MODELS_NTOTAL  # ParamSpec default; also an explicit None
-LEGACY_MODEL = "weak_probe_legacy"
-EXACT_MODEL = "weak_probe_exact_maxwell_voigt"
-TRANSIT_WEAK_MODEL = "od_weak_exact_voigt_transit_v1"
-TWO_LEVEL_MODEL = "finite_power_2level_gaussian_propagation"
-RATE_MODEL = "od_finite_rb_mf_rate_v1"
-PUMPED_MODEL = "weak_probe_maxwell_pumped_correction"
-PUMPED_TRANSIT_MODEL = "sas_pumped_exact_voigt_transit_v1"
-TRANSIT_WEAK_MODEL_V2 = "od_weak_exact_voigt_transit_v2"
-TWO_LEVEL_MODEL_V2 = "finite_power_2level_gaussian_propagation_v2"
-RATE_MODEL_V2 = "od_finite_rb_mf_rate_v2"
-PUMPED_TRANSIT_MODEL_V2 = "sas_pumped_exact_voigt_transit_v2"
-TRANSIT_WEAK_MODEL_V3 = "od_weak_exact_voigt_transit_v3"
-TWO_LEVEL_MODEL_V3 = "finite_power_2level_gaussian_propagation_v3"
-RATE_MODEL_V3 = "od_finite_rb_mf_rate_v3"
-PUMPED_TRANSIT_MODEL_V3 = "sas_pumped_exact_voigt_transit_v3"
-GRID_NTOTAL_MODEL = "weak_probe_grid_ntotal_v1"
-TRANSIT_WEAK_MODELS = (TRANSIT_WEAK_MODEL, TRANSIT_WEAK_MODEL_V2, TRANSIT_WEAK_MODEL_V3)
-TWO_LEVEL_MODELS = (TWO_LEVEL_MODEL, TWO_LEVEL_MODEL_V2, TWO_LEVEL_MODEL_V3)
-GAUSSIAN_TRANSIT_MODEL = "od_finite_rb_mf_gaussian_transit_v1"
-GAUSSIAN_TRANSIT_D20_MODEL = "od_finite_rb_mf_gaussian_transit_d20_v1"
-GAUSSIAN_TRANSIT_NTOTAL_MODEL = "od_finite_rb_mf_gaussian_transit_v2"
-GAUSSIAN_TRANSIT_MODELS = (GAUSSIAN_TRANSIT_MODEL, GAUSSIAN_TRANSIT_D20_MODEL, GAUSSIAN_TRANSIT_NTOTAL_MODEL)
-# Versions of the same OD/SAS solvers that use total elemental Rb perturber density.
-_NTOTAL_MODEL_IDS = {
-    TRANSIT_WEAK_MODEL_V2: TRANSIT_WEAK_MODEL_V3,
-    TWO_LEVEL_MODEL_V2: TWO_LEVEL_MODEL_V3,
-    RATE_MODEL_V2: RATE_MODEL_V3,
-    GAUSSIAN_TRANSIT_MODEL: GAUSSIAN_TRANSIT_NTOTAL_MODEL,
-    LEGACY_MODEL: GRID_NTOTAL_MODEL,
-}
-BALLISTIC_REFERENCE = "od_rb85_d1_ballistic_history_v1"
-BALLISTIC_TRANSIT = "ballistic_history"
-BALLISTIC_FAST_V1 = "od_rb85_d1_ballistic_history_fast_v1"
-BALLISTIC_FAST_V2 = "od_rb85_d1_ballistic_history_fast_v2"
-BALLISTIC_FAST = "od_rb85_d1_ballistic_history_fast_v3"
-BALLISTIC_FAST_TRANSIT = "ballistic_history_fast"
-FIELD_HISTORY_REFERENCE = "od_rb_field_history_v1"
-FIELD_HISTORY_TRANSIT = "ballistic_field_history"
-FIELD_HISTORY_KEYS = ("od_field_x_ut", "od_field_y_ut", "od_field_z_ut",
-                      "od_probe_azimuth_deg", "od_probe_ellipticity_deg")
-BALLISTIC_MODELS = {BALLISTIC_TRANSIT: BALLISTIC_REFERENCE, BALLISTIC_FAST_TRANSIT: BALLISTIC_FAST,
-                    FIELD_HISTORY_TRANSIT: FIELD_HISTORY_REFERENCE}
-# Explicit prior Fast IDs replay their original single-waist / trajectory contracts.
-BALLISTIC_FIDELITIES = {BALLISTIC_REFERENCE: "reference", BALLISTIC_FAST_V1: "fast_v1",
-                        BALLISTIC_FAST_V2: "fast_v2", BALLISTIC_FAST: "fast"}
-RB_HISTORY_REFERENCE = "od_rb_ballistic_history_v1"
-RB_HISTORY_FAST_V1 = "od_rb_ballistic_history_fast_v1"
-RB_HISTORY_FAST = "od_rb_ballistic_history_fast_v2"
-RB_HISTORY_MODELS = (RB_HISTORY_REFERENCE, RB_HISTORY_FAST_V1, RB_HISTORY_FAST)
-RB_MIXTURE_HISTORY_MODELS = (*RB_HISTORY_MODELS, FIELD_HISTORY_REFERENCE)
-BALLISTIC_FIDELITIES.update({RB_HISTORY_REFERENCE: "reference", RB_HISTORY_FAST_V1: "rb_fast_v1",
-                             RB_HISTORY_FAST: "fast", FIELD_HISTORY_REFERENCE: "reference"})
-OD_TRANSIT_KEY = "od_transit_model"
-AUTO_TRANSIT = "auto"
-GAUSSIAN_TRANSIT = "gaussian_fwhm"
-RATE_MODELS = (RATE_MODEL, RATE_MODEL_V2, RATE_MODEL_V3, *GAUSSIAN_TRANSIT_MODELS)
-_EXPLICIT_OD_MODELS = {
-    LEGACY_MODEL: OD_MODELS_PRE_D20, EXACT_MODEL: OD_MODELS_PRE_D20,
-    TWO_LEVEL_MODEL: OD_MODELS_PRE_D20,
-    TRANSIT_WEAK_MODEL: OD_MODELS_D20, RATE_MODEL: OD_MODELS_D20,
-    TRANSIT_WEAK_MODEL_V2: OD_MODELS_D2SB, TWO_LEVEL_MODEL_V2: OD_MODELS_D2SB,
-    RATE_MODEL_V2: OD_MODELS_D2SB, GAUSSIAN_TRANSIT_MODEL: OD_MODELS_D2SB,
-    GAUSSIAN_TRANSIT_D20_MODEL: OD_MODELS_D20,
-    **dict.fromkeys(_NTOTAL_MODEL_IDS.values(), OD_MODELS_NTOTAL),
-    **dict.fromkeys(BALLISTIC_FIDELITIES, OD_MODELS_D2SB),
-    **dict.fromkeys(RB_MIXTURE_HISTORY_MODELS, OD_MODELS_NTOTAL),
-}
-GEOMETRY_MODELS = (*GAUSSIAN_TRANSIT_MODELS, *BALLISTIC_FIDELITIES)
-OD_MODEL_CHOICES = (*OD_MODEL_SETS, *_EXPLICIT_OD_MODELS)
 # Atom / Isotope rows of the species knob (rendered as two selectors).
 ATOM_MENU = (
     ("Rb", "Natural", "Rb (natural)", {"rb_composition": RB_COMPOSITION_NATURAL}),
@@ -426,10 +357,10 @@ def _weak_probe_model_id(profile):
     """Model ID for a weak readout, including an inactive Exact Voigt request."""
     if profile is not None:
         if profile["applied"] == EXACT_WEAK_PROBE:
-            return "weak_probe_exact_maxwell_voigt"
+            return EXACT_MODEL
         if profile["applied"] == PUMPED_MAXWELL:
-            return "weak_probe_maxwell_pumped_correction"
-    return "weak_probe_legacy"
+            return PUMPED_MODEL
+    return LEGACY_MODEL
 
 
 def _isotope_composition(params):
@@ -1094,10 +1025,9 @@ class SASScheme(Scheme):
             if reason := _pump_free_model_reason(params, pump_free_model):
                 # A valid model outside its scope is an input error the app shows.
                 raise ODModelSettingError(reason)
-            if explicit_model in (LEGACY_MODEL, GRID_NTOTAL_MODEL, EXACT_MODEL, *TRANSIT_WEAK_MODELS):
+            if explicit_model and MODELS[explicit_model].weak_probe_profile is not None:
                 # An explicit weak-probe model fixes its velocity measure.
-                params = dict(params, weak_probe_profile=(
-                    LEGACY_WEAK_PROBE if explicit_model in (LEGACY_MODEL, GRID_NTOTAL_MODEL) else EXACT_WEAK_PROBE))
+                params = dict(params, weak_probe_profile=MODELS[explicit_model].weak_probe_profile)
         weak_profile = None if use_history else _weak_probe_profile(params)
         applied_profile = weak_profile["applied"] if weak_profile is not None else None
         exact_weak_probe = applied_profile == EXACT_WEAK_PROBE
@@ -1383,6 +1313,10 @@ class SASScheme(Scheme):
                 "source_scope": "Jabbour et al. (1995), Table 2 and quoted uncertainties",
                 "reason": "The uncertainty including inter-study spread exceeds 20%.",
             }
+        if (pump_free_model and power == 0.0 and scan_rad_s is None and extra_fwhm == 0.0
+                and params.get("cell_propagation", "Uniform") == "Uniform"):
+            from ..od_model import _record_display_solve
+            return _record_display_solve(result, params, history if use_history else None)
         return result
 
     def _component_response(self, b, scan, T, *, axial_optics=False, pump_attenuation=False,

@@ -167,22 +167,24 @@ def _integrate_dense(first, second, step, bins, time_scale, flux, peak, thermal,
     return counts, np.array(history), np.array(increments), min_pop, max_trace
 
 
-@lru_cache(maxsize=1)
-def _dipoles():
-    # The stationary builder requires a positive reset, which does not enter
-    # its signed dipoles, frequencies, or thermal populations. Strip this
-    # unit reset from the free generator before propagating any history.
-    manifold = species.build_manifold(species.RB85, "D1")
-    probe = ProjectedProbe(manifold, 0.5 * manifold.gamma + 1.0, 1.0, resolution=MAGNETIC_PI)
+@lru_cache(maxsize=4)
+def _flight_structure(isotope, line):
+    manifold = species.build_manifold(isotope, line)
+    # ProjectedProbe stores the stationary generator with a positive reset.
+    # Remove exactly that term: the flight has a thermal boundary condition.
+    reset = 1.0
+    probe = ProjectedProbe(manifold, 0.5 * manifold.gamma + reset, reset, resolution=MAGNETIC_PI)
     thermal = probe._thermal.copy()
     thermal.flags.writeable = False
-    n = probe._nground
-    free = probe._unforced - (thermal[:, None] - np.eye(len(thermal)))
-    linked = np.zeros(free.shape, dtype=bool)
-    g, e = probe._ground, probe._excited
-    linked[g, e] = linked[e, g] = True
-    up = _support(((free != 0) | linked)[:n, n:].T)
-    down = _support(linked[n:, :n])
+    free = probe._unforced - reset * (thermal[:, None] - np.eye(thermal.size))
+
+    # The sparse SDIRK stage includes spontaneous branches even when a pi
+    # dipole does not connect the excited and ground groups directly.
+    ng = probe._nground
+    pi_links = np.zeros((thermal.size - ng, ng), dtype=bool)
+    pi_links[probe._excited - ng, probe._ground] = True
+    up = _support((free[:ng, ng:].T != 0) | pi_links)
+    down = _support(pi_links)
     return manifold, probe, thermal, free, up, down
 
 
@@ -195,16 +197,19 @@ class BallisticProbe85D1:
     """
 
     def __init__(self, temperature_k, optical_hwhm_rad_s=None):
+        self._initialize(species.RB85, "D1", temperature_k, optical_hwhm_rad_s)
+
+    def _initialize(self, isotope, line, temperature_k, optical_hwhm_rad_s):
         temp = _positive(temperature_k, "Kinetic temperature (K)")
-        self.manifold, self._probe, self.thermal, self._free, self._up, self._down = _dipoles()
+        self.manifold, self._probe, self.thermal, self._free, self._up, self._down = _flight_structure(isotope, line)
+        natural = 0.5 * self.manifold.gamma
         if optical_hwhm_rad_s is None:
-            density = species.number_density(species.RB85, temp)
-            self_width = species.self_broadening(species.RB85, density, "D1", per_line=True)
-            optical_hwhm_rad_s = 0.5 * (self.manifold.gamma + self_width)
+            density = species.number_density(isotope, temp)
+            optical_hwhm_rad_s = natural + 0.5 * species.self_broadening(isotope, density, line, per_line=True)
         self.width = _positive(optical_hwhm_rad_s, "Intrinsic optical HWHM (rad/s)")
-        if self.width < 0.5 * self.manifold.gamma:
+        if self.width < natural:
             raise ValueError("Intrinsic optical width is below the natural HWHM.")
-        self.speed_sigma = constants.thermal_speed(temp, species.RB85.mass)
+        self.speed_sigma = constants.thermal_speed(temp, isotope.mass)
         self.photon_energy_j = constants.PLANCK * self.manifold.nu0
         self._ng = self._probe._nground
 

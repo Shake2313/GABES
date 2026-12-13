@@ -1,5 +1,6 @@
 """FWM model constants, settings, atomic definitions and claim metadata."""
 from ...constants import OMEGA_HF
+from ...fwm_experiment_noise import QE_DETECTOR, SEEDED_POST_CELL_LOSS_PCT
 from ... import atoms, beam, constants, core, detection, hyperfine, species, transit
 from dataclasses import dataclass
 import numpy as np
@@ -222,10 +223,6 @@ W_PROBE = 330e-6
 P_PUMP, P_PROBE = 600e-3, 10e-6
 T_CELL = 394.15
 
-# Sim et al. reference detection inputs. GABES exposes only their product η;
-# SABES retains the device-level optical-loss/QE split.
-QE_DETECTOR = 0.92
-SEEDED_POST_CELL_LOSS_PCT = 5.5
 SEEDED_DETECTION_EFFICIENCY_PCT = (
     QE_DETECTOR * (1.0 - SEEDED_POST_CELL_LOSS_PCT / 100.0) * 100.0)
 RESPONSIVITY_AW = 0.59

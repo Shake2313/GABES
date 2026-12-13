@@ -1,19 +1,19 @@
 """Shared sampled-curve workspace for the registered scientific schemes."""
 from bisect import bisect_left, bisect_right
-import hashlib
 import json
 import math
 from threading import current_thread
 
 import streamlit as st
 
+from gabes.model_comparison import index_series
 from gabes_ui.component_runtime import missing_apptest_component, spectrum_component_js
 from gabes_ui.conditions import render_comparison_controls, render_power_inputs
 from gabes_ui import export as ui_export
 from gabes_ui.controls import skey
 from gabes_ui.paths import asset_text
 from gabes_ui.spectral_sweep import (
-    RowSweep, assemble_dataset, digest, extract_row, resolve_row, row_value,
+    SCAN_COUNT_RANGE, RowSweep, assemble_dataset, digest, extract_row, resolve_row, row_value,
     scan_values, workspace_key,
 )
 
@@ -65,7 +65,7 @@ def comparison_plots(dataset):
     for block, source in ((dataset, "spectral_comparison"), (dataset.get("summary"), "derived_summary")):
         if not block:
             continue
-        by_id = {s["id"]: s for s in block["series"]}
+        by_id = index_series(block["series"])
         for panel in block["panels"]:
             traces = []
             for i, definition in enumerate(panel["curves"]):
@@ -102,8 +102,9 @@ def workspace_selection(dataset, entry, context, params=None):
         return None
     saved = entry if isinstance(entry, dict) and entry.get("context") == context else {}
     rows = dataset["series"]
-    picked = next((row for row in rows if row["id"] == saved.get("series_id")), None)
-    if picked is None and saved.get("condition"):
+    picked = index_series(rows).get(saved.get("series_id"))
+    # Legacy rounded IDs could refer to another condition in the same grid.
+    if saved.get("condition") and (picked is None or picked.get("parameter") != saved["condition"]):
         picked = next((row for row in rows if row.get("parameter") == saved["condition"]), None)
     key = dataset.get("varied", {}).get("key")
     if picked is None and params is not None and key in params:
@@ -241,8 +242,10 @@ def _scan_controls(entry, scheme, params, resolve_raw):
         st.caption(data["varied"].get("label", spec.label) + (f" ({spec.unit})" if spec.unit else ""))
         low = st.number_input("From", value=float(min(values)), key=prefix+"-from", on_change=dirty)
         high = st.number_input("To", value=float(max(values)), key=prefix+"-to", on_change=dirty)
-        count = st.number_input("Uniform samples", min_value=2, max_value=41,
-                                value=min(41, max(2, len(values))), step=1, key=prefix+"-count", on_change=dirty)
+        minimum, maximum = SCAN_COUNT_RANGE
+        count = st.number_input("Uniform samples", min_value=minimum, max_value=maximum,
+                                value=min(maximum, max(minimum, len(values))), step=1,
+                                key=prefix+"-count", on_change=dirty)
         st.caption("The exact condition at scan start is retained alongside the uniform grid. Native frequency resolution is unchanged.")
         if entry["dirty"]:
             entry["dirty"] = False
@@ -292,8 +295,7 @@ def _render_spectral_section(dataset, *, scheme, raw, params, view, readout_vers
             st.rerun(scope="app")
         if snapshot["error"]:
             st.error("Condition scan stopped: " + snapshot["error"])
-    context = hashlib.sha256(json.dumps([scheme.cache_version, readout_version, params],
-                                       sort_keys=True, allow_nan=False).encode()).hexdigest()
+    context = digest([scheme.cache_version, readout_version, params])
     selection = _render_plot(dataset, context, scheme=scheme, params=params)
     export_box = st.popover("Export", icon=":material/download:", type="tertiary")
     ui_export.render_export(

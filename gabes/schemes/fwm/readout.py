@@ -6,11 +6,12 @@ from ...fwm_gain_calibration import (
 )
 from .common import (
     FIDELITY_BALANCED, FIDELITY_FAST, FIDELITY_ULTRA, NOISE_CONSTANT, NOISE_GAIN_PROPORTIONAL,
-    PUMP_OVERLAP_EXCLUSION_MHZ, QE_DETECTOR,
+    PUMP_OVERLAP_EXCLUSION_MHZ,
     RESPONSE_GRID, RESPONSE_POLE, SEEDED_POST_CELL_LOSS_PCT,
     SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
 )
 from .seeded import branch_center_GHz
+from ...fwm_experiment_noise import _external_efficiency_inputs
 from ... import constants, fwm_experiment_gain, fwm_measured_gain, fwm_zeeman_gain, observables
 import functools
 import json
@@ -109,24 +110,7 @@ def post_cell_loss_pct(params):
 
 def _detection_efficiency_from_params(params):
     """Return η while preserving legacy loss/QE overrides from SABES and APIs."""
-    if "after_cell_eff_pct" in params:
-        after = float(params["after_cell_eff_pct"]) / 100.0
-        qe = float(params.get("qe_pct", QE_DETECTOR * 100.0)) / 100.0
-        if not (0.0 <= after <= 1.0 and 0.0 <= qe <= 1.0):
-            raise ValueError("after-cell transmission and detector QE must be in [0,100]%")
-        return after * qe
-    loss_pct = float(params.get("loss_pct", SEEDED_POST_CELL_LOSS_PCT))
-    qe_pct = float(params.get("qe_pct", QE_DETECTOR * 100.0))
-    legacy_eta = (qe_pct / 100.0) * (1.0 - loss_pct / 100.0)
-    direct_pct = params.get("detection_eff_pct")
-    if direct_pct is None:
-        return legacy_eta
-
-    legacy_inputs_changed = (
-        not np.isclose(loss_pct, SEEDED_POST_CELL_LOSS_PCT, rtol=0.0, atol=1e-12)
-        or not np.isclose(qe_pct, QE_DETECTOR * 100.0, rtol=0.0, atol=1e-12)
-    )
-    return legacy_eta if legacy_inputs_changed else float(direct_pct) / 100.0
+    return _external_efficiency_inputs(None, params)[0]
 
 
 def _seeded_excess_noise(G_s, params):

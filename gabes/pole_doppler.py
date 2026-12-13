@@ -167,6 +167,24 @@ def _connected_blocks(pattern):
     return _row_nonzeros(labels[None, :] == np.arange(components)[:, None])
 
 
+def _shift_inputs(A00, A01, S, rhs, readouts):
+    """Validate the real system and its possibly complex readouts."""
+    A00 = np.asarray(A00)
+    A01 = np.asarray(A01)
+    S = np.asarray(S)
+    rhs = np.asarray(rhs)
+    for name, arr in (("A00", A00), ("A01", A01), ("S", S), ("rhs", rhs)):
+        if np.iscomplexobj(arr):
+            raise TypeError(f"{name} must be real")
+    readouts = np.atleast_2d(np.asarray(readouts, dtype=np.complex128))
+    n = A00.shape[0]
+    if A00.shape != (n, n) or A01.shape != (n, n) or S.shape != (n, n):
+        raise ValueError("A00, A01 and S must be square with equal size")
+    if rhs.shape != (n,) or readouts.shape[1] != n:
+        raise ValueError("rhs/readout length must match the system size")
+    return A00, A01, S, rhs, readouts, n
+
+
 class AffineShiftSystem:
     """Pole–residue factory for ``(A00 + t*A01 - D*S) x = rhs`` with readouts ``W x``.
 
@@ -175,19 +193,7 @@ class AffineShiftSystem:
     """
 
     def __init__(self, A00, A01, S, rhs, readouts, *, sparse_schur=False):
-        A00 = np.asarray(A00)
-        A01 = np.asarray(A01)
-        S = np.asarray(S)
-        rhs = np.asarray(rhs)
-        for name, arr in (("A00", A00), ("A01", A01), ("S", S), ("rhs", rhs)):
-            if np.iscomplexobj(arr):
-                raise TypeError(f"{name} must be real")
-        readouts = np.atleast_2d(np.asarray(readouts, dtype=np.complex128))
-        n = A00.shape[0]
-        if A00.shape != (n, n) or A01.shape != (n, n) or S.shape != (n, n):
-            raise ValueError("A00, A01 and S must be square with equal size")
-        if rhs.shape != (n,) or readouts.shape[1] != n:
-            raise ValueError("rhs/readout length must match the system size")
+        A00, A01, S, rhs, readouts, n = _shift_inputs(A00, A01, S, rhs, readouts)
         support = np.any(S != 0.0, axis=0) | np.any(S != 0.0, axis=1)
         R = np.flatnonzero(support)
         N = np.flatnonzero(~support)
@@ -399,19 +405,7 @@ class ShiftInvertSystem:
     """
 
     def __init__(self, A00, A01, S, rhs, readouts):
-        A00 = np.asarray(A00)
-        A01 = np.asarray(A01)
-        S = np.asarray(S)
-        rhs = np.asarray(rhs)
-        for name, arr in (("A00", A00), ("A01", A01), ("S", S), ("rhs", rhs)):
-            if np.iscomplexobj(arr):
-                raise TypeError(f"{name} must be real")
-        readouts = np.atleast_2d(np.asarray(readouts, dtype=np.complex128))
-        n = A00.shape[0]
-        if A00.shape != (n, n) or A01.shape != (n, n) or S.shape != (n, n):
-            raise ValueError("A00, A01 and S must be square with equal size")
-        if rhs.shape != (n,) or readouts.shape[1] != n:
-            raise ValueError("rhs/readout length must match the system size")
+        A00, A01, S, rhs, readouts, n = _shift_inputs(A00, A01, S, rhs, readouts)
         R = np.flatnonzero(np.any(S != 0.0, axis=0))
         if R.size == 0:
             raise ValueError("S has no support; the response does not depend on D")

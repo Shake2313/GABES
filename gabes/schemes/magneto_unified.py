@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from .. import buffer_relaxation, collisions, magneto_multilevel, species, transit
-from ..magneto_noise import magnetic_sensitivity, shot_noise_reference
+from ..magneto_noise import magnetic_sensitivities, shot_noise_reference
 from ..plot_style import apply_gabes_plot_style
 from ..report import derived_table
 from .base import ParamSpec, Preset, Scheme
@@ -137,48 +137,6 @@ def _json(value):
 
 TRANSMISSION_CHANNEL, ROTATION_CHANNEL = "transmission", "rotation"
 CHANNEL_LABELS = {TRANSMISSION_CHANNEL: "transmission ∂T/∂B", ROTATION_CHANNEL: "rotation ∂θ/∂B"}
-
-
-def _transmission_sensitivity(T, slope, *, frequency_hz, intensity_mw_cm2,
-                              beam_diameter_mm, efficiency, bandwidth_hz,
-                              signal_rms_t, slope_valid):
-    """Fixed noiseless incident reference; PSN of normalized transmission."""
-    # Obtain only the common photon budget/availability; the transmission
-    # responsivity and its units are kept separate from polarimeter rotation.
-    photons = magnetic_sensitivity(
-        T, np.ones_like(T), frequency_hz=frequency_hz,
-        intensity_mw_cm2=intensity_mw_cm2, beam_diameter_mm=beam_diameter_mm,
-        efficiency=efficiency, bandwidth_hz=bandwidth_hz, signal_rms_t=0)
-    flux = np.asarray(photons["detected_photon_flux_per_s"], float)
-    valid = np.asarray(photons["rotation_valid"], bool) & slope_valid & np.isfinite(slope) & (slope != 0)
-    signal_asd = np.full(T.shape, np.nan)
-    np.divide(np.sqrt(2)*T, np.sqrt(flux), out=signal_asd, where=flux > 0)
-    field_asd = np.full(T.shape, np.nan)
-    np.divide(signal_asd, np.abs(slope), out=field_asd, where=valid)
-    valid &= np.isfinite(field_asd) & (field_asd > 0)
-    field_rms = field_asd*np.sqrt(bandwidth_hz)
-    snr = np.full(T.shape, np.nan)
-    np.divide(signal_rms_t, field_rms, out=snr, where=valid)
-    status = np.asarray(photons["rotation_status"], object)
-    status[(flux > 0) & ~slope_valid] = "magnetic response not validated"
-    status[(flux > 0) & slope_valid & (slope == 0)] = "zero magnetic slope; unbounded field noise"
-    return _json(dict(
-        source="coherent-light photon shot noise; normalized transmission",
-        formula="S_T^1/2 = sqrt(2 T / incident photon flux); S_B^1/2 = S_T^1/2 / abs(dT/dB)",
-        asd_convention="one-sided amplitude spectral density",
-        signal_convention="RMS magnetic field; local quasistatic response",
-        signal_linearity_status="signal amplitude linearity not assessed",
-        transmission=T, transmission_slope_per_t=slope,
-        transmission_asd_per_sqrt_hz=signal_asd,
-        field_asd_t_per_sqrt_hz=np.where(valid, field_asd, np.nan),
-        field_rms_t=np.where(valid, field_rms, np.nan),
-        signal_to_noise_ratio=np.where(valid, snr, np.nan),
-        valid=valid, status=status, snr_valid=valid,
-        bandwidth_hz=bandwidth_hz, signal_rms_t=signal_rms_t,
-        incident_power_w=photons["incident_power_w"],
-        detected_photon_flux_per_s=flux, efficiency=efficiency,
-        beam_diameter_mm=beam_diameter_mm,
-    ))
 
 
 class UnifiedMagnetoScheme(Scheme):
@@ -469,8 +427,8 @@ class UnifiedMagnetoScheme(Scheme):
             intensity_mw_cm2=raw["conditions"]["intensity_mw_cm2"],
             beam_diameter_mm=float(p["beam_diameter_mm"]), efficiency=float(p["detection_efficiency"]),
             bandwidth_hz=float(p["noise_bandwidth_hz"]), signal_rms_t=float(p["magnetic_signal_ft"])*1e-15)
-        rotation_budget = magnetic_sensitivity(T, slope_theta, **settings, linear_input=linear, slope_valid=valid)
-        transmission_budget = _transmission_sensitivity(T, slope_t, **settings, slope_valid=valid)
+        rotation_budget, transmission_budget = magnetic_sensitivities(
+            T, slope_theta, slope_t, **settings, linear_input=linear, slope_valid=valid)
         rotation_budget = _limit_snr(rotation_budget, linearity["rotation"]["valid"],
                                      linearity["rotation"]["relative_error"])
         transmission_budget = _limit_snr(transmission_budget, linearity["transmission"]["valid"],
@@ -568,8 +526,9 @@ class UnifiedMagnetoScheme(Scheme):
         for metric in heroes:
             if metric["value"] == "unavailable":
                 metric["kind"] = "status"
+        metrics = list(heroes)
         if rotation_sample is not None and show_noise:
-            heroes.append(dict(
+            metrics.append(dict(
                 label=f"{CHANNEL_LABELS[ROTATION_CHANNEL]} sampled minimum",
                 value=f"{rotation_asd[rotation_sample]*1e15:.3g} fT/√Hz at {x[rotation_sample]:+.4g} MHz"
                       + (" · scan edge" if rotation_sample in (0, x.size-1) else ""),
@@ -577,7 +536,7 @@ class UnifiedMagnetoScheme(Scheme):
                 help="The transmission channel is unavailable here (for example at the linear-polarization "
                      "zero field), while rotation samples are finite. Sampled value only: no continuous "
                      "optimum, convergence check or measured validation."))
-        metrics = heroes + [
+        metrics += [
             dict(label="Model scope", value=atomic["model_scope"], kind="status"),
             dict(label="Atomic solver", value=atomic["diagnostics"]["solver_status"], kind="status"),
             dict(label="Magnetic response", value=response_status, kind="status"),

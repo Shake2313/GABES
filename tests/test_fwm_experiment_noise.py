@@ -221,3 +221,30 @@ def test_resolved_carriers_convert_power_gains_to_jasperse_photon_gains():
     np.testing.assert_allclose(readout["NF"], 1. / (2.*G-1.), rtol=5e-7)
     assert np.all(readout["probe_transmission"] == 1.)
     assert np.all(readout["conjugate_transmission"] == 1.)
+
+
+def test_efficiency_defaults_and_legacy_precedence_preserve_both_apis():
+    from gabes.fwm_experiment_noise import _external_efficiency_inputs
+    from gabes.schemes.fwm.readout import _detection_efficiency_from_params as settings_eta
+
+    raw = {"eta": .41}
+    assert settings_eta({}) == .92 * (1. - .055)
+    assert _external_efficiency_inputs(raw, {}) == (.41, None, None, "raw_external_efficiency")
+    assert _external_efficiency_inputs({}, {})[0] == 1.
+    direct = dict(detection_eff_pct=23., loss_pct=5.5, qe_pct=92.)
+    assert settings_eta(direct) == .23
+    assert _external_efficiency_inputs(raw, direct) == (.23, None, None, "total_efficiency_override")
+    for loss, qe in [(5.5, 76.), (11., 92.), (13., 79.)]:
+        changed = dict(direct, loss_pct=loss, qe_pct=qe)
+        after = 1. - loss / 100.
+        assert settings_eta(changed) == (qe / 100.) * after
+        assert _external_efficiency_inputs(raw, changed) == (
+            after * qe / 100., after, qe / 100., "post_cell_transmission_times_QE")
+    modern = dict(direct, after_cell_eff_pct=80., loss_pct=40.)
+    assert settings_eta(modern) == .8 * .92
+    assert _external_efficiency_inputs(raw, modern) == (
+        .8 * .92, .8, .92, "post_cell_transmission_times_QE")
+    with pytest.raises(ValueError, match="after-cell transmission"):
+        settings_eta(dict(modern, qe_pct=101.))
+    with pytest.raises(ValueError, match="after-cell transmission"):
+        _external_efficiency_inputs(raw, dict(modern, after_cell_eff_pct=-1.))

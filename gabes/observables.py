@@ -84,6 +84,12 @@ def gain_from_chi(chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
         chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
         k_probe, k_conj, N_atoms, dipole, line_strength, delta_k_z=delta_k_z)
 
+    return gain_from_drift(M, L, propagation_segments=propagation_segments,
+                           segment_profile=segment_profile)
+
+
+def gain_from_drift(M, L, *, propagation_segments=1, segment_profile=None):
+    """Return field power coefficients and transfer without modifying the Maxwell drift."""
     n = M.shape[0]
     nseg = max(int(propagation_segments or 1), 1)
     if nseg <= 1 and segment_profile is None:
@@ -1015,9 +1021,26 @@ def optical_depth(alpha, L):
     return alpha * L
 
 
+def optical_depth_from_transmission(transmission):
+    """Measured depth from absolute intensity ratios. Missing values remain gaps.
+
+    Non-positive samples have no finite logarithm. Ratios above unity are
+    valid, including noisy points above the measured reference. For model
+    predictions use optical_depth(alpha, L) to preserve opaque samples.
+    """
+    values = np.asarray(transmission, dtype=float)
+    valid = np.isfinite(values) & (values > 0)
+    return -np.log(values, out=np.full_like(values, np.nan), where=valid)
+
+
+def decadic_absorbance_from_depth(depth):
+    """Base-10 absorbance from natural-log intensity attenuation."""
+    return depth / np.log(10.0)
+
+
 def decadic_absorbance(alpha, L):
     """Decadic absorbance A10 = −log10(T) = αL / ln(10), dimensionless."""
-    return alpha * L / np.log(10.0)
+    return decadic_absorbance_from_depth(optical_depth(alpha, L))
 
 
 def optical_density(alpha, L):

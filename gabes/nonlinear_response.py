@@ -6,14 +6,13 @@ transverse atomic transport, buffer gas and magnetic fields are not modeled.
 """
 from copy import deepcopy
 from dataclasses import replace
-from math import erfc, pi, sqrt
+from math import erfc, sqrt
 from time import perf_counter
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
-from scipy.special import wofz
 
-from . import constants, core, magneto_multilevel, pole_doppler, species
+from . import beam, constants, core, doppler, magneto_multilevel, pole_doppler, species
 from ._arrays import readonly_float_array
 from .psr_full_obe import solve_psr_pump
 from .optical_bloch import (
@@ -42,11 +41,10 @@ def _zero_drive_maxwell_mean(atom, detuning, sigma_mhz, density, reset):
     for ground_slice, energy in zip(atom.ground_slices, atom.ground_energy_mhz):
         line_weights = np.sum(d0_sq[ground_slice, :], axis=0)
         det0 = (laser_mhz + energy - atom.excited_energy_mhz) * species.MHZ
-        if sigma_rad > 0.0:
-            z = (det0 + 1j * hwhm) / (sqrt(2.0) * sigma_rad)
-            mean_inv = (1j * sqrt(pi / 2.0) / sigma_rad) * wofz(z)
-        else:
-            mean_inv = -1.0 / (det0 + 1j * hwhm)
+        # Susceptibility uses the negative resolvent. Keep SciPy for the
+        # small absorptive tail, which is sensitive to Faddeeva roundoff.
+        mean_inv = -doppler.maxwell_resolvent_mean(
+            det0 + 1j * hwhm, 0., max(0., sigma_rad), backend="scipy")
         chi_sum += np.sum(line_weights * mean_inv / n_ground)
     prefactor = density * atom.dipole_sq / (constants.EPS_0 * constants.HBAR)
     return complex(prefactor * chi_sum)
@@ -207,7 +205,7 @@ def _maxwell_mean(isotope, line, detuning_mhz, intensity_w_m2, *, temp_c=70.,
         if not np.isfinite(frequency_hz) or frequency_hz <= 0:
             raise ValueError("laser_frequency_hz must be finite and positive")
         intensity_mw_cm2 = intensity / 10.
-        peak_field = float(np.sqrt(2 * intensity_mw_cm2 * 10 / (constants.EPS_0 * constants.C_LIGHT)))
+        peak_field = float(beam.field_amplitude(intensity_mw_cm2 * 10))
         rabi = float(np.sqrt(atom.dipole_sq) * peak_field / constants.HBAR)
         wave_number = 2 * np.pi * frequency_hz / constants.C_LIGHT
         with core.blas_single_thread():

@@ -1,17 +1,17 @@
 """The model spectra workspace. The component reads prepared samples only."""
 import hashlib
-import json
 
 import numpy as np
 import streamlit as st
 
 from gabes_ui import export as ui_export
+from gabes_ui.spectral_sweep import digest
 
 
 def comparison_context(scheme, params, schema):
     """Selection events from an older grid must not apply to a new run."""
     identity = [scheme.name, scheme.cache_version, schema, params]
-    return hashlib.sha256(json.dumps(identity, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    return digest(identity)
 
 
 def _fit_dataset(dataset, view):
@@ -49,6 +49,7 @@ def _fit_dataset(dataset, view):
 
 def _measurement_samples(comparison):
     from gabes.model_comparison import sample_values
+    from gabes.observables import optical_depth_from_transmission
 
     if not comparison:
         return None
@@ -67,6 +68,7 @@ def _measurement_samples(comparison):
         digest.update(values.tobytes())
     digest.update(bytes([absolute]))
     return dict(x=x.tolist(), y=sample_values(y), coverage=coverage.tolist(),
+                optical_depth=sample_values(optical_depth_from_transmission(y)) if absolute else None,
                 absolute=absolute, revision=digest.hexdigest())
 
 
@@ -98,9 +100,7 @@ def comparison_plot_payloads(dataset, measurement=None):
                 },
             })
         if measurement and (key == "transmission" or measurement["absolute"]):
-            values = measurement["y"]
-            if key == "optical_depth":
-                values = [-float(np.log(t)) if t is not None and t > 0 else None for t in values]
+            values = measurement["optical_depth"] if key == "optical_depth" else measurement["y"]
             signal = title if measurement["absolute"] else "Relative signal"
             traces.append({
                 "axis_index": axis_index, "curve_index": len(traces),

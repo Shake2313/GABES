@@ -1,7 +1,7 @@
 """Regime widgets preserve canonical parameters when schemes are unmounted."""
-from streamlit.proto.WidgetStates_pb2 import WidgetState, WidgetStates
 from streamlit.testing.v1 import AppTest
-from streamlit.testing.v1.element_tree import get_widget_state
+
+from _streamlit_widgets import run_segmented as _run
 
 
 _APP = """
@@ -28,26 +28,6 @@ if st.session_state.get("use_legacy", False):
 else:
     render_regime_selector(name, spec, scheme)
 """
-
-
-_UNCHANGED = object()
-
-
-def _run(app, selection=_UNCHANGED):
-    """Serialize native segmented controls that AppTest treats as feedback widgets."""
-    states = WidgetStates()
-    for node in app._tree:
-        if node.type == "button_group":
-            state = WidgetState(id=node.id)
-            value = node.value if selection is _UNCHANGED else selection
-            values = [] if value is None else [value]
-            labels = [option.content for option in node.options]
-            state.int_array_value.data[:] = [labels.index(value) for value in values]
-        else:
-            state = get_widget_state(node)
-        if state is not None:
-            states.widgets.append(state)
-    return app._run(states)
 
 
 def test_regime_roundtrip_keeps_selected_mode_and_custom_parameters():

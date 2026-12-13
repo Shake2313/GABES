@@ -242,3 +242,57 @@ def test_other_schemes_resolve_one_native_condition_without_changing_arrays(name
         x,transmission,_=scheme._transmission(raws[0]["chi_bar_uncomp"],raws[0],condition)
         np.testing.assert_array_equal(payload["series"]["x"],x)
         np.testing.assert_array_equal(payload["series"]["observables"]["transmission"],transmission)
+
+
+def test_ambiguous_comparison_rows_are_rejected_before_lookup():
+    data = sample_data()
+    data["series"][1]["id"] = data["series"][0]["id"]
+    for operation in (comparison_plots, lambda d: extract_row(d, 0),
+                      lambda d: workspace_selection(d, None, "run")):
+        with pytest.raises(ValueError, match="IDs must be unique"):
+            operation(data)
+    scheme = SimpleNamespace(name="test", cache_version="v1")
+    params = dict(power=2.)
+    cancelled = Event()
+    entry = dict(identity=workspace_key(scheme, params, "power", "v1"), dataset=data,
+                 runner=SimpleNamespace(cancel=cancelled.set))
+    assert reusable_dataset(entry, scheme, params, "v1") is None
+    assert cancelled.is_set()
+
+
+def test_input_type_shared_by_numeric_editors_and_scan_rounding():
+    from gabes_ui.conditions import _field_value
+    from gabes_ui.defaults_store import _parameter_value, DefaultValidationError
+    from gabes_ui.parameters import integer_input
+
+    whole = ParamSpec("n", "N", "Test", 2, 0, 4, 1)
+    fractional = ParamSpec("n", "N", "Test", 2, 0, 4, .5)
+    checkbox = ParamSpec("flag", "Flag", "Test", True, control="checkbox")
+    assert integer_input(whole)
+    assert not integer_input(fractional) and not integer_input(checkbox)
+    with pytest.raises(ValueError, match="whole number"):
+        _field_value(whole, "1.5")
+    with pytest.raises(DefaultValidationError, match="whole number"):
+        _parameter_value(whole, 1.5)
+    assert _field_value(fractional, "1.5") == _parameter_value(fractional, 1.5) == 1.5
+    assert scan_values(0., 3., 3, 2, whole) == [0, 2, 3]
+    assert scan_values(0., 3., 3, 2, fractional) == [0., 1.5, 2, 3.]
+
+
+def test_solve_and_context_cache_keys_preserve_input_scope_and_serialization():
+    import hashlib
+    import json
+    from gabes_ui.model_compare_section import comparison_context
+    from gabes_ui.parameters import solve_items
+    from gabes_ui.spectral_sweep import digest
+
+    scheme = SimpleNamespace(name="test", cache_version="v1",
+                             solve_param_keys=lambda p: ["z", p["mode"]])
+    params = dict(mode="a", z=3, a=1, b=2)
+    assert solve_items(scheme, params) == (("a", 1), ("z", 3))
+    assert solve_items(scheme, {**params, "mode": "b"}) == (("b", 2), ("z", 3))
+    payload = ["test", "v1", "schema", params]
+    expected = hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    assert comparison_context(scheme, params, "schema") == digest(payload) == expected
+    with pytest.raises(ValueError):
+        digest({"invalid": float("nan")})

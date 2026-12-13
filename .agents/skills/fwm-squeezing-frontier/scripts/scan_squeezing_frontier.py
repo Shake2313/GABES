@@ -90,6 +90,9 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tests"))
 
 from gabes.schemes import fwm                         # noqa: E402
+from gabes_lab.pipelines.squeezing._selection import (  # noqa: E402
+    GAP_MAX, GAP_MIN, near_edge, select_detuning,
+)
 from gabes.core import blas_single_thread             # noqa: E402
 from gabes import observables                         # noqa: E402
 from gabes_lab.blocks.figures import save_figure      # noqa: E402
@@ -142,8 +145,6 @@ def load_reference():
 # 0.5); a wide (Δ,T) exploratory grid does hit points with gap ≈0 or ≫1 (e.g.
 # -0.04, 0.01, 40 observed off the reference regime). [GAP_MIN, GAP_MAX] keeps
 # essentially all validated-regime points while excluding those artifacts.
-GAP_MIN = 0.5
-GAP_MAX = 1.5
 
 
 def best_squeezing(D_GHz, T_K, ref, window, coarse, vstep, vcut, branch, fid_kw,
@@ -185,17 +186,17 @@ def best_squeezing(D_GHz, T_K, ref, window, coarse, vstep, vcut, branch, fid_kw,
         else:
             rejected = status == "UPSTREAM_REJECTED"
             diagnostic = spec["legacy_gain_diagnostic"]["unmasked_noise_dB"]
-    gap = Gs - Gc
-    valid = np.isfinite(S) & (gap >= GAP_MIN) & (gap <= GAP_MAX) & ~rejected
-    gap_bad = not bool(valid.any())
+    selection = select_detuning(S, Gs, Gc, rejected=rejected)
+    gap = selection.gap
+    i = selection.minimum()
+    gap_bad = i is None
     finite_diagnostic = np.isfinite(diagnostic)
-    if not gap_bad:
-        i = int(np.argmin(np.where(valid, S, np.inf)))
-    elif finite_diagnostic.any():
-        i = int(np.argmin(np.where(finite_diagnostic, diagnostic, np.inf)))
-    else:
-        # Record a coordinate without assigning an optimum to an unavailable scan.
-        i = int(np.argmin(np.abs(spec["probe_axis_GHz"] - center)))
+    if gap_bad:
+        if finite_diagnostic.any():
+            i = int(np.argmin(np.where(finite_diagnostic, diagnostic, np.inf)))
+        else:
+            # Keep a coordinate even when no value is available.
+            i = int(np.argmin(np.abs(spec["probe_axis_GHz"] - center)))
     n = Gs.size
     od_conj_arr = hn.get("od_conj_arr")
     od_conj_i = float(od_conj_arr[i]) if od_conj_arr is not None else 0.0
@@ -206,7 +207,7 @@ def best_squeezing(D_GHz, T_K, ref, window, coarse, vstep, vcut, branch, fid_kw,
                   od_conj=od_conj_i, od_probe=od_probe_i,
                   pump_scatter=float(scatter),
                   delta_mhz=float((spec["probe_axis_GHz"][i] - center) * 1e3),
-                  at_edge=bool(i <= 1 or i >= n - 2), gap_bad=gap_bad)
+                  at_edge=near_edge(i, n), gap_bad=gap_bad)
     if not historical_replay:
         result["gain_noise_db"] = float(S[i])
         if status is None:

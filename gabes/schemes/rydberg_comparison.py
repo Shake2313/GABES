@@ -2,9 +2,7 @@
 import numpy as np
 
 from .. import __version__, rydberg_opacity as opacity
-from ..model_comparison import condition_views, sample_values
-
-SCHEMA = "gabes-spectral-comparison-v1"
+from ..model_comparison import SPECTRAL_SCHEMA as SCHEMA, condition_views, sample_values
 _KEYS = {"Probe power":"probe_power_uw", "Coupling power":"coupling_power_mw",
          "RF Rabi":"lo_rabi_mhz", "RF detuning":"mw_detuning_mhz",
          "IF frequency":"if_khz", "Residual width":"residual_zeeman_mhz"}

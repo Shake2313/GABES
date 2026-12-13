@@ -34,6 +34,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-14 · ⟦AI⟧ Spectral rows use exact numeric IDs and share cache and input rules. OD measurement shares measured depths, retaining pump-off and hyperfine selection. Magneto keeps the secondary rotation sample in status details and counts only the declared heroes.
 - 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.
 - 2026-12-09 · Rydberg distinguishes EIT peaks from bare resonance and flags finite-IF scan-edge results.
 - 2026-12-09 · ⟦AI⟧ Retired the fixed-transit choice from OD fitting and added a notice when saved controls migrate.
@@ -44,7 +45,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-08 · PSR propagated RF defaults to Maxwell thermal (D24).
 - 2026-12-01 · Design hub moved into this skill; `docs/ui_redesign/` and
   `docs/SABES/` archived (D23).
-- 2026-12-01 · D22 stages 3b, 3c, 4 (`12430d5`, `ce244b3`, `e09cfce`): R3
-  readout weight, R4 input tails, Rydberg R5 reference group, audit receipt.
-- 2026-12-01 · D22 stage 3a (`8f4a602`, `2e59d29`): shared format, readout and
-  spectral_compare; grid-coordinate precision.

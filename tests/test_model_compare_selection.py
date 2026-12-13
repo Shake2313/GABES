@@ -1,5 +1,11 @@
 """Saved comparison cursors cannot leak across datasets or point to a different group."""
+import json
+import shutil
+import subprocess
+
 import pytest
+
+from gabes_ui.component_runtime import spectrum_component_js
 
 from gabes_ui.model_compare_plot import comparison_selection
 
@@ -135,3 +141,26 @@ def test_native_group_command_wins_over_pending_gesture_and_free_drag_clears_gro
     free = plot.render_model_compare(comparison, key="plot", context="run", show_groups=False)
     assert session["plot-group-control"] is None and free["group_id"] is None
     assert free["window_mhz"] == [-.5, 1.5] and free["x_mhz"] == 1.
+
+
+@pytest.mark.parametrize("power", [0., .5])
+def test_chosen_line_survives_client_snapshot_and_server_export(comparison, power, tmp_path):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is needed for the comparison renderer")
+    comparison["default_power_mw"] = power
+    far = dict(kind="transition", label="A", x_mhz=-1.8)
+    near = dict(kind="transition", label="B", x_mhz=-.75)
+    comparison["groups"][0]["markers"] = [far, near]
+    state = dict(group_id="left", sample_index=1, reference=dict(far, group_id="left"),
+                 detuning_mhz=999, context="same")
+    module = tmp_path / "selection.mjs"
+    module.write_text(spectrum_component_js("model_compare.js")
+                      + f"\nconsole.log(JSON.stringify(selectionSnapshot({json.dumps(state)}, "
+                        f"{json.dumps(comparison['x'])})));", encoding="utf-8")
+    saved = json.loads(subprocess.check_output([node, str(module)]))
+    assert saved["reference"] == state["reference"]
+    assert saved["detuning_mhz"] == .8
+    exported = comparison_selection(comparison, saved, "same")
+    assert exported["reference"] == saved["reference"]
+    assert exported["detuning_mhz"] == saved["detuning_mhz"]

@@ -15,7 +15,7 @@ from scipy import sparse
 from scipy.linalg import expm
 from scipy.sparse.linalg import splu
 
-from . import constants, core, magneto_multilevel, species, zeeman
+from . import beam, constants, core, magneto_multilevel, species, zeeman
 from .psr_conventions import atom_frame_detuning_mhz, circular_to_jones, jones_to_circular, stokes_rates
 from .quantum.reservoirs import CollapseChannel, ExplicitReservoirs, thermal_reset_channels
 
@@ -148,6 +148,25 @@ def _build_pi_mirror_basis(atom):
     return dm0, u_even, ms
 
 
+def _emission_and_thermal(atom, isotope, line):
+    """Signed emission jumps and ground populations shared by both bases."""
+    n_ground = len(atom.ground)
+    n_levels = n_ground + len(atom.excited)
+    channels = []
+    for ground_slice in atom.ground_slices:
+        ground_f = atom.ground[ground_slice.start][0]
+        for q in (-1, 0, 1):
+            jump = np.zeros((n_levels, n_levels), complex)
+            jump[ground_slice, n_ground:] = np.sqrt(atom.gamma) * atom.dipoles[q][ground_slice]
+            channels.append(CollapseChannel(
+                f"emission:F={ground_f}:q={q}", jump, "spontaneous_emission",
+                f"{isotope} {line} signed dipoles and natural width from species.level_structure",
+            ))
+    thermal_populations = np.zeros(n_levels)
+    thermal_populations[:n_ground] = 1.0 / n_ground
+    return channels, thermal_populations
+
+
 @lru_cache(maxsize=4)
 def _pi_mirror_model(isotope, line):
     """Precompute static reduced M-even pi-frame operators once per (isotope, line)."""
@@ -165,18 +184,7 @@ def _pi_mirror_model(isotope, line):
         return arr
 
     # Spontaneous emission and unit thermal reset superoperators
-    channels = []
-    for ground_slice in atom.ground_slices:
-        ground_f = atom.ground[ground_slice.start][0]
-        for q in (-1, 0, 1):
-            jump = np.zeros((n, n), complex)
-            jump[ground_slice, ng:] = np.sqrt(atom.gamma) * atom.dipoles[q][ground_slice]
-            channels.append(CollapseChannel(
-                f"emission:F={ground_f}:q={q}", jump, "spontaneous_emission",
-                f"{isotope} {line} signed dipoles and natural width from species.level_structure",
-            ))
-    thermal_populations = np.zeros(n)
-    thermal_populations[:ng] = 1.0 / ng
+    channels, thermal_populations = _emission_and_thermal(atom, isotope, line)
     l_emiss = project_real(ExplicitReservoirs(n, tuple(channels)).dissipator())
     l_reset_unit = project_real(core.thermal_reset_superoperator(1.0, thermal_populations))
 
@@ -235,25 +243,8 @@ def _solve_pi_mirror_state(model, l_even, reset):
 
 
 def _reduced_state_diagnostics(l_even, x_even, rho_pi, reset_rate):
-    """Exact unitary-invariant steady-state physicality diagnostics in the M-even basis."""
-    residual = float(np.linalg.norm(l_even @ x_even))
-    scale = max(float(np.linalg.norm(np.abs(l_even) @ np.abs(x_even))),
-                reset_rate * float(np.linalg.norm(x_even)))
-    diagnostics = {
-        "trace_error": float(abs(np.trace(rho_pi) - 1)),
-        "hermiticity_error": float(np.linalg.norm(rho_pi - rho_pi.conj().T)),
-        "min_eigenvalue": float(np.linalg.eigvalsh((rho_pi + rho_pi.conj().T) / 2)[0]),
-        "steady_state_residual_s_inverse": residual,
-        "steady_state_relative_residual": residual / scale,
-    }
-    if (not all(np.isfinite(list(diagnostics.values())))
-            or diagnostics["trace_error"] > 1e-9
-            or diagnostics["hermiticity_error"] > 1e-9
-            or diagnostics["min_eigenvalue"] < -1e-9
-            or diagnostics["steady_state_relative_residual"] > 1e-9):
-        raise np.linalg.LinAlgError(f"Optical full-OBE steady-state check failed: {diagnostics}")
-    diagnostics["solver_status"] = "physical steady state"
-    return diagnostics
+    """Use reduced coordinates for the residual and full rho for physicality."""
+    return _state_diagnostics(l_even, rho_pi, reset_rate, vector=x_even)
 
 
 @lru_cache(maxsize=8)
@@ -262,19 +253,8 @@ def _prepared_reservoirs(isotope, line, ground_relaxation_hz, legacy=False):
     atom = magneto_multilevel.build_multilevel_atom(isotope, line)
     n_ground = len(atom.ground)
     n_levels = n_ground + len(atom.excited)
-    channels = []
-    for ground_slice in atom.ground_slices:
-        ground_f = atom.ground[ground_slice.start][0]
-        for q in (-1, 0, 1):
-            jump = np.zeros((n_levels, n_levels), complex)
-            jump[ground_slice, n_ground:] = np.sqrt(atom.gamma) * atom.dipoles[q][ground_slice]
-            channels.append(CollapseChannel(
-                f"emission:F={ground_f}:q={q}", jump, "spontaneous_emission",
-                f"{isotope} {line} signed dipoles and natural width from species.level_structure",
-            ))
+    channels, thermal_populations = _emission_and_thermal(atom, isotope, line)
     emission_channels = tuple(channels)
-    thermal_populations = np.zeros(n_levels)
-    thermal_populations[:n_ground] = 1.0 / n_ground
     channels.extend(thermal_reset_channels(
         ground_relaxation_hz, thermal_populations, name="reset",
         source=("Isotropic transit replacement into the "
@@ -350,8 +330,9 @@ def _sparse_stationary_state(generator, n):
     return vector.reshape(n, n)
 
 
-def _state_diagnostics(generator, rho, reset_rate):
-    vector = rho.ravel()
+def _state_diagnostics(generator, rho, reset_rate, *, vector=None):
+    if vector is None:
+        vector = rho.ravel()
     residual = float(np.linalg.norm(generator @ vector))
     # Scale by terms actually present in L rho. In particular, a large bare
     # hyperfine splitting acting on a zero coherence cannot mask a bad solve.
@@ -446,7 +427,7 @@ def solve_optical_pump(isotope, line, detuning_mhz, *, intensity_mw_cm2=0.1, jon
         detuning, velocity_m_s=velocity, optical_frequency_hz=optical_frequency)
     laser_mhz = centroid + effective_detuning
     # E is the peak field. 1 mW/cm² = 10 W/m², Omega = d0 E / hbar.
-    peak_field = np.sqrt(2 * intensity * 10 / (constants.EPS_0 * constants.C_LIGHT))
+    peak_field = beam.field_amplitude(intensity * 10)
     rabi = np.sqrt(atom.dipole_sq) * peak_field / constants.HBAR
     excitation = sum(circular[q] * atom.dipoles[q].T for q in (-1, 1))
     hamiltonian = _hamiltonian(atom, laser_mhz, rabi, excitation)

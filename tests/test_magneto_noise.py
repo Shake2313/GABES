@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from gabes import constants, observables, schemes
-from gabes.magneto_noise import magnetic_sensitivity, shot_noise_reference
+from gabes.magneto_noise import magnetic_sensitivities, magnetic_sensitivity, shot_noise_reference
 from gabes.schemes.magneto import SIGNAL_NMOR, SIGNAL_TRANSMISSION, SinglePairMagnetoReference
 from gabes_ui.export import build_export_payload, collect_view_plot_payloads
 from gabes_ui.readout import partition_readout, strip_html
@@ -466,3 +466,50 @@ def test_rotation_overlay_is_withheld_for_elliptical_or_circular_input(magneto_r
                        for line in view["figure"].axes[0].lines)
     finally:
         plt.close(view["figure"])
+
+
+def test_two_magnetic_channels_share_flux_but_keep_their_own_response():
+    from gabes import detection
+
+    with patch.object(detection, "photon_flux", wraps=detection.photon_flux) as flux:
+        rotation, trans = magnetic_sensitivities(
+            [.25, .5], 2e5, [-1e5, 1e5], frequency_hz=3.7e14, intensity_mw_cm2=1.,
+            bandwidth_hz=10., signal_rms_t=1e-15, linear_input=False)
+    assert flux.call_count == 1
+    assert rotation["rotation_status"] == ["unsupported polarization"] * 2
+    assert trans["valid"] == [True, True]
+    assert trans["detected_photon_flux_per_s"] == rotation["detected_photon_flux_per_s"]
+    incident = .8 * trans["incident_power_w"] / constants.PLANCK / 3.7e14
+    expected = np.sqrt(2 * np.array([.25, .5]) / incident) / 1e5
+    np.testing.assert_allclose(trans["field_asd_t_per_sqrt_hz"], expected, atol=0, rtol=1e-14)
+    np.testing.assert_allclose(trans["field_rms_t"], expected * np.sqrt(10.), atol=0, rtol=1e-14)
+    np.testing.assert_allclose(trans["signal_to_noise_ratio"], 1e-15 / (expected * np.sqrt(10.)))
+
+
+def test_both_magnetic_channels_mark_nonfinite_and_overflowing_slopes_unavailable():
+    slopes = [np.nan, np.inf, 1e-320, 0., 1.]
+    with np.errstate(all="raise"):
+        channels = magnetic_sensitivities(
+            .5, slopes, slopes, frequency_hz=3.7e14, intensity_mw_cm2=1.,
+            bandwidth_hz=10., signal_rms_t=1e-15, slope_valid=[True] * 4 + [False])
+    for channel, invalid in zip(channels, ("slope not validated", "magnetic response not validated")):
+        assert channel["status"] == [
+            "nonfinite magnetic slope", "nonfinite magnetic slope",
+            "field ASD outside floating-point range",
+            "zero magnetic slope; unbounded field noise", invalid]
+        assert channel["valid"] == channel["snr_valid"] == [False] * 5
+        for key in ("field_asd_t_per_sqrt_hz", "field_rms_t", "signal_to_noise_ratio"):
+            assert channel[key] == [None] * 5
+        json.dumps(channel, allow_nan=False)
+
+
+def test_both_channels_keep_asd_when_only_rms_or_snr_overflows():
+    for channel in magnetic_sensitivities(
+            .5, [1e-300, 1e200], [1e-300, 1e200], frequency_hz=3.7e14,
+            intensity_mw_cm2=1., bandwidth_hz=1e100, signal_rms_t=1e200):
+        assert channel["valid"] == [True, True]
+        assert channel["snr_valid"] == [False, False]
+        assert channel["snr_status"] == [
+            "field RMS outside floating-point range", "SNR outside floating-point range"]
+        assert channel["field_rms_t"][0] is None and channel["field_rms_t"][1] > 0
+        assert channel["signal_to_noise_ratio"] == [None, None]

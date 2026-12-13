@@ -154,3 +154,18 @@ def test_same_state_pump_index_matches_explicit_rotating_cross_phase(case, atomi
     solution = solve_ivp(rhs, (0., length), initial, method="DOP853", rtol=1e-11, atol=1e-12)
     actual = np.diag([np.exp(.5j*theta*length), np.exp(-.5j*theta*length)])@expm(effective*length)@initial
     np.testing.assert_allclose(actual, solution.y[:, -1], rtol=1e-9, atol=1e-10)
+
+
+def test_residual_prefers_combined_then_original_context_then_raw_penalties():
+    raw = dict(line_strength=99., mode_overlap_penalty=.7, polarization_penalty=.63,
+               zeeman_participation_penalty=.23,
+               stark_recompute_context=dict(line_strength=.17, mode_overlap_penalty=.13))
+    expected = .17 * .13 * .63 * .23
+    assert model._line_strength_residual(raw) == expected
+    assert model._line_strength_residual(dict(raw, combined_line_strength_residual=0.)) == 0.
+    assert model._line_strength_residual(dict(raw, combined_line_strength_residual=.3)) == .3
+    assert model._line_strength_residual({"line_strength": 99.}) == fwm.SEEDED_REFERENCE_RESIDUAL
+    offline = model.context_from_params(dict(
+        line_strength=.17, mode_overlap_penalty=.13, polarization_penalty=.63,
+        zeeman_participation_penalty=.23))
+    assert offline["combined_line_strength_residual"] == expected

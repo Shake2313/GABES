@@ -37,9 +37,8 @@ export default function mount({parentElement, data:d}) {
   q('.mc-legend i').style.borderColor = d.theoryColor;
   q('.mc-legend .off').style.borderColor = d.measuredColor;
   const mx = d.measuredX, my = d.measuredY;
-  const depth = d.depth || d.transmission.map(opticalDepth);
-  const measuredDepth = d.absolute ? my.map(opticalDepth) : null;
-  const native = {sampleX:mx, sampleY:my, coverage:d.coverage};
+  const {depth, measuredDepth} = d;
+  const native = {sampleX:mx, sampleY:my, sampleDepth:measuredDepth, coverage:d.coverage};
   function pick(value) {
     state.index = nearestSample(x, value);
     const picked = x[state.index], [lo, hi] = state.detail;
@@ -62,7 +61,7 @@ export default function mount({parentElement, data:d}) {
       nEff:d.nEff, transmission:d.transmission[state.index]});
     const measured = nearest.x === null ? 'No measured point at this frequency'
       : format(nearest.x,8)+' GHz · '+(d.absolute
-        ? 'T '+format(100*nearest.y,6)+'% · OD '+format(opticalDepth(nearest.y),6)
+        ? 'T '+format(100*nearest.y,6)+'% · OD '+format(nearest.depth,6)
         : 'Relative signal '+format(nearest.y,6));
     q('output').textContent = measured;
     function panel(selector,title,limits,isDepth,overview) {
@@ -72,9 +71,8 @@ export default function mount({parentElement, data:d}) {
       host.replaceChildren();
       const theory={label:'Theory',color:d.theoryColor,y:isDepth?depth:d.transmission};
       const curves=[theory], samplesY=isDepth?measuredDepth:my;
-      if(samplesY) curves.push({...measurementPath(mx,my,d.coverage,limits,host.clientWidth || 500),
+      if(samplesY) curves.push({...measurementPath(mx,samplesY,d.coverage,limits,host.clientWidth || 500),
         label:'Measurement',color:d.measuredColor,dash:'5 3',sampleX:mx,sampleY:samplesY,coverage:d.coverage});
-      if(isDepth && samplesY) curves[1].y=curves[1].y.map(opticalDepth);
       spectrum(host,{title,description:title+' versus frequency',grid:x,series:curves,
         xlim:limits,ylim:plotLimits(curves,x,limits,isDepth?0:1),yLabel:isDepth?'Optical depth':d.absolute?'Transmission':'Transmission / relative signal',
         yUnit:'1',unit:'GHz',divisor:1,compact:!overview,band:overview?state.detail:null,index:state.index});

@@ -89,11 +89,13 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
 from gabes_lab.blocks.runner import start_run  # noqa: E402
 
 from gabes import beam, constants, hyperfine, observables           # noqa: E402
+from gabes_lab.pipelines.squeezing._selection import (  # noqa: E402
+    GAP_MAX, GAP_MIN, gap_in_range, near_edge, select_detuning,
+)
 from gabes.core import blas_single_thread                           # noqa: E402
 from gabes.schemes import fwm                                       # noqa: E402
 
 ETA = 0.8694                        # v6 readout efficiency
-GAP_MIN, GAP_MAX = 0.5, 1.5         # v6 / frontier-skill twin-beam validity gate
 DELTA_STEP_MHZ = 5.0                # v6: the 17.5 MHz frontier grid is an artifact
 LS = 0.74
 
@@ -232,16 +234,16 @@ def readout(s, fixed_delta_mhz=None):
     if diagnostic is None:  # compatibility with archived raw spectra
         diagnostic = s["S_dB"]
     S = np.asarray(diagnostic, dtype=float)
-    gap = Gs - Gc
-    ok = np.isfinite(S) & (gap >= GAP_MIN) & (gap <= GAP_MAX)
+    selection = select_detuning(S, Gs, Gc)
+    gap, ok = selection.gap, selection.valid
     out = {}
-    if ok.any():
-        i = int(np.nanargmin(np.where(ok, S, np.inf)))
+    i = selection.minimum()
+    if i is not None:
         j = int(np.nanargmax(np.where(ok, Gs, -np.inf)))
         out.update(xi_best=float(S[i]), delta_best=float(d[i]),
                    G_best=float(Gs[i]), gap_best=float(gap[i]),
                    G_max_gated=float(Gs[j]),
-                   best_at_edge=bool(i <= 1 or i >= d.size - 2))
+                   best_at_edge=near_edge(i, d.size))
     else:
         out.update(xi_best=None, delta_best=None, G_best=None, gap_best=None,
                    G_max_gated=None, best_at_edge=None)
@@ -250,11 +252,11 @@ def readout(s, fixed_delta_mhz=None):
         k = int(np.argmin(np.abs(d - fixed_delta_mhz)))
         out.update(xi_fixed=float(S[k]), G_fixed=float(Gs[k]),
                    gap_fixed=float(gap[k]), delta_fixed=float(d[k]),
-                   gap_fixed_ok=bool(GAP_MIN <= gap[k] <= GAP_MAX))
+                   gap_fixed_ok=bool(gap_in_range(gap[k])))
     # peak of the ungated classical gain resonance (where delta* lives)
     p = int(np.nanargmax(Gs))
     out.update(delta_peak=float(d[p]), G_peak=float(Gs[p]),
-               peak_at_edge=bool(p <= 1 or p >= d.size - 2))
+               peak_at_edge=near_edge(p, d.size))
     return promote_gain_referred_schema(out)
 
 

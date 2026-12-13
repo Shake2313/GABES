@@ -237,3 +237,60 @@ def test_invalid_context_or_absent_snapshot_is_reported(raw, fixed_profile):
         correction.correct_drift(raw["propagation_snapshot"]["drift_per_m"], raw["delta_k_z"], 0., 1.)
     with pytest.raises(ValueError, match="representable"):
         correction.propagate(np.full((1, 2, 2), 1e200+0j), 1., np.ones(8), .3, 8e-6)
+
+
+@pytest.mark.parametrize("branch", [-1, 1])
+def test_one_maxwell_drift_per_floquet_order_without_segment_mutation(monkeypatch, branch):
+    matrices = []
+    build = observables._gain_matrix_from_chi
+
+    def tracked(*args, **kwargs):
+        matrix = build(*args, **kwargs)
+        matrices.append((matrix, matrix.copy()))
+        return matrix
+
+    monkeypatch.setattr(observables, "_gain_matrix_from_chi", tracked)
+    center = fwm.branch_center_GHz(.9, branch)
+    raw = fwm.compute_spectrum(
+        .9, branch=branch, coarse_points=5, fine_points=0, scan_min=center-.005,
+        scan_max=center+.005, velocity_step=200., velocity_cutoff=.1,
+        enforce_floquet_convergence=True)
+    assert len(matrices) == 2  # high order and the independent lower-order check
+    np.testing.assert_array_equal(raw["propagation_snapshot"]["drift_per_m"], matrices[0][1])
+    for final, initial in matrices:
+        np.testing.assert_array_equal(final, initial)
+
+
+@pytest.mark.parametrize("seed", [1e-5, 0.])
+def test_depletion_units_transfer_and_remaining_pump(seed):
+    from gabes import kernels
+
+    drift = _atomic_drifts()
+    profile = np.linspace(.5, 1., 11)
+    pump, length, area = 1.5e-4, .0125, 1.8
+    gs, gc, transfer, remaining = kernels.depleted_transfer_from_drift(
+        drift, length, profile, pump, seed, conjugate_power_ratio=area)
+    np.testing.assert_allclose(gs, abs(transfer[:, 0, 0])**2, rtol=1e-13)
+    np.testing.assert_allclose(gc, abs(transfer[:, 1, 0])**2, rtol=1e-13)
+    expected = np.maximum(pump - np.maximum(gs - 1., 0.) * seed - gc * area * seed, 0.)
+    np.testing.assert_allclose(remaining, expected, atol=1e-18, rtol=1e-13)
+    actual_s, actual_c, clipped = correction.propagate(drift, length, profile, pump, seed, area)
+    np.testing.assert_allclose(actual_s, gs, rtol=3e-13)
+    np.testing.assert_allclose(actual_c, gc * area, rtol=3e-13)
+    assert not np.any(clipped)
+
+
+def test_zero_pump_preserves_initial_field_floor_only_in_absolute_power_adapter():
+    from gabes import kernels
+
+    drift = np.array([[[0., 1.], [1., 0.]]], complex)
+    profile = np.ones(2)
+    gs, gc, _, remaining = kernels.depleted_transfer_from_drift(
+        drift, 1., profile, 0., 1e-6, conjugate_power_ratio=1.)
+    np.testing.assert_allclose(gs, [np.cosh(.5)**2])
+    np.testing.assert_allclose(gc, [np.sinh(.5)**2])
+    np.testing.assert_array_equal(remaining, [0.])
+    gs, gc, clipped = correction.propagate(drift, 1., profile, 0., 1e-6)
+    np.testing.assert_array_equal(gs, [1.])
+    np.testing.assert_array_equal(gc, [0.])
+    assert not np.any(clipped)

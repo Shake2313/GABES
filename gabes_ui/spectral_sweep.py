@@ -12,7 +12,10 @@ import math
 from threading import RLock
 from time import monotonic
 
-from gabes.model_comparison import comparison_values
+from gabes.model_comparison import SPECTRAL_SCHEMA, comparison_values, index_series
+from gabes_ui.parameters import integer_input
+
+SCAN_COUNT_RANGE = (2, 41)
 
 _EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gabes-spectrum")
 
@@ -42,6 +45,13 @@ def reusable_dataset(entry, scheme, params, readout_version):
         entry["runner"].cancel()
         return None
     if any(row_value(row) == params[key] for row in data["series"]):
+        # A live session can retain a pre-upgrade grid with rounded, duplicate
+        # IDs. Rebuild the grid while preserving the exact selected condition.
+        try:
+            index_series(data["series"])
+        except ValueError:
+            entry["runner"].cancel()
+            return None
         return data
     entry["runner"].cancel()
     return None
@@ -65,6 +75,7 @@ def cancel_inactive_sweeps(session, active_scheme):
 
 def extract_row(dataset, index):
     """Preserve native coordinates, gaps, scope and native summary coordinates."""
+    index_series(dataset["series"])
     source = dataset["series"][index]
     row = deepcopy(source)
     parameter = row.get("parameter", {})
@@ -100,7 +111,7 @@ def resolve_row(scheme, params, key, value, resolve_raw):
     with comparison_values(key, [value]):
         data = scheme.model_comparison(condition, resolve_raw=resolve_raw,
                                        current_raw=raw, current_view=view)
-    if data.get("schema") != "gabes-spectral-comparison-v1":
+    if data.get("schema") != SPECTRAL_SCHEMA:
         raise ValueError("This comparison does not expose native spectral rows.")
     matches = [i for i, row in enumerate(data["series"])
                if row.get("parameter", {}).get("key") == key and row_value(row) == value]
@@ -117,15 +128,16 @@ def scan_values(low, high, count, current, spec):
     if any(isinstance(x, bool) or not isinstance(x, (int, float)) or
            not math.isfinite(x) for x in numbers):
         raise ValueError("Enter finite scan limits and a whole sample count.")
-    if int(count) != count or not 2 <= count <= 41:
-        raise ValueError("Choose 2–41 uniform condition samples.")
+    minimum, maximum = SCAN_COUNT_RANGE
+    if int(count) != count or not minimum <= count <= maximum:
+        raise ValueError(f"Choose {minimum}–{maximum} uniform condition samples.")
     if low >= high:
         raise ValueError("The upper scan limit must exceed the lower limit.")
     if ((spec.vmin is not None and low < spec.vmin) or
             (spec.vmax is not None and high > spec.vmax)):
         raise ValueError("Keep the condition scan inside the parameter's supported range.")
     values = [low + (high-low)*i/(int(count)-1) for i in range(int(count))]
-    if isinstance(spec.default, int) and not isinstance(spec.default, bool):
+    if integer_input(spec):
         values = [int(round(v)) for v in values]
     values += [current]
     return sorted(set(values))

@@ -6,6 +6,7 @@ import re
 import numpy as np
 
 from .. import __version__
+from ..lineshape import MIN_SUBDOPPLER_SAMPLES_PER_FWHM
 from ..model_comparison import SCHEMA, condition_samples, condition_views, same_grid, sample_values
 from .sas import (
     EXACT_WEAK_PROBE, GEOMETRY_MODELS, LEGACY_WEAK_PROBE, OD_MODEL_KEY, OD_TRANSIT_KEY,
@@ -16,6 +17,16 @@ from .sas import (
 # The solver emits one marker per allowed transition as "<isotope> <Fg>→<Fe>′".
 # A generic manifold has model detunings but no named isotope/hyperfine groups.
 _TRANSITION = re.compile(r"(?P<isotope>.+?) (?P<ground>\d+(?:\.\d+)?)→(?P<excited>\d+(?:\.\d+)?)′")
+
+
+def comparison_controls(power_mw):
+    """Shared browser and export policy for the active OD/SAS curve."""
+    driven = _pump_is_driven(power_mw)
+    return {
+        "driven": driven,
+        "reference_kinds": ["transition", "crossover_candidate"] if driven else ["transition"],
+        "minimum_samples_per_fwhm": MIN_SUBDOPPLER_SAMPLES_PER_FWHM,
+    }
 
 
 def _transition_groups(raw, frequency_mhz):

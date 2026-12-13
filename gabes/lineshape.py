@@ -51,7 +51,7 @@ class SubdopplerFeature:
         return self.status == "resolved"
 
 
-def level_crossing(x, y, start, step, level, sign=1.0):
+def level_crossing(x, y, start, step, level, sign=1.0, *, strict_exit=False):
     """Interpolated abscissa where a sampled feature first falls to `level`.
 
     Walks from index `start`, inside the feature, by `step` (+1 or -1). A
@@ -60,11 +60,20 @@ def level_crossing(x, y, start, step, level, sign=1.0):
     linearly from the last inside sample to the first outside one. Returns
     ``(crossing, index of that outside sample)``, or ``(nan, None)`` when the
     walk leaves the scan first.
+
+    With strict_exit=True a plateau at the threshold stays inside.
+    Search for an adjacent finite pair that strictly exits the band, skipping
+    gaps. Preserve the tolerance scan's multiply-before-divide interpolation.
     """
     i = start
     while 0 <= i + step < len(y):
         j = i + step
-        if not sign * (y[j] - level) > 0.0:
+        if strict_exit:
+            a, b = y[i], y[j]
+            if (np.isfinite(a) and np.isfinite(b)
+                    and sign * a >= sign * level > sign * b):
+                return x[i] + (x[j] - x[i]) * (level - a) / (b - a), j
+        elif not sign * (y[j] - level) > 0.0:
             fraction = (level - y[i]) / (y[j] - y[i])
             return float(x[i] + fraction * (x[j] - x[i])), j
         i = j

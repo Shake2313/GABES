@@ -4,6 +4,7 @@ import math
 import streamlit as st
 
 from gabes_ui.controls import current_params, param_visible, selected_atom_row, skey
+from gabes_ui.parameters import integer_input
 from gabes_ui.units import display_text, parse_entry
 
 
@@ -21,7 +22,7 @@ def _field_value(spec, draft):
         raise ValueError(f"{spec.label}: minimum {spec.vmin:g} {spec.unit}.".replace(" .", "."))
     if spec.vmax is not None and value > spec.vmax:
         raise ValueError(f"{spec.label}: maximum {spec.vmax:g} {spec.unit}.".replace(" .", "."))
-    if isinstance(spec.default, int) and not isinstance(spec.default, bool):
+    if integer_input(spec):
         if not value.is_integer():
             raise ValueError(f"{spec.label}: enter a whole number.")
         return int(value)

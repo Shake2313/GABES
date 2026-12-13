@@ -48,7 +48,8 @@ chooseOverview(state,[-4,4]);
 console.log(JSON.stringify({nav, selected:x[state.index],detail:state.detail,
   peak:curveSample(curve,x,2.8),gap:curveSample(curve,x,0),
   breakCount:reduced.y.filter(v=>v===null).length,hasDip:reduced.y.includes(0.2),
-  missingDepth:opticalDepth(0), validDepth:opticalDepth(0.2),hole}));
+  native:curveSample({...curve,sampleDepth:x.map(v=>v===2.8?1.609:null)},x,2.8),
+  missing:curveSample({...curve,sampleDepth:[null]},x,-3),hole}));
 """, encoding="utf-8")
     result = subprocess.run([node, str(module)], text=True, capture_output=True, check=True)
     data = json.loads(result.stdout)
@@ -58,6 +59,6 @@ console.log(JSON.stringify({nav, selected:x[state.index],detail:state.detail,
     assert data["peak"] == {"x": 2.8, "y": 0.2}
     assert data["gap"] == {"x": None, "y": None}
     assert data["breakCount"] == 1 and data["hasDip"]
-    assert data["missingDepth"] is None
-    assert data["validDepth"] == pytest.approx(1.6094379124341003)
+    assert data["missing"]["depth"] is None
+    assert data["native"] == {"x": 2.8, "y": .2, "depth": 1.609}
     assert data["hole"]["y"][data["hole"]["x"].index(2)] is None

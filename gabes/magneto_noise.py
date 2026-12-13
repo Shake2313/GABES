@@ -45,6 +45,29 @@ def magnetic_sensitivity(transmission, slope_rad_per_t, *, frequency_hz,
     An optional symmetric tested field interval limits SNR for a sinusoidal
     signal (peak = sqrt(2) RMS), without changing the infinitesimal field ASD.
     """
+    rotation, _ = magnetic_sensitivities(
+        transmission, slope_rad_per_t, None, frequency_hz=frequency_hz,
+        intensity_mw_cm2=intensity_mw_cm2, beam_diameter_mm=beam_diameter_mm,
+        efficiency=efficiency, bandwidth_hz=bandwidth_hz, signal_rms_t=signal_rms_t,
+        linear_input=linear_input, slope_valid=slope_valid,
+        signal_peak_limit_t=signal_peak_limit_t)
+    return rotation
+
+
+def magnetic_sensitivities(transmission, slope_rad_per_t, transmission_slope_per_t,
+                         *, frequency_hz,
+                         intensity_mw_cm2,
+                         beam_diameter_mm=DEFAULT_BEAM_DIAMETER_MM,
+                         efficiency=DEFAULT_DETECTION_EFFICIENCY,
+                         bandwidth_hz=DEFAULT_NOISE_BANDWIDTH_HZ,
+                         signal_rms_t=0.0, linear_input=True, slope_valid=True,
+                         signal_peak_limit_t=None):
+    """Return rotation and normalized-transmission budgets at the same flux.
+
+    The transmission channel uses a fixed noiseless incident reference for
+    every polarization. Pass None for its slope to request rotation only.
+    Neither field ASD depends on the Gaussian overlay's photon-count screen.
+    """
     frequency_hz = float(frequency_hz)
     intensity_mw_cm2 = float(intensity_mw_cm2)
     beam_diameter_mm = float(beam_diameter_mm)
@@ -68,6 +91,9 @@ def magnetic_sensitivity(transmission, slope_rad_per_t, *, frequency_hz,
         np.asarray(transmission, dtype=float),
         np.asarray(slope_rad_per_t, dtype=float),
         np.asarray(slope_valid, dtype=bool))
+    if transmission_slope_per_t is not None:
+        transmission, slope, trusted_slope, slope_t = np.broadcast_arrays(
+            transmission, slope, trusted_slope, np.asarray(transmission_slope_per_t, dtype=float))
     photon_energy = detection.photon_energy(frequency_hz)
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         area = np.pi * np.square(np.float64(beam_diameter_mm) * 1e-3 / 2)
@@ -78,31 +104,80 @@ def magnetic_sensitivity(transmission, slope_rad_per_t, *, frequency_hz,
 
     physical_t = np.isfinite(transmission) & (transmission >= 0) & (transmission <= 1)
     flux = np.where(physical_t, incident_flux * np.where(physical_t, transmission, 0), np.nan)
-    rotation_ok = physical_t & (flux > 0) & bool(linear_input)
-    rotation_status = np.full(transmission.shape, "available", dtype=object)
-    rotation_status[~physical_t] = "transmission must be finite and within [0, 1]"
-    rotation_status[physical_t & ~(flux > 0)] = "no detected photon flux"
+    flux_ok = physical_t & (flux > 0)
+    flux_status = np.full(transmission.shape, "available", dtype=object)
+    flux_status[~physical_t] = "transmission must be finite and within [0, 1]"
+    flux_status[physical_t & ~(flux > 0)] = "no detected photon flux"
+
+    common = dict(
+        asd_convention="one-sided amplitude spectral density",
+        bandwidth_hz=bandwidth_hz, signal_rms_t=signal_rms_t,
+        beam_diameter_mm=beam_diameter_mm, efficiency=efficiency,
+        incident_power_w=float(incident_power), transmission=_finite_values(transmission),
+        detected_photon_flux_per_s=_finite_values(flux))
+    field_settings = dict(trusted_slope=trusted_slope, bandwidth_hz=bandwidth_hz,
+                          signal_rms_t=signal_rms_t, signal_peak_limit_t=signal_peak_limit_t)
+
+    rotation_ok = flux_ok & bool(linear_input)
+    rotation_status = flux_status.copy()
     if not linear_input:
         rotation_status[...] = "unsupported polarization"
     rotation_asd = np.full(transmission.shape, np.nan)
     np.divide(np.sqrt(0.5), np.sqrt(flux), out=rotation_asd, where=rotation_ok)
+    rotation = dict(
+        source="coherent-light photon shot noise; ideal linear-input balanced polarimeter",
+        scope="local small-signal DC sensitivity; technical, electronics and atomic spin noise omitted",
+        bandwidth_convention="one-sided electrical equivalent noise bandwidth",
+        signal_convention="RMS magnetic-field amplitude; SNR = signal RMS / field-noise RMS",
+        formula="S_theta^1/2 = 1/sqrt(2 photon_flux); S_B^1/2 = S_theta^1/2 / abs(dtheta/dB)",
+        beam_model="uniform effective collected area; full beam collection",
+        frequency_hz=frequency_hz, intensity_mw_cm2=intensity_mw_cm2,
+        photon_energy_j=float(photon_energy), slope_rad_per_t=_finite_values(slope),
+        rotation_asd_rad_per_sqrt_hz=_finite_values(rotation_asd),
+        rotation_valid=rotation_ok.tolist(), rotation_status=rotation_status.tolist(),
+        **common, **_field_sensitivity("rotation", rotation_asd, rotation_ok,
+                                      rotation_status, slope, **field_settings))
+    if transmission_slope_per_t is None:
+        return rotation, None
 
-    status = rotation_status.copy()
-    status[rotation_ok & ~trusted_slope] = "slope not validated"
-    status[rotation_ok & trusted_slope & ~np.isfinite(slope)] = "nonfinite magnetic slope"
-    status[rotation_ok & trusted_slope & np.isfinite(slope) & (slope == 0)] = (
+    transmission_asd = np.full(transmission.shape, np.nan)
+    np.divide(np.sqrt(2) * transmission, np.sqrt(flux), out=transmission_asd, where=flux_ok)
+    normalized = dict(
+        source="coherent-light photon shot noise; normalized transmission",
+        formula="S_T^1/2 = sqrt(2 T / incident photon flux); S_B^1/2 = S_T^1/2 / abs(dT/dB)",
+        signal_convention="RMS magnetic field; local quasistatic response",
+        transmission_slope_per_t=_finite_values(slope_t),
+        transmission_asd_per_sqrt_hz=_finite_values(transmission_asd),
+        **common, **_field_sensitivity("transmission", transmission_asd, flux_ok,
+                                      flux_status, slope_t, **field_settings))
+    return rotation, normalized
+
+
+def _finite_values(values):
+    array = np.asarray(values, dtype=float)
+    return np.where(np.isfinite(array), array, None).tolist()
+
+
+def _field_sensitivity(channel, signal_asd, signal_ok, signal_status, slope, *,
+                       trusted_slope, bandwidth_hz, signal_rms_t, signal_peak_limit_t):
+    """Refer the channel's signal ASD to field noise, RMS and small-signal SNR."""
+    status = signal_status.copy()
+    status[signal_ok & ~trusted_slope] = (
+        "slope not validated" if channel == "rotation" else "magnetic response not validated")
+    status[signal_ok & trusted_slope & ~np.isfinite(slope)] = "nonfinite magnetic slope"
+    status[signal_ok & trusted_slope & np.isfinite(slope) & (slope == 0)] = (
         "zero magnetic slope; unbounded field noise")
     slope_ok = trusted_slope & np.isfinite(slope) & (slope != 0)
-    field_asd = np.full(transmission.shape, np.nan)
+    field_asd = np.full(slope.shape, np.nan)
     with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
-        np.divide(rotation_asd, np.abs(slope), out=field_asd, where=rotation_ok & slope_ok)
-    valid = rotation_ok & slope_ok & np.isfinite(field_asd) & (field_asd > 0)
-    status[rotation_ok & slope_ok & ~valid] = "field ASD outside floating-point range"
+        np.divide(signal_asd, np.abs(slope), out=field_asd, where=signal_ok & slope_ok)
+    valid = signal_ok & slope_ok & np.isfinite(field_asd) & (field_asd > 0)
+    status[signal_ok & slope_ok & ~valid] = "field ASD outside floating-point range"
     field_asd = np.where(valid, field_asd, np.nan)
     with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
         field_rms = field_asd * np.sqrt(bandwidth_hz)
         rms_valid = valid & np.isfinite(field_rms) & (field_rms > 0)
-        snr = np.full(transmission.shape, np.nan)
+        snr = np.full(slope.shape, np.nan)
         np.divide(signal_rms_t, field_rms, out=snr, where=rms_valid)
     snr_valid = rms_valid & np.isfinite(snr)
     rms_status = np.where(valid & ~rms_valid, "field RMS outside floating-point range", status)
@@ -115,34 +190,18 @@ def magnetic_sensitivity(transmission, slope_rad_per_t, *, frequency_hz,
             snr_status = np.where(rms_valid, linearity_status, snr_status)
             snr_valid = np.zeros_like(snr_valid, dtype=bool)
 
-    def finite_values(values):
-        array = np.asarray(values, dtype=float)
-        return np.where(np.isfinite(array), array, None).tolist()
-
-    return dict(
-        source="coherent-light photon shot noise; ideal linear-input balanced polarimeter",
-        scope="local small-signal DC sensitivity; technical, electronics and atomic spin noise omitted",
-        asd_convention="one-sided amplitude spectral density",
-        bandwidth_convention="one-sided electrical equivalent noise bandwidth",
-        signal_convention="RMS magnetic-field amplitude; SNR = signal RMS / field-noise RMS",
-        formula="S_theta^1/2 = 1/sqrt(2 photon_flux); S_B^1/2 = S_theta^1/2 / abs(dtheta/dB)",
-        beam_model="uniform effective collected area; full beam collection",
-        bandwidth_hz=bandwidth_hz, signal_rms_t=signal_rms_t,
+    result = dict(
         signal_peak_limit_t=signal_peak_limit_t, signal_linearity_status=linearity_status,
-        frequency_hz=frequency_hz, intensity_mw_cm2=intensity_mw_cm2,
-        beam_diameter_mm=beam_diameter_mm, efficiency=efficiency,
-        incident_power_w=float(incident_power), photon_energy_j=float(photon_energy),
-        transmission=finite_values(transmission), slope_rad_per_t=finite_values(slope),
-        detected_photon_flux_per_s=finite_values(flux),
-        rotation_asd_rad_per_sqrt_hz=finite_values(rotation_asd),
-        field_asd_t_per_sqrt_hz=finite_values(field_asd),
-        field_rms_t=finite_values(np.where(rms_valid, field_rms, np.nan)),
-        signal_to_noise_ratio=finite_values(np.where(snr_valid, snr, np.nan)),
-        rotation_valid=rotation_ok.tolist(), rotation_status=rotation_status.tolist(),
+        field_asd_t_per_sqrt_hz=_finite_values(field_asd),
+        field_rms_t=_finite_values(np.where(rms_valid, field_rms, np.nan)),
+        signal_to_noise_ratio=_finite_values(np.where(snr_valid, snr, np.nan)),
         valid=valid.tolist(), status=status.tolist(),
-        rms_valid=rms_valid.tolist(), rms_status=rms_status.tolist(),
-        snr_valid=snr_valid.tolist(), snr_status=snr_status.tolist(),
-    )
+        snr_valid=snr_valid.tolist(), snr_status=snr_status.tolist())
+    # Preserve the native export contracts. The transmission readout reports
+    # RMS failures through snr_status, without separate RMS diagnostics.
+    if channel == "rotation":
+        result.update(rms_valid=rms_valid.tolist(), rms_status=rms_status.tolist())
+    return result
 
 
 def shot_noise_reference(transmission, *, reference_transmission, frequency_hz,

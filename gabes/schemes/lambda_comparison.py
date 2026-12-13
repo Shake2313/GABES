@@ -2,7 +2,7 @@
 import numpy as np
 
 from .. import __version__
-from ..model_comparison import condition_views, sample_values
+from ..model_comparison import SPECTRAL_SCHEMA, condition_views, sample_values
 from ..lineshape import MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM, level_crossing
 
 # Ground relaxation is derived from the coupling beam (2026-12-08), so it is no
@@ -232,7 +232,7 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
         if joint_active else
         "Calculated scalar three-level Λ response; a selected regime is a preset, not an EIT/ATS classifier."
     )
-    result = dict(schema="gabes-spectral-comparison-v1", scheme=scheme.name, mode=mode, axis=axis,
+    result = dict(schema=SPECTRAL_SCHEMA, scheme=scheme.name, mode=mode, axis=axis,
                   title=mode.upper()+" · "+("Detuning map" if detuning_map else spec.label+" comparison"),
                   series=curves, panels=panels, summary=summary, display=display,
                   fixed={k: v for k, v in params.items() if k != key},

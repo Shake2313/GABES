@@ -38,7 +38,7 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
 )
 from gabes_lab.blocks.runner import start_run  # noqa: E402
 
-from gabes import constants, detection, observables, species  # noqa: E402
+from gabes import beam, constants, detection, observables, species  # noqa: E402
 from gabes.schemes import fwm, magneto  # noqa: E402
 from gabes.core import blas_single_thread  # noqa: E402
 
@@ -262,7 +262,8 @@ def args_with(args: argparse.Namespace, **updates) -> argparse.Namespace:
 def gaussian_peak_intensity_mw_cm2(power_w: float, waist_m: float) -> float:
     if power_w <= 0.0 or waist_m <= 0.0:
         return 0.0
-    return 0.1 * 2.0 * float(power_w) / (math.pi * float(waist_m) ** 2)
+    # Apply the W/m^2 to mW/cm^2 factor before division to preserve rounding.
+    return beam.peak_intensity(0.1 * float(power_w), float(waist_m))
 
 
 def gaussian_waist_um_for_peak_intensity(power_w: float,

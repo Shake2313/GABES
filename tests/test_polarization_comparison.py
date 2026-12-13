@@ -280,3 +280,65 @@ def test_magneto_legacy_current_view_regenerates_axis_selected_sensitivity(magne
     np.testing.assert_array_equal(current["observables"]["photon_field_asd_ft_per_sqrt_hz"], np.asarray(native)*1e15)
     assert result["fixed"]["signal_type"] == ROTATION
     assert len(calls) == 5
+
+
+@pytest.mark.parametrize("view", [PHASE_VIEW, DETUNING_VIEW])
+def test_conditional_psr_single_row_reads_only_requested_condition(conditional_case, monkeypatch, view):
+    from gabes_ui.spectral_sweep import resolve_row
+
+    scheme, params, raw = conditional_case
+    key = "excess_noise_per_od"
+    params = {**params, "view": view, key: .5}
+    readings = []
+    native = scheme.headless_observables
+
+    def read(response, condition):
+        assert response is raw
+        readings.append(condition[key])
+        return native(response, condition)
+
+    monkeypatch.setattr(scheme, "headless_observables", read)
+    row = resolve_row(scheme, params, key, .5, lambda condition: raw)
+    assert readings == [.5]
+    readings.clear()
+    ordinary, calls, _ = compare(scheme, params, raw)
+    assert calls == []
+    assert readings == [.5, 0., 1., 2.]
+    assert ordinary["varied"]["values"] == [0., .5, 1., 2.]
+    assert row["series"]["observables"] == ordinary["series"][1]["observables"]
+
+
+def test_precise_psr_conditions_remain_distinct_in_selection_export_and_scan(conditional_case):
+    from gabes_ui.spectral_compare import comparison_plots, workspace_selection
+    from gabes_ui.spectral_sweep import extract_row
+
+    scheme, params, raw = conditional_case
+    params = {**params, "excess_noise_per_od": 1.0000001}
+    data, calls, _ = compare(scheme, params, raw)
+    assert calls == []
+    anchor, precise = data["series"][1:3]
+    assert anchor["label"] == precise["label"]
+    assert anchor["id"] == "excess-1" and anchor["id"] != precise["id"]
+    assert anchor["observables"]["noise_a_db"][0] != precise["observables"]["noise_a_db"][0]
+    saved = dict(context="run", series_id=anchor["id"], condition=precise["parameter"])
+    assert workspace_selection(data, saved, "run")["series_id"] == precise["id"]
+    for index, row in enumerate(data["series"]):
+        extracted = extract_row(data, index)
+        assert all(len(panel["curves"]) == 1 for panel in extracted["panels"])
+    for panel, plot in zip(data["panels"], comparison_plots(data), strict=True):
+        for definition, trace in zip(panel["curves"], plot["traces"], strict=True):
+            browser = next(row for row in data["series"] if row["id"] == definition["series_id"])
+            assert trace["quantity_metadata"]["condition_id"] == browser["id"]
+            assert trace["y_data"] == browser["observables"][definition["observable"]]
+
+
+@pytest.mark.parametrize("scheme_name,settings,anchor", [
+    ("magneto", dict(qwp_deg=9.0000001, scan_points=11, doppler="off"), 9.),
+    ("psr", dict(calculation=FULL_OBE, obe_intensity_mw_cm2=99999.99), 100000.),
+])
+def test_other_polarization_ids_do_not_depend_on_rounded_labels(scheme_name, settings, anchor):
+    scheme = schemes.get(scheme_name)
+    data, _, _ = compare(scheme, {**scheme.defaults(), **settings})
+    ids = [row["id"] for row in data["series"]]
+    assert len(ids) == len(set(ids))
+    assert anchor in data["varied"]["values"]

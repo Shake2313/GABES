@@ -60,7 +60,9 @@ function curveSample(curve, grid, frequency) {
       || (curve.coverage && !curve.coverage.some(([lo,hi]) => lo <= frequency && frequency <= hi)))
     return {x:null,y:null};
   const index = nearestSample(x, frequency);
-  return {x:x[index],y:(curve.sampleY || curve.y)[index]};
+  const point = {x:x[index],y:(curve.sampleY || curve.y)[index]};
+  if (curve.sampleDepth) point.depth = curve.sampleDepth[index];
+  return point;
 }
 
 export function sampleScope(curve, grid, x) {

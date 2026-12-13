@@ -24,9 +24,9 @@ from ... import (
     observables,
 )
 import copy
-import math
 import numpy as np
 from ...fwm_efficiency import dressed_cell_transmission
+from ...kernels import depleted_transfer_from_drift as _depleted_gain_from_drift
 from .seeded_response import (
     finite_seed_angular_reference, pump_hamiltonian_at_Deff_zero, pump_mean_susceptibility,
 )
@@ -83,10 +83,15 @@ def seeded_linear_gain(
     delta-T scanner. The transfer always maps electric-field amplitudes.
     """
     ss, cs, sc, cc = response
-    probe, conjugate, transfer = observables.gain_from_chi(
+    propagated = observables.gain_from_chi(
         ss, sc, cs, cc, k_probe, k_conj, length, density,
         line_strength=line_strength, delta_k_z=delta_k_z,
         propagation_segments=propagation_segments, segment_profile=segment_profile)
+    return _collect_seeded_modes(propagated, collected_modes)
+
+
+def _collect_seeded_modes(propagated, collected_modes):
+    probe, conjugate, transfer = propagated
     canonical = None
     if collected_modes is not None:
         canonical = observables.canonical_transfer_diagnostics(transfer, *collected_modes)
@@ -137,36 +142,14 @@ def _ultra_segmented_gain(chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
     estimate must not be recycled as an off-diagonal pump profile or as a second
     post-source loss.
     """
-    nseg = int(segment_profile.size)
-    dz = L / max(nseg, 1)
-    M = observables._gain_matrix_from_chi(
+    drift = observables._gain_matrix_from_chi(
         chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
         k_probe, k_conj, N_atoms, constants.DIPOLE_D1, line_strength,
         delta_k_z=delta_k_z)
-    n = M.shape[0]
-    amp = np.zeros((n, 2), dtype=complex)
-    amp[:, 0] = math.sqrt(max(float(P_seed), 1e-30))
-    T_total = np.broadcast_to(np.eye(2, dtype=complex), (n, 2, 2)).copy()
-    pump_remaining = np.full(n, max(float(P_pump), 1e-30), dtype=float)
-
-    for coupling_scale, spatial_scale in zip(segment_profile, spatial_profile):
-        pump_scale = np.sqrt(np.clip(pump_remaining / max(float(P_pump), 1e-30),
-                                     0.0, 1.0))
-        Mz = M.copy()
-        scale = float(coupling_scale) * float(spatial_scale) * pump_scale
-        Mz[:, 0, 1] *= scale
-        Mz[:, 1, 0] *= scale
-        Tseg = observables.matrix_exp_2x2(Mz, dz)
-        amp = np.einsum("nij,nj->ni", Tseg, amp)
-        T_total = Tseg @ T_total
-        seed_added = np.maximum(np.abs(amp[:, 0]) ** 2 - float(P_seed), 0.0)
-        conj_power = np.maximum(
-            np.abs(amp[:, 1]) ** 2 * float(conjugate_power_ratio), 0.0)
-        pump_remaining = np.maximum(float(P_pump) - seed_added - conj_power, 0.0)
-
-    G_s = np.abs(amp[:, 0]) ** 2 / max(float(P_seed), 1e-30)
-    G_c = np.abs(amp[:, 1]) ** 2 / max(float(P_seed), 1e-30)
-    return G_s, G_c, T_total, pump_remaining
+    return _depleted_gain_from_drift(
+        drift, L, np.asarray(segment_profile, float) * np.asarray(spatial_profile, float),
+        P_pump, P_seed,
+        conjugate_power_ratio=conjugate_power_ratio)
 
 
 def _single_branch(branch, branches):
@@ -504,23 +487,19 @@ def compute_spectrum(D_GHz, *,
             k_conj_rows = k_conj_vac[rows]
             delta_k_rows = seeded_phase_mismatch_z(
                 D_GHz, probe_axis_GHz[rows], angle_deg=pump_probe_angle_deg) + delta_k_pump_index
+            maxwell_rows = observables._gain_matrix_from_chi(
+                chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows,
+                N_atoms, constants.DIPOLE_D1, coupling_ls, delta_k_z=delta_k_rows)
             if kernels.available():
-                # Same closed-form steps and pump budget, compiled (steering only).
-                maxwell_rows = observables._gain_matrix_from_chi(
-                    chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows,
-                    N_atoms, constants.DIPOLE_D1, coupling_ls,
-                    delta_k_z=delta_k_rows)
                 G_s_rows, G_c_rows = kernels.segmented_depletion_gain(
                     np.ascontiguousarray(maxwell_rows),
                     L / ULTRA_PROPAGATION_SEGMENTS, score_profile,
                     float(P_pump), float(P_probe), area_conj / area_probe,
                     _EXP_ARG_CLAMP)
             else:
-                G_s_rows, G_c_rows, _, _ = _ultra_segmented_gain(
-                    chi_ss, chi_sc, chi_cs, chi_cc, k_probe_rows, k_conj_rows,
-                    L, N_atoms, coupling_ls, delta_k_rows,
-                    np.ones(ULTRA_PROPAGATION_SEGMENTS), score_profile,
-                    P_pump, P_probe, conjugate_power_ratio=area_conj / area_probe)
+                G_s_rows, G_c_rows, _, _ = _depleted_gain_from_drift(
+                    maxwell_rows, L, score_profile, P_pump, P_probe,
+                    conjugate_power_ratio=area_conj / area_probe)
             G_c_rows = G_c_rows * area_conj / area_probe
             # In the new calibration context the atomic sampling must not depend
             # on external detector efficiency. Keep a fixed steering readout;
@@ -602,21 +581,22 @@ def compute_spectrum(D_GHz, *,
     # zeeman_correction is a CG-sum consistency diagnostic (≡1.0 by
     # construction), not an active correction, so it is not multiplied
     # into the coupling.
-    G_s_effective, G_c_effective, _T_effective, pump_remaining = _ultra_segmented_gain(
+    cell_drift = observables._gain_matrix_from_chi(
         chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
-        k_probe_prop, k_conj_prop, L, N_atoms,
-        coupling_ls, delta_k_z,
-        segment_profile, spatial_profile, P_pump, P_probe,
+        k_probe_prop, k_conj_prop, N_atoms, constants.DIPOLE_D1,
+        coupling_ls, delta_k_z=delta_k_z)
+    undepleted_profile = segment_profile * spatial_profile
+    G_s_effective, G_c_effective, _T_effective, pump_remaining = _depleted_gain_from_drift(
+        cell_drift, L, undepleted_profile, P_pump, P_probe,
         conjugate_power_ratio=area_conj / area_probe)
     ultra_pump_remaining_min = float(np.nanmin(pump_remaining))
-    # Canonical diagnostics require a linear map. Remove the seed-dependent
-    # dynamic-depletion scale while retaining the fixed spatial/pump profile.
-    undepleted_profile = segment_profile * spatial_profile
+    # Canonical diagnostics use the same drift and profile without dynamic depletion.
     collected_modes = (omega_probe, omega_conj, area_probe, area_conj)
-    G_s_smallsignal, G_c_smallsignal, T_small_signal, canonical = seeded_linear_gain(
-        atomic_high_response, k_probe_prop, k_conj_prop, L, N_atoms, coupling_ls,
-        collected_modes=collected_modes, delta_k_z=delta_k_z,
-        propagation_segments=propagation_segments, segment_profile=undepleted_profile)
+    linear = observables.gain_from_drift(
+        cell_drift, L, propagation_segments=propagation_segments,
+        segment_profile=undepleted_profile)
+    G_s_smallsignal, G_c_smallsignal, T_small_signal, canonical = _collect_seeded_modes(
+        linear, collected_modes)
     if lower_order_response is not None:
         _, _, _, canonical_lower = seeded_linear_gain(
             lower_order_response, k_probe_prop, k_conj_prop, L, N_atoms, coupling_ls,
@@ -733,10 +713,6 @@ def compute_spectrum(D_GHz, *,
         response_estimator=response_estimator,
     )
 
-    cell_drift = observables._gain_matrix_from_chi(
-        chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
-        k_probe_prop, k_conj_prop, N_atoms, constants.DIPOLE_D1,
-        coupling_ls, delta_k_z=delta_k_z)
     cell_transmission = dressed_cell_transmission(cell_drift, L)
     spectrum = {
         # Reusable input to the optical propagator. Empirical propagation
@@ -745,7 +721,7 @@ def compute_spectrum(D_GHz, *,
             "version": "fwm-chi-propagation-v1",
             "drift_per_m": cell_drift.copy(),
             "chi": np.stack((chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg), axis=-1).reshape(-1, 2, 2),
-            "segment_profile": np.asarray(segment_profile) * np.asarray(spatial_profile),
+            "segment_profile": undepleted_profile,
             "dynamic_depletion": True,
             "conjugate_power_ratio": float(area_conj / area_probe),
             "source": "Doppler-averaged response before empirical literature correction",

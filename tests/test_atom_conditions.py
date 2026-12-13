@@ -154,11 +154,11 @@ def test_seeded_fwm_temperature_edit_reaches_the_solver():
 
     app = _app('fwm')
     temperature = app.main.text_input(key='conditions-fwm-temp_c')
-    assert temperature.value == '121'
+    scheme = schemes.get('fwm')
+    assert temperature.value == f"{scheme.defaults()['temp_c']:g}"
     temperature.set_value('113.5').run(timeout=APPTEST_TIMEOUT)
     assert not app.exception and not app.error
     params = app.session_state['_params']
-    scheme = schemes.get('fwm')
     assert 'temp_c' in scheme.solve_param_keys(params)
     assert scheme._seeded_compute_inputs(params)['T'] == pytest.approx(386.65)
 

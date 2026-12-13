@@ -56,21 +56,36 @@ def faddeeva_upper(z):
     return 2.0 * p / den**2 + (1.0 / _SQRT_PI) / den
 
 
-def maxwell_resolvent_mean(lam, center, sigma):
+def maxwell_resolvent_mean(lam, center, sigma, *, backend="weideman"):
     """``E[1/(lam - X)]`` for ``X ~ Normal(center, sigma²)`` and ``Im lam != 0``.
 
     With ``z = (lam-center)/(sigma·√2)`` the Gaussian Stieltjes transform is
     ``-i√π w(z)`` in the upper and ``+i√π w(-z)`` in the lower half-plane, so a
     pole's Maxwell average is closed form (no velocity grid, no cutoff).
+
+    The default Weideman evaluation assumes positive sigma. The SciPy
+    backend retains the optical caller's zero-width point mass and the
+    prefactor order needed for far-detuned wings.
     """
-    lam = np.asarray(lam, dtype=np.complex128)
-    scale = float(sigma) * math.sqrt(2.0)
-    z = (lam - center) / scale
-    out = np.empty_like(z)
+    if backend not in ("weideman", "scipy"):
+        raise ValueError("Unknown Maxwell resolvent backend")
+    offset = np.asarray(lam, dtype=np.complex128) - center
+    sigma = float(sigma)
+    if backend == "scipy" and sigma == 0.0:
+        return 1.0 / offset
+    scale = sigma * math.sqrt(2.0)
+    z = offset / scale
     upper = z.imag >= 0.0
-    out[upper] = -1j * _SQRT_PI * faddeeva_upper(z[upper])
-    out[~upper] = 1j * _SQRT_PI * faddeeva_upper(-z[~upper])
-    return out / scale
+    evaluate = faddeeva_upper
+    prefactor = -1j * _SQRT_PI
+    if backend == "scipy":
+        from scipy.special import wofz
+        evaluate = wofz
+        prefactor = -1j * math.sqrt(math.pi / 2.0) / sigma
+    out = np.empty_like(z)
+    out[upper] = prefactor * evaluate(z[upper])
+    out[~upper] = -prefactor * evaluate(-z[~upper])
+    return out if backend == "scipy" else out / scale
 
 
 def voigt_profile(detuning, gamma_fwhm, sigma):

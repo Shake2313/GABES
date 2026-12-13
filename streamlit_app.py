@@ -22,6 +22,7 @@ import streamlit as st
 
 from gabes import schemes
 from gabes.core import blas_single_thread
+from gabes.model_comparison import SPECTRAL_SCHEMA
 
 from gabes_ui import plotcard
 from gabes_ui import theme as ui_theme
@@ -32,6 +33,7 @@ from gabes_ui.controls import (
 from gabes_ui.defaults import render_defaults
 from gabes_ui.dropdowns import render_dropdown_policy
 from gabes_ui.guide import guide_button
+from gabes_ui.parameters import solve_items
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import (PLOT_LOCK, render_more, render_on_demand,
                                render_plot_section)
@@ -121,7 +123,7 @@ def _cached_model_comparison(scheme_name, param_items, cache_version, readout_ve
     active_scheme = schemes.get(scheme_name)
 
     def resolve_raw(condition):
-        items = tuple(sorted((key, condition[key]) for key in active_scheme.solve_param_keys(condition)))
+        items = solve_items(active_scheme, condition)
         return _cached_compute(scheme_name, items, cache_version)
 
     return active_scheme.model_comparison(dict(param_items), resolve_raw=resolve_raw,
@@ -330,7 +332,7 @@ def render_spectra():
                              derived_slots=derived_slots)
         render_update_status(scheme.name)
 
-    recompute_items = tuple(sorted((k, params[k]) for k in scheme.solve_param_keys(params)))
+    recompute_items = solve_items(scheme, params)
     cache_version = scheme.cache_version
     from gabes_ui.spectral_sweep import cancel_inactive_sweeps, reusable_solution
     cancel_inactive_sweeps(st.session_state, scheme.name)
@@ -396,10 +398,10 @@ def render_spectra():
             with st.spinner("Preparing spectra…"):
                 comparison = _cached_model_comparison(scheme.name, param_items, cache_version,
                                                       READOUT_CACHE_VERSION, raw, view)
-        if comparison["schema"] == "gabes-spectral-comparison-v1":
+        if comparison["schema"] == SPECTRAL_SCHEMA:
             from gabes_ui.spectral_compare import render_spectral_section
             def resolve_condition(condition):
-                items = tuple(sorted((k, condition[k]) for k in scheme.solve_param_keys(condition)))
+                items = solve_items(scheme, condition)
                 return _cached_compute(scheme.name, items, cache_version)
             render_spectral_section(comparison, scheme=scheme, raw=raw, params=params,
                                     view=view, readout_version=READOUT_CACHE_VERSION,

@@ -349,13 +349,13 @@ def test_seeded_dc_distinguishes_undefined_sql_from_upstream_rejection():
 def test_hardened_seeded_spectrum_marks_unavailable_noise_without_changing_gains(monkeypatch):
     from gabes.schemes.fwm import seeded
 
-    def propagation(chi_ss, *args, conjugate_power_ratio):
-        n = len(chi_ss)
+    def propagation(drift, *args, conjugate_power_ratio):
+        n = len(drift)
         G_c = np.ones(n)
         G_c[-2:] = [0.0, 1e8]
         return np.full(n, 2.0), G_c / conjugate_power_ratio, None, np.zeros(n)
 
-    monkeypatch.setattr(seeded, "_ultra_segmented_gain", propagation)
+    monkeypatch.setattr(seeded, "_depleted_gain_from_drift", propagation)
     center = fwm.branch_center_GHz(0.9, -1)
     raw = fwm.compute_spectrum(
         0.9, coarse_points=3, fine_points=0, scan_min=center-0.005,

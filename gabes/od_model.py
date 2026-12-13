@@ -22,8 +22,10 @@ offsets. Units follow the SAS controls (°C, mm, µW, kHz).
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields, replace
 from functools import lru_cache
+from hashlib import sha256
 import math
 
 import numpy as np
@@ -33,141 +35,25 @@ from .transit import gaussian_transit_rate_s, rate_from_khz_over_2pi
 from ._arrays import readonly_float_array
 from .optical_frequency import reference_offset_hz
 from .optical_pumping import MAGNETIC_PI, ProjectedProbe
+from .od_models import (
+    BALLISTIC_ACCURACY, BALLISTIC_FAST, BALLISTIC_FAST_V1, BALLISTIC_FAST_V2,
+    BALLISTIC_FAST_TRANSIT, BALLISTIC_FIDELITIES, BALLISTIC_REFERENCE, BALLISTIC_TRANSIT,
+    EXACT_WEAK_PROBE, FIELD_HISTORY_KEYS, FIELD_HISTORY_REFERENCE, FIELD_HISTORY_TRANSIT,
+    GAUSSIAN_TRANSIT, GAUSSIAN_TRANSIT_ACCURACY, GAUSSIAN_TRANSIT_D20_MODEL,
+    GAUSSIAN_TRANSIT_MODEL, GAUSSIAN_TRANSIT_MODELS, LEGACY_WEAK_PROBE, MODELS,
+    OD_MODEL_KEY, OD_TRANSIT_KEY, ODModel, RATE_MODEL_ACCURACY, RB_HISTORY_MODELS,
+    _NTOTAL_MODEL_IDS, is_rate_model,
+)
 from .schemes.sas import (
-    EXACT_WEAK_PROBE, LEGACY_WEAK_PROBE, OD_MODEL_KEY, RB_COMPOSITION_CUSTOM,
-    GAUSSIAN_TRANSIT_MODEL, GAUSSIAN_TRANSIT_D20_MODEL, GAUSSIAN_TRANSIT_MODELS, GAUSSIAN_TRANSIT,
-    BALLISTIC_FAST, BALLISTIC_FAST_V1, BALLISTIC_FAST_V2, BALLISTIC_FIDELITIES, BALLISTIC_REFERENCE, RB_HISTORY_MODELS,
-    BALLISTIC_TRANSIT, BALLISTIC_FAST_TRANSIT, _ballistic_scope_reason,
-    FIELD_HISTORY_KEYS, FIELD_HISTORY_REFERENCE, FIELD_HISTORY_TRANSIT,
-    OD_TRANSIT_KEY, _NTOTAL_MODEL_IDS, _species_path_densities, _temperatures,
-    RB_COMPOSITION_NATURAL, SASScheme, _isotope_composition, _probe_power_mw,
-    _pump_free_model_id, _pump_free_model_reason, _rate_scope_reason,
+    RB_COMPOSITION_CUSTOM, RB_COMPOSITION_NATURAL, SASScheme, _ballistic_scope_reason,
+    _isotope_composition, _probe_power_mw, _pump_free_model_id, _pump_free_model_reason,
+    _rate_scope_reason, _species_path_densities, _temperatures, _weak_probe_profile,
 )
 
 
 MODEL_KEY = OD_MODEL_KEY   # SAS parameter: a model set or an explicit model ID
 PUMP_GROUP = "Pump"
 TWO_PI = 2.0 * math.pi
-# User decision U2, 2026-11-20: keep the rate model and document its accuracy.
-RATE_MODEL_ACCURACY = (
-    "Rate equations drop coherences between optical links. Against the full "
-    "optical Bloch model (local absorption at the beam centre and line centre, "
-    "25 °C, transit 2π·100 kHz, 1 mm 1/e² radius) the rate model is higher by "
-    "at most 0.59 % at 100 µW and 1.62 % up to 2 mW (⁸⁵Rb F=2 lines); ⁸⁷Rb stays "
-    "within 0.87 % up to 2 mW. After Gaussian-beam averaging and propagation "
-    "through 75 mm (pure isotopes, D2, line centres, OD0 1.1-1.8) the "
-    "transmission differs by at most 1.85e-3 and the effective optical depth by "
-    "at most 1.21 %; at 100 µW by at most 6.1e-4 and 0.20 %."
-)
-
-
-GAUSSIAN_TRANSIT_ACCURACY = (
-    "The rate-equation comparison with the full optical Bloch model used a fixed "
-    "γₜ/(2π) of 100 kHz. Its error bounds have not been established independently "
-    "across the rates calculated from beam size and kinetic temperature."
-)
-
-
-BALLISTIC_ACCURACY = (
-    "Thermal atoms enter a linearly polarized beam at zero magnetic field. "
-    "The model integrates magnetic-sublevel populations along each crossing with intrinsic optical "
-    "width and propagates the collected power through the cell. A Gaussian profile is assumed at each "
-    "depth. At 99 °C and 100 µW, evolving the radial profile changed transmission by about "
-    "0.6–0.8 percentage points at the two measured inner wings and 2.85 points at +2.275 GHz. "
-    "Stray-field effects, radiation trapping and longitudinal atomic motion are omitted."
-)
-
-
-@dataclass(frozen=True)
-class ODModel:
-    model_id: str
-    description: str
-    status: str                       # implemented | scheme_only
-    finite_power: bool
-    weak_probe_profile: str | None = None
-    engine: str = "sas"               # sas | rate | ballistic
-    accuracy: str = ""                # documented accuracy, for readouts and exports
-    # Measured Rb D2 self-broadening instead of the D1 value on D2 (_v2 IDs,
-    # user decision 2026-11-24, checklist rb-d2-self-broadening-default-value).
-    per_line_self_broadening: bool = False
-    total_rb_perturbers: bool = False
-
-
-MODELS = {model.model_id: model for model in (
-    ODModel("weak_probe_legacy", "Legacy 1 m/s velocity grid, zero probe power",
-            "implemented", False, LEGACY_WEAK_PROBE),
-    ODModel("weak_probe_exact_maxwell_voigt",
-            "Exact Maxwell Voigt without a transit width, zero probe power",
-            "implemented", False, EXACT_WEAK_PROBE),
-    ODModel("finite_power_2level_gaussian_propagation",
-            "Current SAS finite-probe path; needs a uniform scan axis", "scheme_only", True),
-    ODModel("od_weak_exact_voigt_transit_v1",
-            "Legacy fixed-transit Exact Maxwell Voigt (user decision U1), zero probe power",
-            "implemented", False, EXACT_WEAK_PROBE),
-    ODModel("od_finite_rb_mf_rate_v1",
-            "Legacy fixed-transit magnetic-sublevel rate model for a linearly polarized Rb probe",
-            "implemented", True, engine="rate", accuracy=RATE_MODEL_ACCURACY),
-    ODModel("od_weak_exact_voigt_transit_v2",
-            "Legacy fixed-transit Exact Maxwell Voigt with the measured Rb D2 "
-            "self-broadening, zero probe power",
-            "implemented", False, EXACT_WEAK_PROBE, per_line_self_broadening=True),
-    ODModel("finite_power_2level_gaussian_propagation_v2",
-            "Current SAS finite-probe path with the measured Rb D2 self-broadening; "
-            "needs a uniform scan axis", "scheme_only", True, per_line_self_broadening=True),
-    ODModel("od_finite_rb_mf_rate_v2",
-            "Legacy fixed-transit magnetic-sublevel rate model for a linearly polarized Rb probe with the "
-            "measured Rb D2 self-broadening, any probe power",
-            "implemented", True, engine="rate", accuracy=RATE_MODEL_ACCURACY,
-            per_line_self_broadening=True),
-    ODModel(BALLISTIC_FAST_V1, "Recorded Fast beam-crossing history with the original trajectory grid",
-            "implemented", True, engine="ballistic", accuracy=BALLISTIC_ACCURACY, per_line_self_broadening=True),
-    ODModel(BALLISTIC_FAST_V2, "Recorded Fast beam-crossing history for pure ⁸⁵Rb D1 at 0.53 mm (reference trajectories)",
-            "implemented", True, engine="ballistic", accuracy=BALLISTIC_ACCURACY, per_line_self_broadening=True),
-    ODModel(BALLISTIC_FAST, "Fast beam-crossing history for pure ⁸⁵Rb D1 (multi-waist fluence reference trajectories)",
-            "implemented", True, engine="ballistic", accuracy=BALLISTIC_ACCURACY, per_line_self_broadening=True),
-    ODModel(BALLISTIC_REFERENCE, "Beam-crossing history for pure ⁸⁵Rb D1",
-            "implemented", True, engine="ballistic", accuracy=BALLISTIC_ACCURACY, per_line_self_broadening=True),
-    *(ODModel(model_id, label, "implemented", True, engine="ballistic",
-              per_line_self_broadening=True, total_rb_perturbers=True,
-              accuracy="Single-beam, zero-field Rb model with linear polarization. Isotope populations "
-                       "are evolved along thermal flights; the combined absorption attenuates one Gaussian beam. "
-                       "The local-plane approximation is most sensitive in thin cells and at strongly absorbing frequencies. "
-                       "Radial reshaping, axial atomic motion, magnetic remixing and radiation trapping are omitted. "
-                       "The D2 projection omits excited-hyperfine interference. At 99 °C, 100 µW and w = 0.53 mm, "
-                       "sampled D2 steady cross sections differ from full OBE by up to 0.45% on inner wings "
-                       "and 1.76% at a line core; individual flight photon counts can differ by 17.5%. "
-                       "These comparisons do not bound exit transmission.")
-      for model_id, label in zip(RB_HISTORY_MODELS, (
-          "Rb isotope-resolved beam-crossing history",
-          "Recorded Rb isotope-resolved beam-crossing history (direct trajectories with crossing-time reuse)",
-          "Rb isotope-resolved beam-crossing history (Fast, multi-geometry fluence tables)"))),
-    ODModel(FIELD_HISTORY_REFERENCE, "Rb beam-crossing history with a static field and Jones polarization",
-            "implemented", True, engine="ballistic", per_line_self_broadening=True, total_rb_perturbers=True,
-            accuracy="Uniform, uncoated, buffer-free Rb D1 or D2 with a static magnetic field and a fixed "
-                     "probe polarization. Zeeman shifts are linear within each hyperfine F manifold; the "
-                     "splittings should be small compared with the hyperfine separations. The readout gives "
-                     "collected transmission for a fixed Gaussian profile and incident polarization. Longitudinal "
-                     "velocities enter the Doppler average; each crossing is evaluated at one axial plane. "
-                     "Radiation trapping is omitted."),
-    ODModel(GAUSSIAN_TRANSIT_MODEL,
-            "Rb magnetic-sublevel probe model with Gaussian transit and measured Rb D2 self-broadening",
-            "implemented", True, engine="rate", accuracy=GAUSSIAN_TRANSIT_ACCURACY, per_line_self_broadening=True),
-    ODModel(GAUSSIAN_TRANSIT_D20_MODEL,
-            "Rb magnetic-sublevel probe model with Gaussian transit and historical D2 self-broadening",
-            "implemented", True, engine="rate", accuracy=GAUSSIAN_TRANSIT_ACCURACY),
-)}
-# Each recorded model ID fixes both the beta coefficient and its density.
-MODELS.update({
-    new: replace(MODELS[old], model_id=new, total_rb_perturbers=True,
-                 description=MODELS[old].description + ". Rb self-broadening uses total elemental density.")
-    for old, new in _NTOTAL_MODEL_IDS.items()
-})
-
-
-def is_rate_model(model_id):
-    """Whether ``model_id`` is a magnetic-sublevel rate model (any self-broadening)."""
-    model = MODELS.get(model_id)
-    return model is not None and model.engine == "rate"
 
 
 class ODUnsupportedError(ValueError):
@@ -443,11 +329,117 @@ def native_od_spectrum(conditions):
     return scan, evaluate_od_display(conditions, scan)
 
 
+class _SolvedOD(dict):
+    """A normal SAS result with pickle-safe provenance outside its public keys.
+
+    Earlier caches and plain dict copies lack this provenance and are evaluated
+    normally. A caller may mutate a cached raw result, so recheck the samples
+    and every numerical input to propagation before using them.
+    """
+
+    def __init__(self, raw, conditions, history):
+        super().__init__(raw)
+        self._conditions = conditions
+        self._history = (replace(history, diagnostics=deepcopy(history.diagnostics))
+                         if history is not None else None)
+        self._reference = raw["frequency_reference"]
+        self._shift = display_reference_offset_hz(conditions)
+        self._signature = self._sample_signature()
+
+    def _sample_signature(self):
+        signature = []
+        keys = ("scan", "alpha_unit", "probe_intensity_log_grid", "probe_alpha_table_unit")
+        if any(key not in self for key in keys):
+            return None
+        arrays = [self[key] for key in keys]
+        if self._history is not None:
+            history = self._history
+            if ("ballistic_depth" not in self or history.diagnostics != self.get("ballistic_diagnostics")):
+                return None
+            arrays.extend((self["ballistic_depth"], history.transmission, history.od0,
+                           history.optical_depth, history.offsets_hz))
+        for a in arrays:
+            if a is None:
+                signature.append(None)
+            elif isinstance(a, np.ndarray):
+                signature.append((a.shape, a.dtype.str, sha256(np.ascontiguousarray(a)).digest()))
+            else:
+                return None
+        return tuple(signature)
+
+    def matches(self, conditions):
+        return (self._signature is not None and self._conditions == conditions
+                and conditions.species == self.get("species") and conditions.line == self.get("line")
+                and self._reference == self.get("frequency_reference")
+                and self._shift == display_reference_offset_hz(conditions)
+                and self._signature == self._sample_signature())
+
+
+def _record_display_solve(raw, params, history):
+    """Keep only eligible, uniform pump-free solves for the measurement workspace."""
+    model = MODELS[raw["probe_model"]]
+    if model.status != "implemented" or model.model_id == FIELD_HISTORY_REFERENCE:
+        return raw
+    try:
+        conditions = history.conditions if history is not None else ODConditions.from_params(params)
+    except ODUnsupportedError:
+        return raw
+    return _SolvedOD(raw, conditions, history)
+
+
+def reuse_od_display(conditions, raw):
+    """Recover a matching display evaluation, or None for an independent solve.
+
+    Arbitrary fit coordinates never pass through this path. Propagate the
+    original unit-strength tables using the same evaluator as a cold solve.
+    """
+    if "scan" not in raw:
+        return None
+    model = MODELS[conditions.model_id]
+    offsets = np.asarray(raw["scan"]) / TWO_PI + display_reference_offset_hz(conditions)
+    same_model = raw.get("probe_model") == conditions.model_id
+    if conditions.model_id == FIELD_HISTORY_REFERENCE:
+        solved = raw.get("field_history")
+        # The fixed replacement rate is absent from a history solve's cache
+        # key. Preserve its current displayed value in the measurement record.
+        if (same_model and solved is not None
+                and dict(solved["conditions"], transit_khz=conditions.transit_khz) == conditions.recorded_conditions()
+                and np.array_equal(solved["offsets_hz"], offsets)):
+            return ODEvaluation(offsets_hz=solved["offsets_hz"], transmission=solved["transmission"],
+                                optical_depth=raw["ballistic_depth"], od0=solved["od0"],
+                                model_id=model.model_id, frequency_reference=frequency_reference(conditions),
+                                conditions=conditions, diagnostics=raw["ballistic_diagnostics"])
+        if conditions.probe_power_uw > 0.0 and conditions.cell_mm > 0.0:
+            raise ODUnsupportedError("Calculate the field-history spectrum for the current conditions.")
+        return None
+    if not (same_model and isinstance(raw, _SolvedOD) and raw.matches(conditions)):
+        return None
+    if model.engine == "ballistic":
+        history = raw._history
+        return _od_evaluation(conditions, offsets, history.transmission, history.optical_depth,
+                              history.od0, deepcopy(history.diagnostics))
+    if model.engine == "rate":
+        values = _propagate(conditions, raw["alpha_unit"], raw["probe_intensity_log_grid"],
+                            raw["probe_alpha_table_unit"])
+        return _od_evaluation(conditions, offsets, *values)
+    # Explicit evaluator replay records its own profile, even if the user
+    # obtained the same solver through Automatic in the display.
+    return _weak_evaluation(conditions, offsets, raw["alpha_unit"], _weak_probe_profile(conditions.to_params()))
+
+
+def _od_evaluation(conditions, offsets, transmission, depth, od0, diagnostics=None):
+    return ODEvaluation(
+        offsets_hz=readonly_float_array(offsets),
+        transmission=readonly_float_array(transmission),
+        optical_depth=readonly_float_array(depth), od0=readonly_float_array(od0),
+        model_id=conditions.model_id, frequency_reference=frequency_reference(conditions),
+        conditions=conditions, diagnostics=diagnostics)
+
+
 def _evaluate(conditions, offsets, scan):
     if reason := od_unavailable(conditions):
         raise ODUnsupportedError(reason)
     model = MODELS[conditions.model_id]
-    reference = frequency_reference(conditions)
     if model.engine in ("rate", "ballistic"):
         diagnostics = None
         if model.engine == "ballistic":
@@ -463,25 +455,25 @@ def _evaluate(conditions, offsets, scan):
             diagnostics = result.diagnostics
         else:
             transmission, depth, od0 = _rate_model_evaluate(conditions, scan)
-        return ODEvaluation(
-            offsets_hz=readonly_float_array(offsets),
-            transmission=readonly_float_array(transmission),
-            optical_depth=readonly_float_array(depth), od0=readonly_float_array(od0),
-            model_id=model.model_id, frequency_reference=reference, conditions=conditions, diagnostics=diagnostics)
+        return _od_evaluation(conditions, offsets, transmission, depth, od0, diagnostics)
     params = conditions.to_params()
     raw = SASScheme()._compute_species(
         params, scan_rad_s=scan, extra_homogeneous_fwhm_hz=conditions.extra_homogeneous_fwhm_hz)
     if raw["probe_model"] != model.model_id:
         raise ODUnsupportedError(f"The SAS solve applied {raw['probe_model']}, not {model.model_id}.")
-    alpha = raw["alpha_unit"] * conditions.line_strength
+    return _weak_evaluation(conditions, offsets, raw["alpha_unit"], raw.get("weak_probe_profile"))
+
+
+def _weak_evaluation(conditions, offsets, alpha_unit, profile):
+    alpha = alpha_unit * conditions.line_strength
     length = conditions.cell_mm * 1e-3
     depth = readonly_float_array(observables.optical_depth(alpha, length))
     return ODEvaluation(
         offsets_hz=readonly_float_array(offsets),
         transmission=readonly_float_array(observables.transmission(alpha, length)),
-        optical_depth=depth, od0=depth, model_id=model.model_id,
-        frequency_reference=reference, conditions=conditions,
-        weak_probe_profile=raw.get("weak_probe_profile"),
+        optical_depth=depth, od0=depth, model_id=conditions.model_id,
+        frequency_reference=frequency_reference(conditions), conditions=conditions,
+        weak_probe_profile=profile,
     )
 
 
@@ -536,7 +528,7 @@ def _rate_model_scan(conditions, points=2001):
         manifold = species.build_manifold(isotope, line, transit_rate=conditions._transit_rate_s(isotope))
         offset = 2 * np.pi * (manifold.nu0 - reference_hz)
         centers.append(manifold.omega + offset)
-        sigma_v = np.sqrt(constants.KB * temperature_k / isotope.mass)
+        sigma_v = constants.thermal_speed(temperature_k, isotope.mass)
         doppler_fwhm_max = max(
             doppler_fwhm_max, np.sqrt(8 * np.log(2)) * manifold.k_vec * sigma_v)
         _, perturber_density = _species_path_densities(
@@ -571,7 +563,7 @@ def _rate_model_optics(conditions):
         transit = conditions._transit_rate_s(isotope)
         manifold = species.build_manifold(isotope, line)
         offset = 2 * np.pi * (manifold.nu0 - reference.line(line)[1])
-        sigma = manifold.k_vec * np.sqrt(constants.KB * temperature / isotope.mass)
+        sigma = manifold.k_vec * constants.thermal_speed(temperature, isotope.mass)
         gamma2 = 0.5 * (manifold.gamma + species.self_broadening(
             isotope, perturber_density, line, per_line=model.per_line_self_broadening)) + transit
         if extra_hwhm:
@@ -580,13 +572,15 @@ def _rate_model_optics(conditions):
     return optics, temperature, peak
 
 
-def _rate_model_alpha0(optics, temperature, scan):
+def _rate_model_alpha0(optics, temperature, scan, *, chi_real=None):
     """Weak absorption in m^-1 with the transit HWHM; pointwise in frequency."""
     alpha0 = np.zeros_like(scan)
     for manifold, density, offset, _sigma, gamma2, _transit in optics:
-        weak, _ = linear_hyperfine.species_complex_voigt(
+        weak, dispersion = linear_hyperfine.species_complex_voigt(
             scan, manifold, density, temperature, 2 * gamma2, offset=offset)
         alpha0 += weak
+        if chi_real is not None:
+            chi_real += dispersion
     return alpha0
 
 
@@ -707,6 +701,20 @@ def _rate_model_spline(key):
     return log_intensity, propagation_grid, spline, float(coarse_scan[0]), float(coarse_scan[-1])
 
 
+def _sample_rate_table(conditions, scan, alpha0):
+    """Sample the common saturation ratio on the display or evaluator axis."""
+    cached = _rate_model_spline(_table_key(conditions))
+    if cached is None:
+        return None, None
+    log_intensity, propagation_grid, spline, lo, hi = cached
+    # Offsets converted from Hz can round a few ulp past the table ends.
+    tolerance = 1e-9 * (hi - lo)
+    inside = (scan >= lo - tolerance) & (scan <= hi + tolerance)
+    with core.blas_single_thread():
+        table = _rate_model_table(log_intensity, propagation_grid, spline, scan, alpha0, inside)
+    return propagation_grid, table
+
+
 def rate_model_display_tables(conditions, scan):
     """(alpha0, Re chi, x grid, alpha(x, nu)) at unit line strength on a display scan.
 
@@ -720,19 +728,8 @@ def rate_model_display_tables(conditions, scan):
     optics, temperature, _peak = _rate_model_optics(conditions)
     chi_real = np.zeros_like(scan)
     with core.blas_single_thread():
-        alpha0 = _rate_model_alpha0(optics, temperature, scan)
-        for manifold, density, offset, _sigma, gamma2, _transit in optics:
-            chi_real += linear_hyperfine.species_complex_voigt(
-                scan, manifold, density, temperature, 2 * gamma2, offset=offset)[1]
-    cached = _rate_model_spline(_table_key(conditions))
-    if cached is None:
-        return alpha0, chi_real, None, None
-    log_intensity, propagation_grid, spline, lo, hi = cached
-    tolerance = 1e-9 * (hi - lo)
-    inside = (scan >= lo - tolerance) & (scan <= hi + tolerance)
-    with core.blas_single_thread():
-        table = _rate_model_table(log_intensity, propagation_grid, spline, scan, alpha0, inside)
-    return alpha0, chi_real, propagation_grid, table
+        alpha0 = _rate_model_alpha0(optics, temperature, scan, chi_real=chi_real)
+    return alpha0, chi_real, *_sample_rate_table(conditions, scan, alpha0)
 
 
 def _rate_model_evaluate(conditions, scan):
@@ -745,13 +742,4 @@ def _rate_model_evaluate(conditions, scan):
     optics, temperature, _peak = _rate_model_optics(conditions)
     with core.blas_single_thread():
         alpha0 = _rate_model_alpha0(optics, temperature, scan)
-    cached = _rate_model_spline(_table_key(conditions))
-    if cached is None:
-        return _propagate(conditions, alpha0, None, None)
-    log_intensity, propagation_grid, spline, lo, hi = cached
-    # Offsets converted from Hz can round a few ulp past the table ends.
-    tolerance = 1e-9 * (hi - lo)
-    inside = (scan >= lo - tolerance) & (scan <= hi + tolerance)
-    with core.blas_single_thread():
-        table = _rate_model_table(log_intensity, propagation_grid, spline, scan, alpha0, inside)
-    return _propagate(conditions, alpha0, propagation_grid, table)
+    return _propagate(conditions, alpha0, *_sample_rate_table(conditions, scan, alpha0))

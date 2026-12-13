@@ -56,6 +56,10 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
+from gabes_lab.pipelines.squeezing._selection import (  # noqa: E402
+    GAP_MAX, GAP_MIN, gap_in_range, select_detuning,
+)
+from gabes.lineshape import level_crossing  # noqa: E402
 from gabes.core import blas_single_thread  # noqa: E402
 from gabes.schemes import fwm  # noqa: E402
 
@@ -84,8 +88,6 @@ COARSE_FINE = 281              # same grid for the two-photon-detuning curve
 VELOCITY_STEP, VELOCITY_CUTOFF = CONVERGED_VELOCITY_GRID  # sampled grid (m/s, sigma)
 HISTORICAL_VELOCITY_GRID = (5.0, 3.0)
 
-GAP_MIN = 0.5
-GAP_MAX = 1.5
 
 # ---- scan axes --------------------------------------------------------------
 OPD_AXIS_GHZ = np.round(np.arange(-2.30, -0.70 + 1e-9, 0.05), 4)       # 33 pts
@@ -128,23 +130,19 @@ def _solve(D_GHz, T_C, P_probe, coarse=COARSE, *,
 
 def _readouts(sol):
     """(fixed-delta xi/gap, best-delta xi/gap/tpd) from one solved spectrum."""
-    tpd, xi, gap = sol["tpd_mhz"], sol["xi"], sol["Gs"] - sol["Gc"]
+    tpd, xi = sol["tpd_mhz"], sol["xi"]
+    selection = select_detuning(xi, sol["Gs"], sol["Gc"], exclude_edges=2)
+    gap = selection.gap
     i0 = int(np.argmin(np.abs(tpd - TPD0_MHZ)))
     fixed = dict(xi=float(xi[i0]), gap=float(gap[i0]),
-                 trusted=bool(GAP_MIN <= gap[i0] <= GAP_MAX),
+                 trusted=bool(gap_in_range(gap[i0])),
                  on_grid=bool(abs(tpd[i0] - TPD0_MHZ) < 1e-6), idx=i0)
-    n = xi.size
-    interior = np.ones(n, bool)
-    interior[:2] = interior[-2:] = False
-    valid = np.isfinite(xi) & interior & (gap >= GAP_MIN) & (gap <= GAP_MAX)
-    if valid.any():
-        j = int(np.nanargmin(np.where(valid, xi, np.inf)))
-        best = dict(xi=float(xi[j]), gap=float(gap[j]), tpd=float(tpd[j]),
-                    trusted=True, idx=j)
-    else:
+    j = selection.minimum()
+    trusted = j is not None
+    if not trusted:
         j = int(np.nanargmin(xi))
-        best = dict(xi=float(xi[j]), gap=float(gap[j]), tpd=float(tpd[j]),
-                    trusted=False, idx=j)
+    best = dict(xi=float(xi[j]), gap=float(gap[j]), tpd=float(tpd[j]),
+                trusted=trusted, idx=j)
     return fixed, best
 
 
@@ -182,18 +180,8 @@ def _crossings(x, xi, x_center, xi_center, thr_db):
     center (linear interp). np.nan if never crossed within the scan range."""
     target = xi_center + thr_db
     ic = int(np.argmin(np.abs(x - x_center)))
-    lo = hi = np.nan
-    for i in range(ic, x.size - 1):                      # upward side
-        a, b = xi[i], xi[i + 1]
-        if np.isfinite(a) and np.isfinite(b) and a <= target < b:
-            hi = x[i] + (x[i + 1] - x[i]) * (target - a) / (b - a)
-            break
-    for i in range(ic, 0, -1):                           # downward side
-        a, b = xi[i], xi[i - 1]
-        if np.isfinite(a) and np.isfinite(b) and a <= target < b:
-            lo = x[i] + (x[i - 1] - x[i]) * (target - a) / (b - a)
-            break
-    return lo, hi
+    return tuple(level_crossing(x, xi, ic, step, target, sign=-1, strict_exit=True)[0]
+                 for step in (-1, 1))
 
 
 def _fmt(v, unit=""):
@@ -281,7 +269,7 @@ def main():
         ("loss [frac]", LOSS_AXIS, xi_loss, LOSS0, ""),
     ]
     gate_trust = {"one-photon detuning Δ [GHz]": ftr_opd,
-                  "two-photon detuning δ [MHz]": (gap_tpd >= GAP_MIN) & (gap_tpd <= GAP_MAX),
+                  "two-photon detuning δ [MHz]": gap_in_range(gap_tpd),
                   "T [C]": ftr_t, "P_probe [x ref]": ftr_p, "loss [frac]": None}
     table = {}
     print("\n================  TOLERANCE (fixed-delta readout)  ================")

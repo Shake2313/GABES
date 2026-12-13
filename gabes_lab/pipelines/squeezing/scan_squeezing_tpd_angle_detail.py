@@ -26,6 +26,9 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
     CONVERGED_VELOCITY_GRID, velocity_measure,
 )
 
+from gabes_lab.pipelines.squeezing._selection import (  # noqa: E402
+    GAP_MAX, GAP_MIN, select_detuning,
+)
 from gabes.core import blas_single_thread  # noqa: E402
 from gabes.schemes import fwm  # noqa: E402
 
@@ -38,8 +41,6 @@ QE = 1.0
 LOSS = 0.0
 VELOCITY_STEP, VELOCITY_CUTOFF = CONVERGED_VELOCITY_GRID
 HISTORICAL_VELOCITY_GRID = (4.0, 3.0)
-GAP_MIN = 0.5
-GAP_MAX = 1.5
 
 
 @dataclass(frozen=True)
@@ -331,12 +332,9 @@ def run(config: ScanConfig, out: str | Path | None = None) -> Path:
                 print(f"  {completed}/{np.prod(shape3)} angle propagations "
                       f"({time.time() - started:.1f}s)", flush=True)
 
-    gap = Gs - Gc
-    detuning_edge = np.zeros(shape4, dtype=bool)
-    detuning_edge[..., 0] = True
-    detuning_edge[..., -1] = True
-    gap_bad = (gap < GAP_MIN) | (gap > GAP_MAX)
-    trusted = np.isfinite(xi) & ~gap_bad & ~detuning_edge
+    selection = select_detuning(xi, Gs, Gc, exclude_edges=1, allow_nan_gap=True)
+    gap, gap_bad = selection.gap, selection.gap_bad
+    detuning_edge, trusted = selection.edge, selection.valid
     trusted_xi = np.where(trusted, xi, np.nan)
     best_idx = _best(trusted_xi)
     default_i_angle = int(np.argmin(

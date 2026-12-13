@@ -88,7 +88,7 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
 )
 from gabes_lab.blocks.runner import start_run  # noqa: E402
 
-from gabes import constants, hyperfine, observables             # noqa: E402
+from gabes import beam, constants, hyperfine, observables             # noqa: E402
 from gabes.core import blas_single_thread                       # noqa: E402
 from gabes.schemes import fwm                                   # noqa: E402
 
@@ -121,7 +121,7 @@ def v_mp(T):
 
 
 def intensity_w_cm2(P, w):
-    return 2.0 * float(P) / (math.pi * float(w) ** 2) * 1e-4
+    return beam.peak_intensity(float(P), float(w)) * 1e-4
 
 
 def rayleigh_mm(w, wavelength=LAMBDA_D1):
