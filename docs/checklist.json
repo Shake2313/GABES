@@ -9041,6 +9041,24 @@
         "fwm-zeeman24-overgain-residual",
         "sabes-sim-gold-physical-layout"
       ]
+    },
+    {
+      "id": "literature-db-psr-rydberg-manifest-before-consolidation",
+      "area": "references/psr_experiments + references/rydberg_experiments",
+      "title": "⟦AI⟧ 문헌 DB의 기존 문서 해시 불일치 복구 후 PSR·Rydberg 빌더와 검증기 통합 검토",
+      "origin": "ai_proposal",
+      "priority": "P2",
+      "effort": "medium",
+      "status": "done",
+      "scope_update_2026_12_14": "2026-12-14 사용자가 이전 계획의 25건 전부 진행을 요청함. B7 선행 패치와 공통화 모두 포함.",
+      "validation_2026_12_14": "⟦AI⟧ 2026-12-14 PSR 문서 2개와 Rydberg 문서 1개의 SHA-256을 Git 원본과 대조해 매니페스트만 먼저 복구. 양쪽 build_db.py --check 통과 후 references/_experiment_db.py로 공통 빌드·검증을 이동함. 두 --check에서 stale_outputs 비어 있음. verify_db.py는 PSR 34/34, Rydberg 36/36 통과. 문헌·수치·CSV·열람본·검증 결과 바이트 유지. 복구 후에는 공용 파일과 각 폴더의 실행 파일 2개의 해시만 변경. 기존 PSR 온라인 전용 출처 1건 경고 유지.",
+      "source": "⟦AI⟧ 2026-12-14 통합 점검 B7, main 8d0d444. 별도 선행 패치가 필요한 항목은 체크리스트에만 등록해 달라는 사용자 요청에 따라 보류.",
+      "problem": "⟦AI⟧ 통합 전부터 manifest.json의 files 항목과 Git 원본 SHA-256이 PSR README.md·REVIEW.md(2/42)와 Rydberg README.md(1/45)에서 다름. 저장된 validation.json을 이용한 메모리 내 재생성에서 두 DB 모두 manifest.json만 불일치. 현재 Python에는 pymupdf가 없어 build_db.py --check는 PDF 검증에서 중단됨.",
+      "proposal": "⟦AI⟧ 먼저 두 DB의 기존 문서 변경 이력을 확인하고 유효한 문서와 매니페스트를 별도 패치로 일치시킴. 이후 빌더·검증기의 공통 코드만 추출. 공용 소스의 해시도 두 매니페스트에 포함하고 기존 직접 실행 경로를 유지.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 원문과 PyMuPDF가 있는 환경에서 기존 두 build_db.py --check가 각각 통과. 원문 해시·페이지 수 검사를 유지하고 기존 문헌 수치와 내보내기 내용 보존.",
+        "⟦AI⟧ 통합 후 두 DB의 --check와 verify_db.py 통과. 논문 데이터·CSV·열람본을 이전과 바이트 비교하고 변경한 코드의 해시는 별도 확인. PSR의 dB 규칙과 Rydberg 감도 단위·기준 논문 정책은 각각 유지."
+      ]
     }
   ],
   "_daily_report_sync_history": [

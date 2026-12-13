@@ -24,6 +24,7 @@ st.log
 !.claude/launch.json
 !.claude/settings.json
 references/*
+!references/_experiment_db.py
 !references/fwm_experiments/
 !references/psr_experiments/
 !references/rydberg_experiments/

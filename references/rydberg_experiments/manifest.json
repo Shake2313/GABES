@@ -1,13 +1,14 @@
 {
   "as_of": "2026-11-03",
   "files": {
+    "../_experiment_db.py": "e6ff063daa79ef0461fe3295eac95500c6fc1130982b327a2423f035252ae397",
     "README.md": "9dec053d762c45dc144bd5ee9299eb14f9e8294d783340de987e064fb2d0a240",
     "REVIEW.md": "6ddda4ef45d1cbcea02e88943a56c338e7e02b5900d2404beb1e2fc812b5cbb6",
     "SCHEMA.md": "bead3bd99e7935caa6ba0751f510ba51024de97c4d9259a348677461c0e9b9c8",
     "SEARCH.md": "de4181b71ca208d4713bac409e2ee410b45663fad49506f10f5874e40dff3797",
     "_collect_sources.py": "bd3d8afd64608b7dba888f01f0ec04cfaf8bb1481851d9e0bd748b57c369095f",
     "_curate_records.py": "fa38f29ba637625b90d0c3b682edfe61d3630195611efa34a3d6ce77dddc2ccd",
-    "build_db.py": "25990fccb2bcd92a5cff7ad0781ec337737dc1a034f966591b79e34cdbf7f8d1",
+    "build_db.py": "8c9e52b08076c281eb32b2ee743a0067e4dec4c3f3307f00b82c8c8487d6448a",
     "database.json": "6ef8de4a1c577e13703db67a65ace027aaf1309af95399e9deecbac83b065e88",
     "experiments.csv": "8e2655391c8c41509f59af9d3c600e975f46a22b6c5fa066b82c1f2e20e85f0a",
     "findings.csv": "d568ee1490859ed71449eabf698c9be30f22d92d2dacfa1a11bba0d7b3a47adf",
@@ -44,7 +45,7 @@
     "research_sources.json": "9429ec4d2e92777f19adecadeec697f1d647cbb799f481b538c44202e294a007",
     "schema.json": "ea6d98988abd38edfebd828d508bab406726f783708f71b26df45194dc979cc9",
     "validation.json": "0bdd59219094d0cdcaa9a3920bb0eafecbf1f8d882ea4d7be3d62c9088d9a361",
-    "verify_db.py": "772da6d717a2b249e162c7bb23b86747647084313bf5b0ccf5cda21dc6ae6085",
+    "verify_db.py": "992f268404fac984b7c4b5b380948bd515396b6541d572cb231bf8f467c72e23",
     "viewer.html": "c83ebf3c5ae03470b7801c45feace64541826eeb782ed892fa297b1d599698a4"
   },
   "sources": {
