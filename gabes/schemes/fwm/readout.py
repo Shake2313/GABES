@@ -353,7 +353,7 @@ def _zeeman_reference_gains(raw, delta_mhz):
 
 
 def _with_seeded_gain_reference(raw):
-    """Attach the practical uncalibrated gain without changing the noise source."""
+    """Attach uncalibrated gains for both the displayed curve and effective noise."""
     if "propagation_snapshot" not in raw:
         return raw
     axis = raw["probe_axis_GHz"]
@@ -384,6 +384,17 @@ def _zeeman_jasperse(raw, params, gains):
         noise[key] = np.where(valid, noise[key], np.nan)
     noise["input_G_s"], noise["input_G_c"] = gs.copy(), gc.copy()
     return noise
+
+
+def _seeded_gain_and_noise(raw, params, calibration):
+    """Use the same two gains for display and Jasperse in both seeded scans."""
+    reference = raw.get("seeded_gain_reference") if calibration is None else None
+    if reference is not None:
+        # User decision 2026-12-11: use Zeeman24 gains for effective noise.
+        return reference, _zeeman_jasperse(raw, params, reference), reference
+    gains = raw if calibration is None else calibration
+    noise = fwm.experimental_jasperse_readout(raw, params, gains=calibration)
+    return gains, noise, None
 
 
 def seeded_operating_readout(raw, params):
@@ -430,17 +441,13 @@ def seeded_operating_readout(raw, params):
         for key in ("omega_probe_rad_s", "omega_conjugate_rad_s"):
             if key in raw and np.ndim(raw[key]):
                 noise_raw[key] = np.interp(noise_raw["probe_axis_GHz"], raw["probe_axis_GHz"], raw[key])
-    displayed_gs = displayed_gain["G_s"] if gain_active else raw["G_s"]
-    displayed_gc = displayed_gain["G_c"] if gain_active else raw["G_c"]
     displayed_point = experimental_gain["selected_point"] if gain_active else op
-
     if source is not raw and not gain_active:
-        displayed_gs, displayed_gc = (source[key][native_indices] for key in ("G_s", "G_c"))
-        noise_raw = dict(raw, G_s=displayed_gs, G_c=displayed_gc)
-    gain_reference = raw.get("seeded_gain_reference") if not gain_active else None
+        noise_raw = dict(raw, G_s=source["G_s"][native_indices], G_c=source["G_c"][native_indices])
+    gains, experimental_noise, gain_reference = _seeded_gain_and_noise(
+        noise_raw, params, displayed_gain if gain_active else None)
+    displayed_gs, displayed_gc = gains["G_s"], gains["G_c"]
     if gain_reference is None:
-        experimental_noise = fwm.experimental_jasperse_readout(
-            noise_raw, params, gains=displayed_gain if gain_active else None)
         experimental_noise["internal_delta_mhz"] = gain_axis
         noise_point = _experimental_noise_selected(experimental_noise, raw, tpd)
         phase_noise, phase_axis = experimental_noise, gain_axis
@@ -464,9 +471,6 @@ def seeded_operating_readout(raw, params):
                     **{key: float(point_noise[key]) for key in _JASPERSE_POINT_FIELDS},
                 }
     else:
-        # Practical approximation (user, 2026-12-11): the effective Jasperse noise
-        # takes the selected Zeeman24 gains, as it does for calibrated gains.
-        experimental_noise = _zeeman_jasperse(raw, params, gain_reference)
         experimental_noise["internal_delta_mhz"] = gain_reference["internal_delta_mhz"]
         point_gain = _zeeman_reference_point(raw, gain_reference, tpd)
         point_source = dict(raw)
@@ -492,7 +496,6 @@ def seeded_operating_readout(raw, params):
             gain_model_name += " · lumped-based calibration"
     elif gain_reference is not None:
         gain_model_name = SEEDED_GAIN_MODELS[SEEDED_GAIN_ZEEMAN24]
-        displayed_gs, displayed_gc = gain_reference["G_s"], gain_reference["G_c"]
         gain_axis = gain_reference["internal_delta_mhz"]
         display_axis = gain_reference["probe_axis_GHz"]
         displayed_point = point_gain

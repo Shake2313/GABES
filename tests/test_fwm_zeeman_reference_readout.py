@@ -1,7 +1,10 @@
-"""Lane F gain selection and separation from the existing noise source."""
+"""Consistent gain selection for the seeded curves and effective noise."""
 
+import matplotlib
 import numpy as np
 import pytest
+
+matplotlib.use("Agg")
 
 from gabes import fwm_zeeman_gain
 from gabes.schemes import fwm
@@ -158,3 +161,42 @@ def test_zeeman_reference_withholds_overbudget_and_clipped_rows(monkeypatch):
         assert np.isfinite(selected["seeded_gain_reference"][arm][0])
         assert np.isnan(selected["seeded_gain_reference"][arm][1:]).all()
         np.testing.assert_array_equal(selected[arm], raw[arm])
+
+
+@pytest.mark.parametrize("selection", ["zeeman", "calibrated", "lumped"])
+def test_wide_scan_uses_displayed_gain_pair_for_noise(selection, monkeypatch):
+    import matplotlib.pyplot as plt
+    from gabes.schemes.fwm import scheme
+
+    full = {"D_GHz": 0.9}
+    params = dict(fwm.FWMScheme().defaults(),
+                  experimental_gain_calibration=selection == "calibrated")
+    calibrated = dict(G_s=np.array([7., 8., 9.]), G_c=np.array([6., 7., 8.]))
+    monkeypatch.setattr(scheme, "calibrate_experimental_gain", lambda *a, **kw: calibrated)
+    for i, branch in enumerate(("minus", "plus")):
+        raw = dict(probe_axis_GHz=np.arange(3.) + i * 5,
+                   G_s=np.array([1.1, 1.2, 1.3]), G_c=np.array([0.1, 0.2, 0.3]))
+        if selection != "lumped":
+            raw["seeded_gain_reference"] = dict(
+                G_s=np.array([2., np.nan, 4.]) + i,
+                G_c=np.array([1., np.nan, 3.]) + i)
+        full[branch] = raw
+    fig = fwm.FWMScheme().extra_views()[0].render(full, params)
+    try:
+        for i, branch in enumerate(("minus", "plus")):
+            raw = full[branch]
+            expected = (calibrated if selection == "calibrated" else
+                        raw.get("seeded_gain_reference", raw))
+            noise = fig._gabes_experimental_jasperse_readout[branch]
+            for arm in ("G_s", "G_c"):
+                np.testing.assert_array_equal(noise[f"input_{arm}"], expected[arm])
+            np.testing.assert_array_equal(fig.axes[0].lines[i].get_ydata(), expected["G_s"])
+            np.testing.assert_array_equal(fig.axes[1].lines[i].get_ydata(), noise["NF_dB"])
+            valid = np.isfinite(expected["G_s"])
+            selected = {arm: expected[arm][valid] for arm in ("G_s", "G_c")}
+            direct = fwm.experimental_jasperse_readout(raw, params, gains=selected)
+            for key in ("NF", "NF_dB", "squeezing_degree_dB"):
+                np.testing.assert_array_equal(noise[key][valid], direct[key])
+                assert np.isnan(noise[key][~valid]).all()
+    finally:
+        plt.close(fig)

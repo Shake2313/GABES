@@ -9017,6 +9017,7 @@
       "effort": "small",
       "status": "done",
       "user_decision_2026_12_11": "User in the Claude chat, 2026-12-11 KST: \"일단 프론트엔드의 Sim Gold 디폴트가 반대 부호의 TPD를 선택하는 문제 해결해주세요. 그리고 그래프가 'Zeeman24 power gain'이라고 y축을 나타내고 있는데, 이런 아무도 안 궁금한 디테일을 표출하는 건 무의미할 것 같습니다. 저 축에는 Gain만 표시해주세요. Gain model을 Zeeman24로 바꾼 경우에도 IDS가 여전히 legacy lumped gain 모델을 이용해 스퀴징을 계산하고 있는데, Zeeman24 Gain 값을 알고 있으니 이걸로 effective Jasperse model에서 IDS 값을 추산하는 것이 더 정확해 보입니다. 이걸로 바로 바꿀 수 있나요?\"",
+      "wide_scan_followup_2026_12_14": "⟦AI⟧ 2026-12-14 D1. 12월 11일 결정을 전체 스캔 양 분기에도 적용. 보정 끔, Zeeman24 선택 시 표시와 유효 Jasperse 계산이 같은 G_s·G_c를 사용. 107 °C, Δ = 0.9 GHz, 펌프 600 mW, 시드 8 µW, 내부 δ = +8 MHz에서 NF는 −분기 −1.098998 → −8.205129 dB, +분기 −6.626141 → −7.310654 dB. 분기당 702점에서 입력 일치 확인. 기본 lumped, 보정 경로, 보호 기준선 유지. 24준위 잡음 공분산 계산을 추가하지 않음.",
       "changes": [
         "Seeded default and the Sim Gold Reference preset: tpd -8.0 -> +8.0 MHz internal delta. Sim 2025 reports -8 MHz in the lab convention TPD = f_EOM - nu_HF = -delta (user decision 2026-12-09, '랩과 같은 규약'). Kim presets are unchanged. The SABES 'Sim 2025 model reference' profile follows the same decision: default EOM nu_HF + 8 MHz -> nu_HF - 8 MHz (lab TPD -8 MHz, internal delta +8 MHz). The dated SABES lab preset is unchanged.",
         "The gain plot y-axis no longer names Zeeman24. It falls back to 'Gain', and the noise-figure companion axis to the default probe-gain label. The calibrated-gain labels are unchanged.",

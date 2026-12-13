@@ -21,7 +21,7 @@ from .readout import (
     SQUEEZING_QUADRATURE_PHASE, _detection_efficiency_from_params, _label_noise_axis,
     post_cell_loss_pct,
     _measured_gain_context, _plot_reference, _power_gain_metric, _seeded_noise_caption,
-    _seeded_sidebar_readouts, _with_seeded_gain_reference,
+    _seeded_gain_and_noise, _seeded_sidebar_readouts, _with_seeded_gain_reference,
 )
 from .biphoton import (
     _biphoton_source_items, _cached_biphoton_source, _default_biphoton_geometry,
@@ -175,7 +175,7 @@ class FWMScheme(Scheme):
                       choices=tuple(SEEDED_GAIN_MODELS), choice_labels=SEEDED_GAIN_MODELS,
                       advanced=True, visible_if=seeded,
                       help="Turn off Empirical gain calibration to display this model's uncalibrated gains. "
-                           "Jasperse noise keeps its existing inputs."),
+                           "Effective Jasperse noise uses the displayed model's probe and conjugate gains."),
             ParamSpec("experimental_gain_calibration", "Empirical gain calibration",
                       "Detection & scaling", False, control="checkbox", recompute=False,
                       visible_if=seeded,
@@ -1816,7 +1816,9 @@ class FWMScheme(Scheme):
                 if probe.shape != axis.shape:
                     probe = np.full(axis.shape, np.nan)
                 probe = np.where(np.isfinite(probe) & (probe >= 0), probe, np.nan)
-                if (conjugate.shape != axis.shape or not np.all(np.isfinite(probe))
+                needs_atomic_gains = calibration_requested or spec.get("seeded_gain_reference") is None
+                if needs_atomic_gains and (
+                        conjugate.shape != axis.shape or not np.all(np.isfinite(probe))
                         or not np.all(np.isfinite(conjugate) & (conjugate >= 0))):
                     # Stored scans can lack an arm or individual gain samples.
                     branch_label = style["label"]
@@ -1830,14 +1832,11 @@ class FWMScheme(Scheme):
                 if calibration_requested:
                     calibration = calibrate_experimental_gain(spec, enabled=True, model=gain_model)
                     experimental_gains[key] = calibration
-                displayed = calibration["G_s"] if calibration is not None else probe
-                reference = spec.get("seeded_gain_reference")
-                if calibration is None and reference is not None:
-                    displayed = reference["G_s"]
-                    reference_shown = True
+                gains, noise, reference = _seeded_gain_and_noise(spec, params, calibration)
+                reference_shown |= reference is not None
+                displayed = np.asarray(gains["G_s"])
                 use_log_gain |= bool(np.any(displayed > 50))
                 aG.plot(axis, displayed, lw=1.4, **style)
-                noise = fwm.experimental_jasperse_readout(spec, params, gains=calibration)
                 experimental_noises[key] = noise
                 aS.plot(axis, noise["NF_dB"], lw=1.4, **style)
             _plot_reference(aG, 1.0, "G = 1 (unity gain)")
