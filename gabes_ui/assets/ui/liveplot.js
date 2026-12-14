@@ -61,6 +61,56 @@ export function interactionForComponent(key,data) {
   return state;
 }
 
+// Positions use the same view box as the cursor. CSS sizes stay independent
+// of the image scale, including after rotating a phone or opening the rail.
+function mountScales(root, d, px, py) {
+  const legend=root.querySelector('.lp-key'), layer=root.querySelector('.lp-scales');
+  legend.replaceChildren();layer.replaceChildren();
+  const span=(parent,name,text,style={})=>{
+    const el=document.createElement('span');
+    el.className=name;el.textContent=text;Object.assign(el.style,style);
+    parent.append(el);return el;
+  };
+  const pct=(value,size)=>100*value/size+'%';
+  const ticks=(values,limits)=>values.filter(x=>x!==null&&x>=limits[0]&&x<=limits[1]);
+  const tickText=value=>String(+value.toPrecision(5)).replace('-','\u2212');
+  let longest=0;
+  d.axes.forEach((axis,i)=>{
+    const scale=d.scales[i];
+    if(!i)span(legend,'',scale.y);
+    else {
+      const prev=d.axes[i-1];
+      span(layer,'lp-title',scale.y,{top:pct((prev.top+prev.height+axis.top)/2,d.height)});
+    }
+    for(const key of scale.legend){
+      const entry=span(legend,'',key.text);
+      const sample=document.createElement('i');
+      sample.style.borderColor=key.color;
+      if(key.sample==='band'){
+        sample.style.border='1px dashed '+key.color;
+        sample.style.height='8px';sample.style.background='color-mix(in srgb,'+key.color+' 12%,transparent)';
+      }else sample.style.borderTopStyle=key.sample;
+      entry.prepend(sample);
+    }
+    for(const value of ticks(scale.yticks,axis.ylim)){
+      const text=tickText(value);
+      longest=Math.max(longest,text.length);
+      span(layer,'lp-tick lp-y',text,{top:pct(py(axis,value),d.height)});
+    }
+    for(const ref of scale.references){
+      const y=py(axis,ref.value);
+      if(y>=axis.top&&y<=axis.top+axis.height)
+        span(layer,'lp-reference'+(y-axis.top<.18*axis.height?' below':''),ref.text,{top:pct(y,d.height)});
+    }
+    if(i===d.axes.length-1){
+      for(const value of ticks(scale.xticks,axis.xlim))
+        span(layer,'lp-tick',tickText(value),{top:'calc(100% + 5px)',left:pct(px(axis,value),d.width)});
+      span(layer,'',scale.x,{top:'calc(100% + 24px)',left:'50%'});
+    }
+  });
+  root.style.setProperty('--lp-gutter',Math.max(30,8*longest+8)+'px');
+}
+
 export default function(component) {
   const {parentElement, data:d, setStateValue}=component;
   const root=parentElement.querySelector('.lp');
@@ -75,8 +125,13 @@ export default function(component) {
   const img=root.querySelector('img');
   img.alt=d.description||'Spectrum';
   if(img.getAttribute('src')!==d.image)img.src=d.image;
-  stage.style.width=`min(100%, calc(var(--g-plot-height, calc(100dvh - 22rem)) * ${d.width/d.height}))`;
-  stage.style.aspectRatio=`${d.width} / ${d.height}`;
+  if(d.scales){
+    root.classList.add('lp-responsive');
+    svg.setAttribute('preserveAspectRatio','none');
+  }else{
+    stage.style.width=`min(100%, calc(var(--g-plot-height, calc(100dvh - 22rem)) * ${d.width/d.height}))`;
+    stage.style.aspectRatio=`${d.width} / ${d.height}`;
+  }
   svg.setAttribute('viewBox',`0 0 ${d.width} ${d.height}`);
   // The SVG element remains in place, retaining pointer capture across reruns.
   // Only its drawing children change. Active state lives in the module store.
@@ -93,6 +148,7 @@ export default function(component) {
     if(y==null||!Number.isFinite(y)||(a.log&&y<=0))return NaN;
     return a.top+(f(a.ylim[1])-f(y))/(f(a.ylim[1])-f(a.ylim[0]))*a.height;
   };
+  if(d.scales)mountScales(root,d,px,py);
   const defs=make('defs',{}), groups=d.axes.map((a,i)=> {
     const id=`lp-${d.scheme||d.kind}-${i}`,clip=make('clipPath',{id},defs);
     make('rect',{x:a.left,y:a.top,width:a.width,height:a.height},clip);
@@ -101,14 +157,24 @@ export default function(component) {
   const inputs={};
   const fmt=(v,digits=6)=>Number.isFinite(v)?Number(v.toPrecision(digits)).toString():'unavailable';
   const cursors=d.kind==='cursor'?groups.map(g=>({
-    line:make('line',{stroke:'crimson','stroke-width':1.5,'stroke-dasharray':'6 4'},g),
-    point:make('circle',{r:4,fill:'crimson'},g)
+    line:make('line',{stroke:'var(--g-cobalt)','vector-effect':'non-scaling-stroke','stroke-width':1.5,'stroke-dasharray':'6 4'},g),
+    point:make('circle',{r:4,fill:'var(--g-cobalt)',stroke:'var(--g-surface)','stroke-width':1.5},g)
   })):[];
   const paths=d.kind==='alignment'?d.traces.map(t=>make('path',{
     fill:'none',stroke:t.color,'stroke-width':t.dashed?1.3:1.8,
     'stroke-opacity':t.alpha,'stroke-dasharray':t.dashed?'2 3':'none',
     'vector-effect':'non-scaling-stroke'
   },groups[0])):[];
+
+  let markerScale='';
+  const resize=d.scales?new ResizeObserver(([entry])=>{
+    const {width,height}=entry.contentRect;
+    if(width&&height){
+      markerScale=' scale('+d.width/width+' '+d.height/height+')';
+      paint();
+    }
+  }):null;
+  resize?.observe(stage);
 
   function paint() {
     const values=state.values;
@@ -131,7 +197,7 @@ export default function(component) {
       cursors.forEach((c,i)=> {
         const a=d.axes[i],x=px(a,values.tpd),y=py(a,ys[i]);
         Object.entries({x1:x,x2:x,y1:a.top,y2:a.top+a.height}).forEach(([k,v])=>c.line.setAttribute(k,v));
-        c.point.setAttribute('cx',x);c.point.setAttribute('cy',Number.isFinite(y)?y:0);
+        c.point.setAttribute('transform','translate('+x+' '+(Number.isFinite(y)?y:0)+')'+markerScale);
         c.point.style.display=Number.isFinite(y)?'':'none';
       });
       const noise=Number.isFinite(ys[1])?`${ys[1]>0?'+':''}${fmt(ys[1])} dB`:'unavailable';
@@ -239,6 +305,7 @@ export default function(component) {
   window.addEventListener('gabes-preview',onPreview);
   const cleanup=()=> {
     window.removeEventListener('gabes-preview',onPreview);
+    resize?.disconnect();
     stopPointer();
     if(state.frame){cancelAnimationFrame(state.frame);state.frame=0;}
   };

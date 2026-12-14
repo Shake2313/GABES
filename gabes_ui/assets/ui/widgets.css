@@ -1,0 +1,174 @@
+/* Streamlit 1.54 widgets and their Base Web portals. The app chooses a
+   palette per session, including for popovers mounted outside .stApp. */
+body, .stApp, [data-testid="stAppViewContainer"] {
+  color: var(--g-ink);
+  background-color: var(--g-ground);
+  accent-color: var(--g-accent);
+}
+.st-key-gabes_topbar, .gabes-brand--rail {
+  background: linear-gradient(to bottom, var(--g-surface),
+    color-mix(in srgb, var(--g-surface) 97%, var(--g-cobalt)));
+}
+[data-testid="stAppViewContainer"] hr, [data-testid="stPopoverBody"] hr {
+  border-color: var(--g-line);
+}
+:is([data-testid="stMain"], [data-testid="stSidebar"], [role="dialog"],
+    [data-testid="stPopoverBody"]) a:not([data-testid="stBaseLinkButton-secondary"]) {
+  color: var(--g-accent-ink);
+}
+:is([data-testid="stCaptionContainer"], [data-testid="stTooltipIcon"],
+    [data-testid="stSliderTickBar"], [data-testid="stFileUploaderDropzoneInstructions"]) {
+  color: var(--g-muted);
+}
+:is(button, a[role="button"], [data-testid="stCaptionContainer"], [role="option"])
+  :is(p, [data-testid="stMarkdownContainer"], [data-testid="stIconMaterial"]) {
+  color: inherit;
+}
+:is([data-testid="stWidgetLabel"], [data-testid="stExpander"] summary,
+    [data-testid="stSidebarCollapseButton"] button, [data-testid="stMetricValue"],
+    [data-testid="stNumberInput"] button, [data-testid="stDialog"] button[aria-label="Close"]) {
+  color: var(--g-ink-2);
+}
+:is([data-testid="stPopoverButton"][kind="secondary"],
+    [data-testid="stBaseButton-secondary"], [data-testid="stBaseLinkButton-secondary"],
+    [data-testid="stBaseButton-pills"], [data-testid="stBaseButton-segmented_control"]) {
+  color: var(--g-ink-2);
+  background-color: var(--g-surface);
+  border-color: var(--g-line-strong);
+}
+:is([data-testid="stPopoverButton"][kind="tertiary"],
+    [data-testid="stBaseButton-tertiary"]) {
+  color: var(--g-ink-2);
+  background: transparent;
+}
+:is([data-testid="stBaseButton-primary"], [data-testid="stBaseLinkButton-primary"]) {
+  background-color: var(--g-accent);
+  border-color: var(--g-accent);
+  color: var(--g-ground);
+}
+:is([data-testid="stBaseButton-segmented_controlActive"],
+    [data-testid="stBaseButton-pillsActive"]) {
+  color: var(--g-accent-ink);
+  background-color: var(--g-accent-soft);
+  border-color: var(--g-accent);
+}
+:is([data-testid="stPopoverButton"], [data-testid^="stBaseButton-"],
+    [data-testid="stBaseLinkButton-secondary"]):enabled:hover {
+  color: var(--g-accent-ink);
+  background-color: var(--g-accent-soft);
+  border-color: var(--g-accent);
+}
+/* Hover must not turn a neighbouring option into a second selection. */
+button:is([data-testid="stBaseButton-segmented_control"],
+          [data-testid="stBaseButton-pills"]):enabled:hover {
+  background-color: var(--g-fill-soft);
+  border-color: var(--g-line-strong);
+  color: var(--g-ink);
+}
+button[data-testid]:disabled {
+  color: var(--g-muted);
+  border-color: var(--g-line);
+  background-color: var(--g-fill-soft);
+}
+:is(button, summary, a, [role="tab"]):focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 2px;
+}
+
+/* Editors, menus and dialogs share the same surface as a plot card. */
+:is([data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="textarea"],
+    [data-baseweb="select"] > div, [data-testid="stFileUploaderDropzone"],
+    [data-testid="stPopoverBody"], [data-baseweb="popover"] > div,
+    [data-baseweb="menu"], [role="listbox"], [role="dialog"],
+    [data-testid="stExpander"] details, [data-testid="stFullScreenFrame"] > div:fullscreen) {
+  background-color: var(--g-surface);
+  color: var(--g-ink);
+  border-color: var(--g-line-strong);
+}
+:is([data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div):focus-within {
+  border-color: var(--g-accent);
+}
+:is([data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"],
+    [data-testid="stNumberInput"]) :is(input, textarea, button) {
+  color: var(--g-ink);
+  -webkit-text-fill-color: currentColor;
+  caret-color: var(--g-ink);
+  background-color: transparent;
+}
+:is(input, textarea)::placeholder, [data-baseweb="select"] svg {
+  color: var(--g-muted);
+  -webkit-text-fill-color: var(--g-muted);
+}
+[role="option"], [data-baseweb="select"] [data-baseweb="tag"] {
+  background-color: var(--g-surface);
+  color: var(--g-ink);
+}
+:is([role="option"]:is(:hover, [aria-selected="true"]), [data-testid="stExpander"] summary:hover,
+    [data-testid="stNumberInput"] button:hover, [data-baseweb="select"] [data-baseweb="tag"]) {
+  background-color: var(--g-accent-soft);
+  color: var(--g-accent-ink);
+}
+[data-baseweb="tab-list"] button[role="tab"] { color: var(--g-muted); }
+[data-baseweb="tab-list"] button[aria-selected="true"] { color: var(--g-accent-ink); }
+[data-baseweb="tab-highlight"], [data-testid="stSlider"] [role="slider"] {
+  background-color: var(--g-accent);
+}
+[data-testid="stSliderThumbValue"] { color: var(--g-accent-ink); }
+[data-testid="stAlertContainer"] {
+  color: var(--g-ink);
+  background: var(--g-accent-soft);
+  border-inline-start: 3px solid var(--g-accent);
+}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"],
+    [data-testid="stAlertContentError"]) {
+  background: var(--g-warn-bg);
+  border-color: var(--g-warn-ink);
+}
+[data-testid="stMarkdownContainer"] code, [data-testid="stTable"] :is(td, th) {
+  color: var(--g-ink-2);
+  background-color: var(--g-fill-soft);
+  border-color: var(--g-line);
+}
+
+/* Base Web wraps the real input next to the visible track and thumb. */
+[data-baseweb="checkbox"] > div:first-child,
+[data-baseweb="radio"] > div:first-child {
+  background-color: var(--g-line-strong);
+  border-color: var(--g-muted);
+}
+:is([data-baseweb="checkbox"], [data-baseweb="radio"]):has(input:checked) > div:first-child {
+  background-color: var(--g-accent);
+  border-color: var(--g-accent);
+}
+:is([data-baseweb="checkbox"], [data-baseweb="radio"]) > div:first-child > div {
+  background-color: var(--g-ground);
+}
+[data-baseweb="checkbox"] > div:first-child > svg { color: var(--g-ground); }
+:is([data-baseweb="checkbox"], [data-baseweb="radio"]):has(input:focus-visible) > div:first-child {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 2px;
+}
+[data-testid="stTooltipIcon"] button, [data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] p {
+  color: var(--g-muted);
+  opacity: 1;
+}
+[data-testid="stTooltipContent"], [data-testid="stTooltipContent"] p {
+  color: var(--g-ink);
+  background: var(--g-surface);
+}
+[data-testid="stTooltipIcon"] .stTooltipHoverTarget button svg.icon {
+  stroke: var(--g-muted);
+}
+[data-testid="stSidebar"], [data-testid="stVerticalBlock"], [data-testid="stVerticalBlockBorderWrapper"] {
+  border-color: var(--g-line);
+}
+/* Streamlit's data grid paints the configured light skin directly onto
+   a canvas. Limit this adjustment to that canvas, excluding plot data. */
+[data-testid="stDataFrame"] canvas { filter: var(--g-grid-filter); }
+[data-testid="stTabs"]::before {
+  background-image: linear-gradient(to left, transparent, var(--g-ground));
+}
+[data-testid="stTabs"]::after {
+  background-image: linear-gradient(to right, transparent, var(--g-ground));
+}

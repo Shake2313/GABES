@@ -795,7 +795,7 @@
     {
       "id": "preview-precision-dual-tier",
       "area": "엔진·프론트엔드 응답성",
-      "title": "프리뷰 / 정밀 계산 이중 구조 도입 준비",
+      "title": "프리뷰와 정밀 계산의 UI 통합 및 시각 검증 후 프리뷰 기본화",
       "origin": "user_request_2026_12_12",
       "status": "in_progress",
       "priority": "P2",
@@ -833,6 +833,17 @@
         "⟦AI⟧ Gemini 조정 의견: preview-velocity-average-analytic-no-guard의 극점-잔류(Faddeeva) 가속은 4준위 lumped·Magneto(pole_doppler)에만 해당하고 Zeeman24에는 아님(132×132 고유분해가 optical_elimination보다 느림) → Zeeman24 프리뷰는 Δ_eff 합집합 격자 + 적응 TPD χ 보간. postprocess-browser-offload는 노브 분리 후 Python 후처리가 10–30 ms면 불필요할 수 있어 그 측정 뒤로 연기. preview-complex64-conditioned-solve는 조기 종료 후보. parameter-hash-result-cache의 프리뷰 양자화는 TPD ≤ 0.5 MHz, OPD ≤ 5 MHz로 제한하고 fwm_zeeman_gain.py의 _prepared(maxsize=4)·_atomic_response(maxsize=8) 확대 또는 Δ_eff 표 캐시로 대체 검토."
       ],
       "user_scope_2026_12_14": "사용자 2026-12-14 · “그럼 권장 기본 방침대로 0단계부터 V단계까지 전부 진행해주세요.” 편집 프리뷰와 기존 해상도 구분, 버튼으로 정밀 실행, 브라우저 물리 연산은 보류.",
+      "user_goal_d31_2026_12_14": "클로드는 과도 구조를 만드는 김에, 지금 단순히 선택지로만 존재하는 프리뷰 구조가 단순히 선택 가능한 요소가 아니라, 장기적으로는 선택지가 아닌 GABES 프론트엔드의 디폴트로 남도록 하고, 그것이 프리뷰임에도 불구하고 정밀도가 상당히 높도록 만들기 위한 과도 구조 설계도 부탁해주세요. 이건 지금 별도 그래프 생성 함수 curve_svg()를 쓰는 방식을 아예 퇴역하고, GABES 프론트엔드와 같은 통합 UI를 프리뷰 계산도 쓰도록 만들고, 프리뷰가 그냥 계산과 인간 눈 분해능 수준에서 거의 같다고 보일 정도가 되면 프리뷰를 디폴트로 보내는 걸 완수 과제로 삼고 진행하도록 하겠습니다.",
+      "transition_d31": {
+        "status": "design_requested",
+        "design_owner": "Claude",
+        "completion": [
+          "프리뷰 전용 curve_svg()를 퇴역하고 프리뷰와 정밀 계산에 같은 GABES 프론트엔드 UI를 사용한다.",
+          "같은 입력에서 프리뷰와 일반 계산 그래프의 차이를 육안으로 거의 구분할 수 없는 수준까지 정확도를 높인다.",
+          "시각적 일치를 검증한 뒤 별도 선택 없이 프리뷰를 기본으로 사용하는 화면으로 전환한다."
+        ],
+        "scope": "⟦AI⟧ D27의 선택형 프리뷰는 과도기 동작이다. 현재 기본값은 정밀 계산이다. 기존 적응 분할 목표 1%는 시각적 일치의 통과 기준으로 확정되지 않았다. Claude에게 공통 렌더링, 확대 시 피크·딥 보존, 정밀 경로 복귀와 단계별 전환 기준 설계를 요청했다."
+      },
       "implementation_2026_12_14": "⟦AI⟧ 기본은 기존 정밀 계산. About → Preview while editing으로 선택. Run precision에서 원래 판독·비교·내보내기를 제공. 6개 스킴의 지원 범위와 미지원 분기는 docs/preview.md 참조. 표시용 결과는 GC·피팅·기준선에 쓰지 않음. 정밀 기본값 6종과 Sim Gold Zeeman24 스냅샷 총 3,223개 항목 바이트 일치. Zeeman24 11조건의 곡선별 표시 범위 대비 최대 오차 0.840%. 로컬 8스레드에서 5회 중앙값 4.39초로 1초 목표 미달. OD/SAS·Magneto·FWM lumped의 온도 변경도 로컬 1스레드 중앙값 1초 초과. 이 조건들의 추가 최적화와 배포 환경 최초 실행 측정은 별도 추적."
     },
     {
@@ -1202,19 +1213,21 @@
         "GABES-archive:docs/ui_redesign/decisions.md#d21"
       ],
       "user_request": "2026-11-20 사용자 결정. AutoOD의 약한 그라데이션·카드 기조를 GABES 색상으로 통일하고 전체 화면 개편은 CSV 통합이 잘 들어간 이후에 진행.",
-      "status": "parked",
+      "status": "done",
       "priority": "P3",
       "effort": "large",
       "depends_on": [
         "od-sas-autood-csv-web-workspace"
       ],
-      "activation_trigger": "⟦AI⟧ OD 통합 검증 후 사용자가 D21의 세부 규약과 전역 적용 재개를 결정할 때 시작한다. 부트 속도·접근성 개선은 독립적으로 진행한다.",
+      "user_direction_2026_12_14": "사용자 결정 D32. 780 nm 암적색, 480 nm 시안, 420 nm 코발트에 슬레이트 블루를 15–20% 섞고 지각 밝기 약 0.5, 채도 약 0.11로 보정한다. 라이트는 옅은 쿨 그레이, 다크는 딥 슬레이트를 배경으로 삼고 다크의 세 색은 명도만 올린다. 제한적인 그라데이션을 쓰고 강한 색은 주요 그래프와 맵에 집중한다.",
+      "implementation_2026_12_14": "⟦AI⟧ OKLab에서 18% 혼합한 색상각을 기준으로 OKLCH L 0.50과 0.75, C 0.11을 적용했다. 틸은 sRGB 안에서 두 모드의 색상각을 유지하기 위해 C 0.09로 맞췄다. About과 SABES 사이드바에서 전환한다.",
       "acceptance_criteria": [
         "⟦AI⟧ 승인된 팔레트와 명도 단계로 헤더·카드·포커스·플롯 토큰을 정리한다. 단색 캔버스에서 키보드 포커스, 이론·측정 곡선, 경고 상태를 구별할 수 있어야 한다.",
         "⟦AI⟧ 대표 화면을 먼저 데스크톱·좁은 화면에서 비교하고 다른 스킴에 순차 적용. 수치·그래프·기존 입력 흐름 보존."
       ],
       "user_direction_2026_11_20": "사용자 결정. 장기적으로 GABES에 AutoOD 계열 색상, 톤온톤 타이포그래피, 제한된 기초 색상의 유사색 안에서 미세한 그라데이션, 단색의 깔끔한 캔버스를 적용한다. 전역 디자인 P0는 보류하고 세부 규약은 나중에 사용자가 정한다.",
-      "decision_required": "기초·강조색의 정확한 값, 타이포그래피 명도 단계, 그라데이션의 표면·강도와 전역 적용 범위."
+      "decision_2026_12_14": "사용자 결정 D33. 좋습니다. 색상은 이대로 확정하고, 이번 색상 패치로 해결된 이전 디자인 리뷰 확인하고, 그걸 제외한 나머지도 적절히 해결해주세요.",
+      "followup_2026_12_14": "⟦AI⟧ 확정된 D32 색상 유지. Atom과 Beam 공통 버튼에 자체 제작 선 아이콘을 적용하고 작은 화면에서 제목과 값을 분리했다. 프리뷰와 정밀 계산의 완전한 렌더러 통합은 preview-precision-dual-tier에서 추적한다."
     },
     {
       "id": "ui-anti-ai-slop-information-hierarchy",
@@ -8713,6 +8726,8 @@
     },
     {
       "id": "ui-p5-polish-mobile-a11y-guide",
+      "design_2026_12_14": "⟦AI⟧ D33에서 상단과 수치 정렬, 단위와 약칭, FWM 실시간 그래프, PSR 경고, Magneto 유효 조건, Rydberg 비교 옵션과 프리뷰 상태를 정리했다. WCAG 전체 점검과 안내서 캡처 교체는 별도 과제다.",
+      "theme_2026_12_14": "⟦AI⟧ D32에서 화면용 다크 테마와 URL 선택 유지 구현. 전체 접근성 점검과 안내서 그림 교체는 별도 작업.",
       "progress_2026_12_14": "⟦AI⟧ D28에서 390px 첫 그래프 목표와 입력 위치 안내 반영. 모든 터치 영역·WCAG AA·추가 보기 문구·안내서 그림 교체는 별도 확인 대상.",
       "area": "gabes_ui/ + streamlit_app.py + docs/Userguide/",
       "title": "⟦AI⟧ P5 UI polish: 390px mobile, WCAG AA/ux-copy, optional dark theme, User Guide recapture",
@@ -8724,7 +8739,7 @@
       ],
       "acceptance_criteria": [
         "⟦AI⟧ Phone 390px: plot top <= 360px, 2-column secondary metrics, compact Export row, 44px touch targets.",
-        "⟦AI⟧ WCAG AA accessibility audit and ux-copy cleanup (single-curve Export label 'primary: line N', long extra view names); optional dark theme (theme.dark.* + CSS tokens + matplotlib dataviz palette) if requested.",
+        "⟦AI⟧ WCAG AA accessibility audit and ux-copy cleanup (single-curve Export label 'primary: line N', long extra view names); user-selected dark theme with shared widget and chart colours.",
         "⟦AI⟧ Recapture 9 User Guide screenshots via docs/Userguide/build_static_guide.py and record final ui_audit.py comparison (note: SABES token alignment from L142 is already done via sabes-ui-shared-components)."
       ]
     },
@@ -9118,7 +9133,9 @@
       "title": "6개 스킴 Conditions와 Beam 입력 통합",
       "origin": "user 2026-12-14 KST, D28",
       "user_request": "여러 스킴에서 같은 기능을 하는 UI는 같은 함수로 불러옵니다.",
-      "implementation": "⟦AI⟧ Scheme.condition_groups, beam_conditions, condition_layout을 공유한다. 크기는 기존 반경 w 또는 지름 Ø로 표시한다. OD/SAS 출력과 활성 비교축은 그래프 옆에서 한 번만 편집한다. PSR 모델 ID와 FWM 측정 효율은 그대로 저장하고 선택과 계산된 곱만 묶어 보여 준다.",
+      "user_correction_d30_2026_12_14": "새로 적용된 프론트엔드에서 여전히 옛 Pump power 입력란이 잔존한 문제를 발견했습니다. 해결해주세요.",
+      "placement_d30": "⟦AI⟧ 첨부 화면에서 표시한 펌프와 프로브 출력 입력을 각각 Pump Beam과 Probe Beam 안으로 옮겼다. Doppler group 옆의 이전 배치를 대체한다. CSV에서는 펌프를 숨기고 닫을 때 원래 설정을 복원한다.",
+      "implementation": "⟦AI⟧ Scheme.condition_groups, beam_conditions, condition_layout을 공유한다. 크기는 기존 반경 w 또는 지름 Ø로 표시한다. OD/SAS 출력은 D30에 따라 각 빔의 반경과 함께 편집한다. 다른 스킴의 활성 비교축은 그래프 옆에서 한 번만 편집한다. PSR 모델 ID와 FWM 측정 효율은 그대로 저장하고 선택과 계산된 곱만 묶어 보여 준다.",
       "verification": "⟦AI⟧ 2628d46 대조. 입력·프리셋·경계값 363건과 계산 12건. 실행 시간 메타데이터를 제외한 계산 결과와 키가 같다. tests/test_condition_*.py 포함 78개 파일 1,318개 테스트 통과. ui_groups_after_20261214."
     },
     {

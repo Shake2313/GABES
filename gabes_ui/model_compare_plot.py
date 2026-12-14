@@ -140,7 +140,7 @@ def _choose_group(dataset, key, context):
 
 
 def render_group_control(dataset, *, key="sas-model-compare", context):
-    """Native group presets share the lower toolbar with editable beam powers."""
+    """Select the Doppler group shown in the spectrum."""
     selection = _current_selection(dataset, key, context)
     group_key = key + "-group-control"
     st.session_state[group_key] = selection["group_id"]

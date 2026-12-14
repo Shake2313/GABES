@@ -1,6 +1,12 @@
 // Scientific views use the same SVG, nearest-sample inspector and pointer lifecycle as OD/SAS.
 const spectralSessions = new Map();
-const conditionColors = ['#07655e','#a54c27','#565095','#426b92','#6b7240','#9b3e65','#70604a','#334f68'];
+const conditionColors = [
+  'var(--g-teal)', 'var(--g-burgundy)', 'var(--g-cobalt)', 'var(--g-ink)',
+  'color-mix(in srgb,var(--g-teal) 62%,var(--g-cobalt))',
+  'color-mix(in srgb,var(--g-burgundy) 58%,var(--g-cobalt))',
+  'color-mix(in srgb,var(--g-teal) 55%,var(--g-ink))',
+  'color-mix(in srgb,var(--g-burgundy) 50%,var(--g-ink))'
+];
 const conditionDashes = ['', '7 4', '2 4', '8 3 2 3', '4 2', '10 3', '1 3', '6 2 1 2'];
 
 export function conditionNavigationGrid(dataset, id, fallback) {
@@ -34,6 +40,18 @@ export function panelCurves(block,panel,enabled=[],selectedId=null) {
   return curves;
 }
 
+export function comparisonHeading(dataset,panel){
+  const suffix=dataset.varied?.label+' comparison';
+  if(dataset.title?.endsWith(suffix))return dataset.title.slice(0,-suffix.length)+panel.y_label;
+  return dataset.title || [dataset.mode,panel.y_label].filter(Boolean).join(' · ');
+}
+
+// Assess the entire observable, independent of the current cursor and zoom.
+// A gap at one frequency does not make its condition unsupported.
+export function hasPlottableSamples(curve,panel){
+  return !curve.unavailable_reason && curve.y.some(y=>Number.isFinite(y) && (panel.scale!=='log' || y>0));
+}
+
 function spectralRange(curves, window, reference, logarithmic=false) {
   let low=Infinity, high=-Infinity;
   for(const curve of curves) for(let i=0;i<curve.x.length;i++) {
@@ -58,7 +76,7 @@ export function stackedCurves(curves, window) {
 function readable(value, unit='', status='') {
   const text=typeof value==='number' ? formatSig4(value)
     : value==null ? (status || 'unavailable') : String(value);
-  return text+(value!=null && unit ? ' '+unit : '')+(status && value!=null && status!=='valid' && status!=='resolved' ? ' · '+status : '');
+  return text+(value!=null ? unitSuffix(unit) : '')+(status && value!=null && status!=='valid' && status!=='resolved' ? ' · '+status : '');
 }
 
 export default function mountSpectral({parentElement,data,key,setStateValue}) {
@@ -85,17 +103,19 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       <label>Quantity <select class="sc-panel-choice"></select></label>
       <label>Selected condition <select class="sc-condition-choice"></select></label>
       <label class="sc-axis-label" hidden>Map vertical axis <select class="sc-axis-choice"></select></label>
+      <button type="button" class="sc-optimum" hidden>Inspect sampled optimum</button>
+      <button type="button" class="sc-overlays" aria-expanded="false" hidden>Overlays</button>
     </div>
-    <div class="sc-options"></div><button type="button" class="sc-optimum" hidden>Inspect sampled optimum</button>
+    <div class="sc-options" hidden></div>
     <label class="sc-separate" hidden><input type="checkbox"> Separate transmission curves</label>
     <div class="mc-layout"><div class="mc-graphs">
       <div class="mc-overview"></div>
       <div class="sc-map" hidden></div>
-      <details class="mc-range"><summary>Zoom window</summary><p>Drag the shaded region or its edges. Drag the dotted cursor inside the region. Click outside to recenter.</p><div class="sc-range">
+      <details class="mc-range"><summary>Zoom window</summary><p>Drag inside the frame to pan or drag a handle to resize. Drag the dotted cursor to inspect samples. Click outside to recenter.</p><div class="sc-range">
         <label>From <input type="number" step="any"></label>
         <label>To <input type="number" step="any"></label>
         <button type="button" class="sc-full">Full scan</button></div></details>
-      <p class="sc-scope-note mc-muted" hidden>Shaded intervals include samples outside model checks or unavailable samples. Inspect the selected sample's scope below.</p>
+      <p class="sc-scope-note mc-muted" hidden>Bars below the x-axis mark samples outside model checks or unavailable samples. Select a sample for details.</p>
       <div class="sc-panels"></div><div class="sc-summary"></div>
     </div><aside class="mc-reader" aria-label="Selected samples and derived readouts">
       <h3>Selected sample</h3><p class="mc-loc"></p>
@@ -104,6 +124,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
         <button type="button" class="sc-next" aria-label="Next sample">→</button></div>
       <div class="sc-scroll"><table class="mc-values sc-samples" title="Each curve retains its own solved grid. Rows report that condition's actual sampled coordinate."><caption>Nearest native sample</caption>
         <thead><tr><th>Condition</th><th class="sc-sample-x"></th><th class="sc-obs-col">Observable</th><th>Value</th></tr></thead><tbody></tbody></table></div>
+      <details class="sc-unavailable" hidden><summary></summary><div></div></details>
       <label class="sc-all-values"><input type="checkbox"> Show all observables</label>
       <div class="sc-sample-reasons mc-muted"></div>
       <h3 class="sc-readout-title" title="Derived from each complete scan; independent of the inspection cursor.">Condition readouts</h3>
@@ -118,6 +139,11 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   for(const p of d.profiles || []){const button=element('button',p.label);button.type='button';button.dataset.profile=p.key;button.onclick=()=>{selection.profile=p.key;selection.panel_key=p.default_panel;refresh();publish();};q('.sc-profiles').append(button);}
   for(const option of d.optional_overlays || []){const label=element('label'),check=element('input');check.type='checkbox';check.dataset.overlay=option.key;
     check.onchange=()=>{selection.overlays=[...q('.sc-options').querySelectorAll('input:checked')].map(input=>input.dataset.overlay);refresh();publish();};label.append(check,document.createTextNode(option.label));q('.sc-options').append(label);}
+  const overlays=q('.sc-overlays'), options=q('.sc-options');
+  overlays.onclick=()=>{
+    options.hidden=!options.hidden;
+    overlays.setAttribute('aria-expanded',String(!options.hidden));
+  };
   q('.sc-optimum').onclick=()=>{const point=d.series.find(row=>row.id===selection.series_id)?.optimum;if(Number.isFinite(point?.x)){choose(point.x);refresh();publish();}};
   const panelChoice=q('.sc-panel-choice'),conditionChoice=q('.sc-condition-choice');
   const axisChoice=q('.sc-axis-choice');
@@ -132,7 +158,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   conditionChoice.onchange=()=>{selectCondition(conditionChoice.value,selection.x);refresh();publish();};
   for(const button of q('.sc-display-switch').querySelectorAll('button'))button.onclick=()=>{selection.display_mode=button.dataset.view;refresh();publish();};
   q('.sc-all-values input').onchange=()=>refresh();
-  q('.sc-heading h3').textContent=d.title || (d.mode ? d.mode+' · condition comparison' : 'Condition comparison');
+  function activePanel(){return d.panels.find(p=>p.key===selection.panel_key);}
   q('.mc-frequency-reference').textContent=d.axis.label+' ['+d.axis.unit+'] · '+d.axis.reference+(d.axis.scale==='log'?' · logarithmic axis':'');
   q('.sc-xlabel').textContent=d.axis.label+' ('+d.axis.unit+')';
   q('.sc-sample-x').textContent='Sample ('+d.axis.unit+')';
@@ -147,7 +173,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     q('.mc-layout').style.display='block';
     selection.display_mode='map';
   }
-  const firstCurves=plottedCurves(d,d.panels[0]);
+  let legendCurves=[];
   q('.sc-separate').hidden=!d.panels.some(panel=>panel.stackable);
   q('.sc-separate input').checked=separate;
   q('.sc-separate input').onchange=e=>{separate=e.target.checked;entry.separate=separate;refresh();};
@@ -155,14 +181,16 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   const legend=q('.sc-legend');
   function conditionLegend(){
     legend.replaceChildren();
-    const compact=selection.display_mode==='map' || firstCurves.length>8;
-    const visible=compact?firstCurves.filter(curve=>curve.condition_id===selection.series_id):firstCurves;
-    if(compact)legend.append(element('span',d.series.length+' calculated conditions'));
-    visible.forEach(c=>{
-    const item=element('span'),line=element('i');
-    line.style.borderTopColor=c.color;line.style.borderTopStyle=c.dash?'dashed':'solid';
-    item.append(line,document.createTextNode(c.label));legend.append(item);
-    });
+    const panel=activePanel();
+    q('.sc-heading h3').textContent=comparisonHeading(d,panel);
+    const curves=panelCurves(d,panel,selection.overlays || [],selection.series_id);
+    const available=curves.filter(c=>hasPlottableSamples(c,panel));
+    const total=new Set(curves.map(c=>c.condition_id)).size;
+    const count=new Set(available.map(c=>c.condition_id)).size;
+    const compact=selection.display_mode==='map' || available.length>8;
+    legendCurves=compact?available.filter(c=>c.condition_id===selection.series_id):available;
+    if(total>1)legend.append(element('span',count+' of '+total+' conditions available','sc-available'));
+    legendCurves.forEach(c=>legend.append(curveLegendItem(c)));
   }
   const notes=q('.sc-notes');
   (d.notes || []).forEach(note=>q('.sc-all-notes').append(element('p',note,'mc-model')));
@@ -235,7 +263,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       for(const curve of curves){const i=curve.condition_ids?.indexOf(selection.series_id);if(i>=0 && Number.isFinite(curve.y[i]))selected.push({...curve,x:[curve.x[i]],y:[curve.y[i]],label:'Selected condition · '+curve.label,markers:true,point_kind:'selected',legend:false});}
       const objective=curves.find(c=>c.condition_id===panel.optimum_series_id);
       if(objective && panel.goal){const valid=objective.y.map((y,i)=>({x:objective.x[i],y})).filter(p=>Number.isFinite(p.y));
-        if(valid.length){const best=valid.reduce((a,b)=>(panel.goal==='min'?b.y<a.y:b.y>a.y)?b:a);const bestStep=gridMinStep([objective.x]);selected.push({...objective,x:[best.x],y:[best.y],label:'Best sampled condition · '+formatCoord(best.x,bestStep)+' '+block.axis.unit,markers:true,point_kind:'optimum'});}}
+        if(valid.length){const best=valid.reduce((a,b)=>(panel.goal==='min'?b.y<a.y:b.y>a.y)?b:a);const bestStep=gridMinStep([objective.x]);selected.push({...objective,x:[best.x],y:[best.y],label:'Best sampled condition · '+formatCoord(best.x,bestStep)+unitSuffix(block.axis.unit),markers:true,point_kind:'optimum'});}}
       curves=[...curves,...selected];
     }
     const stacking=!overview && panel.stackable && separate ? stackedCurves(curves,window) : null;
@@ -260,9 +288,11 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       const box=q('.sc-panel-notes');
       if(box && ![...box.children].some(p=>p.textContent===noteText))box.append(element('p',noteText,'mc-model'));
     }
-    if(!overview && (summary || curves.some((c,i)=>c.label!==firstCurves[i]?.label))){
+    const visible=curves.filter(c=>c.legend!==false && hasPlottableSamples(c,panel));
+    if(!overview && visible.length && (summary || visible.length!==legendCurves.length ||
+      visible.some((c,i)=>c.label!==legendCurves[i].label || c.dash!==legendCurves[i].dash))){
       const legend=element('div',undefined,'mc-legend sc-panel-legend');
-      curves.filter(c=>c.legend!==false).forEach(c=>{const item=element('span'),line=element('i');line.style.borderTopColor=c.color;line.style.borderTopStyle=c.dash?'dashed':'solid';item.append(line,document.createTextNode(c.label));legend.append(item);});
+      visible.forEach(c=>legend.append(curveLegendItem(c)));
       host.append(legend);
     }
     if(summary)host.querySelector('svg')._navigation.summary=true;
@@ -297,10 +327,10 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     q('.sc-panel-notes')?.replaceChildren();
     const overview=q('.mc-overview');overview.replaceChildren();
     overview.hidden=selection.display_mode==='map';
-    if(!overview.hidden)shape(d,{...d.panels[0],title:'Full range · '+d.panels[0].title},overview,domain,true);
+    const panel=activePanel();
+    if(!overview.hidden)shape(d,{...panel,title:'Full range · '+panel.title},overview,domain,true);
     const host=q('.sc-map');host.replaceChildren();host.hidden=selection.display_mode!=='map';
-    const panel=d.panels.find(panel=>panel.key===selection.panel_key);
-    if(!host.hidden)spectrumMap(host,{dataset:d,panel,window:selection.window,selection,onKeyboardSelect:(id,x)=>{entry.restoreFocus=true;selectCondition(id,x);refresh();publish();}});
+    if(!host.hidden)spectrumMap(host,{dataset:d,palette:data.mapPalette,panel,window:selection.window,selection,onKeyboardSelect:(id,x)=>{entry.restoreFocus=true;selectCondition(id,x);refresh();publish();}});
     if(!inspectOnly){drawCuts();drawSummary();}
     if(entry.restoreFocus)host.querySelector('svg')?.focus({preventScroll:true});
   }
@@ -314,11 +344,17 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     q('.sc-profiles').hidden=!d.profiles?.length;
     const note=q('.sc-profile-note');note.textContent=profile()?.note || '';note.hidden=!note.textContent;
     for(const option of d.optional_overlays || []){const input=q('input[data-overlay="'+option.key+'"]');input.checked=(selection.overlays || []).includes(option.key);input.parentElement.hidden=Boolean(option.profiles && !option.profiles.includes(profile()?.key));}
+    const visibleOptions=options.querySelectorAll('label:not([hidden]) input');
+    const enabled=Array.from(visibleOptions).filter(input=>input.checked).length;
+    overlays.hidden=!visibleOptions.length;
+    overlays.textContent=enabled ? 'Overlays ('+enabled+')' : 'Overlays';
+    options.hidden=overlays.hidden || overlays.getAttribute('aria-expanded')!=='true';
     q('.sc-optimum').hidden=!profile()?.inspect_optimum || !Number.isFinite(d.series.find(row=>row.id===selection.series_id)?.optimum?.x);
     conditionLegend();
     panelChoice.value=selection.panel_key;conditionChoice.value=selection.series_id;
     axisChoice.value=selection.condition_axis || 'parameter';
     q('.sc-axis-label').hidden=selection.display_mode!=='map' || !d.condition_axes?.length;
+    q('.mc-range p').hidden=selection.display_mode==='map';
     for(const button of q('.sc-display-switch').querySelectorAll('button')){button.setAttribute('aria-pressed',String(button.dataset.view===selection.display_mode));if(button.dataset.view==='map')button.disabled=d.series.length<2;}
     freq.value=cleanInputNumber(selection.x);freq.min=domain[0];freq.max=domain[1];
     from.value=cleanInputNumber(selection.window[0]);to.value=cleanInputNumber(selection.window[1]);
@@ -334,8 +370,36 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       rawRows.push({curve,panel,point});
     }
     const coordStep=gridMinStep([grid,...rawRows.map(e=>e.curve.x)],rawRows.map(e=>e.point.x));
-    q('.mc-loc').textContent=d.axis.tick_labels?.[Math.round(selection.x)] || formatCoord(selection.x,coordStep)+' '+d.axis.unit;
-    const rowEntries=rawRows.map(({curve,panel,point})=>({
+    q('.mc-loc').textContent=d.axis.tick_labels?.[Math.round(selection.x)] || formatCoord(selection.x,coordStep)+unitSuffix(d.axis.unit);
+    const hiddenRows=new Map();
+    const rows=rawRows.filter(({curve,panel,point})=>{
+      // Even a log plot can have native, nonpositive readouts to retain.
+      if(curve.y.some(Number.isFinite))return true;
+      const scope=sampleScope(curve,grid,point.x);
+      const why=curve.unavailable_reason || (scope.status && scope.status!=='available' && point.x!=null
+        ? scope.status : panel.scale==='log'?'No positive samples':'No finite samples');
+      const reason=[panel.y_label+' · '+why,...scope.reasons].join(' · ');
+      if(!hiddenRows.has(reason))hiddenRows.set(reason,[]);
+      hiddenRows.get(reason).push(curve);
+      return false;
+    });
+    const unavailable=q('.sc-unavailable'),list=q('.sc-unavailable div');
+    unavailable.hidden=!hiddenRows.size;
+    list.replaceChildren();
+    const omitted=rawRows.length-rows.length;
+    let selectedMissing=false;
+    for(const [reason,curves] of hiddenRows){
+      const labels=curves.map(curve=>{
+        const selected=curve.condition_id===selection.series_id;
+        if(selected)selectedMissing=true;
+        return curve.label+(selected?' (selected)':'');
+      });
+      list.append(element('p',reason),element('p',labels.join(', '),'mc-muted'));
+    }
+    q('.sc-unavailable summary').textContent=omitted+' unavailable '+(omitted===1?'curve':'curves')+
+      (selectedMissing?' · includes selected condition':'');
+    q('.sc-scroll').hidden=!rows.length;
+    const rowEntries=rows.map(({curve,panel,point})=>({
       curve,panel,point,
       rawXKey:point.x==null?(curve.unavailable_reason?'__unavail__':'__outside__'):String(cleanZero(point.x)),
       xText:point.x==null?(curve.unavailable_reason?'—':'outside scan'):(d.axis.tick_labels?.[Math.round(point.x)] || formatCoord(point.x,coordStep)),
@@ -361,7 +425,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     }
     const scopeNotes=q('.sc-sample-reasons');scopeNotes.replaceChildren();
     for(const reason of reasons)scopeNotes.append(element('p',reason));
-    q('output').textContent='Selected '+formatCoord(selection.x,coordStep)+' '+d.axis.unit+'. '+body.textContent;
+    q('output').textContent='Selected '+formatCoord(selection.x,coordStep)+unitSuffix(d.axis.unit)+'. '+body.textContent+(omitted?' '+q('.sc-unavailable summary').textContent:'');
     conditionReadouts();
     if(preview){
       q('.sc-map svg')?._navigation.mark(selection);
@@ -393,13 +457,15 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       const svg=e.composedPath().find(n=>n._navigation && !n._navigation.summary);
       if(!svg)return null;
       const n=svg._navigation,{x,y}=spectrumPointer(svg,e,n.w,n.h);
-      if(x<n.left||x>n.right||y<n.top||y>n.bottom)return null;
+      const handle=zoomHandle(n,x,y,selection.window);
+      if(!handle && (x<n.left||x>n.right||y<n.top||y>n.bottom))return null;
       if(n.kind==='condition-map')return {svg,action:'condition',window:[...selection.window],cursor:selection.x,series_id:selection.series_id};
       const frequency=n.toFrequency(x),[a,b]=selection.window;
       let action='cursor';
       if(n.overview){
         const tol=Math.min(7,Math.max(2,(n.sx(b)-n.sx(a))/5));
-        if(Math.abs(x-n.sx(selection.x))<=tol)action='cursor';
+        if(handle)action=handle;
+        else if(Math.abs(x-n.sx(selection.x))<=tol)action='cursor';
         else if(Math.abs(x-n.sx(a))<=tol)action='left';
         else if(Math.abs(x-n.sx(b))<=tol)action='right';
         else action=frequency>=a&&frequency<=b?'pan':'center';
@@ -417,7 +483,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       const index=nearestSample(grid,selection.x);
       for(const svg of graphs.querySelectorAll('svg'))if(svg._navigation && !svg._navigation.summary && svg._navigation.kind!=='condition-map')previewMarkers(svg,selection.window,index);
       q('.sc-map svg')?._navigation.mark(selection);
-      root.dataset.gesture='preview';q('.mc-loc').textContent='Preview · '+formatCoord(selection.x,gridMinStep([grid]))+' '+d.axis.unit;
+      root.dataset.gesture='preview';q('.mc-loc').textContent='Preview · '+formatCoord(selection.x,gridMinStep([grid]))+unitSuffix(d.axis.unit);
     },
     commit(drag,e){
       if(drag.action==='condition')entry.restoreFocus=true;

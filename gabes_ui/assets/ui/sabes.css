@@ -6,7 +6,7 @@
     font-weight: 800;
     letter-spacing: .06em;
     line-height: 1;
-    color: var(--g-ok-ink);
+    color: var(--g-ink);
 }
 .sabes-brand-sub { font-size: .78rem; font-weight: 600; color: var(--g-ink-3); margin-top: .2rem; }
 .sabes-brand-note { font-size: .7rem; color: var(--g-muted); margin-top: .25rem; }
@@ -17,7 +17,7 @@
     gap: .5rem 1rem;
     margin-bottom: .35rem;
 }
-.sabes-header h1 { margin: 0; color: var(--g-ok-ink); letter-spacing: .04em; }
+.sabes-header h1 { margin: 0; color: var(--g-ink); letter-spacing: .04em; }
 .sabes-header p { color: var(--g-ink-3); margin-top: 0; font-size: .92rem; }
 .sabes-status { white-space: normal; }
 [data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="false"])
@@ -31,10 +31,10 @@
     color: var(--g-ink-3);
 }
 .sabes-key { display: inline-flex; align-items: center; gap: .35rem; }
-.sabes-key i { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
+.sabes-key i { width: 22px; border-top-width: 3px; display: inline-block; }
 .sabes-key--note { color: var(--g-muted); }
 .sabes-synth {
-    border-left: 3px solid var(--g-warn-line);
+    border: 1px solid var(--g-warn-line);
     background: var(--g-warn-bg);
     color: var(--g-warn-ink);
     padding: .45rem .7rem;

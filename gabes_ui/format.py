@@ -9,6 +9,14 @@ _NUMERIC_TEXT = re.compile(r"^\s*[+\-−]?(?:\d|\.\d)")
 _SUPERSCRIPTS = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 
+def atom_label(atom, isotope):
+    """Join a mass number to its symbol. Keep mixture names as qualifiers."""
+    mass = str(isotope) if isotope and isotope != atom else ""
+    if mass.isdecimal() and atom:
+        return mass.translate(_SUPERSCRIPTS) + atom
+    return " ".join(str(word) for word in (mass, atom) if word)
+
+
 def normalize_zero(value):
     """Normalize negative zero (-0.0) to +0.0 without altering small nonzero numbers (D22 R4)."""
     if value is None or not math.isfinite(value):

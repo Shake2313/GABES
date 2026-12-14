@@ -9,7 +9,7 @@ import streamlit as st
 from gabes.model_comparison import index_series
 from gabes_ui.component_runtime import missing_apptest_component, spectrum_component_js
 from gabes_ui.conditions import render_comparison_controls, render_power_inputs
-from gabes_ui import export as ui_export
+from gabes_ui import export as ui_export, theme
 from gabes_ui.controls import skey
 from gabes_ui.paths import asset_text
 from gabes_ui.spectral_sweep import (
@@ -160,6 +160,17 @@ def selected_parameter_change(scheme, dataset, selection, params):
     return {key: value} if value != params[key] else {}
 
 
+def _map_palette(theme_base=None):
+    """Canvas cannot inherit CSS properties. Keep it on the same colour ramps as the other plots."""
+    t = theme.tokens(theme_base)
+    return {
+        "sequential": theme.SEQUENTIAL,
+        "diverging": theme.diverging(theme_base),
+        "cyclic": (t["cobalt"], t["burgundy"], t["ground"], t["teal"], t["cobalt"]),
+        "missing": t["fill-soft"], "hatch": t["line-strong"],
+    }
+
+
 def _render_plot(dataset, context, *, scheme=None, params=None):
     # Caught native solve failures may leave nonfinite diagnostics even though
     # the spectrum already contains null gaps. The browser requires strict JSON.
@@ -196,10 +207,12 @@ def _render_plot(dataset, context, *, scheme=None, params=None):
         for row in summary["series"]:
             if "condition_ids" not in row and len(row["x"]) == len(dataset["series"]):
                 row["condition_ids"] = [r["id"] for r in dataset["series"]]
-    revision = digest([[(r["id"], len(r["x"])) for r in dataset["series"]], dataset.get("sweep")])
+    # Redraw canvas pixels on theme switches without invalidating the user's cursor or zoom.
+    palette = _map_palette()
+    revision = digest([[(r["id"], len(r["x"])) for r in dataset["series"]], dataset.get("sweep"), palette])
     try:
         _COMPONENT(key=key, data={"dataset": dataset, "context": context, "selection": selection,
-                                 "grid": navigation_grid(dataset), "revision": revision},
+                                 "grid": navigation_grid(dataset), "revision": revision, "mapPalette": palette},
                    default={"selection": None}, on_selection_change=lambda: None, width="stretch")
     except ValueError as error:
         if not missing_apptest_component(error, "gabes_spectral_compare"):

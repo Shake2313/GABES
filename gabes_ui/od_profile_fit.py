@@ -7,6 +7,7 @@ import streamlit as st
 
 from gabes.od_fit_actions import FIT_AND_APPLY, FIT_TOLERANCES
 from gabes_ui.controls import current_params
+from gabes_ui.theme import tokens, vega_style
 from gabes_ui.od_fit_job import ODFitJob, PROFILE_JOB
 from gabes_ui.od_measurement import fit_conditions_key, native_reference_shift, workspace_params
 
@@ -101,12 +102,16 @@ def _chart(box, trace, alignment, invert, window, indices, theory_x, theory_y, r
         revision.update(array.size.to_bytes(8, "little"))
         revision.update(array)
     key = "sas_profile_graph_" + revision.hexdigest()[:20]
-    colors = {"Measurement": "#ad939b", "Selected samples": "#a44360"}
+    t = tokens()
+    colors = {"Measurement": t["muted"], "Selected samples": t["burgundy"]}
     if theory_y is not None:
-        colors = {"OD model": "#286f75", **colors}
+        colors = {"OD model": t["teal"], **colors}
     box.vega_lite_chart(data=values, spec={
         "height": 300, "autosize": {"type": "fit-x", "contains": "padding"},
-        "params": [{"name": "samples", "select": {"type": "interval", "encodings": ["x"]}}],
+        **vega_style(t),
+        "params": [{"name": "samples", "select": {
+            "type": "interval", "encodings": ["x"],
+            "mark": {"fill": t["cobalt"], "stroke": t["cobalt"], "fillOpacity": .15}}}],
         "mark": {"type": "line", "clip": True}, "encoding": {
             "x": {"field": "frequency", "type": "quantitative", "title": "Detuning (GHz)",
                   "scale": {"domain": list(window), "nice": False}},
@@ -117,7 +122,7 @@ def _chart(box, trace, alignment, invert, window, indices, theory_x, theory_y, r
             "color": {"field": "trace", "type": "nominal", "title": None,
                       "scale": {"domain": list(colors), "range": list(colors.values())},
                       "legend": {"orient": "bottom"}},
-        }}, key=key, use_container_width=True, on_select=lambda: _apply_brush(key, x),
+        }}, key=key, theme=None, use_container_width=True, on_select=lambda: _apply_brush(key, x),
         selection_mode="samples")
 
 

@@ -4,4 +4,3 @@
 .od-measurement .mc-reader h4 { margin-top:.85rem; }
 .od-measurement .mc-reader output { display:block; margin-top:.2rem; font-variant-numeric:tabular-nums; }
 .od-measurement button:disabled { opacity:.5; cursor:default; }
-.od-measurement .mc-nav-window { fill:#e0eef8; }

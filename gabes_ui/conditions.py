@@ -6,7 +6,7 @@ import math
 import streamlit as st
 
 from gabes_ui.controls import current_params, param_visible, render_param, selected_atom_row, skey
-from gabes_ui.format import display_number
+from gabes_ui.format import atom_label, display_number
 from gabes_ui.parameters import integer_input
 from gabes_ui.units import display_text, parse_entry
 
@@ -184,8 +184,8 @@ def atom_condition_descriptor(scheme, specs, params=None):
     line_name = metadata.get("line")
     line = (params[line_name] if line_name in {sp.name for sp in visible}
             else fixed.get("Transition line", ""))
-    parts = [str(value) for value in (isotope if isotope != atom else "", atom,
-                                     line, metadata.get("cell", "")) if value]
+    parts = [str(value) for value in (atom_label(atom, isotope), line,
+                                     metadata.get("cell", "")) if value]
     return dict(names=frozenset(names), fields=visible, fixed=fixed,
                 labels=metadata.get("labels", {}),
                 inline_fields={sp.name for sp in visible if sp.name in metadata.get("inline_fields", ())},
@@ -203,7 +203,8 @@ def render_atom_conditions(scheme, specs, params=None):
     for label, value in descriptor["fixed"].items():
         popup.caption(f"{label} · {value}")
     for sp in descriptor["fields"]:
-        editor = st.container(width=140) if sp.name in inline else popup
+        editor = (st.container(width=140, key=f"gabes_inline_{sp.name}")
+                  if sp.name in inline else popup)
         with editor:
             if sp.atom_menu:
                 _atom_editors(scheme, sp, params)
@@ -218,7 +219,8 @@ def _value_label(sp, value):
     if isinstance(value, bool):
         return "On" if value else "Off"
     if isinstance(value, (int, float)):
-        return f"{display_number(value)} {sp.unit}".strip()
+        gap = "" if sp.unit == "°" else " "
+        return f"{display_number(value)}{gap}{sp.unit}".strip()
     return str((sp.choice_labels or {}).get(value, value))
 
 
@@ -333,16 +335,20 @@ def _render_selectors(scheme, params):
                          args=(scheme.name, key, active, choices))
 
 
-def render_conditions(scheme, specs, *, overrides=None, rail=None, derived_slots=None):
+def render_conditions(scheme, specs, *, overrides=None, rail=None, derived_slots=None, first_guide=None):
     """Mount scheme-declared editors before compute and keep saved state canonical."""
     params = current_params(scheme.name, scheme)
     display = {**params, **(overrides or {})}
     slots = derived_slots if derived_slots is not None else {}
     with st.container(key="gabes_conditions"):
-        heading = st.container(horizontal=True, gap="small") if rail is not None else nullcontext()
-        with heading:
+        with st.container(horizontal=True, vertical_alignment="center", gap="small",
+                          key="gabes_conditions_heading"):
             st.html('<h3 class="gabes-conditions-heading">Conditions</h3>', width="content")
-            if rail is not None:
+            if first_guide:
+                from gabes_ui.guide import guide_button
+                guide_button(first_guide, key="sas_first_spectrum", label="First spectrum",
+                             anchor="first-spectrum")
+            if rail is not None or first_guide:
                 from gabes_ui.update_status import render_update_status
                 render_update_status(scheme.name)
         with st.container(horizontal=True, vertical_alignment="bottom", gap="small",
@@ -384,7 +390,7 @@ def render_comparison_controls(scheme, specs):
     return params
 
 
-def render_power_inputs(scheme, specs, *, columns=None):
+def render_power_inputs(scheme, specs):
     """Place a scheme's directly editable physical inputs beside its plots."""
     params = current_params(scheme.name, scheme)
     inactive = _inactive(scheme, params)
@@ -392,11 +398,8 @@ def render_power_inputs(scheme, specs, *, columns=None):
              for sp in specs if sp.name == name and name not in inactive and param_visible(scheme.name, sp)]
     if not beams:
         return params
-    slots = columns if columns is not None else (
-        [nullcontext()] if len(beams) == 1 else st.columns(len(beams)))
+    slots = [nullcontext()] if len(beams) == 1 else st.columns(len(beams))
     for column, sp in zip(slots, beams):
         with column:
-            name = {"pump_power_mw": "Pump power", "probe_power_uw": "Probe power"}.get(sp.name, sp.label)
-            _input(scheme.name, sp, params[sp.name], f"power-input-{scheme.name}-{sp.name}",
-                   label=f"{name} ({sp.unit})")
+            _input(scheme.name, sp, params[sp.name], f"power-input-{scheme.name}-{sp.name}")
     return params

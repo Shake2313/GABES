@@ -70,8 +70,7 @@ def _asset_text(filename):
     return asset_text(filename)
 
 
-THEME_BASE = (st.get_option("theme.base") or "light").lower()
-TOKENS = ui_theme.tokens(THEME_BASE)
+THEME_BASE = ui_theme.current_base()
 ICON_ASSET = "gabes-mark-v3-dark.svg" if THEME_BASE == "dark" else "gabes-mark-v3.svg"
 
 # User's Guide, served as a static file (config.toml -> server.enableStaticServing).
@@ -194,7 +193,7 @@ with topbar:
 
     choice = st.selectbox("Scheme", titles, key="_scheme_choice", format_func=scheme_label,
                           on_change=_scheme_changed,
-                          label_visibility="collapsed", width=240)
+                          label_visibility="collapsed", width=275)
 scheme = schemes.get(menu_schemes[titles.index(choice)].name)
 
 specs = scheme.param_schema()
@@ -256,8 +255,7 @@ if callable(_rec_fn):
 _mode_driven_defaults = any(getattr(sp, "applies_defaults", False) for sp in specs)
 
 with topbar:
-    about = st.popover("About", icon=":material/info:", type="tertiary",
-                       help="What this scheme models, and its references.")
+    about = st.popover("About", icon=":material/info:", type="tertiary")
     if regime_spec is not None:
         render_regime_selector(scheme.name, regime_spec, scheme)
     elif isinstance(_rec_sets, dict) and _rec_sets and not _mode_driven_defaults and not measurement_open:
@@ -272,6 +270,7 @@ with topbar:
                        "primary settings (waveplate angles, generator frequency, "
                        "lens choices).")
 with about:
+    ui_theme.render_theme_switch()
     preview_enabled = st.toggle(
         "Preview while editing", key="gabes_visual_preview",
         value=st.query_params.get("preview") == "1",
@@ -290,12 +289,9 @@ def render_spectra():
     if has_spectra:
         from gabes_ui.conditions import render_conditions, render_power_inputs
 
-        with st.container(horizontal=True, vertical_alignment="center", gap="small",
-                          key="gabes_comparison_actions"):
-            if is_sas:
-                guide_button(GUIDE_URL, key="sas_first_spectrum", label="First spectrum",
-                             anchor="first-spectrum")
-            else:
+        if not is_sas:
+            with st.container(horizontal=True, vertical_alignment="center", gap="small",
+                              key="gabes_comparison_actions"):
                 model_label, details_label = "Model spectra", "Single-condition details"
                 view_key = skey(scheme.name, "_spectra_view")
                 st.session_state[view_key] = model_label if comparing else details_label
@@ -309,13 +305,13 @@ def render_spectra():
 
                 st.segmented_control("Spectrum view", [model_label, details_label], key=view_key,
                                      on_change=change_view, label_visibility="collapsed")
-            render_update_status(scheme.name)
+                render_update_status(scheme.name)
         visible_specs = specs
         if measurement_open:
             from gabes.od_model import PUMP_GROUP
             from gabes_ui.od_measurement import workspace_params
             visible_specs = [sp for sp in specs if sp.group != PUMP_GROUP]
-        params = render_conditions(scheme, visible_specs,
+        params = render_conditions(scheme, visible_specs, first_guide=GUIDE_URL if is_sas else None,
                                    overrides={"pump_power_mw": 0.0} if measurement_open else None)
         if not comparing:
             params = render_power_inputs(scheme, visible_specs)
@@ -358,7 +354,6 @@ def render_spectra():
                 cancel_field_job()
         if field_pending:
             def pending_controls():
-                render_power_inputs(scheme, visible_specs)
                 od_fit_panel.render_fit_panel(st.container())
             raw = field_result(scheme, recompute_items, cache_version, pending_controls)
             if raw is None:

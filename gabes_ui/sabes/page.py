@@ -29,9 +29,11 @@ import streamlit as st
 
 from gabes import constants
 from gabes.core import blas_single_thread
+from gabes.plot_style import LINE_CYCLE
 from gabes.schemes import fwm
 
 from sabes import bridge, detection as detection_model, instruments, layout
+from gabes_ui import theme
 from gabes_ui.controls import skey
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
@@ -344,7 +346,7 @@ def _apply_solved_knobs():
 
 
 def _back_to_gabes():
-    st.query_params.clear()
+    st.query_params.pop("app", None)
 
 
 def _reset_defaults():
@@ -368,6 +370,8 @@ def _render_sidebar(host):
     )
     st.sidebar.button("← Back to GABES", on_click=_back_to_gabes,
                       use_container_width=True)
+    with st.sidebar:
+        theme.render_theme_switch()
     st.sidebar.divider()
 
     st.sidebar.selectbox("Calculation profile", PROFILES, key=_key("profile"),
@@ -381,7 +385,7 @@ def _render_sidebar(host):
             "Seed input ≈3.92 µW is a detector-based proxy. "
             "Solved angles and effective EOM RF remain model inputs.")
 
-    left, right = st.sidebar.columns(2)
+    left, right = st.sidebar.columns([1.25, 1])
     left.button("Solve knobs", on_click=_apply_solved_knobs,
                 use_container_width=True,
                 help="Solve split, polarizer and trim angles for this profile's "
@@ -743,13 +747,16 @@ def _render_trace(trace):
     with PLOT_LOCK:
         figure, axis = plt.subplots(figsize=(7.2, 3.0))
         try:
-            for name, values in trace.series.items():
+            for index, (name, values) in enumerate(trace.series.items()):
+                colour = LINE_CYCLE[index % len(LINE_CYCLE)]
                 if trace.kind == "stem":
                     axis.vlines(trace.x, 0 if min(values) >= 0 else min(values),
-                                values, linewidth=2.0)
-                    axis.plot(trace.x, values, "o", markersize=4, label=name)
+                                values, linewidth=2.0, colors=colour)
+                    axis.plot(trace.x, values, "o", markersize=4, label=name, color=colour)
                 else:
-                    axis.plot(trace.x, values, linewidth=1.4, label=name)
+                    # The analyser uses the three screen colours twice.
+                    axis.plot(trace.x, values, linewidth=1.4, label=name,
+                              color=colour, linestyle="-" if index < 3 else "--")
             axis.set_xlabel(_axis_label(trace.x_label, trace.x_unit))
             axis.set_ylabel(_axis_label(trace.y_label, trace.y_unit))
             if len(trace.series) > 1:
@@ -865,8 +872,8 @@ def _render_table_tab(result, calibration, host, detection):
         _optic_dialog(part.key, pending)
 
     swatches = " ".join(
-        f"<span class='sabes-key'><i style='background:{colour};"
-        f"{'opacity:.75' if dashed else ''}'></i>{escape(name)}</span>"
+        f"<span class='sabes-key'><i style='border-color:{colour};"
+        f"border-top-style:{'dashed' if dashed else 'solid'}'></i>{escape(name)}</span>"
         for colour, dashed, name in legend_rows())
     st.markdown(
         f"<div class='sabes-legend'>{swatches}"

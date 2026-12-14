@@ -22,17 +22,17 @@ exist. Clicking follows `Node.clickable`, independently of this status.
 """
 import math
 
-from gabes_ui.theme import LIGHT
-
 from .components import canvas as canvas_module
 from sabes.layout.table import (BEAM_COMMON, BEAM_CONJUGATE, BEAM_PROBE, BEAM_PUMP,
                     BEAM_REFERENCE, BEAM_SEED)
 
 # --- palette -------------------------------------------------------------
-TABLE_BG = LIGHT["surface"]
-GRID_COLOR = LIGHT["line"]
-INK = LIGHT["ink-3"]
-MUTED_INK = LIGHT["muted"]
+# The SVG resolves these variables in the iframe on every render. Beam keys
+# are fixed to the laboratory drawing and stay independent of the UI theme.
+TABLE_BG = "var(--g-surface)"
+GRID_COLOR = "var(--g-line)"
+INK = "var(--g-ink-3)"
+MUTED_INK = "var(--g-muted)"
 
 BEAM_STYLE = {
     BEAM_COMMON: {"stroke": "#E8873A", "dash": None},
@@ -42,12 +42,6 @@ BEAM_STYLE = {
     BEAM_CONJUGATE: {"stroke": "#3B82F6", "dash": None},
     BEAM_REFERENCE: {"stroke": "#F0A868", "dash": "3 4"},
 }
-
-GLASS = LIGHT["accent-soft"]
-CUBE = "#F0F5F9"
-METAL = "#D9E4EC"
-VAPOUR = "#FFF5E6"
-DARK = LIGHT["fill-soft"]
 
 # --- beam thickness ------------------------------------------------------
 #: Power that maps to `WIDTH_AT_REF`, and pixels gained per decade above it.
@@ -137,12 +131,12 @@ def _parts_for(glyph, node, active):
     if glyph == "cell":
         return [{"kind": "line", "x1": dx, "y1": -half_h + 3,
                  "x2": dx, "y2": half_h - 3,
-                 "stroke": "#B69B75", "stroke_width": 1.3}
+                 "stroke": "var(--g-warn-ink)", "stroke_width": 1.3}
                 for dx in (-half_w + 7, half_w - 7)]
     if glyph == "detector":
         levels = (-node.h / 4, node.h / 4) if node.id == "bpd" else (0,)
         return [{"kind": "rect", "dx": -half_w + 3, "dy": dy,
-                 "w": 6, "h": 13, "fill": LIGHT["accent-ink"], "rx": 1}
+                 "w": 6, "h": 13, "fill": "var(--g-accent-ink)", "rx": 1}
                 for dy in levels]
     if glyph == "collimator":
         return [{"kind": "line", "x1": -half_w + 5, "y1": dy,
@@ -151,16 +145,16 @@ def _parts_for(glyph, node, active):
                 for dy in (-half_h * 0.45, half_h * 0.45)]
     if glyph == "dmirror":
         return [{"kind": "line", "x1": -node.w / 2, "y1": 0,
-                 "x2": half_w, "y2": 0, "stroke": LIGHT["accent-ink"],
+                 "x2": half_w, "y2": 0, "stroke": "var(--g-accent-ink)",
                  "stroke_width": 1.7}]
     return []
 
 
 _FILL = {
-    "cube": CUBE, "waveplate": GLASS, "etalon": LIGHT["rail"], "lens": GLASS,
-    "iris": METAL, "polarizer": GLASS, "mirror": METAL,
-    "dmirror": METAL, "cell": VAPOUR, "collimator": DARK, "detector": DARK,
-    "box": DARK, "isolator": LIGHT["surface"],
+    "waveplate": "var(--g-accent-soft)", "lens": "var(--g-accent-soft)",
+    "polarizer": "var(--g-accent-soft)", "etalon": "var(--g-rail)",
+    "iris": "var(--g-line)", "mirror": "var(--g-line)", "dmirror": "var(--g-line)",
+    "cell": "var(--g-warn-bg)", "isolator": TABLE_BG,
 }
 
 
@@ -169,7 +163,7 @@ def node_shape(node, *, selected=False):
     glyph = glyph_for(node)
     # Two different questions: how prominent it looks, and whether it opens.
     detailed = not node.component_model_pending
-    fill = _FILL.get(glyph, "#E2E8F0")
+    fill = _FILL.get(glyph, "var(--g-fill-soft)")
     stroke = INK if detailed else MUTED_INK
     w, h = (10.0, 34.0) if glyph == "lens" else (node.w, node.h)
     radians = math.radians(node.angle)
@@ -179,7 +173,7 @@ def node_shape(node, *, selected=False):
         title=(node.note or node.label or node.id) + (
             "" if detailed else "  (* detailed component model not yet implemented)"),
         fill=fill,
-        stroke=LIGHT["accent"] if selected else stroke,
+        stroke="var(--g-accent)" if selected else stroke,
         stroke_width=2.6 if selected else 1.4,
         clickable=node.clickable,
         label_dy=(-extent_y / 2 - 10 if node.label_dy is None else node.label_dy),

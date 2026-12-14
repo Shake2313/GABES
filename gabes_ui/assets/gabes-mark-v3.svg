@@ -3,24 +3,20 @@
   <desc id="desc">A refined compact vector mark for GABES, combining a G-shaped solver ring with an atomic transition motif.</desc>
   <defs>
     <linearGradient id="transitionCyan" x1="76" y1="164" x2="128" y2="78" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#0369A1"/>
-      <stop offset="1" stop-color="#22D3EE"/>
-    </linearGradient>
-    <linearGradient id="transitionWarm" x1="116" y1="164" x2="170" y2="78" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F97316"/>
-      <stop offset="1" stop-color="#F43F5E"/>
+      <stop stop-color="#4460A2"/>
+      <stop offset="1" stop-color="#057464"/>
     </linearGradient>
   </defs>
 
-  <path d="M168 55C152 44 132 40 112 45C70 55 43 92 46 134C49 179 85 211 131 210C160 209 184 195 200 173" stroke="#0F172A" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M140 128H204" stroke="#0F172A" stroke-width="20" stroke-linecap="round"/>
-  <path d="M204 128V86" stroke="#0F172A" stroke-width="20" stroke-linecap="round"/>
+  <path d="M168 55C152 44 132 40 112 45C70 55 43 92 46 134C49 179 85 211 131 210C160 209 184 195 200 173" stroke="#152138" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M140 128H204" stroke="#152138" stroke-width="20" stroke-linecap="round"/>
+  <path d="M204 128V86" stroke="#152138" stroke-width="20" stroke-linecap="round"/>
 
-  <path d="M68 88H128" stroke="#0F172A" stroke-width="10" stroke-linecap="round"/>
-  <path d="M104 168H164" stroke="#0F172A" stroke-width="10" stroke-linecap="round"/>
+  <path d="M68 88H128" stroke="#152138" stroke-width="10" stroke-linecap="round"/>
+  <path d="M104 168H164" stroke="#152138" stroke-width="10" stroke-linecap="round"/>
   <path d="M86 162L126 94" stroke="url(#transitionCyan)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M124 162L164 94" stroke="url(#transitionWarm)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M124 162L164 94" stroke="#974554" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <circle cx="68" cy="88" r="6" fill="#0F172A"/>
-  <circle cx="164" cy="168" r="6" fill="#0F172A"/>
+  <circle cx="68" cy="88" r="6" fill="#152138"/>
+  <circle cx="164" cy="168" r="6" fill="#152138"/>
 </svg>

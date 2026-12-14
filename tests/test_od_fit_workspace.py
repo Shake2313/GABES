@@ -121,6 +121,24 @@ def workspace(monkeypatch):
     return app, exports, solves, uploads
 
 
+def test_beam_popovers_are_the_only_power_editors_in_the_spectrum(workspace):
+    app, exports, _, uploads = workspace
+    uploads.clear()
+    app.run()
+    assert not app.exception and not app.error
+    assert any(w.label == "Doppler group" for w in app.get("button_group"))
+    for beam, power, waist in (("Pump", "pump_power_mw", "waist_mm"),
+                               ("Probe", "probe_power_uw", "probe_waist_mm")):
+        popup, = [p for p in app.get("popover") if p.proto.popover.label.startswith(beam + " Beam |")]
+        editor, = [w for w in app.text_input if w.key and w.key.endswith("-sas-" + power)]
+        assert editor.key == "conditions-sas-" + power
+        assert {editor.key, "conditions-sas-" + waist} <= {w.key for w in popup.text_input}
+    app.text_input(key="conditions-sas-pump_power_mw").set_value("250 µW").run()
+    assert not app.exception and not app.error
+    assert exports[-1]["params"]["pump_power_mw"] == .25
+    assert any(p.proto.popover.label.startswith("Pump Beam | 0.25 mW") for p in app.get("popover"))
+
+
 def test_pump_free_fit_apply_and_preset_round_trip(workspace):
     app, exports, solves, uploads = workspace
     original = uploads[0]
@@ -131,6 +149,9 @@ def test_pump_free_fit_apply_and_preset_round_trip(workspace):
     assert exports[-1]["params"]["waist_mm"] != 1.4
     assert payload["alignment"]["scale"] == 1 and payload["alignment"]["shift"] == 0
     assert all("pump" not in (widget.key or "") for widget in app.text_input)
+    assert not any(p.proto.popover.label.startswith("Pump Beam") for p in app.get("popover"))
+    probe, = [p for p in app.get("popover") if p.proto.popover.label.startswith("Probe Beam")]
+    assert probe.text_input(key="conditions-sas-probe_power_uw").value == "0"
     assert not any(widget.label == "Preset" for widget in app.selectbox)
     previous = len(solves)
     app.session_state["sas__waist_mm"] = 1.6
@@ -151,7 +172,7 @@ def test_pump_free_fit_apply_and_preset_round_trip(workspace):
     app.button(key="sas_close_csv").click().run()
     assert not app.exception and not app.error
     assert not any(w.key == "sas___spectra_view" for w in app.get("button_group"))
-    assert app.text_input(key="power-input-sas-pump_power_mw").value == "1.5"
+    assert app.text_input(key="conditions-sas-pump_power_mw").value == "1.5"
     assert (app.session_state["sas__pump_power_mw"], app.session_state["sas__waist_mm"],
             app.session_state["sas__axial_pump_depletion"]) == (1.5, 1.4, True)
     uploads[:] = [original]
@@ -295,14 +316,14 @@ def test_probe_intensity_and_custom_mixture_apply_only_after_identifiable_fit(wo
     assert sigma > 0. and f"±{sigma:.3g} mW/cm²" in captions
     # A click from an older render must not overwrite a new draft or partially
     # apply the isotope fraction if the displayed power changed in that rerun.
-    app.text_input(key="power-input-sas-probe_power_uw").set_value("17")
+    app.text_input(key="conditions-sas-probe_power_uw").set_value("17")
     apply.click().run()
     assert not app.exception and app.session_state["sas__probe_power_uw"] == 17.
     assert app.session_state["sas__rb85_fraction"] == initial_fraction
     assert any("changed" in item.value for item in app.info)
     app.button(key="sas_od_apply_conditions").click().run()
     assert not app.exception and not app.error
-    for key, widget_key in (("probe_power_uw", "power-input-sas-probe_power_uw"),
+    for key, widget_key in (("probe_power_uw", "conditions-sas-probe_power_uw"),
                             ("rb85_fraction", "conditions-sas-rb85_fraction")):
         value = fitted[key]["value"]
         assert app.session_state["sas__"+key] == pytest.approx(value)

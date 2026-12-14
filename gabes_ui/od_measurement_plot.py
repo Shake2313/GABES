@@ -3,7 +3,6 @@ import streamlit as st
 
 from gabes.model_comparison import sample_values
 from gabes.observables import optical_depth_from_transmission
-from gabes.plot_style import PALETTE
 from .component_runtime import missing_apptest_component, spectrum_component_js
 from .paths import asset_text
 
@@ -36,7 +35,6 @@ def render_measurement_plot(comparison):
         absolute=absolute,
         measuredDepth=sample_values(optical_depth_from_transmission(y)) if absolute else None,
         source=comparison["source_fingerprint_sha256"],
-        theoryColor=PALETTE["cyan"], measuredColor=PALETTE["rose"],
     )
     try:
         _COMPONENT(key="od-measurement-inspector", data=payload, width="stretch")

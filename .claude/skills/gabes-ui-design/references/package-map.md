@@ -2,9 +2,9 @@
 
 | Location | Contents |
 |---|---|
-| `theme.py` | Colour tokens `LIGHT`/`DARK`, IBM Plex Sans/Mono, CSS variables `--g-<name>`. Single source for colour and type (D2). `.streamlit/config.toml` repeats only the few values Streamlit widgets need. |
+| `theme.py` | Colour tokens `LIGHT`/`DARK`, IBM Plex Sans/Mono, CSS variables `--g-<name>`. Single source for colour and type (D2, D32). `current_base()` reads the session URL. `plot_theme.py` styles screen copies of figures. `.streamlit/config.toml` repeats only the few values Streamlit widgets need. |
 | `paths.py` | Asset locations `ASSETS`, `UI_ASSETS` and `asset_text`. Asset paths are computed only here; never `Path(__file__).parents[...]`. |
-| `assets/` | Logo and mark SVGs. `assets/ui/` holds the shared stylesheet `gabes.css` and component JS/CSS. |
+| `assets/` | Logo and mark SVGs. `assets/ui/` holds the shared stylesheets `gabes.css`, `widgets.css` and component JS/CSS. |
 | `format.py`, `units.py` | Number display (D7, D22 R4); unit-aware input parsing (D9). |
 | `scrub.py` | ScrubField precise input (D3, D9). |
 | `controls.py`, `conditions.py` | Rail assembly; main-screen Conditions popover (D17). |

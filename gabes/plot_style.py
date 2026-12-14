@@ -39,8 +39,8 @@ DEFAULT_LINE_COLORS = {
 }
 
 
-def apply_gabes_plot_style(target):
-    """Apply the GABES Matplotlib style to a Figure or Axes."""
+def apply_gabes_plot_style(target, *, palette=PALETTE):
+    """Style a Figure or Axes, optionally using a display-specific palette."""
     from matplotlib.axes import Axes          # keep the import path lazy
     from matplotlib.figure import Figure
     from matplotlib.text import Text          # keep the import path lazy
@@ -54,7 +54,7 @@ def apply_gabes_plot_style(target):
     else:
         return target
 
-    fig.patch.set_facecolor(PALETTE["surface"])
+    fig.patch.set_facecolor(palette["surface"])
 
     # Titles, labels, legends and annotations already exist; tick labels are
     # rebuilt at draw time, so those go through tick_params below.
@@ -63,21 +63,21 @@ def apply_gabes_plot_style(target):
         text.set_fontfamily(font_stack)
 
     for ax in axes:
-        ax.set_facecolor(PALETTE["surface"])
-        ax.grid(True, color=PALETTE["grid"], linewidth=0.8, alpha=0.85)
+        ax.set_facecolor(palette["surface"])
+        ax.grid(True, color=palette["grid"], linewidth=0.8, alpha=0.85)
         ax.set_axisbelow(True)
 
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
         for side in ("left", "bottom"):
-            ax.spines[side].set_color(PALETTE["border"])
+            ax.spines[side].set_color(palette["border"])
             ax.spines[side].set_linewidth(0.9)
 
-        ax.tick_params(colors=PALETTE["muted"], labelsize=9,
+        ax.tick_params(colors=palette["muted"], labelsize=9,
                        labelfontfamily=font_stack)
-        ax.xaxis.label.set_color(PALETTE["muted"])
-        ax.yaxis.label.set_color(PALETTE["muted"])
-        ax.title.set_color(PALETTE["ink"])
+        ax.xaxis.label.set_color(palette["muted"])
+        ax.yaxis.label.set_color(palette["muted"])
+        ax.title.set_color(palette["ink"])
         ax.title.set_fontweight("semibold")
 
         for idx, line in enumerate(ax.get_lines()):
@@ -89,10 +89,10 @@ def apply_gabes_plot_style(target):
         legend = ax.get_legend()
         if legend is not None:
             frame = legend.get_frame()
-            frame.set_facecolor(PALETTE["surface"])
-            frame.set_edgecolor(PALETTE["border"])
+            frame.set_facecolor(palette["surface"])
+            frame.set_edgecolor(palette["border"])
             frame.set_linewidth(0.8)
             for text in legend.get_texts():
-                text.set_color(PALETTE["ink"])
+                text.set_color(palette["ink"])
 
     return target

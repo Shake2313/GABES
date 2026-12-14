@@ -3,13 +3,8 @@
 <head>
 <meta charset="utf-8">
 <style>
-  :root {
-    --g-surface: #FFFFFF; --g-ground: #F5F7FA; --g-ink: #0E1726;
-    --g-ink-2: #1F2D3D; --g-muted: #5B6B80; --g-line: #E3E8EF;
-    --g-accent: #0284C7; --g-accent-soft: #E6F2FA;
-    --g-font-sans: "IBM Plex Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
-    --g-font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
-  }
+  /* Wait for the host palette and font stacks before showing controls. */
+  body:not(.ready) { visibility: hidden; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: transparent;
     font-family: var(--g-font-sans); color: var(--g-ink-2); }
@@ -21,9 +16,10 @@
     font: 500 12px/1 var(--g-font-sans); min-height: 30px;
     padding: 7px 10px; cursor: pointer; }
   .toolbar button:hover { background: var(--g-ground); }
-  .toolbar button[aria-pressed="true"] { color: var(--g-accent);
+  .toolbar button[aria-pressed="true"] { color: var(--g-accent-ink);
     border-color: var(--g-accent); background: var(--g-accent-soft); }
-  .toolbar button:disabled { opacity: .45; cursor: default; }
+  .toolbar button:disabled { color: var(--g-muted);
+    background: var(--g-fill-soft); cursor: default; }
   .toolbar button:focus-visible, #viewport:focus-visible {
     outline: 2px solid var(--g-accent); outline-offset: 2px; }
   #zoom-value { min-width: 42px; text-align: center;
@@ -31,7 +27,8 @@
   #pan-hint { color: var(--g-muted); white-space: nowrap; }
   #viewport { overflow: auto; border: 1px solid var(--g-line); border-radius: 8px;
     background: var(--g-surface); overscroll-behavior: contain;
-    touch-action: pan-x pan-y pinch-zoom; scrollbar-width: thin; position: relative; }
+    touch-action: pan-x pan-y pinch-zoom; scrollbar-width: thin;
+    scrollbar-color: var(--g-line-strong) var(--g-surface); position: relative; }
   #viewport.can-pan { cursor: grab; }
   #viewport.panning { cursor: grabbing; user-select: none; }
   #stage { display: block; max-width: none; flex: none; margin-inline: auto; }
@@ -132,6 +129,7 @@ function applyTheme(args) {
     document.documentElement.style.setProperty("--g-" + name, value));
   if (args.font_sans) document.documentElement.style.setProperty("--g-font-sans", args.font_sans);
   if (args.font_mono) document.documentElement.style.setProperty("--g-font-mono", args.font_mono);
+  document.body.classList.add("ready");
 }
 
 // Sub-primitives stay inside the glyph transform; labels never rotate.
@@ -156,7 +154,7 @@ function drawPart(part, cx, cy) {
   }));
   if (kind === "line") return el("line", Object.assign(attrs, {
     x1: cx + part.x1, y1: cy + part.y1, x2: cx + part.x2, y2: cy + part.y2,
-    stroke: part.stroke || "#3B4A5E", "stroke-width": part.stroke_width || 1.2,
+    stroke: part.stroke || "var(--g-ink-3)", "stroke-width": part.stroke_width || 1.2,
     "stroke-linecap": "round",
   }));
   if (kind === "path") return el("path", Object.assign(attrs, {
@@ -169,7 +167,7 @@ function drawPart(part, cx, cy) {
 function drawShape(shape) {
   const kind = shape.kind || "rect";
   const attrs = {
-    fill: shape.fill || "#E3E8EF", stroke: shape.stroke || "#3B4A5E",
+    fill: shape.fill || "var(--g-fill-soft)", stroke: shape.stroke || "var(--g-ink-3)",
     "stroke-width": shape.stroke_width || 1.6,
   };
   let body;
@@ -185,8 +183,9 @@ function drawShape(shape) {
   }));
   else if (kind === "path") body = el("polyline", {
     points: (shape.points || []).map(p => p.join(",")).join(" "),
-    fill: "none", stroke: shape.stroke || "#E8873A", "stroke-width": shape.width || 3,
-    "stroke-linecap": "round", "stroke-linejoin": "round",
+    fill: "none", stroke: shape.stroke || "var(--g-ink-3)", "stroke-width": shape.width || 3,
+    // Rounded caps can close every gap on the higher power dashed routes.
+    "stroke-linecap": shape.dash ? "butt" : "round", "stroke-linejoin": "round",
     "stroke-dasharray": shape.dash || null,
     opacity: shape.opacity === undefined ? 1 : shape.opacity,
   });
@@ -213,7 +212,7 @@ function drawGrid(spec) {
     for (let y = firstY; y < spec.height; y += pitch) dots.push(`M${x} ${y}h0.5`);
   }
   stage.appendChild(el("path", {
-    d: dots.join(""), stroke: spec.grid_color || "#CBD5E1",
+    d: dots.join(""), stroke: spec.grid_color || "var(--g-line)",
     "stroke-width": 1.2, "stroke-linecap": "round", opacity: 0.38,
     "pointer-events": "none",
   }));
@@ -266,7 +265,7 @@ function render(spec) {
   stage.setAttribute("viewBox", `0 0 ${width} ${height}`);
   stage.setAttribute("preserveAspectRatio", "xMinYMin meet");
   stage.appendChild(el("rect", {x: 0, y: 0, width, height,
-    fill: spec.background || "#FFFFFF", "pointer-events": "none"}));
+    fill: spec.background || "var(--g-surface)", "pointer-events": "none"}));
   drawGrid(spec);
   const empty = el("rect", {id: "empty", x: 0, y: 0, width, height});
   stage.appendChild(empty);

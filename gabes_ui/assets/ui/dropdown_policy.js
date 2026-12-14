@@ -1,3 +1,21 @@
+// Add presentation hints to the existing trigger. Leave the text and the
+// native popover in place for screen readers, keyboard access and AppTest.
+const conditionLabel = '.st-key-gabes_conditions_options [data-testid="stPopoverButton"] p';
+function describeCondition(label) {
+  const text = label.textContent.trim();
+  const [title, ...parts] = text.split(text.includes(' | ') ? ' | ' : ' · ');
+  if (parts.length) {
+    label.dataset.heading = title;
+    label.dataset.summary = parts.join(' · ');
+  } else {
+    delete label.dataset.heading;
+    delete label.dataset.summary;
+  }
+  if (title === 'Atom') label.dataset.glyph = 'atom';
+  else if (/(^| )Beams?$/.test(title)) label.dataset.glyph = 'beam';
+  else delete label.dataset.glyph;
+}
+
 // Native Streamlit selectboxes are choice controls. Keep their keyboard
 // navigation while closing the text-search editor for these short option lists.
 const dropdownInput = '[data-testid="stSelectbox"] input[role="combobox"]';
@@ -32,21 +50,28 @@ export default function mountDropdownPolicy({parentElement}) {
   }
   // Streamlit mounts widgets in panels and portals. Inspect only newly added
   // elements after the first scan, including a combobox inserted on its own.
+  function prepareElement(node) {
+    if (node.matches(dropdownInput)) prepare(node);
+    else if (node.matches(conditionLabel)) describeCondition(node);
+  }
+  const targets = dropdownInput + ',' + conditionLabel;
   const observer = new MutationObserver(records => {
     for (const record of records) {
+      const target = record.type === 'characterData' ? record.target.parentElement : record.target;
+      if (target?.matches?.(conditionLabel)) describeCondition(target);
       for (const node of record.addedNodes) {
         if (node.nodeType !== 1) continue;
-        if (node.matches(dropdownInput)) prepare(node);
-        if (node.firstElementChild) node.querySelectorAll(dropdownInput).forEach(prepare);
+        prepareElement(node);
+        if (node.firstElementChild) node.querySelectorAll(targets).forEach(prepareElement);
       }
     }
   });
-  observer.observe(document.body, {childList:true, subtree:true});
+  observer.observe(document.body, {childList:true, characterData:true, subtree:true});
   document.addEventListener('keydown', keydown, true);
   for (const type of ['beforeinput', 'paste', 'drop']) {
     document.addEventListener(type, stopText, true);
   }
-  document.querySelectorAll(dropdownInput).forEach(prepare);
+  document.querySelectorAll(targets).forEach(prepareElement);
   const cleanup = () => {
     observer.disconnect();
     document.removeEventListener('keydown', keydown, true);

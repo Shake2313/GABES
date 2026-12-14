@@ -57,13 +57,12 @@ def test_automatic_laser_inputs_validate_independently_and_presets_refresh_value
     app = AppTest.from_string("""
 import streamlit as st
 from gabes.schemes.sas import SASScheme
-from gabes_ui.conditions import render_conditions, render_power_inputs
+from gabes_ui.conditions import render_conditions
 scheme = SASScheme()
 for k, v in scheme.defaults().items():
     st.session_state.setdefault('sas__'+k, v)
 st.button('Load OD', on_click=lambda: st.session_state.update(sas__pump_power_mw=0., sas__probe_power_uw=0.))
-params=render_conditions(scheme,scheme.param_schema())
-render_power_inputs(scheme,scheme.param_schema())
+render_conditions(scheme,scheme.param_schema())
 """).run()
     def field(label):
         return next(w for w in app.text_input if w.label == label)

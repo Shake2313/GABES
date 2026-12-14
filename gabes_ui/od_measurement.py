@@ -13,6 +13,7 @@ from gabes.schemes.sas import (BALLISTIC_FIDELITIES, FIELD_HISTORY_KEYS, FIELD_H
                                GAUSSIAN_TRANSIT_D20_MODEL,
                                GEOMETRY_MODELS, SASScheme, TWO_LEVEL_MODELS)
 from gabes_ui.controls import skey
+from gabes_ui.theme import tokens, vega_style
 
 
 def recorded_model_id(upload):
@@ -201,9 +202,11 @@ def _scope_waveforms(panel, labels, previews):
         if not samples:
             panel.caption(f"{label} · No finite preview samples")
     if rows:
+        t = tokens()
         panel.vega_lite_chart(spec={
+            **vega_style(t),
             "data": {"values": rows},
-            "mark": {"type": "line", "clip": True},
+            "mark": {"type": "line", "clip": True, "color": t["teal"]},
             "encoding": {
                 "row": {"field": "channel", "type": "nominal", "sort": labels, "title": None,
                         "header": {"labelAngle": 0, "labelLimit": 100}},
@@ -213,7 +216,7 @@ def _scope_waveforms(panel, labels, previews):
                 "detail": {"field": "segment", "type": "nominal"},
             },
             "height": 42,
-        }, use_container_width=True)
+        }, theme=None, use_container_width=True)
     panel.caption("Each channel has its own voltage scale. A manual selection uses the full recording.")
 
 

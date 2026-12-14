@@ -53,51 +53,51 @@ _HTML = """<div class="sf">
 </div>"""
 
 _CSS = """
-.sf{font:400 .8rem/1.3 var(--g-font-sans,sans-serif);color:var(--g-ink-2,#1F2D3D);
+.sf{font:400 .8rem/1.3 var(--g-font-sans,sans-serif);color:var(--g-ink-2);
   padding:.18rem 0 .1rem;}
 .sf-head{display:flex;align-items:baseline;gap:.35rem;}
-.sf-label-text{flex:1 1 auto;min-width:0;color:var(--g-ink-3,#3B4A5E);font:inherit;
+.sf-label-text{flex:1 1 auto;min-width:0;color:var(--g-ink-3);font:inherit;
   text-align:left;border:0;background:none;padding:0;opacity:1;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .sf-label{cursor:pointer;}
 .sf-label::before{content:"▸";margin-right:.25em;}
 .sf-label[aria-expanded="true"]::before{content:"▾";}
-.sf-label:focus-visible{outline:2px solid var(--g-accent-ink,#0369A1);outline-offset:1px;}
+.sf-label:focus-visible{outline:2px solid var(--g-accent-ink);outline-offset:1px;}
 .sf-value{flex:0 0 auto;display:inline-flex;align-items:baseline;gap:.15rem;
-  font:500 .82rem/1.3 var(--g-font-mono,monospace);color:var(--g-ink,#0E1726);
+  font:500 .82rem/1.3 var(--g-font-mono,monospace);color:var(--g-ink);
   padding:0 .2rem;border-radius:4px;cursor:ew-resize;touch-action:none;
   user-select:none;-webkit-user-select:none;white-space:nowrap;}
-.sf-value:hover{background:var(--g-fill-soft,#EDF1F5);}
+.sf-value:hover{background:var(--g-fill-soft);}
 .sf [hidden]{display:none!important;}
-.sf-value:focus-visible{outline:2px solid var(--g-accent,#0284C7);outline-offset:1px;}
-.sf-unit{font-size:.72rem;color:var(--g-muted,#5B6B80);}
+.sf-value:focus-visible{outline:2px solid var(--g-accent);outline-offset:1px;}
+.sf-unit{font-size:.72rem;color:var(--g-muted);}
 .sf-input{flex:0 0 7.5rem;width:7.5rem;box-sizing:border-box;
-  font:500 .82rem/1.3 var(--g-font-mono,monospace);color:var(--g-ink,#0E1726);
-  text-align:right;padding:.1rem .3rem;border:1px solid var(--g-accent,#0284C7);
-  border-radius:4px;background:var(--g-surface,#fff);}
+  font:500 .82rem/1.3 var(--g-font-mono,monospace);color:var(--g-ink);
+  text-align:right;padding:.1rem .3rem;border:1px solid var(--g-accent);
+  border-radius:4px;background:var(--g-surface);}
 .sf-input:focus{outline:none;}
 .sf-reset{flex:0 0 auto;width:24px;height:24px;padding:0;margin:0;border:0;
   border-radius:50%;background:transparent;cursor:pointer;position:relative;
   align-self:center;}
 .sf-reset::before{content:"";position:absolute;inset:8px;border-radius:50%;
-  background:var(--g-accent,#0284C7);}
-.sf-reset:hover,.sf-reset:focus-visible{background:var(--g-fill-soft,#EDF1F5);}
-.sf-reset:focus-visible{outline:2px solid var(--g-accent,#0284C7);outline-offset:1px;}
+  background:var(--g-accent);}
+.sf-reset:hover,.sf-reset:focus-visible{background:var(--g-fill-soft);}
+.sf-reset:focus-visible{outline:2px solid var(--g-accent);outline-offset:1px;}
 .sf-rail{display:flex;align-items:center;gap:.35rem;height:12px;}
-.sf-end{flex:0 0 auto;font-size:.65rem;line-height:1;color:var(--g-muted,#5B6B80);
+.sf-end{flex:0 0 auto;font-size:.65rem;line-height:1;color:var(--g-muted);
   white-space:nowrap;}
 .sf-end:empty{display:none;}
 .sf-track{position:relative;flex:1 1 auto;height:3px;border-radius:2px;
-  background:var(--g-line,#E3E8EF);cursor:pointer;touch-action:none;}
+  background:var(--g-line);cursor:pointer;touch-action:none;}
 .sf-fill{position:absolute;left:0;top:0;height:100%;border-radius:2px;
-  background:var(--g-line-strong,#CBD5E1);}
+  background:var(--g-line-strong);}
 .sf-knob{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;
-  background:var(--g-accent,#0284C7);transform:translate(-50%,-50%);}
-.sf.is-dragging .sf-knob{box-shadow:0 0 0 4px var(--g-accent-soft,#E6F2FA);}
+  background:var(--g-accent);transform:translate(-50%,-50%);}
+.sf.is-dragging .sf-knob{box-shadow:0 0 0 4px var(--g-accent-soft);}
 .sf.no-range .sf-rail{display:none;}
-.sf-note{font-size:.7rem;line-height:1.3;color:var(--g-warn-ink,#92400E);
+.sf-note{font-size:.7rem;line-height:1.3;color:var(--g-warn-ink);
   padding-top:.1rem;}
-.sf-help{display:block;padding-top:.25rem;color:var(--g-muted,#5B6B80);overflow-wrap:anywhere;}
+.sf-help{display:block;padding-top:.25rem;color:var(--g-muted);overflow-wrap:anywhere;}
 @media (pointer:coarse){
   .sf-label{min-height:24px;}
   .sf-value{padding:.25rem .35rem;}

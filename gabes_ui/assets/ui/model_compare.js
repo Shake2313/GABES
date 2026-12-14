@@ -77,10 +77,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
     <div class="mc-tools">
       <fieldset class="mc-group-field"><legend>Doppler group</legend><div class="mc-groups"></div></fieldset>
     </div>
-    <div class="mc-legend" aria-label="Curve legend">
-      <span><i class="off"></i><span class="mc-off-label">Pump off · 0 mW</span></span><span class="mc-on-legend"><i></i><span></span></span>
-      <span class="mc-measured-legend" hidden><i></i>Measurement</span>
-    </div><p class="mc-frequency-reference mc-muted"></p>
+    <div class="mc-legend" aria-label="Curve legend"></div><p class="mc-frequency-reference mc-muted"></p>
     <div class="mc-layout"><div class="mc-graphs"><div class="mc-overview"></div>
       <div class="mc-local"><div class="mc-zoom"></div><div class="mc-od"></div></div></div>
       <aside class="mc-reader mc-od-reader" aria-label="Spectrum readout">
@@ -140,12 +137,10 @@ export default function mount({parentElement, data, key, setStateValue}) {
   q('.mc-status').hidden=!limited;
   if(limited) q('.mc-status').textContent=['SAS '+resolution.status, resolution.reason].filter(Boolean).join(' · ');
   const onLabel='Pump '+formatSig4(active.power_mw)+' mW';
-  q('.mc-legend .off').classList.toggle('mc-off-only',active===base);
-  q('.mc-on-legend').hidden=active===base;
-  q('.mc-on-legend span').textContent=onLabel;
-  q('.mc-measured-legend').hidden=!measured;
+  const legend=q('.mc-legend');
+  seriesFor('transmission').forEach(curve=>legend.append(curveLegendItem(curve)));
+  if(measured)legend.append(curveLegendItem(measurementStyle));
   q('.mc-measured-point').hidden=!measured;
-  if (measured) q('.mc-off-label').textContent='Theory';
   const nativeMeasurement=measured && {
     sampleX:measured.x, sampleY:measured.y, sampleDepth:measured.optical_depth,
     coverage:measured.coverage, sampleStep:gridMinStep([measured.x])
@@ -159,7 +154,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
   };
   const minWidth=Math.min(full[1]-full[0],2*(d.x[1]-d.x[0]));
   const navControls=element('details',undefined,'mc-range');
-  navControls.innerHTML='<summary>Zoom window</summary><p>Drag the shaded window to pan, drag an edge to resize, or click outside to recenter. Drag the dotted line to read a sample.</p>'+
+  navControls.innerHTML='<summary>Zoom window</summary><p>Drag inside the frame to pan, drag a handle to resize, or click outside to recenter. Drag the dotted line to read a sample.</p>'+
     '<form><label>From (MHz) <input type="number" step="any" required></label> '+
     '<label>To (MHz) <input type="number" step="any" required></label> '+
     '<button type="button" class="mc-full">Full scan</button></form>';
@@ -269,7 +264,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
     link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   function seriesFor(key) {
-    const off={y:base[key],color:ink.off,dash:active===base ? '' : '6 4',label:measured?'Theory':'Pump off'};
+    const off={y:base[key],color:active===base?ink.on:ink.off,dash:active===base ? '' : '6 4',label:measured?'Theory':'Pump off · 0 mW'};
     return active===base ? [off] : [off,{y:active[key],color:ink.on,label:onLabel}];
   }
   function draw() {
@@ -284,14 +279,14 @@ export default function mount({parentElement, data, key, setStateValue}) {
       if (samples) {
         const path=measurementPath(measured.x,samples,measured.coverage,chart.xlim,host.clientWidth || 500);
         chart.series=[...chart.series,{...path,...nativeMeasurement,sampleY:samples,
-          color:'#a23c5c',dash:'5 3',label:'Measurement'}];
+          ...measurementStyle}];
         chart.ylim=plotLimits(chart.series,d.x,chart.xlim,isDepth?0:1);
         if (!isDepth && !measured.absolute) chart.yLabel='Transmission / relative signal';
       }
       host.replaceChildren();spectrum(host,chart);
     };
     panel('.mc-overview',{title:'Full transmission spectrum',xlim:full,unit:d.axis.overview_unit,
-      band:limit,description:'Full transmission. Drag the shaded zoom window, its edges or the dotted sample cursor. Click outside the window to recenter it.'});
+      band:limit,description:'Full transmission. Drag the zoom frame, its handles or the dotted sample cursor. Click outside the window to recenter it.'});
     panel('.mc-zoom',{title:'Transmission',marks,keyboardInspector:true,
       description:'Transmission in the selected frequency window. Hover to read the computed samples.'});
     const [first,last]=getIndices();
@@ -408,13 +403,15 @@ export default function mount({parentElement, data, key, setStateValue}) {
   const graphs=q('.mc-graphs');
   function hit(svg,e){
     const n=svg._navigation,{x,y}=spectrumPointer(svg,e,n.w,n.h);
-    if(x<n.left||x>n.right||y<n.top||y>n.bottom)return null;
-    const window=bounds(),cursor=d.x[state.sample_index],frequency=n.toFrequency(x);
+    const window=bounds(),handle=zoomHandle(n,x,y,window);
+    if(!handle && (x<n.left||x>n.right||y<n.top||y>n.bottom))return null;
+    const cursor=d.x[state.sample_index],frequency=n.toFrequency(x);
     let action='cursor';
     if(n.overview){
       const edge=Math.min(Math.abs(x-n.sx(window[0])),Math.abs(x-n.sx(window[1])));
       const tolerance=Math.min(e.pointerType==='touch'?12:6,Math.max(2,(n.sx(window[1])-n.sx(window[0]))/5));
-      if(Math.abs(x-n.sx(cursor))<=tolerance && (edge>tolerance || y>n.top+10))action='cursor';
+      if(handle)action=handle;
+      else if(Math.abs(x-n.sx(cursor))<=tolerance && (edge>tolerance || y>n.top+10))action='cursor';
       else if(edge<=tolerance)action=Math.abs(x-n.sx(window[0]))<Math.abs(x-n.sx(window[1]))?'left':'right';
       else if(frequency>=window[0]&&frequency<=window[1])action='pan';
       else action='center';

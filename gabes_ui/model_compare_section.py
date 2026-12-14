@@ -6,6 +6,7 @@ import streamlit as st
 
 from gabes_ui import export as ui_export
 from gabes_ui.spectral_sweep import digest
+from gabes_ui.theme import LIGHT
 
 
 def comparison_context(scheme, params, schema):
@@ -74,6 +75,8 @@ def _measurement_samples(comparison):
 
 def comparison_plot_payloads(dataset, measurement=None):
     """Export the full native T and OD curves shown by the model workspace."""
+    # Export colours remain stable on paper regardless of the browser theme.
+    off_color = LIGHT["teal"] if len(dataset["series"]) == 1 else LIGHT["muted"]
     plots = []
     for axis_index, (key, title) in enumerate((
             ("transmission", "Transmission T"),
@@ -92,7 +95,7 @@ def comparison_plot_payloads(dataset, measurement=None):
                 "y_unit": "1",
                 "x_data": dataset["x"],
                 "y_data": condition[key],
-                "color": "#4c606c" if power == 0 else "#07655e",
+                "color": off_color if power == 0 else LIGHT["teal"],
                 "quantity_metadata": {
                     "power_mw": power,
                     "frequency_reference": dataset["axis"]["reference"],
@@ -106,7 +109,7 @@ def comparison_plot_payloads(dataset, measurement=None):
                 "axis_index": axis_index, "curve_index": len(traces),
                 "figure_curve_label": "Measurement", "x_label": dataset["axis"]["label"],
                 "x_unit": "MHz", "y_label": signal, "y_unit": "1",
-                "x_data": measurement["x"], "y_data": values, "color": "#a23c5c",
+                "x_data": measurement["x"], "y_data": values, "color": LIGHT["burgundy"],
                 "quantity_metadata": {"frequency_reference": dataset["axis"]["reference"],
                                       "coverage_mhz": measurement["coverage"]},
             })
@@ -116,27 +119,18 @@ def comparison_plot_payloads(dataset, measurement=None):
 
 @st.fragment
 def render_comparison(dataset, context, *, scheme, raw, params, view, readout_version, fit_view=None):
-    from gabes.od_model import PUMP_GROUP
-    from gabes_ui.conditions import render_power_inputs
+    from gabes_ui.controls import current_params
     from gabes_ui.model_compare_plot import render_group_control, render_model_compare, render_readout_outlet
     from gabes_ui.od_fit_panel import current_upload, has_csv, render_comparison_export, render_fit_panel
     from gabes_ui.od_measurement import workspace_params
 
     key = f"model-compare-{scheme.name}"
     has_file = has_csv()
-    specs = scheme.param_schema()
     if fit_view is not None:
         dataset = _fit_dataset(dataset, fit_view)
     with st.container(key="gabes_spectrum_toolbar"):
-        if has_file:
-            group_column, probe_column = st.columns([3.4, 1], gap="small")
-            beam_columns = (probe_column,)
-            specs = [sp for sp in specs if sp.group != PUMP_GROUP]
-        else:
-            group_column, *beam_columns = st.columns([2.4, 1, 1], gap="small")
-        with group_column:
-            render_group_control(dataset, context=context, key=key)
-        current = render_power_inputs(scheme, specs, columns=beam_columns)
+        render_group_control(dataset, context=context, key=key)
+    current = current_params(scheme.name, scheme)
     if has_file:
         current = workspace_params(current, st.session_state, current_upload())
     if current != params:

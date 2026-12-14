@@ -18,20 +18,24 @@ and one line under "Recent work". Open work itself is tracked in
 - ⟦AI⟧ All six schemes use shared Conditions groups (D28). The FWM rail keeps
   presets, topology choices and the squeezing view. On phones the conditions
   row scrolls horizontally, and the main graph precedes analysis controls.
-- D21 colour/brightness tokens are waiting for a user decision; D2 holds.
+- ⟦AI⟧ D32 implements the D21 palette in both themes. About → Dark theme
+  and the SABES sidebar share the same URL preference.
 - SABES Part 2 uses the dated folded geometry through D1/D2. The Beam profiler
   shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
 
 ## Open work (checklist ids)
 
-- `gabes-ui-cards-gradients-after-csv`: D21 tokens; parked for the user.
-- `ui-p5-polish-mobile-a11y-guide`: phone 390, WCAG AA and ux-copy, optional
-  dark theme, User Guide screenshots, final audit.
+- `preview-precision-dual-tier`: D31 targets one UI and preview by default after
+  visual verification. D27 opt-in remains active during the transition.
+- `ui-p5-polish-mobile-a11y-guide`: phone 390, WCAG AA and ux-copy, User Guide screenshots, final audit.
 - `sabes-optical-table-open-questions-and-pump-noise`: open apparatus
   questions, unmodelled elements, residual pump noise (blocked on the user).
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference.
+- 2026-12-14 · ⟦AI⟧ D32 shares five colours across the shell, screen figures, curves, maps and SABES. Light by default. Dark links survive reload.
+- 2026-12-14 · ⟦AI⟧ D30 moves OD/SAS pump and probe power into their Beam popovers. The Doppler toolbar only selects the group. CSV preserves the hidden pump settings.
 - 2026-12-14 · ⟦AI⟧ D29 shows the Diamond idler as a computed value. Old files keep their explicit idler and expose a one-click conversion without overwriting the file.
 - 2026-12-14 · ⟦AI⟧ D28 groups beam inputs, active scan axes and derived values. Both OD inspectors use the shared numeric formatter. The browser audit opens Beam and Advanced on desktop and phone.
 - 2026-12-14 · ⟦AI⟧ About offers opt-in graph preview, Run precision restores readings and exports. FWM has a separate on-demand Zeeman24 detuning map with direct point inspection. Spectral rows use exact numeric IDs and share cache and input rules. OD measurement shares measured depths, retaining pump-off and hyperfine selection. Magneto keeps the secondary rotation sample in status details and counts only the declared heroes.
@@ -39,6 +43,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-09 · Rydberg distinguishes EIT peaks from bare resonance and flags finite-IF scan-edge results.
 - 2026-12-09 · ⟦AI⟧ Retired the fixed-transit choice from OD fitting and added a notice when saved controls migrate.
 - 2026-12-09 · Rydberg Advanced labels identify reference-model and assumed inputs, including scan-axis Zeeman FWHM.
-- 2026-12-09 · ⟦AI⟧ OD/SAS scope imports show detected and manual channels and offer AutoOD fit models.
-- 2026-12-08 · Transit follows beam and cell conditions; readouts show the applied model and rate.
-- 2026-12-08 · FWM and SABES use the Fast default with the solver tier control removed (D25).

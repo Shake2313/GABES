@@ -34,6 +34,17 @@ const inPortal={{...dropdown,readOnly:false}};
 const portal={{nodeType:1,matches:()=>false,firstElementChild:inPortal,querySelectorAll:()=>[inPortal]}};
 const text={{nodeType:3}};
 observeChanges([{{addedNodes:[inserted,text]}},{{addedNodes:[portal]}}]);
+const label={{nodeType:1,textContent:'Pump Beam | 2 mW',dataset:{{}},
+  matches:sel=>sel.includes('stPopoverButton')}};
+observeChanges([{{addedNodes:[label]}}]);
+if(label.dataset.glyph!=='beam'||label.dataset.summary!=='2 mW')throw Error("beam presentation");
+label.textContent='Atom · Natural Rb D2';
+observeChanges([{{type:"characterData",target:{{parentElement:label}},addedNodes:[]}}]);
+if(label.dataset.glyph!=='atom'||label.dataset.heading!=='Atom'||label.dataset.summary!=='Natural Rb D2')
+  throw Error("atom presentation");
+label.textContent='Advanced';
+observeChanges([{{target:label,addedNodes:[]}}]);
+if(Object.keys(label.dataset).length)throw Error("stale condition summary");
 const press=(key,target=dropdown,ctrlKey=false)=>{{
   const event={{key,target,ctrlKey,preventDefault(){{this.blocked=true}},stopPropagation(){{}}}};
   listeners.get('keydown')(event);return !!event.blocked;

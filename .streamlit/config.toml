@@ -1,16 +1,16 @@
 [theme]
 base = "light"
-# Tokens mirror gabes_ui/theme.py (the gabes-ui-design skill, decision D2).
-primaryColor = "#0284C7"
-backgroundColor = "#F5F7FA"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0E1726"
-borderColor = "#E3E8EF"
+# Tokens mirror gabes_ui/theme.py (the gabes-ui-design skill, decision D32).
+primaryColor = "#4460A2"
+backgroundColor = "#F5F7FB"
+secondaryBackgroundColor = "#FAFBFD"
+textColor = "#152138"
+borderColor = "#DADDE4"
 showWidgetBorder = true
 showSidebarBorder = true
 baseRadius = "0.5rem"
 buttonRadius = "0.5rem"
-linkColor = "#0369A1"
+linkColor = "#4460A2"
 # IBM Plex (OFL-1.1, static/fonts/OFL.txt), self-hosted from static/fonts.
 # Sans: latin 400-700, latin-ext and greek 400-600; Mono: latin 400-500.
 # Glyphs outside these ranges (superscript digits, arrows) fall back.
@@ -19,8 +19,8 @@ headingFont = "IBM Plex Sans, sans-serif"
 codeFont = "IBM Plex Mono, monospace"
 
 [theme.sidebar]
-backgroundColor = "#FBFCFD"
-secondaryBackgroundColor = "#FFFFFF"
+backgroundColor = "#F8F9FC"
+secondaryBackgroundColor = "#FAFBFD"
 
 [[theme.fontFaces]]
 family = "IBM Plex Sans"

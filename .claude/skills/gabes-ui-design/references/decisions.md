@@ -1,4 +1,4 @@
-# UI decisions D1-D29 (digest)
+# UI decisions D1-D33 (digest)
 
 One line per decision. Code comments cite these numbers. The full text, with
 alternatives, scores and the user's words, is in
@@ -42,3 +42,7 @@ P0-P3 on 2026-09-23 but recorded no separate decision on them.
 | D27 | 2026-12-14 | User | Opt-in graph preview, independent of solver resolution. Trigger precision explicitly for final readouts and export. Leave browser physics off. User requested the recommended plan · “그럼 권장 기본 방침대로 0단계부터 V단계까지 전부 진행해주세요.” |
 | D28 | 2026-12-14 | User | Group shared controls under Conditions, including Beam with power and size. “'Beam'에 대해 하나의 팝아웃 함수가 처리 가능하면 좋겠습니다.” “좋습니다. 이대로 병렬 작업 해서 쭉 진행해주세요.” ⟦AI⟧ Implemented with scheme declarations, a single editor per input and reversible visibility. This preserves D17 direct power inputs and existing radius/diameter conventions. |
 | D29 | 2026-12-14 | User | New Generic diamond settings use three wavelengths and a read-only energy-conserving idler. Preserve explicit fourth wavelengths on replay. “다이아몬드 파장은 에너지 보존에 기반한 파장 축소 방식이 더 물리적으로 맞을 것 같은데, 왜 차이가 나는지 검침하고, 권장안을 말해주세요.” User selected “권장안대로 구현·검증 후 별도 로컬 커밋”. ⟦AI⟧ Only a replay exposes an action to calculate the idler from the three active wavelengths. |
+| D30 | 2026-12-14 | User | “새로 적용된 프론트엔드에서 여전히 옛 Pump power 입력란이 잔존한 문제를 발견했습니다. 해결해주세요.” ⟦AI⟧ The screenshot marks both powers. This revises the D17/D28 placement for OD/SAS. Each Beam popover owns its power and radius. CSV hides Pump Beam and retains Probe Beam. |
+| D31 | 2026-12-14 | User, conditional goal | “이건 지금 별도 그래프 생성 함수 curve_svg()를 쓰는 방식을 아예 퇴역하고, GABES 프론트엔드와 같은 통합 UI를 프리뷰 계산도 쓰도록 만들고, 프리뷰가 그냥 계산과 인간 눈 분해능 수준에서 거의 같다고 보일 정도가 되면 프리뷰를 디폴트로 보내는 걸 완수 과제로 삼고 진행하도록 하겠습니다.” ⟦AI⟧ Replace D27 opt-in after shared rendering and visual parity are verified. The current default stays precision during design. |
+| D32 | 2026-12-14 | User | “세 원색에 슬레이트 블루 계열을 15-20% 섞어 채도를 살짝 눌러줍니다.” “눈이 느끼는 밝기를 ~0.5 선으로, 채도를 ~0.11 선으로 맞춰 어느 한 색만 튀지 않게 정리합니다.” “다크 테마는 아직 개발 안됐으니까 이 기회에 개발하는 걸로 하겠습니다” “페이지 내에는 색이 화려한 부분은 주요 맵이나 그래프로 제한하고, 나머지 부분의 색상은 매우 옅게 만들어서 시각이 원하는 곳에 위치하도록 만듭니다.” ⟦AI⟧ Resolves D21 colour direction. See visual-system.md for the implemented interpretation. Custom Atom and Beam art comes later. |
+| D33 | 2026-12-14 | User | “좋습니다. 색상은 이대로 확정하고, 이번 색상 패치로 해결된 이전 디자인 리뷰 확인하고, 그걸 제외한 나머지도 적절히 해결해주세요.” ⟦AI⟧ D32 palette accepted. Address the remaining layout and data communication findings, with the previously proposed custom Atom and Beam marks. D31 precision gating remains separate. |

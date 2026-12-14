@@ -62,15 +62,22 @@ def test_preview_page_requires_explicit_precision_and_reverts_on_change():
     app = AppTest.from_string("""
 import streamlit as st
 from gabes import schemes
-from gabes_ui.preview import render_preview
+from gabes_ui.conditions import render_power_inputs
+from gabes_ui.controls import skey
+from gabes_ui.preview import precision_request, render_preview
 
 scheme = schemes.get("lambda")
 p = {**scheme.defaults(), "temp_c": st.number_input("Temp", value=42.)}
-if not render_preview(scheme, p, "v1", available=True, enabled=True):
-    st.write("Precision pipeline")
+if not render_preview(scheme, p, "v1", available=True, enabled=True,
+                      extra_controls=lambda: render_power_inputs(scheme, scheme.param_schema())):
+    with precision_request():
+        st.write("Precision pipeline")
+    st.toggle("Resonance zoom", key=skey(scheme.name, "_resonance_zoom_Plot"))
 """, default_timeout=45)
     app.run()
     assert not app.exception and app.button[0].label == "Run precision"
+    assert "export" in app.button[0].help
+    assert any(w.key.startswith("power-input-lambda-") for w in app.text_input)
     finish(app.session_state["_visual_preview_job"])
     app.run()
     assert not app.exception
@@ -79,6 +86,13 @@ if not render_preview(scheme, p, "v1", available=True, enabled=True):
     app.button[0].click().run()
     assert not app.exception and app.button[0].label == "Back to preview"
     assert [m.value for m in app.markdown] == ["Precision pipeline"]
+    assert not app.text_input
+    app.toggle[0].set_value(True).run()
+    app.button[0].click().run()
+    assert not app.exception and not app.toggle
+    assert all("Precision pipeline" not in el.value for el in app.markdown)
+    app.button[0].click().run()
+    assert not app.exception and app.toggle[0].value
     app.number_input[0].set_value(43.).run()
     assert not app.exception and app.button[0].label == "Run precision"
     assert not any("Precision pipeline" in el.value for el in app.markdown)
@@ -160,6 +174,14 @@ def test_superseded_rerun_cannot_submit_or_confirm_after_reselection():
     assert s.start(m, inputs, "1", old) is None
     assert s.start(m, dict(inputs, input=2), "1", new) is None
     assert not m.calls and s.runner.snapshot() is None
+
+
+def test_preview_ticks_use_the_same_readout_notation_as_precision():
+    svg = curve_svg(Curve("X", "Y", [-1, 1], [0, .0005]))
+    assert ">−1</text>" in svg
+    assert ">5.000 × 10⁻⁴</text>" in svg
+    symmetric = curve_svg(Curve("X", "Y", [-550., np.nextafter(550., np.inf)], [1, 2]))
+    assert '>0</text>' in symmetric
 
 
 def test_gaps_are_not_interpolated_or_downloadable():

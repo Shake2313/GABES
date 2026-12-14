@@ -27,11 +27,12 @@ import gabes.experimental_csv as _experimental_csv
 from gabes import schemes
 from gabes.core import blas_single_thread
 from gabes.experimental_alignment import AxisAlignment, frame_alignment, fit_trace_alignment
-from gabes.plot_style import PALETTE, apply_gabes_plot_style
+from gabes.plot_style import PALETTE
 from gabes_ui import export as ui_export
 from gabes_ui.controls import render_param, skey
 from gabes_ui.od_fit_job import ODFitJob, PROFILE_JOB, SESSION_KEY as OD_FIT_JOB
 from gabes_ui.plot_focus import focused_axes, focus_signature, resonance_window
+from gabes_ui.plot_theme import screen_figure
 from gabes_ui.readout import caption_html
 
 PLOT_LOCK = RLock()
@@ -121,8 +122,8 @@ def render_fig(fig):
     """Style, draw and release a figure under the app's Matplotlib lock."""
     with PLOT_LOCK:
         try:
-            apply_gabes_plot_style(fig)
-            st.pyplot(fig)
+            with screen_figure(fig) as (display, _):
+                st.pyplot(display)
         finally:
             _close_fig(fig)
 

@@ -1,5 +1,23 @@
 """Actual bundled map sampler and drawing retain native coordinates and gaps."""
+import json
+
+import pytest
+
+from gabes_ui.spectral_compare import _map_palette
 from test_spectrum_presentation import module_url, _node
+
+
+def _map_node(module_url, body, base="light"):
+    _node(module_url, "const palette=" + json.dumps(_map_palette(base)) + ";" + r"""
+globalThis.window={devicePixelRatio:1};
+const painted=[],strokes=[];
+Node.prototype.getContext=function(){return {
+  scale(){},clearRect(){},save(){},restore(){},beginPath(){},rect(){},clip(){},moveTo(){},lineTo(){},
+  stroke(){strokes.push(this.strokeStyle);},
+  fillRect(...args){painted.push({fill:this.fillStyle,args});}
+};};
+""" + body)
+
 
 
 def test_native_nonuniform_coordinates_and_blank_cells(module_url):
@@ -25,17 +43,15 @@ assert.equal(categorical.numeric,false);assert.deepEqual(categorical.rows.map(ro
 
 
 def test_canvas_and_svg_use_native_cells_shared_scale_and_keyboard_samples(module_url):
-    _node(module_url,r"""
-globalThis.window={devicePixelRatio:1};
-const painted=[];
-Node.prototype.getContext=function(){return {scale(){},clearRect(){},fillRect(...args){painted.push({fill:this.fillStyle,args});}};};
+    _map_node(module_url,r"""
 const dataset={axis:{label:'Detuning',unit:'MHz'},varied:{label:'Power',unit:'mW'},series:[
   {id:'a',label:'A',parameter:{value:1},x:[-3,0,3],observables:{T:[.1,.9,.1]}},
   {id:'b',label:'B',parameter:{value:4},x:[-2,.25,2],observables:{T:[.2,null,.2]}}
 ]};
 const panel={title:'Transmission',y_label:'T',unit:'1',curves:[{series_id:'a',observable:'T'},{series_id:'b',observable:'T'}]};
+dataset.map_guides=[{x_per_y:1,x_offset:-2,label:'Guide'}];
 const selection={series_id:'a',x:0},chosen=[],host=new Node('div');
-const svg=spectrumMap(host,{dataset,panel,window:[-3,3],selection,onKeyboardSelect:(...args)=>chosen.push(args)});
+const svg=spectrumMap(host,{palette,dataset,panel,window:[-3,3],selection,onKeyboardSelect:(...args)=>chosen.push(args)});
 finiteSvg(svg);const n=svg._navigation;
 assert.equal(painted.length,6); // background + three A cells + two finite B cells
 const colored=painted.slice(1);assert.ok(colored.every(cell=>cell.args.every(Number.isFinite)));
@@ -50,6 +66,25 @@ svg.events.keydown({key:'ArrowRight',preventDefault(){}});
 assert.deepEqual(chosen.at(-1),['a',3]);
 n.mark({series_id:'b',x:.25});finiteSvg(svg);
 const rect=svg.querySelector('.sc-map-selection');assert.equal(rect.attrs.visibility,'visible');
+assert.equal(svg.querySelector('.sc-map-frame').attrs.d,`M${n.left},${n.top}V${n.bottom}H${n.right}V${n.top}Z`);
+assert.ok(host.querySelector('.sc-map-missing'));
+const tabs=svg.querySelectorAll('.sc-row-marker');
+assert.equal(tabs.length,2);
+assert.equal(tabs[0].attrs.y,tabs[1].attrs.y);
+assert.equal(Number(tabs[0].attrs.y)+4.5,Number(rect.attrs.y)+Number(rect.attrs.height)/2);
+const outlines=svg.querySelectorAll('.sc-map-outline');
+assert.equal(outlines.length,3);
+for(const [i,name] of ['guide','selection','cursor'].entries()){
+  const front=svg.querySelector('.sc-map-'+name).attrs, back=outlines[i].attrs;
+  assert.notEqual(front.stroke,back.stroke);
+  assert.equal(Number(back['stroke-width']),Number(front['stroke-width'])+2);
+  for(const attr of ['x','x1','x2','y','y1','y2','height','visibility','stroke-dasharray'])
+    assert.equal(back[attr],front[attr]);
+}
+n.mark({series_id:'unavailable',x:100});
+assert.ok(tabs.every(tab=>tab.attrs.visibility==='hidden'));
+assert.equal(outlines[1].attrs.visibility,'hidden');
+assert.equal(outlines[2].attrs.visibility,'hidden');
 assert.deepEqual(mapColorLimits([{curve:{y:[0,-1,null,1,100]}}],true),[1,100]);
 const large={curve:{y:Array.from({length:200001},(_,i)=>i)}};
 assert.deepEqual(mapColorLimits([large]),[0,200000]);
@@ -83,9 +118,7 @@ assert.strictEqual(conditionNavigationGrid(data,'missing',union),union);
 
 
 def test_sparse_if_map_paints_only_native_points_and_keeps_unsolved_space_blank(module_url):
-    _node(module_url,r"""
-globalThis.window={devicePixelRatio:1};const painted=[];
-Node.prototype.getContext=function(){return {scale(){},clearRect(){},fillRect(...args){painted.push(args);}};};
+    _map_node(module_url,r"""
 const block={axis:{label:'Optical frequency',unit:'MHz'},varied:{label:'RF',unit:'MHz'},series:[
  {id:'off',label:'RF off',parameter:{value:0},x:[-4,0,4],observable_x:{asd:[]},observables:{asd:[]}},
  {id:'on',label:'RF on',parameter:{value:4},x:[-4,0,4],observable_x:{asd:[-1,1]},observables:{asd:[12,14]}}
@@ -96,8 +129,9 @@ const before=JSON.stringify(block),rows=conditionMapRows(block,panel).rows;
 assert.deepEqual(rows[1].curve.x,[-1,1]);
 assert.equal(conditionMapSample(rows,0,4,.01).scope.status,'not evaluated');
 assert.deepEqual(conditionMapSample(rows,1.001,4,.01).point,{x:1,y:14});
-const svg=spectrumMap(new Node('div'),{dataset:block,panel,window:[-4,4],selection:{series_id:'on',x:1},onKeyboardSelect(){}});
+const svg=spectrumMap(new Node('div'),{palette,dataset:block,panel,window:[-4,4],selection:{series_id:'on',x:1},onKeyboardSelect(){}});
 assert.equal(painted.length,1);
+assert.ok(!svg.parentElement.parentElement.querySelector('.sc-map-missing'));
 assert.equal(svg.querySelectorAll('.sc-map-native-point').length,2);finiteSvg(svg);
 assert.equal(JSON.stringify(block),before);
 """)
@@ -141,24 +175,114 @@ def test_selected_and_optimum_markers_are_distinct_without_changing_samples(modu
 const x=[1],y=[2],before=JSON.stringify([x,y]);
 const selected=drawing({grid:x,index:0,xlim:[0,2],ylim:[0,3],cursor:false,
 series:[{x,y,color:'native',label:'Selected',markers:true,point_kind:'selected'}]});
-assert.ok(descendants(selected.svg).some(n=>n.tag==='circle' && n.attrs.r==='5' && n.attrs.fill==='white'));
+assert.ok(descendants(selected.svg).some(n=>n.tag==='circle' && n.attrs.r==='5' && n.attrs.fill==='var(--g-ground)'));
 const optimum=drawing({grid:x,index:0,xlim:[0,2],ylim:[0,3],cursor:false,
 series:[{x,y,color:'native',label:'Sampled optimum',markers:true,point_kind:'optimum'}]});
-assert.ok(descendants(optimum.svg).some(n=>n.tag==='path' && n.attrs.fill==='white' && n.attrs.d.endsWith('Z')));
+assert.ok(descendants(optimum.svg).some(n=>n.tag==='path' && n.attrs.fill==='var(--g-ground)' && n.attrs.d.endsWith('Z')));
 finiteSvg(optimum.svg);assert.equal(JSON.stringify([x,y]),before);
 """)
 
 
 def test_empty_map_has_no_invented_numeric_color_range(module_url):
-    _node(module_url,r"""
-globalThis.window={devicePixelRatio:1};
-Node.prototype.getContext=function(){return {scale(){},clearRect(){},fillRect(){}};};
+    _map_node(module_url,r"""
 const data={axis:{label:'Optical frequency',unit:'MHz'},varied:{label:'IF',unit:'kHz'},series:[
 {id:'empty',label:'RF off',parameter:{value:40},x:[-1,0,1],observable_x:{asd:[]},observables:{asd:[]},unavailable_observables:{asd:'RF off'}}]};
 const panel={title:'ASD',y_label:'Field ASD',unit:'nV/cm/√Hz',scale:'log',curves:[{series_id:'empty',observable:'asd'}]},host=new Node('div');
-spectrumMap(host,{dataset:data,panel,window:[-1,1],selection:{series_id:'empty',x:0},onKeyboardSelect(){}});
+spectrumMap(host,{palette,dataset:data,panel,window:[-1,1],selection:{series_id:'empty',x:0},onKeyboardSelect(){}});
 const legend=host.querySelector('.sc-map-key');
 assert.ok(legend.children.some(node=>node.textContent==='No finite samples for this quantity.'));
 assert.ok(!legend.children.some(node=>node.tag==='i'));
 assert.equal(conditionMapSample(conditionMapRows(data,panel).rows,0,40).scope.status,'RF off');
 """)
+
+@pytest.mark.parametrize("base", ["light", "dark"])
+def test_map_pixels_match_legend_for_native_limits_zero_gaps_and_phase_wrap(module_url, base):
+    _map_node(module_url, r"""
+const rgb=hex=>'rgb('+[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(',')+')';
+function draw(values, options, stops, expected){
+  const row={id:'a',label:'A',parameter:{value:1},x:values.map((v,i)=>i),observables:{T:values}};
+  const dataset={axis:{label:'Frequency',unit:'MHz'},varied:{label:'Power',unit:'mW'},series:[row]};
+  const panel={title:'Signal',y_label:'T',unit:'1',curves:[{series_id:'a',observable:'T'}],...options};
+  const selection={series_id:'a',x:0},host=new Node('div'),before=JSON.stringify(dataset);
+  painted.length=0;strokes.length=0;
+  const svg=spectrumMap(host,{palette,dataset,panel,window:[0,values.length-1],selection,onKeyboardSelect(){}});
+  const ramp=host.querySelector('.sc-map-key').children.find(n=>n.tag==='i');
+  assert.equal(ramp.style.background,'linear-gradient(to right,'+stops.join(',')+')');
+  assert.equal(painted[0].fill,palette.missing);
+  assert.deepEqual(strokes,[palette.hatch]);
+  assert.deepEqual(painted.slice(1).map(cell=>cell.fill),expected.map(i=>rgb(stops[i])));
+  assert.equal(JSON.stringify(dataset),before);finiteSvg(svg);
+}
+draw([0,1,2,3],{},palette.sequential,[0,1,2,3]);
+draw([1,10,100,1000,0],{scale:'log'},palette.sequential,[0,1,2,3]);
+draw([-1,0,null,1],{reference:0},palette.diverging,[0,1,2]);
+draw([-2,-1,0,1,2],{cyclic_period:4},palette.cyclic,[0,1,2,3,0]);
+""", base)
+
+
+def test_compound_dashes_reach_inspector_and_legend_swatch(module_url):
+    _node(module_url,r"""
+const block={series:Array.from({length:8},(_,i)=>({id:String(i),label:'C'+i,x:[0,1],observables:{T:[0,1]}}))};
+const curves=plottedCurves(block,{curves:block.series.map(row=>({series_id:row.id,observable:'T'}))});
+assert.equal(new Set(curves.map(c=>c.dash)).size,8);
+assert.deepEqual(curves.slice(0,3).map(c=>c.color),['var(--g-teal)','var(--g-burgundy)','var(--g-cobalt)']);
+const {host,svg}=drawing({grid:[0,1],index:0,xlim:[0,1],ylim:[0,1],series:curves});
+const swatches=host.querySelectorAll('.mc-swatch');
+assert.equal(swatches.length,curves.length);
+curves.forEach((curve,i)=>{
+  const path=descendants(svg).find(n=>n.tag==='path' && n.attrs.stroke===curve.color);
+  const line=swatches[i].children[0];
+  assert.equal(line.attrs.stroke,path.attrs.stroke);
+  assert.equal(line.attrs['stroke-dasharray'],path.attrs['stroke-dasharray']);
+});
+""")
+
+def test_warning_strip_and_zoom_handles_do_not_cover_the_curves(module_url):
+    _node(module_url, r"""
+const grid=[0,1,2,3,4],curve={x:grid,y:[0,1,0,1,0],label:'Stokes',color:'native',
+  sample_status:['available','available outside approximation screens','available','unavailable','available']};
+const {svg}=drawing({grid,index:1,xlim:[0,4],ylim:[0,1],band:[0,4],series:[curve]});
+const n=svg._navigation,band=svg.querySelector('.mc-nav-window');
+assert.equal(band.attrs.fill,'none');
+const {zoomHandle}=await import('MODULE');
+const mid=(n.top+n.bottom)/2;
+assert.equal(zoomHandle(n,n.left-2,mid,[0,4]),'left');
+assert.equal(zoomHandle(n,n.right+2,mid,[0,4]),'right');
+assert.equal(zoomHandle(n,n.left,mid+9,[0,4]),null);
+const handles=svg.querySelectorAll('.mc-nav-edge');
+assert.equal(handles.length,2);
+for(const h of handles)h.dataset.side=h.attrs['data-side'];
+const strips=svg.querySelectorAll('.mc-sample-warning');
+assert.equal(strips.length,2);
+for(const [i,strip] of strips.entries()){
+  assert.ok(Number(strip.attrs.y)>n.bottom);
+  assert.ok(Number(strip.attrs.height)<=4);
+  near(Number(strip.attrs.x),n.sx(.5+i*2));
+  near(Number(strip.attrs.width),n.sx(1)-n.sx(0));
+}
+previewMarkers(svg,[1,3],2);
+near(Number(band.attrs.x),n.sx(1));
+near(Number(band.attrs.width),n.sx(3)-n.sx(1));
+assert.equal(zoomHandle(n,n.sx(1),mid,[1,3]),'left');
+assert.equal(handles[0].attrs.transform,'translate('+n.sx(1)+' 0)');
+assert.equal(handles[1].attrs.transform,'translate('+n.sx(3)+' 0)');
+finiteSvg(svg);
+""".replace('MODULE',module_url))
+
+
+def test_quantity_visibility_tracks_native_observables_without_losing_conditions(module_url):
+    _node(module_url, r"""
+const {hasPlottableSamples,comparisonHeading}=await import('MODULE');
+const block={title:'EIT · Power comparison',varied:{label:'Power'},
+  series:Array.from({length:6},(_,i)=>({id:String(i),label:'QWP '+i,x:[0,1],
+    observables:{rotation:i?[null,null]:[0,null],transmission:[i,1]}}))};
+const before=JSON.stringify(block);
+const inspect=(key,panel={})=>plottedCurves(block,{curves:block.series.map(c=>({series_id:c.id,observable:key}))})
+  .filter(c=>hasPlottableSamples(c,panel));
+assert.deepEqual(inspect('rotation').map(c=>c.condition_id),['0']);
+assert.equal(inspect('transmission').length,6);
+assert.equal(hasPlottableSamples({y:[0,null]},{scale:'log'}),false);
+assert.equal(comparisonHeading(block,{y_label:'Transmission'}),'EIT · Transmission');
+assert.equal(comparisonHeading({title:'EIT · Detuning map'},{y_label:'T'}),'EIT · Detuning map');
+assert.equal(JSON.stringify(block),before);
+""".replace('MODULE',module_url))

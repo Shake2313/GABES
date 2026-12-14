@@ -18,7 +18,7 @@ export default function mount({parentElement, data:d}) {
   };
   root._odState = state; root._odKey = stateKey;
   root.innerHTML = `
-    <div class="mc-legend"><span><i></i>Theory</span><span><i class="off"></i>Measurement</span></div>
+    <div class="mc-legend" aria-label="Curve legend"></div>
     <div class="mc-graphs"><div class="od-overview"></div>
       <div class="od-history" role="group" aria-label="Overview navigation">
         <button type="button" data-action="zoom">Zoom overview to window</button>
@@ -34,8 +34,8 @@ export default function mount({parentElement, data:d}) {
         <h4>Nearest measured sample</h4><output aria-live="polite"></output>
       </section></div></div>`;
   const q = query => root.querySelector(query);
-  q('.mc-legend i').style.borderColor = d.theoryColor;
-  q('.mc-legend .off').style.borderColor = d.measuredColor;
+  const theoryStyle = {label:'Theory', color:ink.on};
+  q('.mc-legend').append(curveLegendItem(theoryStyle),curveLegendItem(measurementStyle));
   const mx = d.measuredX, my = d.measuredY;
   const {depth, measuredDepth} = d;
   const sampleStep = gridMinStep([mx]), gridStep = gridMinStep([x]);
@@ -66,10 +66,10 @@ export default function mount({parentElement, data:d}) {
       const oldChart=host.querySelector('svg');
       const active=oldChart && host.getRootNode().activeElement===oldChart;
       host.replaceChildren();
-      const theory={label:'Theory',color:d.theoryColor,y:isDepth?depth:d.transmission};
+      const theory={...theoryStyle,y:isDepth?depth:d.transmission};
       const curves=[theory], samplesY=isDepth?measuredDepth:my;
       if(samplesY) curves.push({...measurementPath(mx,samplesY,d.coverage,limits,host.clientWidth || 500),
-        label:'Measurement',color:d.measuredColor,dash:'5 3',sampleX:mx,sampleY:samplesY,coverage:d.coverage,sampleStep});
+        ...measurementStyle,sampleX:mx,sampleY:samplesY,coverage:d.coverage,sampleStep});
       spectrum(host,{title,description:title+' versus frequency',grid:x,series:curves,
         xlim:limits,ylim:plotLimits(curves,x,limits,isDepth?0:1),yLabel:isDepth?'Optical depth':d.absolute?'Transmission':'Transmission / relative signal',
         yUnit:'1',unit:'GHz',divisor:1,compact:!overview,band:overview?state.detail:null,index:state.index});
@@ -120,11 +120,13 @@ export default function mount({parentElement, data:d}) {
     begin(e) {
       const svg=e.composedPath().find(node=>node._navigation); if(!svg)return null;
       const {px,py,frequency,n}=locate(svg,e);
-      if(px<n.left || px>n.right || py<n.top || py>n.bottom)return null;
+      const handle=zoomHandle(n,px,py,state.detail);
+      if(!handle && (px<n.left || px>n.right || py<n.top || py>n.bottom))return null;
       let action='cursor';
       if(n.overview) {
         const [a,b]=state.detail.map(n.sx), tolerance=Math.min(e.pointerType==='touch'?12:6,Math.max(2,(b-a)/5));
-        if(Math.abs(px-a)<=tolerance)action='left';
+        if(handle)action=handle;
+        else if(Math.abs(px-a)<=tolerance)action='left';
         else if(Math.abs(px-b)<=tolerance)action='right';
         else if(px>a && px<b)action='pan';
       }
@@ -135,7 +137,7 @@ export default function mount({parentElement, data:d}) {
       const result=navigateSpectrumWindow(drag.action,drag,frequency,domain,width/(x.length-1));
       if(drag.action==='cursor')pick(frequency);
       else {state.detail=result.window; pick(result.cursor);}
-      for(const chart of graphs.querySelectorAll('svg'))previewMarkers(chart,state.detail,state.index);
+      for(const chart of graphs.querySelectorAll('svg'))if(chart._navigation)previewMarkers(chart,state.detail,state.index);
     },
     commit(drag,e) {
       if(drag.action==='pan' && Math.abs(e.clientX-drag.start)<2)pick(drag.x);

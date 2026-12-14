@@ -1,3 +1,5 @@
+const measurementStyle = {label:'Measurement', color:'var(--g-burgundy)', dash:'5 3'};
+
 // Preserve endpoints and vertical extrema in display bins for each measured
 // interval. Nearest-point inspection uses the native arrays, including on zoom.
 export function measurementPath(x, y, intervals, limits, pixels) {

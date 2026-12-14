@@ -40,7 +40,7 @@ physics. Keep it that way.
   conditionally (D4).
 - Information hierarchy R1-R6 (D22) applies to every new or changed screen.
 - UI labels and units use unicode; matplotlib axis strings stay ASCII.
-- Changing a value the user sees by default, a colour/brightness token (D21) or
+- Changing a value the user sees by default, a colour/brightness token (D32) or
   a User rule in this skill is a user decision. Record the user's words with
   the date. Rules marked ⟦AI⟧ are working standards; an agent may refine them
   and notes the change in `memory/status.md`.

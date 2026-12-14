@@ -66,7 +66,7 @@ def svg_canvas(spec, *, selected=None, key=None, default=None):
                        font_sans=FONT_SANS, font_mono=FONT_MONO)
 
 
-def make_spec(shapes, *, width=900, height=360, background="#F6F8FB",
+def make_spec(shapes, *, width=900, height=360, background="var(--g-surface)",
               probe=None):
     """Assemble a canvas spec. Thin, but it keeps key names in one place."""
     return {
@@ -79,7 +79,7 @@ def make_spec(shapes, *, width=900, height=360, background="#F6F8FB",
 
 
 def rect(shape_id, x, y, w, h, *, angle=0.0, label=None, title=None,
-         fill="#E2E8F0", stroke="#1F4E79", stroke_width=1.6, clickable=True,
+         fill="var(--g-fill-soft)", stroke="var(--g-ink-3)", stroke_width=1.6, clickable=True,
          label_dy=None, label_dx=0.0, label_anchor="middle"):
     """A boxy optic: cube, plate, mount, cell."""
     return {
@@ -92,8 +92,8 @@ def rect(shape_id, x, y, w, h, *, angle=0.0, label=None, title=None,
     }
 
 
-def circle(shape_id, x, y, r, *, label=None, title=None, fill="#E2E8F0",
-           stroke="#1F4E79", stroke_width=1.6, clickable=True, label_dy=None,
+def circle(shape_id, x, y, r, *, label=None, title=None, fill="var(--g-fill-soft)",
+           stroke="var(--g-ink-3)", stroke_width=1.6, clickable=True, label_dy=None,
            label_dx=0.0, label_anchor="middle"):
     """A round optic: lens, iris, fiber tip."""
     return {

@@ -1,6 +1,6 @@
 # Visual system
 
-Source decisions: D1-D4, D7-D10, D12, D21, D22, D28 (`decisions.md`).
+Source decisions: D1-D4, D7-D10, D12, D21, D22, D28, D30, D32, D33 (`decisions.md`).
 
 ## Shell
 
@@ -12,26 +12,36 @@ Source decisions: D1-D4, D7-D10, D12, D21, D22, D28 (`decisions.md`).
   units, and beam powers as direct numeric input (D17).
 - ⟦AI⟧ D28 implementation. Declare groups on the scheme with `condition_groups`
   and `beam_conditions`. The shared renderer reads the current schema. Mark a
-  1/e² radius with w and a diameter with Ø. Direct input next to the plot
-  takes precedence over a group editor. OD/SAS keeps both powers next to
-  Doppler group, CSV mode keeps the probe. An inactive field retains its value
-  through mode switches. Use `condition_selectors` for projections of saved IDs.
+  1/e² radius with w and a diameter with Ø. The active comparison axis may
+  have a direct editor beside the plot. OD/SAS (D30) keeps power and radius
+  in each Beam popover. CSV mode keeps only Probe Beam. An inactive field
+  retains its value through mode switches. Use `condition_selectors` for
+  projections of saved IDs.
 - Streamlit 1.54 is the design basis (`st.components.v2`, `st.popover`,
   `segmented_control`). After a version bump, re-measure with ui_audit.
 
-## Colour and type (D2; tokens in `gabes_ui/theme.py`)
+## Colour and type (D2, D32; tokens in `gabes_ui/theme.py`)
 
 - IBM Plex Sans for UI text, IBM Plex Mono (tabular) for hero numbers, slider
   values and ticks. Ribbon values use Plex Sans tabular. Status strings use Sans
   unless they start with a digit (D7).
-- Neutral cool-grey surface, one accent, two status colours. muted text keeps
-  AA contrast on white.
-- Forbidden in the app: gradient washes, left-border accent cards, per-group
-  colour dots, chrome emoji. The static User Guide keeps its decoration (D12).
-- D21 (AutoOD-style tone-on-tone colours and subtle gradients) is the agreed
-  long-term direction, but the exact base/accent values, brightness steps and
-  gradient surfaces wait for a user decision. Until then D2 holds. Do not
-  change colour or brightness tokens.
+- D32 uses rubidium-inspired burgundy (780 nm), teal (480 nm), cobalt (420 nm),
+  cool grey and deep slate. Light surfaces are off-white. Dark surfaces use
+  deep slate and brighter traces at the same hue and chroma. Keep chrome
+  quiet, with restrained gradients from these colours, flat plot backgrounds,
+  and strong colour concentrated in curves and maps.
+- ⟦AI⟧ Implementation in `theme.py`: 18% slate in OKLab before normalizing
+  OKLCH L to .50 / .75 and C to .11 (.09 for teal in sRGB). Cobalt marks
+  selection and focus, teal positive status, burgundy warnings and errors.
+  Distinguish curves by styles and labels too. Preserve SABES beam semantics.
+- No accent cards, per-group colour dots or chrome emoji. D12 still applies
+  to the static User Guide. D33 uses original monochrome Atom and Beam marks
+  with visible native button names and values.
+- ⟦AI⟧ Keep the full names in the scheme list. Compact only the closed menu.
+  On phones use separate title and value lines, grouping units with values.
+  Use a frame for zoom, bars under the x-axis for scope, and hatching for
+  missing map cells. Count visible conditions for the current observable.
+  Keep unavailable cases and their reasons accessible.
 - matplotlib keeps DejaVu Sans; axis strings stay ASCII (plot layout lock).
 
 ## Reduction rule (D4)

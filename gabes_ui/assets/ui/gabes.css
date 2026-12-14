@@ -53,7 +53,7 @@
   background: var(--g-surface);
   border: 1px solid var(--g-line);
   border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(14, 23, 38, 0.08);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--g-ink) 8%, transparent);
 }
 
 [data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="false"])
@@ -103,7 +103,7 @@ section.main > div,
   border-radius: 8px !important;
   background: var(--g-surface) !important;
   border: 1px solid var(--g-line) !important;
-  box-shadow: 0 1px 3px rgba(14, 23, 38, 0.08);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--g-ink) 8%, transparent);
 }
 
 [data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarCollapseButton"] {
@@ -311,10 +311,15 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   background: var(--g-fill-soft);
 }
 
+[data-testid="stMarkdown"]:has(.gabes-brand--top),
+[data-testid="stMarkdownContainer"]:has(.gabes-brand--top) {
+  margin-bottom: 0;
+}
+
 .gabes-brand {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 3px;
   height: 2.25rem;
   white-space: nowrap;
 }
@@ -326,20 +331,17 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 
 .gabes-brand b {
   color: var(--g-ink);
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: .026em;
 }
 
 .gabes-brand small {
-  padding: 1px 5px;
-  border: 1px solid var(--g-line-strong);
-  border-radius: 4px;
+  margin: 1px 0 0 4px;
   color: var(--g-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: .69rem;
+  font-weight: 500;
+  letter-spacing: .02em;
 }
 
 .gabes-brand--rail {
@@ -464,6 +466,39 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 .g-cell-sub {
   color: var(--g-muted);
   font-size: 0.75rem;
+}
+
+/* Align hero numbers even if a label wraps. Extra notes and status chips
+   retain their own row on each card. This grid applies to the two-hero
+   strip only; arbitrary auxiliary readouts still wrap normally. */
+.g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) {
+  display: grid;
+  grid-template-columns: 1.4fr 1.4fr 1fr;
+  grid-template-rows: auto auto 1fr;
+  row-gap: 0;
+}
+.g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) > .g-cell {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  justify-content: stretch;
+  align-items: start;
+}
+.g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) .g-cell-label { align-self: end; }
+@media(max-width:640px){
+  .g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    grid-template-rows: auto auto auto auto;
+  }
+  .g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) > .g-cell--secondary {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    border-top: 1px solid var(--g-line);
+  }
 }
 
 .g-chip {
@@ -810,19 +845,19 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 .st-key-gabes_conditions { gap: .42rem; }
 .st-key-gabes_conditions_options { flex-wrap: wrap; gap: .4rem .45rem; }
 .st-key-gabes_conditions_options [data-testid="stPopoverButton"] {
-  background: var(--g-surface, #fff);
-  border: 1px solid var(--g-line-strong, #bac9c8);
+  background: var(--g-surface);
+  border: 1px solid var(--g-line-strong);
   border-radius: 5px;
   min-height: 35px;
   padding: .28rem .5rem;
-  color: var(--g-ink, #20333c);
+  color: var(--g-ink);
 }
 .st-key-gabes_conditions_options [data-testid="stPopoverButton"] p {
   font-size: .87rem;
   line-height: 1.35;
 }
 .st-key-gabes_conditions_options [data-testid="stPopoverButton"]:focus-visible {
-  outline: 3px solid var(--g-accent, #0876a4); outline-offset: 2px;
+  outline: 3px solid var(--g-accent); outline-offset: 2px;
 }
 
 .st-key-gabes_spectrum_toolbar label p {
@@ -830,7 +865,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   font-weight: 600;
 }
 .st-key-gabes_spectrum_toolbar [data-testid="stTextInput"] input {
-  background: var(--g-surface, #fff);
+  background: var(--g-surface);
   font-variant-numeric: tabular-nums;
 }
 
@@ -862,8 +897,9 @@ button[data-testid="stBaseButton-tertiary"]:hover {
     min-width: 44px;
     padding-inline: .45rem;
   }
-  /* Retain the accessible label and tooltip for the compact scan action. */
-  .st-key-gabes_spectrum_toolbar [data-testid="stPopoverButton"] p {
+  /* A lone scan action (e.g. PSR) has room for its label. */
+  .st-key-gabes_spectrum_toolbar:has([data-testid="stTextInput"], [data-testid="stSelectbox"])
+    [data-testid="stPopoverButton"] p {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -891,14 +927,156 @@ button[data-testid="stBaseButton-tertiary"]:hover {
     flex: 1 1 8rem;
     min-width: 0;
   }
-  .st-key-gabes_spectrum_toolbar [data-testid="stHorizontalBlock"] { gap: .4rem; }
-  .st-key-gabes_spectrum_toolbar [data-testid="stColumn"]:not(:first-child) {
-    min-width: 0;
-    flex: 1 1 42%;
-    width: auto !important;
-  }
   .g-strip .g-cell { flex-basis: 6rem; padding: .5rem .4rem; }
   .g-strip .g-cell--hero { flex-basis: 7.5rem; }
+}
+
+/* The closed selector may show a short name. Streamlit anchors its
+   virtual list to that width, so give the open menu room for full names. */
+body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
+  :is([data-baseweb="popover"], [data-baseweb="popover"] div):has([data-testid="stSelectboxVirtualDropdown"]),
+body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
+  [data-testid="stSelectboxVirtualDropdown"] {
+  min-width: min(275px, calc(100vw - 68px));
+}
+@media (max-width: 900px) {
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Absorption spectroscopy"] { --short: "OD / SAS"; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Λ coherence"] { --short: "Λ"; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Rydberg-EIT electrometry"] { --short: "Rydberg"; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Magneto-optics"] { --short: "Magneto"; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Four-wave mixing"] { --short: "FWM"; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Polarization squeezing"] { --short: "PSR"; }
+  .st-key-gabes_topbar [data-baseweb="select"] div[value] {
+    font-size: 0;
+    white-space: nowrap;
+  }
+  .st-key-gabes_topbar [data-baseweb="select"] div[value]::before {
+    content: var(--short, attr(value)) / "";
+    font-size: .94rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .st-key-gabes_topbar { gap: .18rem; padding-block: .2rem; }
+  .st-key-gabes_topbar > [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]) {
+    flex: 1 1 4.6rem;
+    min-width: 4.6rem;
+  }
+  .st-key-gabes_topbar_end { gap: 0; }
+  .st-key-gabes_topbar > [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_topbar_end) { flex: 0 0 auto; }
+  .st-key-gabes_topbar [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height: 44px; }
+  .st-key-gabes_topbar [data-baseweb="select"] > div > div:first-child { padding-inline: .3rem; }
+  .st-key-gabes_topbar [data-baseweb="select"] > div > div:last-child { padding-right: .25rem; }
+  .st-key-gabes_topbar button[data-testid="stPopoverButton"],
+  .st-key-gabes_topbar_end button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .st-key-gabes_topbar [data-testid="stPopoverButton"] > div > div:last-child { display: none; }
+  .st-key-gabes_topbar > [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) {
+    order: 1;
+  }
+  .st-key-gabes_topbar button[data-testid^="stBaseButton-segmented_control"] {
+    min-width: 44px;
+    padding-inline: .42rem;
+  }
+  /* Keep actions after the short regime groups that fit on one line. */
+  .st-key-gabes_topbar:not(:has([value="Rydberg-EIT electrometry"], [value="Four-wave mixing"]))
+    > [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_topbar_end) { order: 2; }
+  .st-key-gabes_topbar:has([value="Rydberg-EIT electrometry"], [value="Four-wave mixing"])
+    > [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) {
+    flex: 1 0 100%;
+  }
+}
+@media (max-width: 370px) {
+  .st-key-gabes_topbar > [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) {
+    flex: 1 0 100%;
+    order: 3;
+  }
+}
+
+/* Match equivalent toggles across the native UI and the curve controls. */
+:is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+  button[data-testid^="stBaseButton-segmented_control"] {
+  min-height: 35px;
+  font-size: .87rem;
+}
+:is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+  button[data-testid^="stBaseButton-segmented_control"]:first-child { border-radius: 5px 0 0 5px; }
+:is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+  button[data-testid^="stBaseButton-segmented_control"]:last-child { border-radius: 0 5px 5px 0; }
+@media(max-width:640px) {
+  :is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+    button[data-testid^="stBaseButton-segmented_control"] { min-height: 44px; }
+  .st-key-gabes_spectrum_toolbar [data-testid="stPopoverButton"] { min-height: 44px; }
+}
+
+/* Thin vector marks share the foreground tint. The underlying trigger
+   remains the full label in both layouts. */
+.st-key-gabes_conditions_options [data-testid="stMarkdownContainer"]:has([data-glyph="atom"]) {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='1.65'%3E%3Cellipse cx='12' cy='12' rx='11.6' ry='4.5' transform='rotate(45 12 12)'/%3E%3Cellipse cx='12' cy='12' rx='11.6' ry='4.5' transform='rotate(-45 12 12)'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.2'/%3E%3Ccircle cx='19.4' cy='4.4' r='1.65'/%3E%3C/svg%3E");
+}
+.st-key-gabes_conditions_options [data-testid="stMarkdownContainer"]:has([data-glyph="beam"]) {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 5Q12 13 22 5M2 19Q12 11 22 19M2 12H22' stroke='black' stroke-width='1.85' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+}
+.st-key-gabes_conditions_options [data-testid="stMarkdownContainer"]:has([data-glyph]) {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+.st-key-gabes_conditions_options [data-testid="stMarkdownContainer"]:has([data-glyph])::before {
+  content: "";
+  flex: none;
+  width: 17px;
+  height: 17px;
+  background: var(--g-ink-3);
+  mask: var(--glyph) center / contain no-repeat;
+}
+.st-key-gabes_conditions_options [data-testid="stPopoverButton"] p { white-space: nowrap; }
+@media(max-width:640px) {
+  .st-key-gabes_conditions_options [data-testid="stPopoverButton"] p[data-heading] {
+    display: grid;
+    font-size: 0;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .st-key-gabes_conditions_options p[data-heading]::before {
+    content: attr(data-heading) " ▾" / "";
+    font-size: .83rem;
+    font-weight: 600;
+  }
+  .st-key-gabes_conditions_options p[data-heading]::after {
+    content: attr(data-summary) / "";
+    font-size: .77rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--g-ink-3);
+  }
+  .st-key-gabes_conditions_options { column-gap: .25rem; padding-inline: .2rem; }
+  .st-key-gabes_conditions_options [data-testid="stPopoverButton"] { padding: .22rem .52rem .22rem .3rem; }
+  .st-key-gabes_conditions_options [data-testid="stPopoverButton"]:has([data-heading])
+    > div > div:last-child { display: none; }
+  .st-key-gabes_conditions_options > [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gabes_inline_"]) {
+    width: 6.5rem !important;
+    min-width: 0;
+  }
+  [class*="st-key-gabes_inline_"] [data-testid="stTextInput"] label p { font-size: .78rem; }
+  .st-key-gabes_spectrum_toolbar [data-baseweb="select"] > div > div:first-child {
+    padding-left: .4rem;
+  }
+  .st-key-gabes_spectrum_toolbar [data-baseweb="select"] > div > div:last-child {
+    padding-right: .3rem;
+  }
+  .st-key-gabes_spectrum_toolbar [data-testid="stPopoverButton"]:has([data-testid="stIconMaterial"]) {
+    padding-inline: .35rem;
+  }
+  .st-key-gabes_spectrum_toolbar:has([data-testid="stTextInput"])
+    [data-testid="stPopoverButton"] > div > div:last-child { display: none; }
+  .st-key-gabes_spectrum_toolbar:has([data-testid="stTextInput"])
+    > [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]) {
+    flex-grow: 3;
+  }
+  .st-key-gabes_conditions_options [data-testid="stMarkdownContainer"]:has([data-glyph]) { gap: .25rem; }
 }
 
 /* In the OD precision editor, keep a graph beside the instrument controls.
@@ -930,3 +1108,8 @@ button[data-testid="stBaseButton-tertiary"]:hover {
     padding-inline-start: .85rem;
   }
 }
+
+/* The pending and idle messages share one slot beside the preview switch. */
+.g-tier-running,
+[data-testid="stApp"][data-test-script-state="running"] .g-tier-idle { display: none; }
+[data-testid="stApp"][data-test-script-state="running"] .g-tier-running { display: inline; }

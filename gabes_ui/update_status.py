@@ -9,10 +9,10 @@ _COMPONENT = st.components.v2.component(
     html='<div class="update-status" role="status" aria-live="polite" aria-atomic="true"></div>',
     css="""
     .update-status{min-height:1.4rem;font:400 .78rem/1.4 var(--g-font-sans,sans-serif);
-      color:var(--g-muted,#5B6B80);font-variant-numeric:tabular-nums;}
+      color:var(--g-muted);font-variant-numeric:tabular-nums;}
     .update-status[data-phase="syncing"],.update-status[data-phase="preview"]{
-      color:var(--g-accent-ink,#0369A1)}
-    .update-status[data-phase="error"]{color:var(--g-danger-ink,#B91C1C)}
+      color:var(--g-accent-ink)}
+    .update-status[data-phase="error"]{color:var(--g-danger-ink)}
     """,
     js=asset_text("ui/update_status.js"),
 )

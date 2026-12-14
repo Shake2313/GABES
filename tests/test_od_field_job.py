@@ -45,7 +45,7 @@ def test_full_app_pending_cancel_pump_switch_and_weak_readout(monkeypatch):
         job = app.session_state["sas_od_field_history_job"]
         assert app.button(key="sas_cancel_field_history")
         # The ordinary power editor must be available before a scan completes.
-        app.text_input(key="power-input-sas-pump_power_mw").set_value("0.05").run()
+        app.text_input(key="conditions-sas-pump_power_mw").set_value("0.05").run()
         assert not app.exception and not app.error
         assert "sas_od_field_history_job" not in app.session_state
         assert not any(b.key == "sas_start_field_history" for b in app.button)
@@ -54,8 +54,8 @@ def test_full_app_pending_cancel_pump_switch_and_weak_readout(monkeypatch):
     with pytest.raises(CancelledError):
         job.future.result(timeout=5)
     # The selected field model is restored when the pump is turned off.
-    app.text_input(key="power-input-sas-probe_power_uw").set_value("0").run()
-    app.text_input(key="power-input-sas-pump_power_mw").set_value("0").run()
+    app.text_input(key="conditions-sas-probe_power_uw").set_value("0").run()
+    app.text_input(key="conditions-sas-pump_power_mw").set_value("0").run()
     assert not app.exception and not app.error
     assert not any(b.key == "sas_start_field_history" for b in app.button)
     assert app.session_state["sas__od_transit_model"] == FIELD_HISTORY_TRANSIT

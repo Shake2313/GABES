@@ -13,9 +13,11 @@ _HTML = """<button type="button" class="gbtn" aria-label="User's Guide" title="O
 _CSS = """
 .gbtn{display:inline-flex;align-items:center;gap:.4rem;height:2rem;padding:0 .65rem;
   border:1px solid transparent;border-radius:6px;background:transparent;cursor:pointer;
-  color:var(--g-ink-2,#1F2D3D);font:500 .84rem/1 var(--g-font-sans,sans-serif);}
-.gbtn:hover{background:var(--g-fill-soft,#EDF1F5);}
-.gbtn:focus-visible{outline:2px solid var(--g-accent,#0284C7);outline-offset:2px;}
+  color:var(--g-ink-2);font:500 .84rem/1 var(--g-font-sans,sans-serif);}
+.gbtn[aria-label="First spectrum"]{color:var(--g-muted);padding:0 .35rem;font-size:.8rem;}
+@media (max-width:640px){.gbtn[aria-label="User's Guide"]{width:44px;height:44px;justify-content:center;}}
+.gbtn:hover{background:var(--g-fill-soft);}
+.gbtn:focus-visible{outline:2px solid var(--g-accent);outline-offset:2px;}
 .gbtn svg{width:16px;height:16px;flex-shrink:0;}
 .gbtn[aria-busy="true"]{opacity:.6;cursor:progress;}
 @media (max-width:1000px){.gbtn .lbl{position:absolute;width:1px;height:1px;

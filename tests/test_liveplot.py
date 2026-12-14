@@ -12,8 +12,10 @@ import numpy as np
 import pytest
 
 from gabes.experimental_alignment import AxisAlignment
-from gabes_ui import liveplot
+from gabes.plot_style import PALETTE
+from gabes_ui import liveplot, theme
 from gabes_ui.paths import UI_ASSETS
+from gabes_ui.plot_theme import screen_figure
 
 
 def test_browser_affine_and_nf_interpolation_match_python():
@@ -88,6 +90,131 @@ def test_live_render_restores_all_export_artists_and_uses_fixed_canvas(monkeypat
         assert line.get_visible() == visible
         np.testing.assert_array_equal(line.get_ydata(), values)
     assert all(axis.collections[0].get_visible() for axis in seeded_figure.axes)
+
+
+def test_fwm_live_labels_use_plot_coordinates_without_altering_source(seeded_figure):
+    from gabes.schemes.fwm.readout import _plot_reference
+
+    gain, noise = seeded_figure.axes
+    gain.set_ylabel("Probe gain")
+    gain.set_ylim(1., 4.)
+    noise.set_xlabel("Frequency [MHz]")
+    gain.lines[0].set_label("Probe")
+    gain.plot([-1, 1], [1, 2], linestyle="--", label="Conjugate")
+    _plot_reference(gain, 1., "Unity gain")
+    gain.legend()
+    original = gain.get_position().bounds
+    with screen_figure(seeded_figure) as (display, _):
+        upper, lower = liveplot._cursor_scales(display)
+        assert upper["references"] == [{"text": "Unity gain", "value": 1.}]
+        assert [key["sample"] for key in upper["legend"]] == ["solid", "dashed"]
+        assert upper["y"] == "Probe gain" and lower["x"] == "Frequency [MHz]"
+        assert upper["xticks"] == lower["xticks"]
+        assert sum(1 <= value <= 4 for value in upper["yticks"]) >= 2
+        assert display.axes[0].get_yscale() == "log"
+        assert all(axis.get_position().width == pytest.approx(1) for axis in display.axes)
+        assert not display.axes[0].get_legend().get_visible()
+    assert gain.get_position().bounds == original
+    assert gain.get_legend().get_visible() and gain.texts[0].get_visible()
+
+
+def test_theme_switch_keeps_live_coordinates_and_source_artists(monkeypatch, seeded_figure):
+    from io import BytesIO
+    from matplotlib.colors import to_hex
+    from PIL import Image
+
+    captured = {}
+    monkeypatch.setattr(liveplot, "_MOUNTABLE", True)
+    monkeypatch.setattr(liveplot, "_COMPONENT", lambda **kw: captured.update(kw))
+    seeded_figure.canvas.draw()
+    source = seeded_figure.axes[0].lines[0]
+    before = source.get_color(), source.get_linewidth(), seeded_figure.get_facecolor()
+    figures = plt.get_fignums()
+    payloads = []
+    for mode in ("light", "dark"):
+        monkeypatch.setattr(theme, "current_base", lambda: mode)
+        assert liveplot.render_live_plot(seeded_figure, "fwm")
+        data = captured["data"]
+        payloads.append(data)
+        with Image.open(BytesIO(base64.b64decode(data["image"].split(",")[1]))) as image:
+            # The left spine now reaches the corner. Sample the unpainted
+            # gutter between panels instead.
+            pixel = image.getpixel((image.width // 2, image.height // 2))
+            assert to_hex(np.asarray(pixel) / 255) == theme.tokens()["surface"].lower()
+        assert (source.get_color(), source.get_linewidth(), seeded_figure.get_facecolor()) == before
+        assert plt.get_fignums() == figures
+    for key in ("axes", "curves", "context", "original"):
+        assert payloads[0][key] == payloads[1][key]
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_plot_keys_references_and_selection_follow_series_roles(monkeypatch, seeded_figure, mode):
+    from matplotlib.colors import to_hex
+    from gabes.schemes.fwm.readout import _plot_reference
+
+    monkeypatch.setattr(theme, "current_base", lambda: mode)
+    t = theme.tokens()
+    axis = seeded_figure.axes[0]
+    axis.lines[0].set_label("Probe")
+    _plot_reference(axis, 1., "Unity gain")
+    axis.plot([-1, 1], [1, 3], color="tab:orange", label="Conjugate")
+    axis.axvspan(-.1, .1, facecolor=(1., .75, .28, .12), edgecolor="#8a5d21", label="Interval")
+    axis.legend()
+    with screen_figure(seeded_figure, [axis.lines[1]]) as (display, overlay):
+        plot = display.axes[0]
+        display.canvas.draw()
+        keys = plot.get_legend().legend_handles
+        assert overlay[0] is plot.lines[1] and overlay[0].get_color() == t["cobalt"]
+        assert to_hex(plot.collections[0].get_facecolor()[0]) == t["cobalt"].lower()
+        assert keys[0].get_color() == plot.lines[0].get_color() == t["teal"]
+        assert keys[1].get_color() == plot.lines[-1].get_color() == t["burgundy"]
+        assert keys[2].get_facecolor() == plot.patches[0].get_facecolor()
+        assert plot.patches[0].get_facecolor()[-1] == pytest.approx(.12)
+        assert plot.texts[0].get_color() == t["ink-2"]
+        assert to_hex(plot.texts[0].get_bbox_patch().get_facecolor()) == t["surface"].lower()
+        assert plot.get_yticklabels()[0].get_color() == t["ink-3"]
+
+
+@pytest.mark.parametrize("method", ["imshow", "pcolormesh"])
+def test_screen_map_and_colorbar_share_ramp_without_changing_values(monkeypatch, method):
+    from matplotlib.colors import to_hex
+
+    monkeypatch.setattr(theme, "current_base", lambda: "dark")
+    figure, axis = plt.subplots()
+    try:
+        image = getattr(axis, method)(np.arange(9).reshape(3, 3), cmap="viridis", vmin=0, vmax=8)
+        figure.colorbar(image, ax=axis)
+        with screen_figure(figure, [image]) as (display, overlay):
+            display.canvas.draw()
+            mapped = overlay[0]
+            for artist in (mapped, mapped.colorbar.solids):
+                ramp = artist.get_cmap()
+                assert [to_hex(ramp(x)) for x in np.linspace(0, 1, 4)] == [
+                    color.lower() for color in theme.SEQUENTIAL]
+                assert artist.get_clim() == (0, 8)
+            np.testing.assert_array_equal(mapped.get_array(), image.get_array())
+        assert image.get_cmap().name == image.colorbar.solids.get_cmap().name == "viridis"
+    finally:
+        plt.close(figure)
+
+
+def test_live_csv_uses_themed_trace_without_editing_the_export(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(theme, "current_base", lambda: "dark")
+    monkeypatch.setattr(liveplot, "_MOUNTABLE", True)
+    monkeypatch.setattr(liveplot, "_COMPONENT", lambda **kw: captured.update(kw))
+    fig, axis = plt.subplots()
+    try:
+        line, = axis.plot([0, 1], [.5, .9], color=PALETTE["rose"], label="Experimental CSV")
+        comparison = dict(alignment=dict(shift=0., manual_multiplier=1., signal_scale=1.,
+                                         signal_offset=0.), source_fingerprint_sha256="source",
+                          descriptor=dict(axis_index=0, axis_x_unit="GHz"),
+                          calibration_mode="absolute_dark_reference")
+        assert liveplot.render_live_plot(fig, "sas", comparison)
+        assert captured["data"]["traces"][0]["color"] == theme.DARK["burgundy"].lower()
+        assert line.get_color() == PALETTE["rose"] and line.get_visible()
+    finally:
+        plt.close(fig)
 
 
 def test_snapshot_error_restores_visibility(monkeypatch, seeded_figure):

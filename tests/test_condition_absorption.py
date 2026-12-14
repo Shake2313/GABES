@@ -18,21 +18,23 @@ def _layout(scheme, params, *, measured=False):
             for group, fields, title in main + advanced}
 
 
-def test_od_beams_preserve_direct_powers_and_use_distinct_waists_in_csv_view():
+def test_od_beams_own_power_and_waist_and_csv_only_exposes_probe():
     scheme = schemes.get("sas")
     params = dict(scheme.defaults(), waist_mm=.12, probe_waist_mm=.66,
                   od_transit_model=FIELD_HISTORY_TRANSIT, probe_power_uw=5.)
     saved = params.copy()
     solve_keys = scheme.solve_param_keys(params)
     groups = _layout(scheme, params)
-    assert groups["Pump Beam"] == (["waist_mm"], "Pump Beam | 0.5 mW · w 0.12 mm")
-    assert groups["Probe Beam"] == (["probe_waist_mm"], "Probe Beam | 5 µW · w 0.66 mm")
-    assert scheme.inline_condition_names(params) == ("pump_power_mw", "probe_power_uw")
+    assert groups["Pump Beam"] == (["pump_power_mw", "waist_mm"], "Pump Beam | 0.5 mW · w 0.12 mm")
+    assert groups["Probe Beam"] == (["probe_power_uw", "probe_waist_mm"], "Probe Beam | 5 µW · w 0.66 mm")
+    assert not scheme.inline_condition_names(params)
+    assert scheme.model_comparison_parameter == "pump_power_mw"
     assert "Magnetic field" not in groups
     measured = od_fit_conditions(params)
     groups = _layout(scheme, measured, measured=True)
     assert "Pump Beam" not in groups
-    assert groups["Probe Beam"][0] == ["probe_waist_mm", "od_probe_azimuth_deg", "od_probe_ellipticity_deg"]
+    assert groups["Probe Beam"][0] == [
+        "probe_power_uw", "probe_waist_mm", "od_probe_azimuth_deg", "od_probe_ellipticity_deg"]
     assert groups["Magnetic field"][0] == ["od_field_x_ut", "od_field_y_ut", "od_field_z_ut"]
     assert params == saved and scheme.solve_param_keys(params) == solve_keys
 

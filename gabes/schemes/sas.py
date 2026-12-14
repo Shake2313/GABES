@@ -498,8 +498,7 @@ class SASScheme(Scheme):
     defaults_version = "5"         # µW probe control + expanded visibility
     supports_headless_observables = True
     model_comparison_parameter = "pump_power_mw"
-    workspace_inputs = ("pump_power_mw", "probe_power_uw")
-    model_comparison_controls = ("species", "rb85_fraction", "line", "temp_c", "cell_mm", "probe_power_uw")
+    model_comparison_controls = ("species", "rb85_fraction", "line", "temp_c", "cell_mm")
     caption = ("Absorption with a counter-propagating pump and optional finite-power "
                "probe saturation for the built-in alkali D lines. Pump off → "
                "linear Doppler-broadened OD (thermal 85Rb D1 hyperfine scale); "
@@ -521,11 +520,12 @@ class SASScheme(Scheme):
                     labels={"rb85_fraction": "⁸⁵Rb fraction (Natural 0.7217)"})
 
     def condition_groups(self, params):
-        # Pump/probe powers stay editable beside the Doppler group. The waist
-        # here and in the saved parameters is the 1/e² radius.
+        # Each beam owns its power and its 1/e² radius, including during a scan.
         return (
-            beam_conditions("Pump Beam", "pump_power_mw", waist="waist_mm"),
+            beam_conditions("Pump Beam", "pump_power_mw", waist="waist_mm",
+                            labels={"pump_power_mw": "Pump power (mW)"}),
             beam_conditions("Probe Beam", "probe_power_uw", waist="probe_waist_mm",
+                            labels={"probe_power_uw": "Probe power (µW)"},
                             extra=("od_probe_azimuth_deg", "od_probe_ellipticity_deg")),
             dict(title="Cell environment", fields=("ne_pressure_torr", "optical_collision_model",
                                                    "cs_self_broadening_reference"),

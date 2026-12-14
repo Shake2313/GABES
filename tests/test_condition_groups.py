@@ -9,6 +9,19 @@ from gabes_ui.controls import param_visible
 from gabes_ui.parameters import solve_items
 
 
+def test_compact_labels_preserve_isotope_and_units():
+    from gabes_ui.conditions import _value_label
+    from gabes_ui.format import atom_label
+
+    assert atom_label("Rb", "85") == "⁸⁵Rb"
+    assert atom_label("Cs", "133") == "¹³³Cs"
+    assert atom_label("Rb", "Natural") == "Natural Rb"
+    assert atom_label("Generic", "Generic") == "Generic"
+    specs = {sp.name: sp for sp in schemes.get("fwm").param_schema()}
+    assert _value_label(specs["seeded_angle_deg"], .32) == "0.32°"
+    assert _value_label(specs["temp_c"], 107) == "107 °C"
+
+
 def _cases(scheme):
     defaults = scheme.defaults()
     yield defaults
@@ -41,8 +54,7 @@ def test_shared_layout_has_one_owner_and_preserves_values(name):
             if "Beam" in group.get("title", ""):
                 assert not group.get("advanced")
                 assert " | " in title
-        # The toolbar shares OD atom/power declarations but renders only the
-        # remaining comparison controls. Some selectors are context-dependent.
+        # Only comparison controls outside the Atom group use the toolbar.
         visible = {sp.name for sp in specs if param_visible(name, sp, params)}
         available = visible - scheme.inactive_controls(params)
         comparison = set(scheme.comparison_control_names(params)) & available
