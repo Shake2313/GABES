@@ -92,14 +92,46 @@ def _on_grid(x_ref, x, y):
 
 
 def _extrema(px_y, px_x):
+    """Extrema on screen. Peaks whose bases reach a gap are gap edges, not features."""
     from scipy.signal import find_peaks
 
+    finite = np.isfinite(px_y)
+    if not finite.any():
+        return []
     found = []
     for sign in (1., -1.):
-        filled = np.nan_to_num(sign * px_y, nan=np.nanmin(sign * px_y) if np.isfinite(px_y).any() else 0.)
-        peaks, _ = find_peaks(filled, prominence=PROMINENCE_PX)
-        found += [float(px_x[i]) for i in peaks]
+        filled = np.nan_to_num(sign * px_y, nan=np.nanmin(sign * px_y))
+        peaks, props = find_peaks(filled, prominence=PROMINENCE_PX)
+        for i, lo, hi in zip(peaks, props["left_bases"], props["right_bases"]):
+            if finite[lo:hi + 1].all():
+                found.append(float(px_x[i]))
     return sorted(found)
+
+
+def _euclid(px_x, ref_px, test_px, reach=12):
+    """Largest distance from a precision vertex to the preview polyline.
+
+    Unlike the vertical shift, this does not inflate sub-pixel horizontal
+    shifts on steep flanks.
+    """
+    worst = 0.
+    n = px_x.size
+    for i in np.flatnonzero(np.isfinite(ref_px)):
+        # Isolated points between gaps belong to no segment: vertices count too.
+        j = np.arange(max(0, i - reach), min(n, i + reach + 1))
+        j = j[np.isfinite(test_px[j])]
+        if not j.size:
+            continue
+        best = np.min(np.hypot(px_x[j] - px_x[i], test_px[j] - ref_px[i]))
+        a = j[(j < n - 1)]
+        a = a[np.isfinite(test_px[a + 1])]
+        if a.size:
+            x0, y0, dx, dy = px_x[a], test_px[a], px_x[a + 1] - px_x[a], test_px[a + 1] - test_px[a]
+            t = np.clip(((px_x[i] - x0) * dx + (ref_px[i] - y0) * dy)
+                        / np.maximum(dx * dx + dy * dy, 1e-300), 0, 1)
+            best = min(best, np.min(np.hypot(x0 + t * dx - px_x[i], y0 + t * dy - ref_px[i])))
+        worst = max(worst, float(best))
+    return worst
 
 
 def _compare(x, ref, test, width, height, limits=None):
@@ -116,6 +148,7 @@ def _compare(x, ref, test, width, height, limits=None):
     spurious = [w for w in b if not any(abs(v - w) <= MATCH_PX for v in a)]
     return dict(
         max_px=float(shift.max()) if shift.size else None,
+        max_euclid_px=_euclid(px_x, ref_px, test_px),
         p99_px=float(np.percentile(shift, 99)) if shift.size else None,
         gap_mismatch=int(np.sum(np.isfinite(ref_px) != np.isfinite(test_px))),
         extrema=len(a), missed=len(missed), spurious=len(spurious),
@@ -134,12 +167,22 @@ def _zoom_windows(x, ref):
         peaks, _ = find_peaks(sign * filled, prominence=0.05 * span)
         if not peaks.size:
             continue
-        widths = peak_widths(sign * filled, peaks, rel_height=0.5)[0]
-        step = np.median(np.diff(x)) if x.size > 1 else 1.
-        for i, w in zip(peaks, widths):
-            half = max(ZOOM_WIDTHS * w * step, 4 * abs(step))
+        # Interpolate the half-maximum crossings onto x: the grids are graded.
+        _, _, left, right = peak_widths(sign * filled, peaks, rel_height=0.5)
+        index = np.arange(x.size)
+        for i, lo, hi in zip(peaks, np.interp(left, index, x), np.interp(right, index, x)):
+            half = ZOOM_WIDTHS * max(hi - lo, 4 * abs(x[min(i + 1, x.size - 1)] - x[max(i - 1, 0)]) / 2)
             windows.append((float(x[i] - half), float(x[i] + half)))
     return windows[:8]
+
+
+def _clear_caches():
+    """Time each tier from the same state: no solve reused across tiers or repeats."""
+    import sys as _sys
+
+    module = _sys.modules.get("gabes.fwm_zeeman_gain")
+    for name in ("_prepared", "_atomic_response"):
+        getattr(getattr(module, name, None), "cache_clear", lambda: None)()
 
 
 def measure(name, *, repeat=2):
@@ -152,9 +195,11 @@ def measure(name, *, repeat=2):
         return dict(case=name, supported=False)
     times = dict(preview_s=[], precision_s=[])
     for _ in range(repeat):
+        _clear_caches()
         t0 = time.perf_counter()
         preview = pv.compute_preview(scheme, p)
         times["preview_s"].append(time.perf_counter() - t0)
+        _clear_caches()
         t0 = time.perf_counter()
         exact = _precision_curves(scheme, p, preview)
         times["precision_s"].append(time.perf_counter() - t0)
