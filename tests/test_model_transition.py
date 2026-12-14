@@ -1,0 +1,102 @@
+"""Model-transition registry and the FWM seeded-gain transition record."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from gabes import model_transition as mt
+from gabes.schemes import fwm
+from gabes.schemes.fwm import readout
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _checklist_items():
+    data = json.loads((ROOT / "docs" / "checklist.json").read_text(encoding="utf-8"))
+    return {item["id"]: item for item in data["items"] if "id" in item}
+
+
+def test_registry_ids_and_gate_references_resolve_in_the_canonical_checklist():
+    items = _checklist_items()
+    for transition in mt.TRANSITIONS.values():
+        assert transition.id in items
+        for gate in transition.gates:
+            item_id, *keys = gate.checklist_ref.split(".")
+            node = items[item_id]
+            for key in keys:
+                node = node[key]
+            assert node
+
+
+def test_gate_and_record_validation():
+    with pytest.raises(ValueError):
+        mt.Gate("g", "x", status=mt.GATE_PASSED)
+    with pytest.raises(ValueError):
+        mt.Gate("g", "x", status="maybe")
+    with pytest.raises(ValueError):
+        mt.resolve(mt.FWM_SEEDED_GAIN, requested="a", applied="b", status=mt.FALLBACK)
+    with pytest.raises(ValueError):
+        mt.resolve(mt.FWM_SEEDED_GAIN, requested="a", applied="b", status="other")
+
+
+def test_fwm_gates_stay_open_until_evidence_is_recorded():
+    assert mt.FWM_SEEDED_GAIN.open_gates == ("fast_gate", "residual_gate")
+    assert mt.FWM_SEEDED_GAIN.legacy == (fwm.SEEDED_GAIN_LUMPED,)
+    assert mt.FWM_SEEDED_GAIN.candidate == fwm.SEEDED_GAIN_ZEEMAN24
+
+
+@pytest.mark.parametrize("requested, fixture, calibrated, applied, status", [
+    (fwm.SEEDED_GAIN_LUMPED, False, False, fwm.SEEDED_GAIN_LUMPED, mt.LEGACY),
+    (fwm.SEEDED_GAIN_ZEEMAN24, False, False, fwm.SEEDED_GAIN_ZEEMAN24, mt.CANDIDATE_OPT_IN),
+    (fwm.SEEDED_GAIN_ZEEMAN24, True, False, fwm.SEEDED_GAIN_LUMPED, mt.FALLBACK),
+    (fwm.SEEDED_GAIN_ZEEMAN24, False, True, fwm.MODEL_LAB_CURRENT, mt.CALIBRATED),
+])
+def test_seeded_gain_selection_matrix(requested, fixture, calibrated, applied, status):
+    zeeman_ran = requested == fwm.SEEDED_GAIN_ZEEMAN24 and not fixture and not calibrated
+    record = readout._seeded_gain_transition(
+        dict(seeded_gain_model=requested, legacy_coupling_fixture=fixture),
+        gain_active=calibrated, gain_model=fwm.MODEL_LAB_CURRENT, zeeman_ran=zeeman_ran)
+    assert (record["applied"], record["status"]) == (applied, status)
+    assert record["open_gates"] == ["fast_gate", "residual_gate"]
+    if status == mt.FALLBACK:
+        assert "legacy_coupling_fixture" in record["reason"]
+    if status == mt.CALIBRATED:
+        assert record["calibration_basis"] == fwm.SEEDED_GAIN_LUMPED
+
+
+def test_zeeman_calibration_has_no_lumped_basis():
+    record = readout._seeded_gain_transition(
+        {}, gain_active=True, gain_model=fwm.MODEL_ZEEMAN, zeeman_ran=False)
+    assert record["calibration_basis"] is None
+
+
+@pytest.fixture(scope="module")
+def default_case():
+    scheme = fwm.FWMScheme()
+    params = scheme.defaults()
+    return scheme, params, scheme.compute(params)
+
+
+def test_default_readout_records_the_legacy_model_without_changing_values(default_case):
+    scheme, params, raw = default_case
+    selected = fwm.seeded_operating_readout(raw, params)
+    record = selected["model_transition"]
+    assert (record["requested"], record["applied"], record["status"]) == (
+        fwm.SEEDED_GAIN_LUMPED, fwm.SEEDED_GAIN_LUMPED, mt.LEGACY)
+    again = fwm.seeded_operating_readout(raw, params)
+    np.testing.assert_array_equal(selected["gain_curve"]["G_s"], again["gain_curve"]["G_s"])
+
+
+def test_calibrated_readout_records_the_lumped_basis(default_case):
+    scheme, params, raw = default_case
+    params = dict(params, experimental_gain_calibration=True)
+    record = fwm.seeded_operating_readout(raw, params)["model_transition"]
+    assert record["status"] == mt.CALIBRATED
+
+
+def test_zeeman_opt_in_readout_records_the_candidate():
+    scheme = fwm.FWMScheme()
+    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+    record = fwm.seeded_operating_readout(scheme.compute(params), params)["model_transition"]
+    assert (record["applied"], record["status"]) == (fwm.SEEDED_GAIN_ZEEMAN24, mt.CANDIDATE_OPT_IN)

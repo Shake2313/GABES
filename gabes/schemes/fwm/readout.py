@@ -13,6 +13,7 @@ from .common import (
 from .seeded import branch_center_GHz
 from ...fwm_experiment_noise import _external_efficiency_inputs
 from ... import constants, fwm_experiment_gain, fwm_measured_gain, fwm_zeeman_gain, observables
+from ... import model_transition
 import functools
 import json
 import numpy as np
@@ -401,6 +402,33 @@ def _seeded_gain_and_noise(raw, params, calibration):
     return gains, noise, None
 
 
+def _seeded_gain_transition(params, *, gain_active, gain_model, zeeman_ran):
+    """Record which uncalibrated gain model produced the displayed gains, and why."""
+    transition = model_transition.FWM_SEEDED_GAIN
+    requested = params.get("seeded_gain_model", SEEDED_GAIN_LUMPED)
+    if gain_active:
+        basis = SEEDED_GAIN_LUMPED if gain_model != MODEL_ZEEMAN else None
+        return model_transition.resolve(
+            transition, requested=requested, applied=gain_model,
+            status=model_transition.CALIBRATED,
+            reason="Empirical gain calibration replaces the uncalibrated model's gains.",
+            calibration_basis=basis)
+    if zeeman_ran:
+        return model_transition.resolve(
+            transition, requested=requested, applied=SEEDED_GAIN_ZEEMAN24,
+            status=model_transition.CANDIDATE_OPT_IN)
+    if requested == SEEDED_GAIN_ZEEMAN24:
+        fixtures = [name for name in ("legacy_gain_calibration_fixture", "legacy_coupling_fixture")
+                    if params.get(name, False)]
+        reason = (f"Historical fixture {', '.join(fixtures)} keeps the lumped model."
+                  if fixtures else "No Zeeman24 response was attached to this result.")
+        return model_transition.resolve(
+            transition, requested=requested, applied=SEEDED_GAIN_LUMPED,
+            status=model_transition.FALLBACK, reason=reason)
+    return model_transition.resolve(
+        transition, requested=requested, applied=SEEDED_GAIN_LUMPED, status=model_transition.LEGACY)
+
+
 def seeded_operating_readout(raw, params):
     """Resolve FWM gain and NF selections without figures or absorption solves."""
     tpd = params["tpd"]
@@ -534,6 +562,9 @@ def seeded_operating_readout(raw, params):
         "atomic_operating_point": op,
         "gain_operating_point": gain_point,
         "gain_reference_model": gain_model_name,
+        "model_transition": _seeded_gain_transition(
+            params, gain_active=gain_active, gain_model=gain_model,
+            zeeman_ran=gain_reference is not None),
         "gain_peak": peak,
         "gain_curve": {
             "probe_axis_GHz": display_axis,

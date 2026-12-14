@@ -10,8 +10,10 @@ import argparse
 from collections import Counter
 from itertools import product
 
-from gabes import buffer_relaxation, collisions, core, od_models, schemes, species
+from gabes import buffer_relaxation, collisions, core, model_transition, od_models, schemes, species
+from gabes.fwm_gain_calibration import MODEL_LAB_CURRENT
 from gabes.schemes import sas
+from gabes.schemes.fwm import common as fwm_common, readout as fwm_readout
 from gabes_lab.blocks.io import dumps_json
 
 
@@ -90,10 +92,34 @@ def _psr():
     return rows
 
 
+def _transitions():
+    """Registry of retirement candidates plus the FWM seeded-gain selection matrix.
+
+    The matrix exercises model selection only (no solve): requested model,
+    historical fixture flags and empirical calibration.
+    """
+    registry = {
+        t.id: dict(scheme=t.scheme, legacy=list(t.legacy), candidate=t.candidate,
+                   gates={g.id: g.status for g in t.gates}, replay=t.replay, removal=t.removal)
+        for t in model_transition.TRANSITIONS.values()}
+    cases = []
+    for requested, fixture, calibrated in product(
+            fwm_common.SEEDED_GAIN_MODELS, (False, True), (False, True)):
+        params = dict(seeded_gain_model=requested, legacy_coupling_fixture=fixture)
+        zeeman_ran = (requested == fwm_common.SEEDED_GAIN_ZEEMAN24 and not fixture and not calibrated)
+        record = fwm_readout._seeded_gain_transition(
+            params, gain_active=calibrated, gain_model=MODEL_LAB_CURRENT, zeeman_ran=zeeman_ran)
+        cases.append(dict(requested=requested, legacy_coupling_fixture=fixture,
+                          calibration=calibrated, applied=record["applied"],
+                          status=record["status"], reason=record["reason"]))
+    return dict(registry=registry, fwm_seeded_gain_selection=cases)
+
+
 def main(argv=None):
     argparse.ArgumentParser(description=__doc__).parse_args(argv)
     with core.blas_single_thread():
-        print(dumps_json(dict(absorption=_absorption(), neon=_neon(), rydberg=_rydberg(), psr=_psr())), end="")
+        print(dumps_json(dict(absorption=_absorption(), neon=_neon(), rydberg=_rydberg(), psr=_psr(),
+                                    transitions=_transitions())), end="")
 
 
 if __name__ == "__main__":
