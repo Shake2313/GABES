@@ -143,6 +143,33 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
     mode, = [b for b in app.get("button_group") if b.label == "Mode"]
     mode.set_value([fwm.MODE_BIPHOTON]).run()
     inspect(seeded=False)
+    app.selectbox(key="fwm__topology").select(fwm.TOPOLOGY_DIAMOND).run()
+    inspect(seeded=False)
+
+    def idler():
+        return next(row.value for row in app.caption if row.value.startswith("Idler "))
+
+    assert "761.70196" in idler()
+    assert sum(field.label.startswith("Diamond ") for field in app.text_input) == 3
+    app.session_state["fwm__diamond_idler_nm"] = 761.702
+    app.run()
+    inspect(seeded=False)
+    assert "761.702" in idler() and "fixed" in idler()
+    app.text_input(key="conditions-fwm-diamond_signal_nm").set_value("796").run()
+    inspect(seeded=False)
+    assert "761.702" in idler()
+    next(b for b in app.button if b.label == "Calculate idler from energy conservation").click().run()
+    inspect(seeded=False)
+    assert "760.78623" in idler()
+    assert app.session_state["fwm__diamond_idler_nm"] is None
+    app.text_input(key="conditions-fwm-diamond_signal_nm").set_value("300").run()
+    assert not app.exception and any("positive idler frequency" in e.value for e in app.error)
+    for button in app.get("button_group"):
+        if not isinstance(button.value, list):
+            button.set_value([] if button.value is None else [button.value])
+    app.text_input(key="conditions-fwm-diamond_signal_nm").set_value("795").run()
+    inspect(seeded=False)
+    assert "761.70196" in idler()
 """
     subprocess.run([sys.executable, "-c", script], cwd=Path(__file__).resolve().parents[1],
                    check=True, timeout=240)
@@ -159,18 +186,13 @@ def test_biphoton_uses_coupling_scale_and_keeps_preset_selectors():
     assert "Seed Beam" not in groups
 
 
-def test_diamond_explicit_idler_and_conserving_fallback_remain_distinct():
+def test_diamond_wavelengths_show_current_idler_beside_three_editors():
     scheme = fwm.FWMScheme()
     defaults = scheme.recommended_defaults({"topology": fwm.TOPOLOGY_DIAMOND})[fwm.MODE_BIPHOTON]
-    groups, _ = _groups(scheme, defaults)
-    assert "diamond_idler_nm" in groups["Diamond wavelengths"][0]
-    recorded = fwm.topology_from_params(defaults)
-    assert recorded.field_map["idler"].wavelength_nm == 761.702
-    assert fwm.energy_mismatch_hz(recorded.fields) == pytest.approx(17_568_975., abs=1.)
-
-    # The existing three-input API conserves carrier frequency before rounding.
-    three = {k: v for k, v in defaults.items() if k != "diamond_idler_nm"}
-    derived = fwm.topology_from_params(three)
-    assert derived.field_map["idler"].wavelength_nm == pytest.approx(761.70196599867, abs=1e-10)
-    assert abs(fwm.energy_mismatch_hz(derived.fields)) < 1.
-    assert fwm.topology_from_params(defaults) == recorded
+    for signal, idler_text in [(795., "761.70196"), (796., "760.78623")]:
+        params = dict(defaults, diamond_signal_nm=signal)
+        groups, _ = _groups(scheme, params)
+        assert groups["Diamond wavelengths"][0] == (
+            "diamond_pump_nm", "diamond_coupling_nm", "diamond_signal_nm")
+        group, = [g for g in scheme.condition_groups(params) if g["title"] == "Diamond wavelengths"]
+        assert idler_text in group["note"] and "nm" in group["note"]

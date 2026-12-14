@@ -48,7 +48,11 @@ def _parameter_value(spec, value):
     if isinstance(spec.default, bool) or spec.control == "checkbox":
         if not isinstance(value, bool):
             raise DefaultValidationError(f"{label} must be true or false.")
-    elif isinstance(spec.default, Real):
+    elif isinstance(spec.default, Real) or (
+            spec.default is None and value is not None
+            and spec.vmin is not None and spec.vmax is not None):
+        # A bounded, optional replay value can be absent in a new preset.
+        # Explicit saved values still pass every numeric and range check.
         if isinstance(value, bool) or not isinstance(value, Real):
             raise DefaultValidationError(f"{label} must be a number.")
         try:

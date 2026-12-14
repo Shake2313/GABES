@@ -1,4 +1,4 @@
-# UI decisions D1-D28 (digest)
+# UI decisions D1-D29 (digest)
 
 One line per decision. Code comments cite these numbers. The full text, with
 alternatives, scores and the user's words, is in
@@ -41,3 +41,4 @@ P0-P3 on 2026-09-23 but recorded no separate decision on them.
 | D26 | 2026-12-09 | User (Claude handoff) | Retire fixed transit from the OD/SAS screen. Move saved controls to the current model with a notice and keep recorded comparison replay. |
 | D27 | 2026-12-14 | User | Opt-in graph preview, independent of solver resolution. Trigger precision explicitly for final readouts and export. Leave browser physics off. User requested the recommended plan · “그럼 권장 기본 방침대로 0단계부터 V단계까지 전부 진행해주세요.” |
 | D28 | 2026-12-14 | User | Group shared controls under Conditions, including Beam with power and size. “'Beam'에 대해 하나의 팝아웃 함수가 처리 가능하면 좋겠습니다.” “좋습니다. 이대로 병렬 작업 해서 쭉 진행해주세요.” ⟦AI⟧ Implemented with scheme declarations, a single editor per input and reversible visibility. This preserves D17 direct power inputs and existing radius/diameter conventions. |
+| D29 | 2026-12-14 | User | New Generic diamond settings use three wavelengths and a read-only energy-conserving idler. Preserve explicit fourth wavelengths on replay. “다이아몬드 파장은 에너지 보존에 기반한 파장 축소 방식이 더 물리적으로 맞을 것 같은데, 왜 차이가 나는지 검침하고, 권장안을 말해주세요.” User selected “권장안대로 구현·검증 후 별도 로컬 커밋”. ⟦AI⟧ Only a replay exposes an action to calculate the idler from the three active wavelengths. |

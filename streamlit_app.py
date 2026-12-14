@@ -23,6 +23,7 @@ import streamlit as st
 from gabes import schemes
 from gabes.core import blas_single_thread
 from gabes.model_comparison import SPECTRAL_SCHEMA
+from gabes.schemes.base import SchemeInputError
 
 from gabes_ui import plotcard
 from gabes_ui import theme as ui_theme
@@ -343,7 +344,7 @@ def render_spectra():
     retained = reusable_solution(st.session_state.get("spectral-workspace-"+scheme.name),
                                  scheme, params, READOUT_CACHE_VERSION) if comparing else None
     from gabes.vapor_cell import CellTemperatureError
-    input_errors = (CellTemperatureError,)
+    input_errors = (CellTemperatureError, SchemeInputError)
     if is_sas:
         from gabes.schemes.sas import ODModelSettingError
         from gabes.schemes.sas_axial import AxialInputError

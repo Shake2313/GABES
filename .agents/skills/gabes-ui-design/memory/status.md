@@ -32,6 +32,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-14 · ⟦AI⟧ D29 shows the Diamond idler as a computed value. Old files keep their explicit idler and expose a one-click conversion without overwriting the file.
 - 2026-12-14 · ⟦AI⟧ D28 groups beam inputs, active scan axes and derived values. Both OD inspectors use the shared numeric formatter. The browser audit opens Beam and Advanced on desktop and phone.
 - 2026-12-14 · ⟦AI⟧ About offers opt-in graph preview, Run precision restores readings and exports. FWM has a separate on-demand Zeeman24 detuning map with direct point inspection. Spectral rows use exact numeric IDs and share cache and input rules. OD measurement shares measured depths, retaining pump-off and hyperfine selection. Magneto keeps the secondary rotation sample in status details and counts only the declared heroes.
 - 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.
@@ -41,4 +42,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-09 · ⟦AI⟧ OD/SAS scope imports show detected and manual channels and offer AutoOD fit models.
 - 2026-12-08 · Transit follows beam and cell conditions; readouts show the applied model and rate.
 - 2026-12-08 · FWM and SABES use the Fast default with the solver tier control removed (D25).
-- 2026-12-08 · PSR propagated RF defaults to Maxwell thermal (D24).

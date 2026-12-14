@@ -1,4 +1,5 @@
 """Biphoton topology, generic solver and source cache."""
+from ..base import SchemeInputError
 from .common import (
     BIPHOTON_PREDICTIVE, CS_CHANNEL_795, CS_CHANNEL_917, FieldSpec, GROUND_DEPHASING_FRAC,
     LevelSpec, MHZ_ANG, NM, PRED_RHO_CLIP, PRED_V_FWHM_TOL, PRED_V_MAX_POINTS, PRED_V_MAX_REFINE,
@@ -147,14 +148,24 @@ def _diamond_generic_spec(params=None):
     pump_nm = float(params.get("diamond_pump_nm", 780.0))
     coupling_nm = float(params.get("diamond_coupling_nm", 776.0))
     signal_nm = float(params.get("diamond_signal_nm", 795.0))
-    # Energy conservation: 1/λ_idler = 1/λ_pump + 1/λ_coupling − 1/λ_signal.
-    # Guard the reciprocal sum — a zero/negative denominator (e.g. pump=coupling
-    # with signal=pump/2) has no physical idler and would otherwise raise
-    # ZeroDivisionError. Fall back to NaN; the live UI always supplies an explicit
-    # diamond_idler_nm, so this default is only the degenerate-case fallback.
-    _inv_idler = 1.0 / pump_nm + 1.0 / coupling_nm - 1.0 / signal_nm
-    idler_default = 1.0 / _inv_idler if abs(_inv_idler) > 1e-9 else float("nan")
-    idler_nm = float(params.get("diamond_idler_nm", idler_default))
+    if not all(math.isfinite(x) and x > 0 for x in (pump_nm, coupling_nm, signal_nm)):
+        raise SchemeInputError("Diamond wavelengths must be finite and positive.")
+    # Carrier frequencies are c / λ. The Hamiltonian applies drive detunings
+    # separately. Four-wavelength records retain their explicit idler on replay.
+    idler_nm = params.get("diamond_idler_nm")
+    if idler_nm is None:
+        inv_idler = 1.0 / pump_nm + 1.0 / coupling_nm - 1.0 / signal_nm
+        # Cancellation can leave a positive ulp at exactly zero frequency
+        # (e.g. 1/372 + 1/1860 = 1/310). Do not report it as a finite mode.
+        if not math.isfinite(inv_idler) or inv_idler <= 2 * math.ulp(1.0 / signal_nm):
+            raise SchemeInputError(
+                "No positive idler frequency. In Advanced → Diamond wavelengths, "
+                "choose wavelengths satisfying 1/λpump + 1/λcoupling > 1/λsignal.")
+        idler_nm = 1.0 / inv_idler
+    else:
+        idler_nm = float(idler_nm)
+    if not math.isfinite(idler_nm) or idler_nm <= 0.0:
+        raise SchemeInputError("The Diamond idler wavelength must be finite and positive.")
     levels = (
         LevelSpec("g", 0.0, 0.0),
         LevelSpec("e1", constants.C_LIGHT / (pump_nm * NM), 6.0),

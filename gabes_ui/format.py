@@ -71,6 +71,8 @@ def slider_format(spec):
     explicit = getattr(spec, "format", None)
     if explicit:
         return explicit
+    if spec.default is None:
+        return None  # Optional replay inputs have no slider default to format.
     numbers = [v for v in (spec.default, spec.vmin, spec.vmax, spec.step) if v is not None]
     if not any(isinstance(v, float) for v in numbers):
         return None

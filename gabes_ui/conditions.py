@@ -309,6 +309,9 @@ def _render_fields(scheme, group, fields, params, derived_slots):
                    label=group.get("labels", {}).get(sp.name))
     if group.get("note"):
         st.caption(group["note"])
+    if action := group.get("action"):
+        st.button(action["title"], key=f"conditions-{scheme.name}-action-{group['title']}",
+                  on_click=_write, args=(scheme.name, action["changes"]))
 
 
 def _apply_selector(scheme_name, key, active, choices):

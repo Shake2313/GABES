@@ -703,7 +703,9 @@ def test_fwm_default_buttons_are_squeezing_and_contextual_biphoton():
         topology=fwm.TOPOLOGY_DIAMOND,
     ))[fwm.MODE_BIPHOTON]
     assert diamond_defaults["topology"] == fwm.TOPOLOGY_DIAMOND
-    assert diamond_defaults["diamond_idler_nm"] == 761.702
+    assert schema["diamond_idler_nm"].hidden
+    assert schema["diamond_idler_nm"].default is None
+    assert diamond_defaults["diamond_idler_nm"] is None
     assert abs(diamond_defaults["idler_angle_deg"] - 1.92) < 0.03
     assert diamond_defaults["idler_side"] == fwm.SIDE_MINUS
 

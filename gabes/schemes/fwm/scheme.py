@@ -11,7 +11,8 @@ from .common import (
     TOPOLOGY_DIAMOND, TOPOLOGY_LABELS, TOPOLOGY_RB87_TELECOM, TPD_LIMIT_MHZ, WINDOW_GHZ, W_PROBE,
     W_PUMP, normalize_fidelity, seeded_transit,
 )
-from ..base import ExtraView, ParamSpec, Preset, Scheme, beam_conditions, detection_conditions
+from ..base import (ExtraView, ParamSpec, Preset, Scheme, SchemeInputError,
+                    beam_conditions, detection_conditions)
 from ...fwm_gain_calibration import (
     MODELS as GAIN_CALIBRATION_MODELS, MODEL_CHI, MODEL_LAB_CURRENT, MODEL_LITERATURE, MODEL_STARK,
     MODEL_ZEEMAN, calibrate_spectrum as calibrate_experimental_gain, normalize_model,
@@ -43,11 +44,37 @@ def _uses_zeeman24_gain(params):
             and not params.get("legacy_coupling_fixture", False))
 
 
+def _diamond_conditions(params):
+    group = dict(title="Diamond wavelengths", advanced=True,
+                 fields=("diamond_pump_nm", "diamond_coupling_nm", "diamond_signal_nm"))
+    if params.get("topology") != TOPOLOGY_DIAMOND:
+        return group
+    try:
+        idler_nm = topology_from_params(params).field_map["idler"].wavelength_nm
+    except SchemeInputError:
+        # The solve displays the actionable error. Keep all three inputs editable.
+        return group
+    if params.get("diamond_idler_nm") is None:
+        group["note"] = f"Idler · {idler_nm:.9f} nm · calculated from energy conservation"
+    else:
+        group["note"] = (f"Idler · {idler_nm:.12g} nm · fixed by saved settings. "
+                         "Recalculate to follow changes to the three wavelengths.")
+        group["action"] = dict(title="Calculate idler from energy conservation",
+                               changes={"diamond_idler_nm": None})
+    return group
+
+
+def _energy_residual(hz):
+    if 0 < abs(hz) < 1000:
+        return f"{hz:.4g} Hz"
+    return f"{hz / 1e6:.3f} MHz"
+
+
 class FWMScheme(Scheme):
     name = "fwm"
     cluster = "D — Wave mixing"
     title = "Four-wave mixing (Squeezing / Biphoton)"
-    cache_version = "fwm-v36-selectable-seeded-gain"
+    cache_version = "fwm-v37-diamond-carriers"
     defaults_version = "fwm-experimental-jasperse-v4"
     cache_observables = True
     supports_headless_observables = True
@@ -60,7 +87,9 @@ class FWMScheme(Scheme):
         if params.get("mode", MODE_SEEDED) != MODE_BIPHOTON:
             fixed = {"Atom": "Rb", "Isotope": "85", "Transition line": "D1"}
         else:
-            topology = topology_from_params(params)
+            # Identity is independent of the editable wavelengths, even mid-edit.
+            topology = topology_from_params({key: params[key] for key in ("topology", "cs_channel")
+                                             if key in params})
             atom = topology.isotope_name.rstrip("0123456789")
             fixed = {"Atom": atom, "Isotope": topology.isotope_name[len(atom):]}
             if topology.name != TOPOLOGY_DIAMOND:
@@ -91,9 +120,7 @@ class FWMScheme(Scheme):
                 dict(title="Detection", fields=("filter_bandwidth_mhz", "coincidence_window_ns"),
                      summary=("filter_bandwidth_mhz", "coincidence_window_ns")),
                 dict(title="Source comparison", fields=("biphoton_model",), advanced=True),
-                dict(title="Diamond wavelengths", advanced=True,
-                     fields=("diamond_pump_nm", "diamond_coupling_nm", "diamond_signal_nm",
-                             "diamond_idler_nm")),
+                _diamond_conditions(params),
                 dict(title="Detector calibration", advanced=True,
                      fields=("signal_eff_pct", "dark_signal_cps", "idler_eff_pct",
                              "dark_idler_cps", "timing_jitter_ns")),
@@ -371,9 +398,9 @@ class FWMScheme(Scheme):
             ParamSpec("diamond_signal_nm", "Diamond signal wavelength", "Fields", 795.0,
                       300.0, 2000.0, 1.0, "nm", visible_if=diamond,
                       advanced=True),
-            ParamSpec("diamond_idler_nm", "Diamond idler wavelength", "Fields", 761.702,
-                      300.0, 2500.0, 0.001, "nm", visible_if=diamond,
-                      advanced=True),
+            # Only old four-wavelength settings and explicit API inputs set this.
+            ParamSpec("diamond_idler_nm", "Saved Diamond idler wavelength", "Fields", None,
+                      300.0, 2500.0, 0.001, "nm", visible_if=diamond, hidden=True),
             ParamSpec("signal_eff_pct", "Signal efficiency", "Detection & scaling", 10.0,
                       0.1, 95.0, 0.1, "%", visible_if=biphoton,
                       advanced=True, recompute=False),
@@ -533,7 +560,7 @@ class FWMScheme(Scheme):
             base.update(biphoton_temp_c=60.0, pump_biphoton_uw=20.0,
                         coupling_mw=1.0, diamond_pump_nm=780.0,
                         diamond_coupling_nm=776.0, diamond_signal_nm=795.0,
-                        diamond_idler_nm=761.702)
+                        diamond_idler_nm=None)
         else:
             base.update(topology=TOPOLOGY_RB87_TELECOM, biphoton_temp_c=90.0,
                         pump_biphoton_uw=10.0, coupling_mw=1.0)
@@ -592,7 +619,9 @@ class FWMScheme(Scheme):
             "reported separately. Cell loss already in propagation is never applied twice.\n\n"
             "**Biphoton.** The Reduced model calculates a Doppler-averaged waveform "
             "and vector phase matching. Absolute widths remain approximate and the "
-            "pair-rate scale is anchored to a literature reference. The Reference "
+            "Rb/Cs pair-rate scale is anchored to a literature reference. "
+            "Generic diamond uses assumed coefficients. Enter the pump, coupling and "
+            "signal wavelengths to calculate the idler by energy conservation. The Reference "
             "model reproduces the stored calibration; agreement by construction is "
             "not an independent validation.\n\n"
             "**References**\n"
@@ -624,6 +653,14 @@ class FWMScheme(Scheme):
     def solve_param_keys(self, params):
         keys = super().solve_param_keys(params)
         if params.get("mode", MODE_SEEDED) == MODE_BIPHOTON:
+            # A mode-only query describes the union of all Biphoton controls.
+            # Resolve optional wavelengths once the source is known.
+            if "topology" not in params:
+                return keys
+            if params["topology"] != TOPOLOGY_DIAMOND:
+                return tuple(key for key in keys if not key.startswith("diamond_"))
+            if params.get("diamond_idler_nm") is None:
+                return tuple(key for key in keys if key != "diamond_idler_nm")
             return keys
         inactive = {sp.name for sp in self.param_schema()
                     if (sp.visible_if or {}).get("mode") == MODE_BIPHOTON}
@@ -1494,9 +1531,14 @@ class FWMScheme(Scheme):
             if metric["value"] == "unconverged":
                 metric["kind"] = "status"
 
+        def wavelength_text(field):
+            if topo.name == TOPOLOGY_DIAMOND:
+                return f"{field.wavelength_nm:.12g}"
+            return f"{field.wavelength_nm:.2f}"
+
         field_rows = "".join(
             f"| {f.role} | {raw['topology'].levels[f.lower].name} -> "
-            f"{raw['topology'].levels[f.upper].name} | {f.wavelength_nm:.2f} nm | "
+            f"{raw['topology'].levels[f.upper].name} | {wavelength_text(f)} nm | "
             f"{f.angle_deg:.2f}° | {_side_label(f.side_sign) if f.side_sign else '0'} |\n"
             for f in raw["fields"]
         )
@@ -1505,10 +1547,21 @@ class FWMScheme(Scheme):
             "physically phase matched. |\n"
             if raw["phase_match_weight"] < 1e-3 else ""
         )
+        idler_origin = ""
+        if topo.name == TOPOLOGY_DIAMOND:
+            derived = params.get("diamond_idler_nm") is None
+            idler = next(field for field in raw["fields"] if field.role == "idler")
+            # Export the actual, unrounded solution separately from replay controls.
+            stats.update(idler_wavelength_nm=idler.wavelength_nm,
+                         idler_wavelength_source="energy_conservation" if derived else "explicit",
+                         idler_angle_deg=idler.angle_deg)
+            source = "energy conservation" if derived else "explicit wavelength (replay)"
+            idler_origin = f"| Idler source | {source} |\n"
         topology_table = (
             f"| Quantity | Value |\n|---|---|\n"
             f"| Topology | {topo.label} |\n"
             f"| Family | {topo.family} |\n"
+            f"{idler_origin}"
             f"| Density | {raw['density']:.3e} /m^3 |\n"
             f"| Cell length | {raw['cell_length_m']*1e3:.2f} mm |\n"
             f"| Delta k z relative | {raw['delta_k_z_relative']:.3e} 1/m |\n"
@@ -1521,7 +1574,7 @@ class FWMScheme(Scheme):
             + pm_warning +
             f"| Phase-matching view | "
             f"{'1D + 2D' if phase_detail == 'Fine' else '1D'} |\n"
-            f"| Energy mismatch | {raw['energy_mismatch_hz']/1e6:.3f} MHz |\n"
+            f"| Energy mismatch | {_energy_residual(raw['energy_mismatch_hz'])} |\n"
             f"| Residual two-photon Doppler k | {raw['residual_two_photon_k']:.3e} 1/m |\n"
             f"| Velocity step{' (auto-refined)' if predictive else ''} | "
             f"{raw.get('velocity_step_used', float('nan')):.3f} m/s"
@@ -1705,7 +1758,7 @@ class FWMScheme(Scheme):
             rows.append(row(
                 "Reference validation", "generic diamond template",
                 "no paper anchor", False,
-                "configure wavelengths manually; no validated default"))
+                "assumed carrier wavelengths; no validated default"))
 
         rows.append(row(
             "Phase matching", f"{raw['phase_match_weight']:.3f}",
@@ -1713,7 +1766,7 @@ class FWMScheme(Scheme):
             "reference-geometry offset + vector sinc^2; not independent validation",
             kind="geometry"))
         rows.append(row(
-            "Energy conservation", f"{raw['energy_mismatch_hz']/1e6:.3f} MHz",
+            "Energy conservation", _energy_residual(raw["energy_mismatch_hz"]),
             "near 0 MHz", abs(raw["energy_mismatch_hz"]) < 1e6,
             "wavelength bookkeeping, not experimental validation", kind="assembly"))
 

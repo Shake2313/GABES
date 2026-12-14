@@ -961,7 +961,16 @@ streamlit run streamlit_app.py</pre>
       <b>Collection</b>에서 수집 각도를, <b>Detection</b>에서 필터 대역폭과 동시계수 창을 지정합니다.
       EOM carrier·sideband를 직접 설정하는 실험 구성은 SABES에서 다룹니다.
       Biphoton의 <b>Reduced model</b>은 파형을 계산하고 Rb/Cs 발생률 스케일은 문헌 기준입니다.
-      Generic diamond의 계수는 문헌 anchor가 없는 가정 template입니다.
+      Generic diamond의 계수는 문헌 anchor가 없는 가정 template입니다.</p>
+    <p><b>Generic diamond SFWM</b>에서 <b>Advanced → Diamond wavelengths</b>를 엽니다.
+      Pump, Coupling, Signal 파장(nm)을 입력하면 에너지 보존식
+      <b>1/λ<sub>i</sub> = 1/λ<sub>p</sub> + 1/λ<sub>c</sub> − 1/λ<sub>s</sub></b>으로
+      Idler 파장을 계산합니다. 780, 776, 795 nm를 입력하면 약 761.701966 nm입니다.
+      우변이 0 이하이면 파장을 다시 입력합니다. 이조는 별도로 반영하며 위상 정합은 수집 각도와 함께 확인합니다.</p>
+    <p>기존 파일에 네 번째 파장이 있으면 그 값을 고정해 재현합니다.
+      <b>Calculate idler from energy conservation</b>을 누르면 현재 설정에서만 고정을 해제합니다.
+      JSON의 <code>view.biphoton_readout</code>에서 실제 Idler 파장·계산 방식·각도를 확인할 수 있습니다.</p>
+    <p>
       <b>Reference model</b>은 저장된 보정을 재현합니다. 출력별 근거와 수치 범위를 JSON에
       함께 기록합니다. 속도 격자 검사는 FWHM 안정성만 확인하며 전체 파형·대역폭·검출 count의
       수렴이나 독립 실험 검증을 뜻하지 않습니다. Cauchy–Schwarz 비교는 모델에 없는 양팔

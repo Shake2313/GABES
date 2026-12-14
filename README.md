@@ -644,12 +644,19 @@ and [Jasperse equation, noise and efficiency review](https://github.com/Shake231
 - Topologies are shown as **⁸⁷Rb telecom cascade**, **¹³³Cs cascade**, and
   **Generic diamond SFWM**. Their stored API keys remain
   `cascade_rb87_telecom`, `cascade_cs_btw`, and `diamond_generic`.
-- The default Biphoton sidebar is intentionally lab-facing: temperature, pump and
-  coupling power scale, pump detuning, two-photon detuning, collection geometry,
-  filter bandwidth, and coincidence window. The coupling scale is relative to
-  the reference power. At 4× power, the coupling Rabi frequency doubles.
-  Detector calibration, manual wavelengths, source-model comparison, and
-  numerical diagnostics live under Advanced.
+- Biphoton Conditions include temperature, pump power, coupling power scale,
+  pump detuning, two-photon detuning, collection geometry, filter bandwidth,
+  and coincidence window. The coupling scale is relative to the reference
+  power. At 4× power, the coupling Rabi frequency doubles. Detector calibration,
+  Diamond wavelengths, source-model comparison, and numerics live under Advanced.
+- **Generic diamond SFWM** uses three carrier wavelengths. The idler follows
+  `1/λ_idler = 1/λ_pump + 1/λ_coupling − 1/λ_signal` with a positive right-hand side. The drive
+  detunings enter separately. Energy conservation does not guarantee vector
+  phase matching. New settings use a missing or null `diamond_idler_nm`.
+  A number in an old file or API call fixes the idler for reproducibility.
+  **Calculate idler from energy conservation** releases that override in the
+  active settings. The exported `view.biphoton_readout` includes the actual
+  `idler_wavelength_nm`, `idler_wavelength_source` and `idler_angle_deg`.
 - Biphoton readout: `g²_SI(τ)`, intrinsic source FWHM, timing-response-broadened
   detected FWHM, pair-rate estimate, singles, true and accidental coincidences,
   CAR, heralding estimates, and an assumed thermal-arm Cauchy-Schwarz comparison.

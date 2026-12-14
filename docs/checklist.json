@@ -9099,12 +9099,18 @@
     {
       "id": "biphoton-diamond-derived-idler-decision",
       "area": "FWM / Biphoton",
-      "status": "pending",
+      "status": "done",
       "priority": "P2",
-      "origin": "⟦AI⟧ D28 검토 제안, 2026-12-14. 미채택.",
-      "title": "⟦AI⟧ Diamond에서 세 파장으로 idler를 계산할지 결정",
-      "problem": "⟦AI⟧ 현행 761.702 nm는 주파수 불일치 +17.569 MHz. 세 입력으로 계산한 761.70196599867 nm는 불일치 절댓값 1 Hz 미만. tests/test_condition_mixing.py에서 두 경로를 고정했다.",
-      "activation_trigger": "⟦AI⟧ 새 기본값에 주파수 보존을 강제할지와 명시한 네 번째 파장의 재현 방식을 사용자가 결정한 뒤 별도 수치 변경으로 처리한다."
+      "origin": "⟦AI⟧ D28 검토 제안. 2026-12-14 사용자 채택 D29.",
+      "title": "Diamond 세 파장에서 idler 계산, 기존 명시값 재현",
+      "user_request_2026_12_14": "다이아몬드 파장은 에너지 보존에 기반한 파장 축소 방식이 더 물리적으로 맞을 것 같은데, 왜 차이가 나는지 검침하고, 권장안을 말해주세요. 그리고 그 권장안대로 적용하겠습니다.",
+      "user_decision_2026_12_14": {
+        "scope": "새 설정만 세 파장으로 계산하고 기존 네 파장 파일은 원값으로 재현",
+        "selection": "권장안대로 구현·검증 후 별도 로컬 커밋"
+      },
+      "diagnosis": "⟦AI⟧ 5c143cd부터 보존식과 명시 입력이 공존했고 2d5244c의 프리셋도 761.702 nm를 지정했다. 780/776/795 nm를 사용한 761.70196599867 nm와 차이는 0.0340 pm이며 반올림과 일치한다. 기존 +17.568975 MHz에서 계산 잔차 −0.0625 Hz로 줄었다. 신호 796 nm에서는 고정 idler +473.758 GHz, 자동 760.7862358202 nm에서 잔차 +0.0625 Hz.",
+      "implementation": "⟦AI⟧ 새 diamond_idler_nm은 null 또는 생략하며 계산 키에서 제외한다. 명시한 네 번째 파장은 기존 값으로 복원하고, 요청할 때에만 현재 설정을 세 입력으로 전환한다. 비양수 주파수를 거부하고 재입력을 허용한다. 구동 이조와 위상 정합은 별개다. JSON에 실제 idler의 파장·출처·각도를 기록한다.",
+      "verification": "⟦AI⟧ tests/test_diamond_wavelengths.py, tests/test_fwm_generic.py, tests/test_condition_mixing.py. 360404c 대비 Reduced와 Reference 각각 Rb, Cs 두 채널, 명시값 두 건, 기존 세 입력 경로를 대조. 보호 기준선에 Diamond는 포함되지 않는다."
     },
     {
       "id": "ui-retirement-coverage-ne-psr",

@@ -46,6 +46,10 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 
+class SchemeInputError(ValueError):
+    """An invalid combination of inputs that can be corrected in the editor."""
+
+
 @dataclass(frozen=True)
 class ParamSpec:
     """One UI control. Numeric slider unless another control is requested."""
