@@ -474,7 +474,7 @@ def _weak_response_replay_mask(response):
     return _DIRECT_PARITY_RTOL*smallest_cross < resolution
 
 
-def _optical_response(prepared, frequencies, return_velocity_chi):
+def _optical_response(prepared, frequencies, return_velocity_chi, *, short_sweeps=False):
     blocks = _direct_blocks(prepared, True)
     if len(blocks) != 1:
         return None
@@ -490,13 +490,14 @@ def _optical_response(prepared, frequencies, return_velocity_chi):
         output, raw, residual = optical.evaluate(
             recipe, retained, eliminated, prepared.delta_eff_axis_rad_s,
             prepared.frequency_doppler_scale, prepared.velocity_weights, frequencies,
-            return_velocity_chi)
+            return_velocity_chi, short_sweeps=short_sweeps)
     return output, raw, residual, (len(recipe.retained), len(recipe.optical))
 
 
 def evaluate_prepared(prepared, delta_axis_rad_s, *, branch=-1,
                       analysis_frequency_axis_rad_s=(0.,), chunk_size=64,
-                      return_velocity_chi=False, method="direct", use_mirror_symmetry=True):
+                      return_velocity_chi=False, method="direct", use_mirror_symmetry=True,
+                      short_sweeps=False):
     """Resolve the Nambu response. Disable mirroring for the two-sector direct reference."""
     delta = np.atleast_1d(np.asarray(delta_axis_rad_s, float))
     analysis = np.atleast_1d(np.asarray(analysis_frequency_axis_rad_s, float))
@@ -513,7 +514,8 @@ def evaluate_prepared(prepared, delta_axis_rad_s, *, branch=-1,
     velocity_chi = (np.zeros((len(analysis), len(delta), nv, 2, 2), complex)
                     if return_velocity_chi else None)
     maximum_residual = 0.
-    eliminated = _optical_response(prepared, frequencies, return_velocity_chi) if method == OPTICAL_ELIMINATION else None
+    eliminated = (_optical_response(prepared, frequencies, return_velocity_chi, short_sweeps=short_sweeps)
+                  if method == OPTICAL_ELIMINATION else None)
     use_direct = method == "direct" or (method == OPTICAL_ELIMINATION and eliminated is None)
     direct_blocks = _direct_blocks(prepared, use_mirror_symmetry) if use_direct else ()
     with core.blas_single_thread():

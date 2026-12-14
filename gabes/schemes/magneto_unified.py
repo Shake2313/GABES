@@ -309,6 +309,10 @@ class UnifiedMagnetoScheme(Scheme):
         return magneto_comparison(self, params, resolve_raw=resolve_raw,
                                   current_raw=current_raw, current_view=current_view)
 
+    def preview_profile(self, params):
+        from ..preview import Profile, transmission
+        return Profile(transmission("magneto_readout", label=params["scan_axis"]))
+
     def solve_param_keys(self, params):
         keys = super().solve_param_keys(params)
         if _uses_single_region_transit(params):

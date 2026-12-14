@@ -885,6 +885,17 @@ class SASScheme(Scheme):
             migrated[OD_TRANSIT_KEY] = FIELD_HISTORY_TRANSIT
         return migrated
 
+    def preview_profile(self, params):
+        from ..preview import Profile, transmission
+        try:
+            model = _od_model_setting(params)[1]
+        except ODModelSettingError:
+            return None
+        if (model == FIELD_HISTORY_REFERENCE or model in BALLISTIC_FIDELITIES
+                or params.get("cell_propagation") == sas_axial.SEGMENTED):
+            return None
+        return Profile(transmission("optical_readout"), numpy_only=True)
+
     def solve_param_keys(self, params):
         keys = super().solve_param_keys(params)
         if ("cs_self_broadening_reference" not in params

@@ -102,6 +102,7 @@ def workspace_selection(dataset, entry, context, params=None):
         return None
     saved = entry if isinstance(entry, dict) and entry.get("context") == context else {}
     rows = dataset["series"]
+    display = dataset.get("display", {})
     picked = index_series(rows).get(saved.get("series_id"))
     # Legacy rounded IDs could refer to another condition in the same grid.
     if saved.get("condition") and (picked is None or picked.get("parameter") != saved["condition"]):
@@ -109,10 +110,18 @@ def workspace_selection(dataset, entry, context, params=None):
     key = dataset.get("varied", {}).get("key")
     if picked is None and params is not None and key in params:
         picked = next((row for row in rows if row_value(row) == params[key]), None)
+    if picked is None and display.get("inspection_only"):
+        picked = min(rows, key=lambda row: abs(row_value(row) - display["y"]))
     picked = picked or rows[0]
     native = [float(x) for x in picked["x"] if isinstance(x, (int, float)) and math.isfinite(x)
               and selection["window"][0] <= x <= selection["window"][1]]
-    if native:
+    if native and display.get("inspection_only"):
+        # This cursor invokes a separate precision solve, including between grid points.
+        x = saved.get("x", display["x"])
+        if not isinstance(x, (float, int)) or isinstance(x, bool) or not math.isfinite(x):
+            x = display["x"]
+        selection["x"] = min(max(float(x), native[0]), native[-1])
+    elif native:
         selection["x"] = min(native, key=lambda x: (abs(x-selection["x"]), x))
     panel = next((p for p in dataset["panels"] if p["key"] == saved.get("panel_key")), dataset["panels"][0])
     result = dict(selection, series_id=picked["id"], condition=picked.get("parameter"),
@@ -163,6 +172,8 @@ def _render_plot(dataset, context, *, scheme=None, params=None):
     identity = json.dumps([dataset["scheme"], dataset.get("mode"), dataset["axis"], dataset.get("varied", {}).get("key")], sort_keys=True)
     if not isinstance(incoming, dict) or incoming.get("context") != context:
         prior = st.session_state.get(saved_key, {})
+        if dataset.get("display", {}).get("inspection_only") and prior.get("context") != context:
+            prior = {}
         incoming = dict(prior, context=context) if prior.get("axis_key") == identity else None
         if incoming is not None and params is not None:
             key_name = dataset.get("varied", {}).get("key")
@@ -197,6 +208,38 @@ def _render_plot(dataset, context, *, scheme=None, params=None):
         if "bad argument type for built-in operation" not in str(error):
             raise
     return selection
+
+
+@st.fragment
+def render_inspection_map(obj, data, params, identity):
+    """Keep the heavy grid on screen while solving one selected coordinate."""
+    import numpy as np
+    from gabes.core import blas_single_thread
+    from gabes_ui.format import display_number
+
+    dataset = obj.render(data, params)
+    context = digest([obj.key, identity, dataset["display"]])
+    selected = _render_plot(dataset, context)
+    if selected is None:
+        return
+    x = selected["x"]
+    y = selected["condition"]["value"]
+    try:
+        with blas_single_thread():
+            point = obj.inspect_point(params, x, y)
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+        st.warning(f"Selected point unavailable. {error}")
+        return
+
+    def field(spec, value):
+        unit = spec.get("unit", "")
+        suffix = f" {unit}" if unit and unit != "1" and np.isfinite(value) else ""
+        return f'{spec["label"]} {display_number(value)}{suffix}'
+
+    location = [field(dataset["axis"], x), field(dataset["varied"], y)]
+    values = [field(dict(label=p["y_label"], unit=p["unit"]), point[p["key"]])
+              for p in dataset["panels"]]
+    st.markdown("**Direct solve** · " + " · ".join(location + values))
 
 
 def _workspace(dataset, scheme, params, readout_version, *, resolve_raw=None, raw=None, view=None):

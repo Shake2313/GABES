@@ -643,6 +643,10 @@ class LambdaScheme(Scheme):
         rate = transit.gaussian_transit_rate_s(diameter_mm * 5e-4, medium["T"], medium["mass"])
         return rate / KHZ
 
+    def preview_profile(self, params):
+        from ..preview import Profile, transmission
+        return Profile(transmission("lambda_readout", "x_mhz", "MHz"), numpy_only=True)
+
     def compute(self, params):
         medium = _medium_from_params(params)
         gamma = medium["gamma"]

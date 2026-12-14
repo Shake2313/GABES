@@ -119,6 +119,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   const d=data.dataset, grid=data.grid, prior=spectralSessions.get(key);
   if(prior?.root===root && prior.context===data.context && prior.revision===data.revision) return;
   prior?.cleanup();
+  const inspectOnly=Boolean(d.display?.inspection_only);
   const selection={...(prior?.context===data.context ? prior.selection : data.selection)};
   selection.window=[...selection.window];
   if(!d.series.some(row=>row.id===selection.series_id))selection.series_id=data.selection.series_id || d.series[0].id;
@@ -179,7 +180,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     if(!panels.some(panel=>panel.key===selection.panel_key))selection.panel_key=profile()?.default_panel || panels[0].key;
   }
   for(const row of d.series){const option=element('option',row.label);option.value=row.id;conditionChoice.append(option);}
-  panelChoice.onchange=()=>{selection.panel_key=panelChoice.value;refresh();publish();};
+  panelChoice.onchange=()=>{selection.panel_key=panelChoice.value;refresh();if(!inspectOnly)publish();};
   conditionChoice.onchange=()=>{selectCondition(conditionChoice.value,selection.x);refresh();publish();};
   for(const button of q('.sc-display-switch').querySelectorAll('button'))button.onclick=()=>{selection.display_mode=button.dataset.view;refresh();publish();};
   q('.sc-all-values input').onchange=()=>refresh();
@@ -190,6 +191,14 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   const from=q('.sc-range label:first-child input'),to=q('.sc-range label:nth-child(2) input');
   from.setAttribute('aria-label','From ('+d.axis.unit+')');to.setAttribute('aria-label','To ('+d.axis.unit+')');
   const freq=q('.mc-cursor input');
+  if(inspectOnly){
+    // The scheme supplies exact point readouts separately. Keep approximate
+    // samples on the map, outside reader tables and comparison downloads.
+    for(const selector of ['.sc-heading','.sc-legend','.sc-display-switch','.mc-range','.mc-reader'])q(selector).hidden=true;
+    q('.sc-explore-controls').append(q('.mc-cursor'));
+    q('.mc-layout').style.display='block';
+    selection.display_mode='map';
+  }
   const firstCurves=plottedCurves(d,d.panels[0]);
   q('.sc-separate').hidden=!d.panels.some(panel=>panel.stackable);
   q('.sc-separate input').checked=separate;
@@ -251,6 +260,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   }
   function choose(frequency) {
     const [a,b]=selection.window;
+    if(inspectOnly){selection.x=Math.min(b,Math.max(a,frequency));return;}
     const native=conditionNavigationGrid(d,selection.series_id,grid);
     let i=nearestSample(native,Math.min(b,Math.max(a,frequency)));
     if(native[i]<a && i+1<native.length)i++;
@@ -262,6 +272,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     const row=d.series.find(row=>row.id===id);
     if(!row)return;
     selection.series_id=id;
+    if(inspectOnly){choose(frequency);return;}
     const sample=curveSample({x:row.x,y:row.observables[d.panels[0].curves.find(c=>c.series_id===id)?.observable] || []},grid,frequency);
     choose(sample.x==null?frequency:sample.x);
   }
@@ -342,7 +353,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     const host=q('.sc-map');host.replaceChildren();host.hidden=selection.display_mode!=='map';
     const panel=d.panels.find(panel=>panel.key===selection.panel_key);
     if(!host.hidden)spectrumMap(host,{dataset:d,panel,window:selection.window,selection,onKeyboardSelect:(id,x)=>{entry.restoreFocus=true;selectCondition(id,x);refresh();publish();}});
-    drawCuts();drawSummary();
+    if(!inspectOnly){drawCuts();drawSummary();}
     if(entry.restoreFocus)host.querySelector('svg')?.focus({preventScroll:true});
   }
   function refresh(preview=false) {
@@ -363,6 +374,10 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     for(const button of q('.sc-display-switch').querySelectorAll('button')){button.setAttribute('aria-pressed',String(button.dataset.view===selection.display_mode));if(button.dataset.view==='map')button.disabled=d.series.length<2;}
     freq.value=cleanInputNumber(selection.x);freq.min=domain[0];freq.max=domain[1];
     from.value=cleanInputNumber(selection.window[0]);to.value=cleanInputNumber(selection.window[1]);
+    if(inspectOnly){
+      if(preview)q('.sc-map svg')?._navigation.mark(selection);else draw();
+      return;
+    }
     const body=q('.sc-samples tbody');body.replaceChildren();
     const reasons=new Set();
     const rawRows=[];
@@ -420,7 +435,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   q('.sc-prev').onclick=()=>stepSample(-1);
   q('.sc-next').onclick=()=>stepSample(1);
   q('.sc-full').onclick=()=>{apply({window:domain,cursor:selection.x});refresh();publish();};
-  q('.mc-export').onclick=()=>{
+  if(!inspectOnly)q('.mc-export').onclick=()=>{
     const blob=new Blob([JSON.stringify({...d,selection:{...selection,window:[...selection.window]}},null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=d.scheme+'-comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };

@@ -5,7 +5,7 @@ from functools import lru_cache
 import numpy as np
 
 from .. import species, transit
-from ..psr import compute_psr_response
+from ..psr import at_cell_length, compute_psr_response
 from ..psr_conventions import jones_from_angles, measurement_conventions
 from ..psr_full_obe import solve_psr_pump
 from ..psr_noise import psr_gaussian_readout
@@ -22,7 +22,7 @@ SCAN_LIMIT_MHZ = 1500.0
 # Zhang et al., Phys. Rev. A 96, 013835 (2017), Sec. II: 100 um 1/e^2 diameter.
 PUMP_WAIST_MM = 0.05
 _ATOMIC_INPUTS = (
-    "isotope", "line", "intensity_mw_cm2", "temp_c", "cell_length_m",
+    "isotope", "line", "intensity_mw_cm2", "temp_c",
     "ground_relaxation_hz", "doppler", "velocity_order", "ellipticity_step_deg", "density_m3",
 )
 
@@ -54,7 +54,8 @@ def _selected_response(raw, selected, indices):
     # The raw scan owns the atomic state. Readout controls, including stale
     # caller copies of atomic parameters, must not change that state.
     inputs = tuple((key, raw["conditions"][key]) for key in _ATOMIC_INPUTS)
-    return (deepcopy(_cached_selected_response(selected, inputs)), 0,
+    point = deepcopy(_cached_selected_response(selected, inputs))
+    return (at_cell_length(point, raw["conditions"]["cell_length_m"]), 0,
             "direct atomic solve at selected detuning; cached independently of detection")
 
 
@@ -67,7 +68,7 @@ class PSRScheme(Scheme):
     supports_headless_observables = True
     model_comparison_parameter = "calculation"
     workspace_inputs = ("intensity_mw_cm2", "obe_intensity_mw_cm2")
-    cache_version = "psr-longitudinal-langevin-rf-v2-gaussian-transit"
+    cache_version = "psr-v3-conditional-cell-length"
 
     def atom_conditions(self, params):
         fixed = ({} if params.get("calculation", CONDITIONAL) == CONDITIONAL else
@@ -254,10 +255,45 @@ include the atomic noise needed for a microscopic prediction.
 
     def model_comparison(self, params, *, resolve_raw, current_raw=None, current_view=None):
         from .polarization_comparison import psr_comparison
+        if params.get("calculation", CONDITIONAL) == CONDITIONAL:
+            raw = current_raw if current_raw is not None else resolve_raw(params)
+            current_raw = self.materialize_raw(raw, params)
         return psr_comparison(self, params, resolve_raw=resolve_raw,
                               current_raw=current_raw, current_view=current_view)
 
+    def preview_profile(self, params):
+        from ..preview import Profile, psr_curves
+        if params.get("calculation", CONDITIONAL) != CONDITIONAL:
+            return None
+        if params.get("view") == PHASE_VIEW:
+            return Profile(psr_curves, solve=self._phase_response, extra_keys=("detuning_mhz",))
+        return Profile(psr_curves)
+
+    def _phase_response(self, inputs):
+        """A phase scan holds optical detuning fixed. Solve only this atom."""
+        detuning = float(inputs["detuning_mhz"])
+        if not -SCAN_LIMIT_MHZ <= detuning <= SCAN_LIMIT_MHZ:
+            raise ValueError("Selected detuning is outside the optical scan.")
+        return self._response(inputs, detunings=[detuning])
+
+    def solve_param_keys(self, params):
+        keys = super().solve_param_keys(params)
+        if params.get("calculation", CONDITIONAL) == CONDITIONAL:
+            # Local slopes do not depend on cell length. RF propagation still does.
+            active = self._active_atomic_params(dict(self.defaults(), **params))
+            return tuple(k for k in keys if k in params and k in active and k != "cell_mm")
+        return tuple(k for k in keys if k in params)
+
+    def materialize_raw(self, raw, params):
+        # A settings-only export has no solved local response.
+        if not raw or "g_per_m" not in raw or "cell_mm" not in params:
+            return raw
+        return at_cell_length(raw, params["cell_mm"] * 1e-3)
+
     def compute(self, params):
+        return self._response(params)
+
+    def _response(self, params, *, detunings=None):
         p = dict(self.defaults(), **params)
         rate = p.get("relaxation_hz")
         if rate is None:
@@ -269,11 +305,12 @@ include the atomic noise needed for a microscopic prediction.
         else:
             model = "Historical explicit reset"
         p["relaxation_hz"] = float(rate)
-        result = self._compute_at_transit_rate(p)
+        result = (self._compute_at_transit_rate(p) if detunings is None
+                  else self._compute_at_transit_rate(p, detunings=detunings))
         result["transit"] = dict(model=model, rate_s_inverse=float(rate))
         return result
 
-    def _compute_at_transit_rate(self, p):
+    def _compute_at_transit_rate(self, p, *, detunings=None):
         if p["calculation"] in psr_rf.RF_MODELS:
             result = psr_rf.compute_rf(p)
             result["active_params"] = self._active_atomic_params(p)
@@ -306,13 +343,14 @@ include the atomic noise needed for a microscopic prediction.
         if isinstance(doppler, str):
             doppler = not doppler.lower().startswith("off")
         return compute_psr_response(
-            np.linspace(-SCAN_LIMIT_MHZ, SCAN_LIMIT_MHZ, count),
+            np.linspace(-SCAN_LIMIT_MHZ, SCAN_LIMIT_MHZ, count) if detunings is None else detunings,
             isotope=p["isotope"], line=p["line"], intensity_mw_cm2=p["intensity_mw_cm2"],
             temp_c=p["temp_c"], cell_length_m=p["cell_mm"]*1e-3,
             ground_relaxation_hz=p["relaxation_hz"], doppler=bool(doppler),
             velocity_order=order, ellipticity_step_deg=p["finite_difference_deg"])
 
     def observables(self, raw, params, include_figures=True):
+        raw = self.materialize_raw(raw, params)
         view = self._observables_at_transit_rate(raw, params, include_figures)
         if "transit" in raw:
             applied = raw["transit"]

@@ -262,6 +262,16 @@ class AffineScan:
 
     def stationary(self, scan):
         """χ̄(scan) of the v = 0 class."""
+        if kernels.numpy_only_active():
+            # Reuse the compiled path's L(s, 0) = base + s*A. The shared
+            # batched solver subtracts its shift and enforces the trace.
+            e, g = self.coherence
+            out = np.empty(scan.size, dtype=complex)
+            for first in range(0, scan.size, _NUMPY_CLASS_BATCH):
+                sl = slice(first, first + _NUMPY_CLASS_BATCH)
+                rho = core.steady_state_batched(self.base, scan[sl], -self.A, self.atom.n_levels)
+                out[sl] = rho[:, e, g] / self.probe_omega
+            return out
         if kernels.available() or self.scan_shift is None:
             return self._class_sum(scan, np.zeros(1), np.ones(1))
         e, g = self.coherence

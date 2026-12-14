@@ -70,7 +70,7 @@ def _line_strength_residual(raw):
         context.get("line_strength", fwm.SEEDED_REFERENCE_RESIDUAL), context, raw)
 
 
-def context_from_params(params):
+def context_from_params(params, *, legacy_hz_first=False):
     """Offline physical/geometry context without solving the native atom."""
     from .schemes import fwm
     from .schemes.fwm.common import seeded_transit
@@ -80,7 +80,8 @@ def context_from_params(params):
     residual = _factorized_residual(settings["line_strength"], settings, {})
     T = float(settings["temp_c"]) + 273.15
     w_pump = float(settings["pump_waist_um"]) * 1e-6
-    transit_rate, transit_model = seeded_transit(T, w_pump, settings.get("transit_rate_khz"))
+    transit_rate, transit_model = seeded_transit(
+        T, w_pump, settings.get("transit_rate_khz"), legacy_hz_first=legacy_hz_first)
     return dict(D_GHz=float(settings["opd"]), temperature_K=T,
         input_pump_power_W=float(settings["pump_mw"])*1e-3,
         input_seed_power_W=float(settings["probe_uw"])*1e-6,
@@ -106,10 +107,10 @@ def _prepared(encoded_inputs, mirror_pump):
 
 
 @lru_cache(maxsize=8)
-def _atomic_response(encoded_inputs, delta_tuple, branch, method):
+def _atomic_response(encoded_inputs, delta_tuple, branch, method, *, short_sweeps=False):
     prepared = _prepared(encoded_inputs, method == DEFAULT_RESPONSE_METHOD)
     response = atom.evaluate_prepared(prepared, np.asarray(delta_tuple)*2*np.pi*1e6,
-                                      branch=branch, method=method)
+                                      branch=branch, method=method, short_sweeps=short_sweeps)
     return (response.positive_frequency_chi_matrix[0], response.mean_pump_state,
             response.diagnostics, response.provenance)
 
@@ -160,14 +161,25 @@ def build_response(raw, delta_mhz, *, velocity_step=2., velocity_cutoff=6., meth
     Accepts native raw or context_from_params(). No native atom is solved here.
     Returned chi is in seconds, positive-frequency [[ss,sc],[cs,cc]].
     """
-    from .schemes import fwm
     delta = np.atleast_1d(np.asarray(delta_mhz, float))
     if delta.ndim != 1 or not delta.size or not np.isfinite(delta).all():
         raise ValueError("finite nonempty one-dimensional detunings required")
     inputs = atomic_inputs(raw, velocity_step, velocity_cutoff)
     encoded = json.dumps(inputs, sort_keys=True, allow_nan=False)
     branch = int(raw.get("branch", -1))
-    chi, state, diagnostics, provenance = _atomic_response(encoded, tuple(delta), branch, method)
+    atomic = _atomic_response(encoded, tuple(delta), branch, method)
+    return propagate_response(raw, delta, inputs, atomic, method=method)
+
+
+def propagate_response(raw, delta, inputs, atomic, *, method=DEFAULT_RESPONSE_METHOD):
+    """Propagate positive-frequency chi with its own pump state and diagnostics.
+
+    Exact scans, visual previews and maps share the entire propagation path.
+    Only the evaluation of (chi, mean pump state) varies between them.
+    """
+    from .schemes import fwm
+    chi, state, diagnostics, provenance = atomic
+    branch = int(raw.get("branch", -1))
     residual = _line_strength_residual(raw)
     center = raw["raman_center_minus_GHz"] if branch == -1 else raw["raman_center_plus_GHz"]
     axis = float(center)+delta*1e-3

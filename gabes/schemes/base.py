@@ -93,9 +93,13 @@ class ExtraView:
     key: str
     description: str
     compute: Callable[[dict], dict]      # heavy -> picklable dict (UI caches it)
-    render: Callable[..., Any]          # render(data[, params]) -> matplotlib Figure
+    render: Callable[..., Any]          # render(data[, params]) -> Figure or inspection dataset
     param_keys: tuple[str, ...] = ()     # non-recompute inputs used by this view
     render_with_params: bool = False    # render(data, params) for cheap readout knobs
+    # A scan over a fixed range can be independent of the main plot's cursor.
+    compute_keys: tuple[str, ...] | None = None  # replaces the main scheme's recompute keys
+    # Inspection datasets are approximate, with a separate exact point evaluator.
+    inspect_point: Callable[[dict, float, float], dict] | None = None  # (params, x, y)
 
 
 class Scheme(ABC):
@@ -169,6 +173,19 @@ class Scheme(ABC):
     def observables(self, raw: dict, params: dict,
                     include_figures: bool = True) -> dict:
         ...
+
+    def materialize_raw(self, raw, params):
+        """Attach the current display-only parameters to a reusable solution."""
+        return raw
+
+    def preview_profile(self, params):
+        """Optional display-only solver and supported inputs for this configuration."""
+        return None
+
+    def preview(self, params, **options):
+        """Return a tagged spectrum. Precision callers keep using compute()."""
+        from ..preview import compute_preview
+        return compute_preview(self, params, **options)
 
     def headless_observables(self, raw: dict, params: dict) -> dict:
         """Metric/table readout without figures when a scheme implements it.

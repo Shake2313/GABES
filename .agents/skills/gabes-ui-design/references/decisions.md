@@ -39,3 +39,4 @@ P0-P3 on 2026-09-23 but recorded no separate decision on them.
 | D24 | 2026-12-08 | User | The PSR propagated RF velocity distribution defaults to Maxwell thermal. User: "PSR 스킴이 기본적으로 단일 속도군 모델을 씁니다. thermal을 쓰면 수 분 정도 걸리기 때문인데, 이미 다른 스킴에서 쓴 극점-잔류 속도 평균 방법을 PSR에 이식해서 thermal을 빠르게 만든 뒤 기본값으로 바꿔주세요." |
 | D25 | 2026-12-08 | User | Remove the FWM solver tier control and use Fast by default. User: "확인하고, 만약 사실이라면 프론트엔드에서 해당 속도 티어 선택지를 아예 빼고 Fast를 디폴트로 해주세요." |
 | D26 | 2026-12-09 | User (Claude handoff) | Retire fixed transit from the OD/SAS screen. Move saved controls to the current model with a notice and keep recorded comparison replay. |
+| D27 | 2026-12-14 | User | Opt-in graph preview, independent of solver resolution. Trigger precision explicitly for final readouts and export. Leave browser physics off. User requested the recommended plan · “그럼 권장 기본 방침대로 0단계부터 V단계까지 전부 진행해주세요.” |

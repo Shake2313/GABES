@@ -21,7 +21,7 @@ from collections import OrderedDict
 import numpy as np
 from scipy.signal import find_peaks, peak_prominences
 
-from .. import affine_doppler, atoms, beam, constants, core, detection, observables, species
+from .. import affine_doppler, atoms, beam, constants, core, detection, kernels, observables, species
 from .. import rydberg_electrometry as electrometry
 from .. import rydberg_experiment as rydberg_experiment
 from .. import rydberg_opacity as opacity
@@ -704,6 +704,10 @@ class RydbergEITScheme(Scheme):
         return np.frombuffer(array.tobytes(), dtype=array.dtype).reshape(array.shape)
 
     def _cached_sweep_value(self, cache_name, capacity, key, build):
+        # NumPy preview and precision can round differently. Only the caller's
+        # preview cache may retain the former, even for identical optical inputs.
+        if kernels.numpy_only_active():
+            return build()
         with self._sweep_cache_lock:
             cache = getattr(self, cache_name, None)
             if cache is None:
@@ -729,6 +733,11 @@ class RydbergEITScheme(Scheme):
                 fields["probe_rabi_mhz"], fields["coupling_rabi_mhz"],
                 fields["lo_rabi_mhz"], ground_dephasing, rf_dephasing, vapor,
                 self._array_key(scan))
+
+    def preview_profile(self, params):
+        from ..preview import Profile, transmission
+        return Profile(transmission("rydberg_spectrum", unit="MHz", label=self._scan_label(params)),
+                       numpy_only=True)
 
     def compute(self, params):
         line = _probe_line()

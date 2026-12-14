@@ -565,6 +565,19 @@ class FWMScheme(Scheme):
             "(cascade-type warm-atom biphoton waveform)."
         )
 
+    def preview_profile(self, params):
+        from ...preview import fwm_profile
+
+        return fwm_profile(params)
+
+    def solve_param_keys(self, params):
+        keys = super().solve_param_keys(params)
+        if params.get("mode", MODE_SEEDED) == MODE_BIPHOTON:
+            return keys
+        inactive = {sp.name for sp in self.param_schema()
+                    if (sp.visible_if or {}).get("mode") == MODE_BIPHOTON}
+        return tuple(key for key in keys if key not in inactive)
+
     def compute(self, params):
         fwm_gain_closure.reject_retired_replay(
             params.get("gain_closure_enabled", False),
@@ -1728,7 +1741,16 @@ class FWMScheme(Scheme):
             compute=compute, render=render,
         )
 
+    def extra_view_unavailable(self, key, params):
+        from .detuning_map import MAP_KEY, unavailable_reason
+
+        if key == MAP_KEY:
+            return unavailable_reason(params)
+        return None
+
     def extra_views(self):
+        from .detuning_map import detuning_map_view
+
         def _compute_full(params):
             fidelity = normalize_fidelity(params.get("resolution", FIDELITY_FAST))
             fidelity_settings = FWM_FIDELITY[fidelity]
@@ -1881,7 +1903,7 @@ class FWMScheme(Scheme):
             description="Runs both Raman branches using the selected geometry.",
             compute=_compute_full, render=_render_full,
             render_with_params=True,
-        ), self._finite_seed_angular_view()]
+        ), self._finite_seed_angular_view(), detuning_map_view()]
 
     def internal_measured_gain_comparison(self):
         """Historical bounded interpolation diagnostic, excluded from the UI.

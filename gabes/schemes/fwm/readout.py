@@ -342,7 +342,11 @@ def _seeded_readout_rows(result, rows, source_size):
 
 
 def _zeeman_reference_gains(raw, delta_mhz):
-    resolved = fwm_zeeman_gain.build_response(raw, delta_mhz)
+    return zeeman_reference_gains(raw, fwm_zeeman_gain.build_response(raw, delta_mhz))
+
+
+def zeeman_reference_gains(raw, resolved):
+    """Apply the same energy and stability masks to curves, maps and points."""
     gs, gc = resolved["G_s"], resolved["G_c"]
     seed = raw["input_seed_power_W"]
     budget = 1.0 + raw["input_pump_power_W"] / seed if seed > 0.0 else 0.0

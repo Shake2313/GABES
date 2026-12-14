@@ -114,7 +114,8 @@ def initial_scan_nodes(n_points, start_stride, x=None):
     return nodes
 
 
-def refine_scan_nodes(n_points, solve, disagrees, *, start_stride=32, max_rounds=16, x=None):
+def refine_scan_nodes(n_points, solve, disagrees, *, start_stride=32, max_rounds=16, x=None,
+                      return_pending=False):
     """Bisection refinement of display indices ``0..n_points-1``.
 
     ``solve(rows)`` computes and stores exact values for new display rows.
@@ -122,7 +123,8 @@ def refine_scan_nodes(n_points, solve, disagrees, *, start_stride=32, max_rounds
     prediction built from ``nodes`` misses the exact value at ``candidates``.
     ``x`` (optional display coordinates) sets the starting nodes through
     :func:`initial_scan_nodes`.  Returns ``(sorted node indices, rounds)``;
-    both scan ends are always nodes.
+    both scan ends are always nodes. With ``return_pending=True``, a third
+    result lists intervals still awaiting a midpoint check at the round cap.
     """
     n_points = int(n_points)
     if n_points < 2:
@@ -142,4 +144,6 @@ def refine_scan_nodes(n_points, solve, disagrees, *, start_stride=32, max_rounds
                 nxt += [iv for iv in ((a, m), (m, b)) if iv[1] - iv[0] > 1]
         active = nxt
         rounds += 1
+    if return_pending:
+        return np.asarray(nodes), rounds, tuple(active)
     return np.asarray(nodes), rounds

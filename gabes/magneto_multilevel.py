@@ -482,7 +482,9 @@ def multilevel_response(detunings_mhz, *, isotope="Rb85", line="D1", ground_f=No
     # enter this trace or its maximum over normalized ground states.
     excitation_scale = 1.0 + 2.0 * elastic_hwhm / atom.gamma
     with core.blas_single_thread():
+        from .preview import checkpoint
         for di, detuning in enumerate(delta):
+            checkpoint()
             laser = centroid + detuning - optical_shift_mhz
             shifts, weights, sigma = velocity_quadrature(
                 atom, laser, temp_k, order=velocity_points, doppler=doppler,
@@ -495,6 +497,7 @@ def multilevel_response(detunings_mhz, *, isotope="Rb85", line="D1", ground_f=No
             virtual_bound = excitation_scale * max(float(np.max(np.linalg.eigvalsh(
                 np.einsum("vei,vej->vij", Y.conj(), Y)))) for Y in eliminated)
             for bi, field in enumerate(fields):
+                checkpoint()
                 ground = _ground_generator(atom, field, ground_relaxation_hz,
                     pure_dephasing_hz, b_x_ut, b_y_ut)
                 light = optical + ground

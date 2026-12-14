@@ -34,6 +34,7 @@ from gabes_ui.defaults import render_defaults
 from gabes_ui.dropdowns import render_dropdown_policy
 from gabes_ui.guide import guide_button
 from gabes_ui.parameters import solve_items
+from gabes_ui.preview import cancel_preview, precision_request, render_preview
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import (PLOT_LOCK, render_more, render_on_demand,
                                render_plot_section)
@@ -124,7 +125,7 @@ def _cached_model_comparison(scheme_name, param_items, cache_version, readout_ve
 
     def resolve_raw(condition):
         items = solve_items(active_scheme, condition)
-        return _cached_compute(scheme_name, items, cache_version)
+        return active_scheme.materialize_raw(_cached_compute(scheme_name, items, cache_version), condition)
 
     return active_scheme.model_comparison(dict(param_items), resolve_raw=resolve_raw,
                                           current_raw=_current_raw, current_view=_current_view)
@@ -152,6 +153,7 @@ def _open_sabes():
 
 
 if st.query_params.get("app") == SABES_QUERY_VALUE:
+    cancel_preview()
     plotcard.cancel_od_fit()
     if "sas_od_field_history_job" in st.session_state:
         from gabes_ui.od_field_job import cancel_field_job
@@ -269,6 +271,10 @@ with topbar:
                        "primary settings (waveplate angles, generator frequency, "
                        "lens choices).")
 with about:
+    preview_enabled = st.toggle(
+        "Preview while editing", key="gabes_visual_preview",
+        value=st.query_params.get("preview") == "1",
+        help="Show one graph first. Choose Run precision for values, comparison and export.")
     st.caption(f"Cluster {scheme.cluster}")
     st.markdown(scheme.caption)
     info = scheme.info()
@@ -336,6 +342,10 @@ def render_spectra():
     cache_version = scheme.cache_version
     from gabes_ui.spectral_sweep import cancel_inactive_sweeps, reusable_solution
     cancel_inactive_sweeps(st.session_state, scheme.name)
+    if render_preview(scheme, params, READOUT_CACHE_VERSION, enabled=preview_enabled,
+                      available=not measurement_open,
+                      extra_controls=(lambda: render_power_inputs(scheme, visible_specs)) if comparing else None):
+        return
     retained = reusable_solution(st.session_state.get("spectral-workspace-"+scheme.name),
                                  scheme, params, READOUT_CACHE_VERSION) if comparing else None
     from gabes.vapor_cell import CellTemperatureError
@@ -359,8 +369,9 @@ def render_spectra():
             if raw is None:
                 return
         else:
-            raw = retained[0] if retained is not None else _cached_compute(
-                scheme.name, recompute_items, cache_version)
+            with precision_request():
+                raw = retained[0] if retained is not None else _cached_compute(
+                    scheme.name, recompute_items, cache_version)
     except input_errors as error:
         if is_sas:
             cancel_field_job()
@@ -368,6 +379,7 @@ def render_spectra():
         if is_sas:
             od_fit_panel.render_fit_panel(st.container())
         return
+    raw = scheme.materialize_raw(raw, params)
     if measurement_open:
         from gabes.od_model import ODUnsupportedError
         from gabes_ui.od_measurement import evaluate_workspace, measurement_model_view
@@ -402,7 +414,7 @@ def render_spectra():
             from gabes_ui.spectral_compare import render_spectral_section
             def resolve_condition(condition):
                 items = solve_items(scheme, condition)
-                return _cached_compute(scheme.name, items, cache_version)
+                return scheme.materialize_raw(_cached_compute(scheme.name, items, cache_version), condition)
             render_spectral_section(comparison, scheme=scheme, raw=raw, params=params,
                                     view=view, readout_version=READOUT_CACHE_VERSION,
                                     resolve_raw=resolve_condition)

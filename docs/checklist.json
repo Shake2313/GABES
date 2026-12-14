@@ -697,11 +697,11 @@
       "area": "FWM 화면·최적화 분석",
       "title": "FWM TPD(x)–OPD(y)–이득/잡음(색) 2차원 맵",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "done",
       "priority": "P3",
       "effort": "medium",
       "user_request": "사용자, 2026-12-12: TPD–Gain/Squeezing 곡선 대신 TPD(x)–OPD(y)–Gain 또는 Squeezing(색) 맵을 Sim Gold·대충 정밀도로 예시 요청. 이어서: '만약 2차원일 때보다 변수 하나 추가된 맵이 시간이 꽤 걸린다면, 충분히 빠른 기준 안에 들어올 때까지 테스트용(최적화 분석 등)으로만 두고, 시간이 얼마 안 걸리는 거면 정식 편입으로 체크리스트에 넣어도 될 것 같습니다.'",
-      "decision": "사용자 기준에 따라 테스트용(최적화 분석 전용)으로 둔다. 측정상 맵이 2D 출력보다 5–11배 걸려서 앱 정식 편입은 보류.",
+      "prior_decision_before_inclusion": "사용자 기준에 따라 테스트용(최적화 분석 전용)으로 둔다. 측정상 맵이 2D 출력보다 5–11배 걸려서 앱 정식 편입은 보류.",
       "measurement_2026_12_12": [
         "⟦AI⟧ 조건: Sim Gold 프리셋(107 °C, 600 mW, seed 8 µW), Fast, 24준위 Zeeman 기준 이득 + 유효 Jasperse 잡음, JIT 예열 후, 로컬 Windows 1프로세스.",
         "⟦AI⟧ 2D 출력 1회(앱 경로: compute 0.20 s + 24준위 이득 곡선 401점 2.7–3.1 s + 판독 0.15–0.18 s) = 3.05–3.45 s.",
@@ -711,7 +711,7 @@
       ],
       "example_reading_2026_12_12": "⟦AI⟧ 거친 격자 1회, 정밀 확인 없음: 프리셋 점(OPD 0.9 GHz, TPD 8 MHz) G_s 18.2·잡음 −8.20 dB(앱 판독 −8.22 dB와 일치); 잡음 최저 −8.41 dB @ OPD 0.8 GHz, TPD 20 MHz, G_s 31; OPD 0.5–1.5 GHz에 −6 dB 이하 쐐기; 이득 최대 G_s≈100 @ OPD 0.4 GHz, TPD 55 MHz(잡음 > 0 dB). 그림·npz는 runs/fwm_tpd_opd_map_test/(git 무시).",
       "pitfall": "⟦AI⟧ compute 결과의 G_s 배열은 lumped 곡선이다(피크 δ≈−47 MHz, 12-09 진단의 lumped 오류). 맵은 readout._zeeman_reference_gains·_zeeman_jasperse 경로(24준위)로 그려야 앱 판독과 맞는다.",
-      "activation_trigger": "⟦AI⟧ 맵 1회 시간이 사용자 기준 안에 들어올 때 정식 편입(ExtraView, recompute 무거운 보기로 분리). 기준값은 사용자 결정; ⟦AI⟧ 제안: 같은 환경에서 2D 출력의 2배 이하(현재 약 6 s).",
+      "prior_trigger_before_inclusion": "⟦AI⟧ 맵 1회 시간이 사용자 기준 안에 들어올 때 정식 편입(ExtraView, recompute 무거운 보기로 분리). 기준값은 사용자 결정; ⟦AI⟧ 제안: 같은 환경에서 2D 출력의 2배 이하(현재 약 6 s).",
       "speedup_routes": [
         "⟦AI⟧ preview-adaptive-scan-visual-tolerance: TPD 축을 거친 노드 + cubic_spline으로(24준위 응답은 선형량 χ를 보간).",
         "⟦AI⟧ 맵 전용 compute에서 lumped 401점 스펙트럼 생략.",
@@ -738,7 +738,8 @@
         "⟦AI⟧ 시간: 정확 24준위 맵 25.0 s 대 합집합 원자 풀이 1.13 s + 가중 평균 0.14 s + 전파·잡음 0.19 s = 1.46 s(약 17배). 현재 raw 문맥을 얻는 lumped compute 37회 7.0 s가 따로 남아 전체 약 8.5 s(2D 출력 3.1–3.5 s의 약 2.6배). context_from_params는 0.1 ms지만 omega 배열·propagation_snapshot이 없어 잡음 판독에 그대로는 못 쓴다; 이를 채우는 경량 raw 빌더가 있으면 맵 약 1.5 s 추정(미측정).",
         "⟦AI⟧ 판정: Gemini의 '2–3 s' 주장은 lumped compute를 뺄 때 성립 가능(원자 부분은 재현). 맵이 2D 출력보다 빠를 수 있어 사용자 기준상 정식 편입 후보. 구현 전이라 상태는 parked 유지, 편입 여부는 사용자 결정."
       ],
-      "inclusion_decision_2026_12_12": "사용자, 2026-12-12: Claude 검증(공유 Δ_eff 격자, 원자 맵 25.0 s → 1.46 s) 뒤 정식 편입 승인('Yes, include and push'). 상태 parked → pending. ⟦AI⟧ 구현 범위: 공유 Δ_eff 표로 24준위 맵, lumped compute를 대신할 경량 raw 빌더, recompute 무거운 ExtraView로 분리, 편입 기준(2D 출력 대비 시간)은 구현 후 같은 환경에서 재측정."
+      "inclusion_decision_2026_12_12": "사용자, 2026-12-12: Claude 검증(공유 Δ_eff 격자, 원자 맵 25.0 s → 1.46 s) 뒤 정식 편입 승인('Yes, include and push'). 상태 parked → pending. ⟦AI⟧ 구현 범위: 공유 Δ_eff 표로 24준위 맵, lumped compute를 대신할 경량 raw 빌더, recompute 무거운 ExtraView로 분리, 편입 기준(2D 출력 대비 시간)은 구현 후 같은 환경에서 재측정.",
+      "implementation_2026_12_14": "⟦AI⟧ Zeeman24 공유 Δ_eff 맵을 별도 ExtraView로 편입. 실험실 TPD = −δ. 색상은 추정, 선택 좌표는 OPD별 직접 계산. 보정 켠 상태는 비활성화. 37×61점과 Chrome 데스크톱·모바일에서 수량 선택·클릭·격자 사이 좌표 확인. 로컬 8스레드 5회 중앙값 6.02초로 401점 기준 계산 14.98초의 0.402배. 독립 OPD 계산과 비교한 잡음 최대 차이 0.09361 dB 이내, −6 dB 이하 영역은 0.00190 dB 이내."
     },
     {
       "id": "rust-native-kernel-evaluation",
@@ -771,7 +772,7 @@
       "area": "엔진·프론트엔드 응답성",
       "title": "프리뷰 / 정밀 계산 이중 구조 도입 준비",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "user_request": "사용자, 2026-12-12: '프론트엔드를 빠르게 할 방안으로, 프리뷰 / 정밀 계산의 이중 구조를 도입하기 위한 준비' — 8개 방안(Numba 미로드 프리뷰·지연 로드, 적응 스캔 허용오차 완화·분할 상한, 프리뷰 속도적분 해석적 가우시안·가드 off, recompute=False 분리 확대, complex64/float64 선택, 후처리 브라우저 오프로드, 디바운스+AbortController, 파라미터 해시 캐싱)을 고려해 체크리스트에 넣으라는 요청. 이어서: '이렇게 프리뷰를 잘 만들어놓으면, GC 헤드 매니저가 스켈레톤 구조로 빠르게 훑어볼 때 재사용할 수 있는 구조로도 사용할 수 있으므로, 유용성이 클 것 같습니다.' 도입 결정이 아니라 준비 항목 등록.",
@@ -805,14 +806,16 @@
       "gemini_review_2026_12_12": [
         "⟦AI⟧ Gemini 2026-12-12 검토(Claude 미검증, 출처 runs/agent_hub/20261212-0353_gemini-to-claude_feedback-preview-and-3d-map-speedup.md). 우선순위 제안: (1) recompute-knob-separation-audit — fwm_zeeman_gain.py에서 cell_mm·seeded_angle_deg·probe_uw·line_strength/penalty·검출 손실·QE는 build_response 이후 약 5 ms인 2×2 전파에만 들어간다고 보고; (2) preview-adaptive-scan-visual-tolerance — 24준위 2D 곡선(현재 401점 전수 2.7–3.1 s)을 25–45개 적응 노드의 선형 χ(δ) cubic_spline 보간 후 401점 2×2 전파(G_s·S를 직접 보간하지 않음); (3) preview-numba-free-lazy-load + NUMBA_CACHE_DIR·ctypes 캐시 장애 제거.",
         "⟦AI⟧ Gemini 조정 의견: preview-velocity-average-analytic-no-guard의 극점-잔류(Faddeeva) 가속은 4준위 lumped·Magneto(pole_doppler)에만 해당하고 Zeeman24에는 아님(132×132 고유분해가 optical_elimination보다 느림) → Zeeman24 프리뷰는 Δ_eff 합집합 격자 + 적응 TPD χ 보간. postprocess-browser-offload는 노브 분리 후 Python 후처리가 10–30 ms면 불필요할 수 있어 그 측정 뒤로 연기. preview-complex64-conditioned-solve는 조기 종료 후보. parameter-hash-result-cache의 프리뷰 양자화는 TPD ≤ 0.5 MHz, OPD ≤ 5 MHz로 제한하고 fwm_zeeman_gain.py의 _prepared(maxsize=4)·_atomic_response(maxsize=8) 확대 또는 Δ_eff 표 캐시로 대체 검토."
-      ]
+      ],
+      "user_scope_2026_12_14": "사용자 2026-12-14 · “그럼 권장 기본 방침대로 0단계부터 V단계까지 전부 진행해주세요.” 편집 프리뷰와 기존 해상도 구분, 버튼으로 정밀 실행, 브라우저 물리 연산은 보류.",
+      "implementation_2026_12_14": "⟦AI⟧ 기본은 기존 정밀 계산. About → Preview while editing으로 선택. Run precision에서 원래 판독·비교·내보내기를 제공. 6개 스킴의 지원 범위와 미지원 분기는 docs/preview.md 참조. 표시용 결과는 GC·피팅·기준선에 쓰지 않음. 정밀 기본값 6종과 Sim Gold Zeeman24 스냅샷 총 3,223개 항목 바이트 일치. Zeeman24 11조건의 곡선별 표시 범위 대비 최대 오차 0.840%. 로컬 8스레드에서 5회 중앙값 4.39초로 1초 목표 미달. OD/SAS·Magneto·FWM lumped의 온도 변경도 로컬 1스레드 중앙값 1초 초과. 이 조건들의 추가 최적화와 배포 환경 최초 실행 측정은 별도 추적."
     },
     {
       "id": "preview-numba-free-lazy-load",
       "area": "엔진·프론트엔드 응답성",
       "title": "Numba를 불러오지 않는 프리뷰(순수 NumPy 배치) + 정밀 계산 최초 요청 시 지연 로드",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "medium",
       "parent": "preview-precision-dual-tier",
@@ -825,14 +828,15 @@
       ],
       "related": [
         "rust-native-kernel-evaluation (cheaper_alternative: 예열·NUMBA_CACHE_DIR)"
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ 모든 스킴의 스키마 탐색은 Numba 없이 가능. OD/SAS 일반 경로, Λ, Rydberg 프리뷰에서만 NumPy를 선택하고 정밀 캐시와 격리. FWM은 기존 가속 커널 사용. 전체 경로의 Numba 미로드를 보장하지 않음."
     },
     {
       "id": "preview-adaptive-scan-visual-tolerance",
       "area": "엔진·프론트엔드 응답성",
       "title": "적응 스캔: cubic_spline 유지, 프리뷰만 정지 허용오차를 시각 해상도 수준으로 + 분할 상한",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "done",
       "priority": "P2",
       "effort": "small",
       "parent": "preview-precision-dual-tier",
@@ -842,14 +846,15 @@
       "acceptance_criteria": [
         "⟦AI⟧ 정밀 경로 상수(SCAN_TOLERANCE_*) 불변, baseline 비트 동일.",
         "⟦AI⟧ 프리뷰 곡선이 정밀 곡선 대비 표시 범위 1 % 안, 풀이 점수 감소량 기록."
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ Zeeman24의 복소 χ를 적응 보간한 뒤 401점 전파·유효 Jasperse 판독. 초기 간격 유지. 미수렴, 무효점과 강한 고갈 부근 직접 검증. 정밀 분할 기준은 유지."
     },
     {
       "id": "preview-velocity-average-analytic-no-guard",
       "area": "엔진·프론트엔드 응답성",
       "title": "프리뷰 속도 적분: 가드 끄고 해석적 가우시안(극점-잔류/Faddeeva) 평균으로",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "parked",
       "priority": "P2",
       "effort": "medium",
       "parent": "preview-precision-dual-tier",
@@ -859,14 +864,15 @@
       "acceptance_criteria": [
         "⟦AI⟧ 가드가 실패하던 기존 테스트 사례에서 프리뷰가 오류 대신 표지를 낸다.",
         "⟦AI⟧ 프리뷰 대 정밀 차이 동결 허용오차 안, 정밀 경로 가드 유지."
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ 로컬 5회 중앙값에서 교차 검사 비용의 풀이 대비 비율은 Λ 9.84%, Rydberg 8.14%, FWM lumped 9.95%. 10% 검토선 미달. 기존 가드 유지. Zeeman24와 현행 다준위 Magneto는 별도 방식."
     },
     {
       "id": "recompute-knob-separation-audit",
       "area": "엔진·프론트엔드 응답성",
       "title": "재계산 계층 분리 확대: recompute=False로 옮길 수 있는 노브 감사",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "parent": "preview-precision-dual-tier",
@@ -876,14 +882,15 @@
       "acceptance_criteria": [
         "⟦AI⟧ 옮긴 노브마다: 옮기기 전후 관측량 비트 동일(또는 1e-12) 테스트, 노브 변경 시 compute 미호출 테스트.",
         "⟦AI⟧ 감사 결과표(노브 → 들어가는 단계 → 분리 가능 여부)를 docs에 남긴다."
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ 여섯 스킴의 활성 입력과 재사용 범위를 docs/preview.md에 기록. 조건부 PSR의 셀 길이 재적용, FWM 비활성 입력 제외, 맵의 커서·색상 재사용. 포화·고갈·위상이 얽힌 시드 입력은 전체 계산 키에 유지."
     },
     {
       "id": "preview-complex64-conditioned-solve",
       "area": "엔진·프론트엔드 응답성",
       "title": "프리뷰 dtype 선택: 조건수 안정 경로는 complex64, 스퀴징 등 민감 경로는 complex128 유지",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "done",
       "priority": "P3",
       "effort": "medium",
       "parent": "preview-precision-dual-tier",
@@ -893,14 +900,15 @@
       "acceptance_criteria": [
         "⟦AI⟧ 착수 전 스킴별 cond 분포와 단정밀도 속도 이득을 측정하고, 2배 미만이면 이 항목을 닫는다.",
         "⟦AI⟧ 자동 승격이 발생한 점 수를 프리뷰 표지에 남긴다."
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ 실제 LAPACK 단정밀 풀이 속도비 0.44–1.93배. 표본 202개 중 151개는 조건수 × eps32가 1% 초과. 2배 검토 기준과 안정성 조건을 충족하지 않아 단정밀 전환 없이 평가 종료."
     },
     {
       "id": "postprocess-browser-offload",
       "area": "엔진·프론트엔드 응답성",
       "title": "후처리 브라우저 오프로드: χ̄(δ)만 받고 투과율·손실·배율은 JS에서 슬라이더에 맞춰 갱신",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "parked",
       "priority": "P2",
       "effort": "large",
       "parent": "preview-precision-dual-tier",
@@ -911,14 +919,15 @@
         "⟦AI⟧ 같은 그래프·입력에 대해 JS와 Python 평가 결과 상대 1e-12(float64) 일치 테스트.",
         "⟦AI⟧ 후처리 노브 이동 시 서버 rerun 없음(네트워크 기록으로 확인), 놓을 때 한 번만 Python 확정.",
         "⟦AI⟧ 규칙 예외 여부는 사용자 결정 후 AGENTS.md에 반영."
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ 서버의 원자 응답 재사용과 프리뷰 분리를 우선 적용. 프론트엔드에 물리식 추가 없음. 배포 환경에서 서버 왕복이 주된 병목으로 확인될 때 범용 연산 위임과 예외 필요성을 재검토."
     },
     {
       "id": "compute-debounce-and-cancellation",
       "area": "엔진·프론트엔드 응답성",
       "title": "디바운스 + 요청 취소(AbortController)로 낭비 계산 줄이기",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "parent": "preview-precision-dual-tier",
@@ -928,14 +937,15 @@
       "acceptance_criteria": [
         "⟦AI⟧ 슬라이더 연속 드래그 1회당 시작된 정밀 계산 수와 버려진 계산 수를 측정·기록.",
         "⟦AI⟧ 취소 후 캐시에 부분 결과가 남지 않는다."
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ 기존 RowSweep에 요청 예약 지연 추가. 프리뷰는 180 ms 안의 입력을 모으고 요청 번호와 취소 토큰으로 과거 결과 반영 차단. FWM 적응 분할·PSR·Magneto 구간 경계에서 협조 취소. 진행 중인 LAPACK·Numba 호출은 경계에서 반환 후 정지."
     },
     {
       "id": "parameter-hash-result-cache",
       "area": "엔진·프론트엔드 응답성",
       "title": "파라미터 해시 캐싱: 프리뷰·정밀 결과를 정규화 키로 재사용",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "done",
       "priority": "P3",
       "effort": "small",
       "parent": "preview-precision-dual-tier",
@@ -945,7 +955,8 @@
       "acceptance_criteria": [
         "⟦AI⟧ 키 충돌·버전 무효화 테스트, 정밀 결과 비트 동일.",
         "⟦AI⟧ 앱 세션 기록에서 캐시 적중률 측정."
-      ]
+      ],
+      "implementation_2026_12_14": "⟦AI⟧ 미반올림 입력·버전·모델을 포함한 세션별 프리뷰 캐시 4건과 마지막 재사용 응답. 정밀 경로와 별도 유지. 취소된 작업과 미완성 데이터 저장 방지. 실험 파일·파라미터 영속화와 양자화는 생략."
     },
     {
       "id": "sas-default-startup-snapshot",

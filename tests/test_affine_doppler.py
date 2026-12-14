@@ -74,6 +74,24 @@ def test_stationary_with_the_scan_in_the_hamiltonian_is_the_single_zero_class():
                                   affine._class_sum(scan, np.zeros(1), np.ones(1)))
 
 
+@pytest.mark.parametrize("shifted", [False, True])
+def test_stationary_numpy_request_batches_same_affine_system(monkeypatch, shifted):
+    atom, build, probe = _lambda_scan()
+    scan = np.linspace(-3., 3., 23) * constants.GAMMA
+    affine = AffineScan(atom, build, (2, 0), probe, atom.S_v if shifted else None)
+    reference = affine.stationary(scan)
+    direct = np.asarray([
+        core.steady_state_batched(core.build_liouvillian(build(s), atom),
+                                  np.array([s if shifted else 0.]), atom.S_v, 3)[0, 2, 0] / probe
+        for s in scan])
+    monkeypatch.setattr(affine_doppler, "_NUMPY_CLASS_BATCH", 7)
+    monkeypatch.setattr(affine, "build_H0", lambda s: pytest.fail("rebuilt one generator per point"))
+    with kernels.numpy_only():
+        actual = affine.stationary(scan)
+    for expected in (reference, direct):
+        np.testing.assert_allclose(actual, expected, rtol=1e-11, atol=np.max(abs(expected))*1e-12)
+
+
 def test_maxwell_mean_is_the_limit_of_fine_velocity_grids():
     affine, scan = _maxwell_scan()
     v, w = doppler.maxwell_strip_grid(T, MASS, K, 0.1 * constants.GAMMA,

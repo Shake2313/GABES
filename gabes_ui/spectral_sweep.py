@@ -9,7 +9,7 @@ from copy import deepcopy
 import hashlib
 import json
 import math
-from threading import RLock
+from threading import RLock, Timer
 from time import monotonic
 
 from gabes.model_comparison import SPECTRAL_SCHEMA, comparison_values, index_series
@@ -190,16 +190,20 @@ class RowSweep:
     cannot publish into a replacement job. Cache entries include all fixed
     inputs and display/readout versions in the supplied fingerprint.
     """
-    def __init__(self, max_entries=64, lease_seconds=120):
+    def __init__(self, max_entries=64, lease_seconds=120, *, cache_native=True):
+        self._cache_native = cache_native
         self._lock = RLock()
         self._cache = OrderedDict()
         self._maximum = max_entries
         self._lease = lease_seconds
         self._last_seen = monotonic()
+        self._timer = None
         self._generation = 0
         self._job = None
 
     def _remember(self, key, payload):
+        if not self._cache_native:
+            payload = {k: v for k, v in payload.items() if not k.startswith("_native_")}
         self._cache[key] = deepcopy(payload)
         self._cache.move_to_end(key)
         while len(self._cache) > self._maximum:
@@ -220,7 +224,7 @@ class RowSweep:
                 return None
             return deepcopy((payload["_native_raw"], payload.get("_native_view")))
 
-    def start(self, fingerprint, values, resolver, *, request=None):
+    def start(self, fingerprint, values, resolver, *, request=None, delay=0.):
         with self._lock:
             self._generation += 1
             generation = self._generation
@@ -232,7 +236,17 @@ class RowSweep:
             self._job = dict(generation=generation, fingerprint=fingerprint,
                              requested_values=values, rows=rows, status="running",
                              error=None, active_value=None, cached=len(rows), request=deepcopy(request))
-        _EXECUTOR.submit(self._run, generation, resolver)
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            if len(rows) == len(values):
+                self._job["status"] = "complete"
+            elif delay:
+                self._timer = Timer(delay, _EXECUTOR.submit, (self._run, generation, resolver))
+                self._timer.daemon = True
+                self._timer.start()
+            else:
+                _EXECUTOR.submit(self._run, generation, resolver)
 
     def _run(self, generation, resolver):
         while True:
@@ -264,13 +278,16 @@ class RowSweep:
                         job.update(status="failed", error=str(error), active_value=None)
                 return
             with self._lock:
-                self._remember((fingerprint, value), payload)
                 if self._job is not job or job["status"] != "running":
                     return
+                self._remember((fingerprint, value), payload)
                 job["rows"][value] = payload
 
     def cancel(self):
         with self._lock:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
             if self._job is not None and self._job["status"] == "running":
                 self._job.update(status="cancelled", active_value=None)
 

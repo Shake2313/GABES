@@ -1076,7 +1076,12 @@ def render_on_demand(scheme, params, cache_version, readout_cache_version):
 
 def _render_extra_view(obj, scheme, params, cache_version, readout_cache_version, *, remember):
     st.caption(obj.description)
-    extra_keys = set(scheme.recompute_keys()) | set(obj.param_keys)
+    inspection = getattr(obj, "inspect_point", None) is not None
+    remember = remember or inspection
+    solve_keys = getattr(obj, "compute_keys", None)
+    if solve_keys is None:
+        solve_keys = scheme.recompute_keys()
+    extra_keys = set(solve_keys) | set(obj.param_keys)
     extra_items = tuple(sorted((key, params[key]) for key in extra_keys if key in params))
     identity = (cache_version, extra_items)
     button_key = f"run__{scheme.name}__{obj.key}"
@@ -1112,6 +1117,13 @@ def _render_extra_view(obj, scheme, params, cache_version, readout_cache_version
             st.caption(f"Converged · {validation}" if validation else "Converged")
         for note in data.get("notes", ()):
             st.caption(note)
+
+    if inspection:
+        # Approximate map tiles stay out of the figure and export pipelines.
+        if not unresolved:
+            from gabes_ui.spectral_compare import render_inspection_map
+            render_inspection_map(obj, data, params, identity)
+        return
 
     figure = None
     plots = []

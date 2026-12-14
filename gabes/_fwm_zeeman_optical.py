@@ -125,7 +125,7 @@ def _solve_sweep(retained, optical, to_retained, to_optical, retained_doppler,
 
 
 def evaluate(blocks, rhs_retained, rhs_optical, effective_detuning, frequency_scale,
-             weights, frequencies, return_velocity_chi):
+             weights, frequencies, return_velocity_chi, *, short_sweeps=False):
     drive_norms = _original_drive_norms(rhs_retained, rhs_optical)
     args = (blocks.retained, blocks.optical, blocks.to_retained, blocks.to_optical,
             blocks.retained_doppler, blocks.optical_doppler, blocks.readout, blocks.schur_indices,
@@ -133,7 +133,10 @@ def evaluate(blocks, rhs_retained, rhs_optical, effective_detuning, frequency_sc
             effective_detuning)
     flat = frequencies.ravel()
     # Avoid scheduling overhead on cursor and short diagnostic queries.
-    if NUMBA_AVAILABLE and flat.size >= 32:
+    # Visual refinement visits fewer detunings but still covers the full
+    # Maxwell distribution. Keep small diagnostics and single points serial.
+    threshold = 4 if short_sweeps and len(weights) >= 512 else 32
+    if NUMBA_AVAILABLE and flat.size >= threshold:
         output, raw, residual = _solve_sweep(
             *args, frequency_scale, weights, flat, return_velocity_chi)
     else:

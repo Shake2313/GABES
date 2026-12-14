@@ -12,6 +12,7 @@ import numpy as np
 
 from . import constants, magneto_multilevel, species
 from .psr_conventions import circular_to_jones, stokes_rates
+from .preview import checkpoint
 
 
 DEFAULT_INTENSITY_MW_CM2 = 0.1
@@ -113,6 +114,7 @@ def compute_psr_response(
         density_m3=density,
     )
     for i, detuning in enumerate(delta):
+        checkpoint()
         point_health = []
         try:
             for j, angle in enumerate(angles):
@@ -143,56 +145,19 @@ def compute_psr_response(
     g, derivative_error, g_converged = derivative(azimuth_rates)
     drift, drift_error, drift_converged = derivative(ellipticity_rates)
     alpha = absorption_rates[:, 0]
-    optical_depth = alpha*cell_length_m
-    with np.errstate(over="ignore", invalid="ignore"):
-        transmission = np.exp(-optical_depth)
-    shear, drift_length = g*cell_length_m, drift*cell_length_m
     finite = (np.isfinite(chi_plus).all(axis=1) & np.isfinite(chi_minus).all(axis=1)
               & np.isfinite(chi_probe).all(axis=1) & np.isfinite(azimuth_rates).all(axis=1)
               & np.isfinite(ellipticity_rates).all(axis=1) & np.isfinite(absorption_rates).all(axis=1)
-              & np.isfinite(shear) & np.isfinite(transmission)
               & np.all(np.isfinite(np.stack(list(health.values()))), axis=0))
-    numerical_valid = atomic_valid & finite
     derivative_converged = g_converged & drift_converged
-    weak_excitation = health["virtual_excitation_bound"] <= WEAK_EXCITATION_LIMIT
-    uniform_pump = np.abs(optical_depth) <= UNIFORM_PUMP_OD_LIMIT
-    small_drift = np.abs(drift_length) <= ELLIPTICITY_DRIFT_LIMIT
-    passive_noise_valid = numerical_valid & (alpha >= -1e-10*np.maximum(1., np.abs(alpha)))
-    approximation_valid = numerical_valid & derivative_converged & weak_excitation & uniform_pump & small_drift
-    approximation_reasons, passive_reasons, statuses = [], [], []
-    for i in range(delta.size):
-        if not finite[i]:
-            numerical_reasons[i].append("nonfinite atomic response or propagation estimate")
-        reasons = []
-        if numerical_valid[i] and not weak_excitation[i]:
-            reasons.append("weak-excitation bound exceeds 0.05")
-        if numerical_valid[i] and not uniform_pump[i]:
-            reasons.append("uniform-pump screen |optical depth| <= 0.3 exceeded")
-        if numerical_valid[i] and not small_drift[i]:
-            reasons.append("neglected ellipticity drift screen |rate L| <= 0.1 exceeded")
-        if numerical_valid[i] and not derivative_converged[i]:
-            reasons.append("ellipticity half-step derivative check failed")
-        approximation_reasons.append(reasons)
-        passive_reasons.append([] if passive_noise_valid[i] else [
-            "numerical response unavailable" if not numerical_valid[i]
-            else "negative absorption unsupported by passive-loss noise model"])
-        statuses.append("numerical failure" if not numerical_valid[i] else
-                        "outside declared approximation screens" if reasons else
-                        "within declared approximation screens")
-
-    return dict(
-        detunings_mhz=delta, shear=shear, optical_depth=optical_depth, transmission=transmission,
+    local = dict(
+        detunings_mhz=delta,
         g_per_m=g, alpha_per_m=alpha, derivative_error=derivative_error,
         derivative_relative_error=derivative_error/np.maximum(np.abs(g), DERIVATIVE_ATOL_PER_M),
         derivative_converged=derivative_converged,
         ellipticity_drift=drift, ellipticity_drift_per_m=drift,
-        ellipticity_drift_length=drift_length, ellipticity_derivative_error=drift_error,
+        ellipticity_derivative_error=drift_error,
         linear_azimuth_rate_per_m=azimuth_rates[:, 0],
-        numerical_valid=numerical_valid, approximation_valid=approximation_valid,
-        passive_noise_valid=passive_noise_valid,
-        conditional_model_applicable=approximation_valid & passive_noise_valid,
-        numerical_reasons=numerical_reasons, approximation_reasons=approximation_reasons,
-        passive_noise_reasons=passive_reasons, approximation_status=statuses,
         atomic_health=health,
         stencil=dict(qwp_deg=angles, ellipticity_rad=epsilons, chi_plus=chi_plus,
                      chi_minus=chi_minus, chi_probe=chi_probe,
@@ -217,4 +182,71 @@ def compute_psr_response(
         phase_convention="E+ = (Ex-i Ey)/sqrt(2); S3 = 2 Im(Ex* Ey); dE_q/dz = +i k chi_q E_q/2",
         rate_convention="ground_relaxation_hz is a reset rate in s^-1; no 2pi conversion",
         model_scope=MODEL_SCOPE,
+    )
+    return _project_cell(local, cell_length_m, atomic_valid, finite, numerical_reasons)
+
+
+def at_cell_length(response, cell_length_m):
+    """Reapply the uniform-pump length and all screens to cached local slopes.
+
+    A failed atomic point stays unavailable. Reuse the original immutable
+    arrays, but never change cached conditions, masks or reason lists.
+    """
+    length = float(cell_length_m)
+    if not np.isfinite(length) or length < 0:
+        raise ValueError("finite nonnegative cell length required")
+    if length == response["conditions"]["cell_length_m"]:
+        return response
+    valid = response["numerical_valid"]
+    return _project_cell(response, length, valid, np.ones_like(valid),
+                         [list(row) for row in response["numerical_reasons"]])
+
+
+def _project_cell(local, cell_length_m, atomic_valid, finite, numerical_reasons):
+    alpha, g = local["alpha_per_m"], local["g_per_m"]
+    drift, health = local["ellipticity_drift_per_m"], local["atomic_health"]
+    derivative_converged = local["derivative_converged"]
+    optical_depth = alpha*cell_length_m
+    with np.errstate(over="ignore", invalid="ignore"):
+        transmission = np.exp(-optical_depth)
+    shear, drift_length = g*cell_length_m, drift*cell_length_m
+    finite = finite & np.isfinite(shear) & np.isfinite(transmission)
+    numerical_valid = atomic_valid & finite
+    weak_excitation = health["virtual_excitation_bound"] <= WEAK_EXCITATION_LIMIT
+    uniform_pump = np.abs(optical_depth) <= UNIFORM_PUMP_OD_LIMIT
+    small_drift = np.abs(drift_length) <= ELLIPTICITY_DRIFT_LIMIT
+    passive_noise_valid = numerical_valid & (alpha >= -1e-10*np.maximum(1., np.abs(alpha)))
+    approximation_valid = numerical_valid & derivative_converged & weak_excitation & uniform_pump & small_drift
+    approximation_reasons, passive_reasons, statuses = [], [], []
+    for i in range(g.size):
+        if not finite[i]:
+            reason = "nonfinite atomic response or propagation estimate"
+            if reason not in numerical_reasons[i]:
+                numerical_reasons[i].append(reason)
+        reasons = []
+        if numerical_valid[i] and not weak_excitation[i]:
+            reasons.append("weak-excitation bound exceeds 0.05")
+        if numerical_valid[i] and not uniform_pump[i]:
+            reasons.append("uniform-pump screen |optical depth| <= 0.3 exceeded")
+        if numerical_valid[i] and not small_drift[i]:
+            reasons.append("neglected ellipticity drift screen |rate L| <= 0.1 exceeded")
+        if numerical_valid[i] and not derivative_converged[i]:
+            reasons.append("ellipticity half-step derivative check failed")
+        approximation_reasons.append(reasons)
+        passive_reasons.append([] if passive_noise_valid[i] else [
+            "numerical response unavailable" if not numerical_valid[i]
+            else "negative absorption unsupported by passive-loss noise model"])
+        statuses.append("numerical failure" if not numerical_valid[i] else
+                        "outside declared approximation screens" if reasons else
+                        "within declared approximation screens")
+
+    return dict(
+        local, conditions=dict(local["conditions"], cell_length_m=float(cell_length_m)),
+        shear=shear, optical_depth=optical_depth, transmission=transmission,
+        ellipticity_drift_length=drift_length,
+        numerical_valid=numerical_valid, approximation_valid=approximation_valid,
+        passive_noise_valid=passive_noise_valid,
+        conditional_model_applicable=approximation_valid & passive_noise_valid,
+        numerical_reasons=numerical_reasons, approximation_reasons=approximation_reasons,
+        passive_noise_reasons=passive_reasons, approximation_status=statuses,
     )

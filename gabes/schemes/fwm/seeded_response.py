@@ -766,6 +766,8 @@ def _pole_scan_response(systems, *, orders, delta_axis, probe_axis_GHz, Delta,
     ledger = {"guard": 0.0, "fallback": 0, "min_imag": math.inf}
 
     def solve(rows):
+        from ...preview import checkpoint
+        checkpoint()
         rows = np.asarray(rows, dtype=int)
         rows = rows[~solved[rows]]
         if rows.size == 0:

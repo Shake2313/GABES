@@ -1,0 +1,235 @@
+"""Shared Zeeman24 map and visual scan for uncalibrated seeded FWM.
+
+Only the linear atomic response is approximated. All optical propagation,
+power and stability masks, and effective Jasperse readouts use the usual
+functions. Neither the map nor a visual scan supplies a precision spectrum.
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+import json
+
+import numpy as np
+
+from . import adaptive_scan, constants, doppler, fwm_zeeman_gain as gain
+from . import fwm_zeeman_response as atom
+from .schemes import fwm
+from .schemes.fwm import readout
+from .schemes.fwm.common import (
+    MODE_SEEDED, MODE_SEEDED_LEGACY, SCAN_START_STRIDE, SEEDED_GAIN_ZEEMAN24,
+)
+
+
+_DV = 2.0
+_CUTOFF = 6.0
+_CURVES = ("G_s", "G_c", "NF_dB")
+
+
+def supports_map(params):
+    """The separate map is always explicitly the Zeeman24 reference."""
+    return (params.get("mode", MODE_SEEDED) in (MODE_SEEDED, MODE_SEEDED_LEGACY)
+            and params.get("branch", -1) == -1
+            and params.get("squeezing_view", readout.SQUEEZING_INTENSITY_DIFFERENCE)
+            == readout.SQUEEZING_INTENSITY_DIFFERENCE
+            and not any(params.get(name, False) for name in (
+                "experimental_gain_calibration", "measured_gain_calibration",
+                "gain_closure_enabled", "legacy_gain_calibration_fixture", "legacy_coupling_fixture")))
+
+
+def supports_preview(params):
+    """Never swap a selected model or silently ignore a calibration."""
+    return (supports_map(params) and params.get("seeded_gain_model") == SEEDED_GAIN_ZEEMAN24
+            and params.get("probe_uw", 0.) > 0.)
+
+
+def _context(params):
+    # Match the app's kHz rounding order. With no native propagation snapshot,
+    # propagate_response builds the same 64-segment overlap and depletion.
+    return gain.context_from_params(params, legacy_hz_first=True)
+
+
+def _check(diagnostics):
+    residuals = [diagnostics["max_pump_normalized_residual"],
+                 diagnostics["max_response_normalized_residual"]]
+    if (not diagnostics["finite"] or not np.isfinite(residuals).all()
+            or max(residuals) > 1e-8):
+        raise ValueError("Zeeman24 atomic response failed its residual or finite check")
+    return max(residuals)
+
+
+def _row(raw, params, delta, atomic=None):
+    if atomic is None:
+        resolved = gain.build_response(raw, delta, velocity_step=_DV, velocity_cutoff=_CUTOFF)
+    else:
+        inputs = gain.atomic_inputs(raw, _DV, _CUTOFF)
+        resolved = gain.propagate_response(raw, delta, inputs, atomic)
+    residual = _check(resolved["corrected_atomic_response_diagnostics"])
+    gains = readout.zeeman_reference_gains(raw, resolved)
+    _, kp, kc = fwm.seeded_option_a_wavenumbers(raw["D_GHz"], resolved["probe_axis_GHz"])
+    source = dict(raw, omega_probe_rad_s=constants.C_LIGHT * kp,
+                  omega_conjugate_rad_s=constants.C_LIGHT * kc)
+    noise = readout._zeeman_jasperse(source, params, gains)
+    return dict(G_s=gains["G_s"], G_c=gains["G_c"], available=gains["available"],
+                NF_dB=noise["NF_dB"], residual=residual)
+
+
+def _union(raw, opd, delta):
+    """Share velocity-resolved response and pump state, never gains or noise.
+
+    The beat's small Doppler scale is anchored at the central OPD. The optical
+    detuning and Maxwell weights use each row's own pump wave number.
+    """
+    inputs = gain.atomic_inputs(raw, _DV, _CUTOFF)
+    temperature = inputs["T"]
+    v, _ = doppler.velocity_grid(temperature, dv=_DV, cutoff_sigma=_CUTOFF)
+    vmax = float(np.max(np.abs(v)))
+    center = float(np.median(opd))
+    k0 = fwm.seeded_option_a_wavenumbers(center, center)[0]
+    k = np.array([fwm.seeded_option_a_wavenumbers(d, d)[0] for d in opd])
+    offsets = 2 * np.pi * opd * 1e9
+    step = k0 * _DV
+    lo = np.min(offsets - k * vmax) - step
+    hi = np.max(offsets + k * vmax) + step
+    effective = np.arange(lo, hi + step, step)
+    v_center = (2 * np.pi * center * 1e9 - effective) / k0
+    prepared = atom.prepare_pump(
+        constants.rabi_freq(inputs["pump_power_W"], inputs["pump_waist_m"]),
+        effective, T=temperature, frequency_doppler_scale=1. - v_center / constants.C_LIGHT,
+        mirror_pump=True, transit_rate=inputs["transit_rate"])
+    response = atom.evaluate_prepared(
+        prepared, delta * 2 * np.pi * 1e6, branch=raw["branch"],
+        method=gain.DEFAULT_RESPONSE_METHOD, return_velocity_chi=True)
+    _check(response.diagnostics)
+    velocity = (offsets[:, None] - effective) / k[:, None]
+    sigma = constants.thermal_speed(temperature, constants.MASS_85RB)
+    weights = np.where(abs(velocity) <= vmax + 1e-9, np.exp(-0.5 * (velocity / sigma)**2), 0.)
+    weights /= weights.sum(axis=1, keepdims=True)
+    averaged = np.einsum("ov,dvij->odij", weights, response.velocity_chi_matrix[0])
+    # Use the same conjugate-row convention as single-OPD calculations.
+    chi = replace(response, chi_matrix=averaged).positive_frequency_chi_matrix
+    states = np.einsum("ov,vij->oij", weights, response.pump_state)
+    rows = [(x, state, response.diagnostics, response.provenance)
+            for x, state in zip(chi, states)]
+    return rows, dict(central_opd_ghz=center, shared_velocity_nodes=effective.size,
+                      frequency_doppler_scale="central OPD", approximation="shared effective detuning")
+
+
+def _axis(values, name):
+    axis = np.atleast_1d(np.asarray(values, float))
+    if axis.ndim != 1 or not axis.size or not np.isfinite(axis).all():
+        raise ValueError(f"{name} must be a finite nonempty vector")
+    return axis
+
+
+def map_scan(params, *, opd_ghz=None, delta_mhz=None, exact=False):
+    """Gain and effective noise arrays indexed by OPD and then internal delta.
+
+    Pass exact=True for independent OPD rows and every selected point.
+    Laboratory TPD is the negative of the internal delta.
+    """
+    if not supports_map(params):
+        raise ValueError("The Zeeman24 map requires uncalibrated seeded intensity difference")
+    opd = _axis(np.arange(20, 201, 5) / 100 if opd_ghz is None else opd_ghz, "OPD")
+    delta = _axis(np.arange(-150., 151., 5.) if delta_mhz is None else delta_mhz, "delta")
+    contexts = [_context(dict(params, opd=d)) for d in opd]
+    if exact or opd.size == 1:
+        responses, info = [None] * len(opd), dict(approximation=None)
+    else:
+        responses, info = _union(contexts[0], opd, delta)
+    rows = [_row(raw, params, delta, atomic) for raw, atomic in zip(contexts, responses)]
+    curves = {key: np.stack([row[key] for row in rows]) for key in (*_CURVES, "available")}
+    provenance = dict(info, model=SEEDED_GAIN_ZEEMAN24, velocity_step_m_s=_DV,
+                      velocity_cutoff_sigma=_CUTOFF, exact=info["approximation"] is None,
+                      max_normalized_residual=max(row["residual"] for row in rows))
+    return dict(opd_ghz=opd.copy(), delta_mhz=delta.copy(), **curves, provenance=provenance)
+
+
+def _reject(predicted, solved, relative_tolerance):
+    """Reject failed midpoint predictions in displayed units.
+
+    Keep all midpoints as nodes. Require a margin on the measured scale for
+    unresolved flanks, and never use a masked midpoint to accept an interval.
+    """
+    size = predicted["available"].size
+    bad = ~predicted["available"] | ~solved["available"][-size:]
+    for key in _CURVES:
+        curve = solved[key]
+        finite = curve[np.isfinite(curve)]
+        reference = curve[-size:]
+        estimate = predicted[key]
+        bad |= np.isfinite(reference) != np.isfinite(estimate)
+        if finite.size:
+            tolerance = relative_tolerance * np.ptp(finite) / 2
+            bad |= abs(reference - estimate) > tolerance
+    return bad
+
+
+def preview_scan(params, *, tolerance=0.01, max_rounds=6):
+    """Visual scan on the selected model's native axis. No precision readout.
+
+    At stride 32 six rounds suffice to solve every sample in any interval
+    that keeps failing. Smaller round caps surface unresolved intervals.
+    """
+    from .preview import checkpoint
+
+    if not supports_preview(params):
+        raise ValueError("Preview requires uncalibrated Zeeman24 seeded intensity difference")
+    if not 0. < tolerance <= 1. or type(max_rounds) is not int or max_rounds < 1:
+        raise ValueError("A positive visual tolerance up to one and at least one round are required")
+    scheme = fwm.FWMScheme()
+    inputs = scheme._seeded_compute_inputs(dict(scheme.defaults(), **params))
+    raw = _context(params)
+    axis = fwm.probe_scan_axis_GHz(
+        raw["D_GHz"], inputs["coarse_points"], inputs["fine_points"],
+        scan_min=inputs["scan_min"], scan_max=inputs["scan_max"], branches=(raw["branch"],))
+    delta = (axis - raw["raman_center_minus_GHz"]) * 1e3
+    encoded = json.dumps(gain.atomic_inputs(raw, _DV, _CUTOFF), sort_keys=True, allow_nan=False)
+    chi = np.empty((delta.size, 2, 2), complex)
+    max_residual = 0.
+    pump = None
+
+    def solve(rows):
+        nonlocal pump, max_residual
+        checkpoint()
+        response, state, diagnostics, provenance = gain._atomic_response(
+            encoded, tuple(delta[rows]), raw["branch"], gain.DEFAULT_RESPONSE_METHOD, short_sweeps=True)
+        max_residual = max(max_residual, _check(diagnostics))
+        chi[rows] = response
+        pump = state, diagnostics, provenance
+
+    def disagrees(nodes, candidates):
+        predicted = adaptive_scan.cubic_spline(delta[nodes], chi[nodes], delta[candidates])
+        estimate = _row(raw, params, delta[candidates], (predicted, *pump))
+        known = np.concatenate([nodes, candidates])
+        solved = _row(raw, params, delta[known], (chi[known], *pump))
+        return _reject(estimate, solved, tolerance)
+
+    nodes, rounds, pending = adaptive_scan.refine_scan_nodes(
+        len(delta), solve, disagrees, x=delta, start_stride=SCAN_START_STRIDE,
+        max_rounds=max_rounds, return_pending=True)
+    checkpoint()
+    unsolved = np.ones(delta.size, bool)
+    unsolved[nodes] = False
+    if unsolved.any():
+        chi[unsolved] = adaptive_scan.cubic_spline(delta[nodes], chi[nodes], delta[unsolved])
+    row = _row(raw, params, delta, (chi, *pump))
+    # Depletion can drive adjacent samples across the power or stability
+    # boundary even when both endpoints have similar gains. Re-solve the
+    # entire original stride around any masked or strongly depleted sample.
+    high_transfer = ((row["G_s"] + row["G_c"] - 1.) * raw["input_seed_power_W"]
+                     >= .5 * raw["input_pump_power_W"])
+    risk = ~row["available"] | high_transfer
+    near_limit = np.convolve(risk, np.ones(2 * SCAN_START_STRIDE + 1), "same") > 0
+    forced = np.flatnonzero(unsolved & near_limit)
+    if forced.size:
+        solve(forced)
+        row = _row(raw, params, delta, (chi, *pump))
+    provenance = dict(
+        model=SEEDED_GAIN_ZEEMAN24, method=gain.DEFAULT_RESPONSE_METHOD,
+        velocity_step_m_s=_DV, velocity_cutoff_sigma=_CUTOFF,
+        approximation="cubic spline of complex positive-frequency susceptibility",
+        solved_nodes=nodes.size + forced.size, mask_guard_nodes=forced.size,
+        display_points=delta.size, rounds=rounds,
+        pending_intervals=pending, tolerance=tolerance, max_normalized_residual=max_residual)
+    return dict(delta_mhz=delta, probe_axis_GHz=axis, **row,
+                converged=not pending, provenance=provenance)

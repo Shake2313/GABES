@@ -20,31 +20,12 @@ match `np.linalg.solve` and results agree to ~1e-13 relative (well inside the
 """
 import cmath
 import math
-import os
 
 import numpy as np
 
+from ._lazy_numba import (NUMBA_AVAILABLE, njit, numpy_only, numpy_only_active,
+                          prange, register_jitable)
 from . import core                                      # hermitian_basis (real frame)
-
-try:                                                    # pragma: no cover
-    if os.environ.get("GABES_DISABLE_NUMBA"):
-        raise ImportError("disabled via GABES_DISABLE_NUMBA")
-    from numba import njit, prange
-    from numba.extending import register_jitable
-    NUMBA_AVAILABLE = True
-except ImportError:                                     # pragma: no cover
-    NUMBA_AVAILABLE = False
-
-    def njit(*args, **kwargs):                          # no-op decorator stub
-        def wrap(fn):
-            return fn
-        if args and callable(args[0]):
-            return args[0]
-        return wrap
-
-    prange = range
-    register_jitable = njit
-
 
 _LU_OK = 0
 _LU_SINGULAR = 1
@@ -67,7 +48,7 @@ def _check_lu_batch(kernel, failures, **axes):
 
 def available():
     """True if the compiled fast path can be used."""
-    return NUMBA_AVAILABLE
+    return bool(NUMBA_AVAILABLE)
 
 
 @njit(cache=True)

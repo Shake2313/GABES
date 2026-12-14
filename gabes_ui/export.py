@@ -244,6 +244,9 @@ def app_revision():
 def build_export_payload(*, scheme, raw, params, view, plot_payloads,
                          comparison_payload, cache_version, readout_cache_version,
                          model_comparison=None, extra_view=None, include_quantitative=False):
+    materialize = getattr(scheme, "materialize_raw", None)
+    if callable(materialize):
+        raw = materialize(raw, params)
     optical = view.get("optical_readout")
     quantitative = getattr(scheme, "quantitative_export", None)
     if include_quantitative and quantitative is not None and optical is not None:
