@@ -823,9 +823,9 @@
         "⟦AI⟧ 노브 변경 후 프리뷰 표시까지 시간이 측정 기준 대비 줄고, 정밀 결과와 baseline은 비트 동일(프리뷰 경로는 정밀 경로 기본값을 바꾸지 않음).",
         "⟦AI⟧ gabes_lab에서 UI 없이 프리뷰를 부를 수 있고, 결과에 tier 표지가 남는다."
       ],
+      "user_decision_precision_start_2026_12_14": "사용자, 2026-12-14 KST, Claude 채팅(D-a, 허브 20261214-2030 설계안)에서 'Auto after idle'/'Button only' 중 선택: 'Auto after idle'. 프리뷰 뒤 입력이 멈추면 정밀 계산을 자동 시작하고 다음 입력에서 취소한다. ⟦AI⟧ 유휴 시간 값(제안 1.0 s)은 미결정, 구현 보류(Codex 20261214-1855).",
       "decision_needed": [
         "⟦AI⟧ 프리뷰 등급 이름과 기존 Fast/Balanced/Ultra와의 관계.",
-        "⟦AI⟧ 정밀 계산 시작 방식: 출력 버튼만 / 유휴 n초 후 자동.",
         "⟦AI⟧ postprocess-browser-offload는 '프론트엔드는 물리를 모른다' 규칙의 예외가 필요한지(아래 항목)."
       ],
       "gemini_review_2026_12_12": [
