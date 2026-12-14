@@ -708,9 +708,7 @@
         "⟦AI⟧ 기록은 실제 선택 뒤 판독 경로에서 만든다. 보정 상태를 무거운 풀이 캐시에 넣지 않는다.",
         "⟦AI⟧ 물리 없음, gabes_ui에 물리 없음. 값·기본값·baseline 불변."
       ],
-      "decision_needed": [
-        "⟦AI⟧ 상태 문구 위치: 출처·Advanced 상세만(현재) / 대체(fallback) 발생 시 주 화면 경고 추가."
-      ],
+      "user_decision_2026_12_14": "사용자, 2026-12-14 KST, Claude 채팅에서 'Advanced only'/'Warn on fallback' 중 선택: 'Advanced only'. 상태 문구는 Model diagnostics 표와 view 기록에만 두고 주 화면 경고는 넣지 않는다(29d7586 구현과 일치, 코드 변경 없음).",
       "acceptance_criteria": [
         "⟦AI⟧ 등록부 항목마다 체크리스트 경로 해석 테스트, 선택 행렬 테스트, 결과 배열 비트 동일."
       ],
