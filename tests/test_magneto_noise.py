@@ -415,8 +415,11 @@ plt.close(figure)
 
     assert advanced().checkbox(key=toggle_key).value is True
     assert_noise_shown(True)
-    for name in ("beam_diameter_mm", "detection_efficiency", "noise_bandwidth_hz"):
-        widget = advanced().text_input(key=f"conditions-magneto-{name}")
+    beam = next(popup for popup in app.get("popover")
+                if popup.proto.popover.label.startswith("Beam"))
+    for name, panel in (("beam_diameter_mm", beam), ("detection_efficiency", advanced()),
+                        ("noise_bandwidth_hz", advanced())):
+        widget = panel.text_input(key=f"conditions-magneto-{name}")
         assert float(widget.value) == schemes.get("magneto").defaults()[name]
     advanced().checkbox(key=toggle_key).uncheck().run()
     assert_noise_shown(False)

@@ -51,9 +51,9 @@ function selectionSnapshot(state, grid) {
     : {...selection,x_mhz:x};
 }
 
-function signedReadout(value, digits) {
+function signedReadout(value, step) {
   if (!Number.isFinite(value)) return '—';
-  return (value>0?'+':'')+format(value,digits);
+  return (value>0?'+':'')+(step ? formatCoord(value,step) : formatSig4(value));
 }
 
 export default function mount({parentElement, data, key, setStateValue}) {
@@ -71,6 +71,8 @@ export default function mount({parentElement, data, key, setStateValue}) {
   const base = d.series.find(c=>c.power_mw===0);
   const transmissionRange=valueRange(d.series,'transmission',0,d.x.length-1,1);
   const full=[d.x[0],d.x[d.x.length-1]];
+  const sampleStep=gridMinStep([d.x]);
+  const markerStep=gridMinStep([d.x],d.groups.flatMap(group=>group.markers.map(m=>m.x_mhz)));
   root.innerHTML = `
     <div class="mc-tools">
       <fieldset class="mc-group-field"><legend>Doppler group</legend><div class="mc-groups"></div></fieldset>
@@ -94,6 +96,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
         <button type="button" class="mc-go-ref" hidden>Go to reference</button>
         <dl class="mc-readings mc-od-readings" hidden></dl>
         <p class="mc-measured-point mc-muted" hidden></p>
+        <p class="mc-status" role="status" hidden></p>
         <details class="mc-model"><summary>Model details</summary>
           <table class="mc-values"><caption></caption><thead><tr>
             <th scope="col">Pump</th><th scope="col">Transmission T</th><th scope="col">OD τ</th>
@@ -119,7 +122,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
   }
   q('.mc-tools').hidden=data.show_groups===false;
   const freq=q('.mc-cursor input');
-  q('.mc-frequency-reference').textContent='Frequency reference: '+d.axis.reference+'.';
+  q('.mc-frequency-reference').textContent=d.axis.reference;
   const groupFor = () => d.groups.find(g=>g.id===state.group_id);
   const curveFor = () => d.series.find(c=>c.power_mw===d.default_power_mw) || base;
   const active=curveFor(), {driven,reference_kinds:referenceKinds}=data.controls;
@@ -131,7 +134,12 @@ export default function mount({parentElement, data, key, setStateValue}) {
   for (const row of reader.querySelectorAll('.mc-delta-row')) row.style.display=driven ? '' : 'none';
   q('.mc-go-ref').hidden=false;
   q('.mc-od-readings').hidden=driven;
-  const onLabel='Pump '+format(active.power_mw,8)+' mW';
+  q('.mc-values').hidden=!driven;
+  const resolution=active.resolution || {};
+  const limited=driven && resolution.status && resolution.status!=='resolved' && resolution.status!=='not applicable';
+  q('.mc-status').hidden=!limited;
+  if(limited) q('.mc-status').textContent=['SAS '+resolution.status, resolution.reason].filter(Boolean).join(' · ');
+  const onLabel='Pump '+formatSig4(active.power_mw)+' mW';
   q('.mc-legend .off').classList.toggle('mc-off-only',active===base);
   q('.mc-on-legend').hidden=active===base;
   q('.mc-on-legend span').textContent=onLabel;
@@ -139,7 +147,8 @@ export default function mount({parentElement, data, key, setStateValue}) {
   q('.mc-measured-point').hidden=!measured;
   if (measured) q('.mc-off-label').textContent='Theory';
   const nativeMeasurement=measured && {
-    sampleX:measured.x, sampleY:measured.y, sampleDepth:measured.optical_depth, coverage:measured.coverage
+    sampleX:measured.x, sampleY:measured.y, sampleDepth:measured.optical_depth,
+    coverage:measured.coverage, sampleStep:gridMinStep([measured.x])
   };
   const bounds = () => state.window_mhz || groupFor()?.window_mhz || full;
   const visibleMarkers = () => {
@@ -300,7 +309,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
       for (const m of references) {
         const name=group ? m.label : d.groups.find(g=>g.id===m.group_id).label+' · '+m.label;
         const outside=m.x_mhz<limits[0] || m.x_mhz>limits[1];
-        picker.append(element('option',name+' · '+format(m.x_mhz,8)+' MHz'+(outside?' · outside window':'')));
+        picker.append(element('option',name+' · '+formatCoord(m.x_mhz,markerStep)+' MHz'+(outside?' · outside window':'')));
       }
       if (!references.length) picker.append(element('option','No named reference in window'));
       picker.disabled=q('.mc-go-ref').disabled=!references.length;
@@ -313,23 +322,21 @@ export default function mount({parentElement, data, key, setStateValue}) {
   }
 
   function showPoint(i) {
-    freq.value=Number(d.x[i].toPrecision(12)).toString();
+    freq.value=cleanInputNumber(d.x[i]);
     const delta=active.delta?.[i], ref=state.reference;
-    q('.mc-offset').textContent=ref ? signedReadout(d.x[i]-ref.x_mhz,6)+' MHz' : '—';
+    q('.mc-offset').textContent=ref ? signedReadout(d.x[i]-ref.x_mhz,sampleStep)+' MHz' : '—';
     if (driven) {
-      q('.mc-delta').textContent=Number.isFinite(delta) ? signedReadout(delta*100,5)+' pp' : '—';
+      q('.mc-delta').textContent=Number.isFinite(delta) ? signedReadout(delta*100)+' pp' : '—';
     } else {
       renderOdReadings(q('.mc-od-readings'),{
         od0:active.od0?.[i], odEff:active.optical_depth[i], nEff:d.n_eff,
-        transmission:active.transmission[i]
+        transmission:active.transmission[i], effective:active.effective
       });
     }
     if (measured) {
       const sample=curveSample(nativeMeasurement,d.x,d.x[i]);
-      q('.mc-measured-point').textContent=!Number.isFinite(sample.y) ? 'No measured point at this frequency'
-        : 'Measurement · '+format(sample.x,8)+' MHz · '+(measured.absolute
-          ? 'T '+format(100*sample.y,6)+'% · OD '+format(sample.depth,6)
-          : 'Relative signal '+format(sample.y,6));
+      const text = formatMeasuredSample(sample, measured.absolute, nativeMeasurement.sampleStep, 'MHz');
+      q('.mc-measured-point').textContent=Number.isFinite(sample.y) ? 'Measurement · '+text : text;
     }
   }
 
@@ -348,23 +355,24 @@ export default function mount({parentElement, data, key, setStateValue}) {
     const tbody=q('tbody');tbody.replaceChildren();
     for (const c of (active===base ? [base] : [base,active])) {
       const row=element('tr');row.dataset.selected=String(c===curve);
-      const name=element('th',c===base ? 'Off · 0 mW' : format(c.power_mw,8)+' mW');name.scope='row';row.append(name);
-      for (const y of [c.transmission[i],c.optical_depth[i]]) row.append(element('td',format(y,6)));
+      const name=element('th',c===base ? 'Off · 0 mW' : formatSig4(c.power_mw)+' mW');name.scope='row';row.append(name);
+      for (const y of [c.transmission[i],c.optical_depth[i]]) row.append(element('td',formatSig4(y)));
       tbody.append(row);
     }
-    const resolution=curve.resolution || {}, status=resolution.status;
+    const status=resolution.status;
     const scope=resolution.scope==='model_feature_window'?'Representative feature in model search window':'Representative full-spectrum feature';
-    const feature=[scope+' for '+format(curve.power_mw)+' mW'];
-    if (Number.isFinite(resolution.center_mhz)) feature.push('at '+format(resolution.center_mhz,7)+' MHz');
+    const feature=[scope];
+    if (Number.isFinite(resolution.center_mhz)) feature.push('at '+formatCoord(resolution.center_mhz,sampleStep)+' MHz');
     if (Number.isFinite(resolution.center_mhz) &&
         (resolution.center_mhz < bounds()[0] || resolution.center_mhz > bounds()[1])) {
       feature.push(group?'outside this group':'outside this window');
     }
-    if (Number.isFinite(resolution.width_mhz)) feature.push('FWHM '+format(resolution.width_mhz,5)+' MHz');
+    if (Number.isFinite(resolution.width_mhz)) feature.push('FWHM '+formatSig4(resolution.width_mhz)+' MHz');
     if (Number.isFinite(resolution.samples_per_fwhm)) feature.push(
-      format(resolution.samples_per_fwhm,3)+' samples/FWHM (minimum '+data.controls.minimum_samples_per_fwhm+')');
+      formatSig4(resolution.samples_per_fwhm)+' samples/FWHM (minimum '+data.controls.minimum_samples_per_fwhm+')');
     if (status) feature.push(status);
-    q('.mc-feature').textContent=status?feature.join(' · '):'';
+    q('.mc-feature').hidden=!driven || !status;
+    q('.mc-feature').textContent=feature.join(' · ');
     const probe=q('.mc-probe');
     probe.hidden=!curve.probe_model_scope;
     const modelId=measured && curve.probe_model ? ' ('+curve.probe_model+')' : '';
@@ -372,22 +380,22 @@ export default function mount({parentElement, data, key, setStateValue}) {
     q('.mc-basis').textContent=driven
       ? 'Detuning is the sample frequency minus the model reference. Go to reference selects the nearest solved sample. ΔT is the pump-on minus pump-off transmission in percentage points.'
       : 'OD₀ is the weak-probe optical depth. Effective OD equals −ln(T) at the selected probe power. The effective atom count includes atoms in the Gaussian probe volume across all isotopes.';
-    const markerText=visibleMarkers().map(m=>m.label+' at '+format(m.x_mhz,8)+' MHz').join(' · ');
+    const markerText=visibleMarkers().map(m=>m.label+' at '+formatCoord(m.x_mhz,markerStep)+' MHz').join(' · ');
     let markerNote = markerText ? markerText+'. CO? marks a candidate crossover at the midpoint of two allowed transitions.' : 'No named transition markers in this window.';
     if (group?.overlaps?.length) markerNote += ' Group windows overlap. Curves show total transmission.';
     q('.mc-marker-note').textContent=markerNote;
     const fixed=d.fixed || {}, conditions=[fixed.species,fixed.line];
     if (d.source?.pump_off_transit_preference && d.source.kind==='species')
-      conditions.push('SAS transit γₜ/2π = '+format(fixed.transit_khz,6)+' kHz for all pump powers');
-    if (Number.isFinite(fixed.temp_c)) conditions.push(fixed.temp_c+' °C');
-    if (Number.isFinite(fixed.cell_mm)) conditions.push(fixed.cell_mm+' mm cell');
-    if (Number.isFinite(fixed.probe_power_uw)) conditions.push(fixed.probe_power_uw+' µW probe');
-    conditions.push(d.x.length+' solved samples per curve',d.axis.reference);
+      conditions.push('SAS transit γₜ/2π = '+formatSig4(fixed.transit_khz)+' kHz for all pump powers');
+    if (Number.isFinite(fixed.temp_c)) conditions.push(formatSig4(fixed.temp_c)+' °C');
+    if (Number.isFinite(fixed.cell_mm)) conditions.push(formatSig4(fixed.cell_mm)+' mm cell');
+    if (Number.isFinite(fixed.probe_power_uw)) conditions.push(formatSig4(fixed.probe_power_uw)+' µW probe');
+    conditions.push(d.x.length+' solved samples per curve');
     q('.mc-condition-note').textContent=conditions.filter(Boolean).join(' · ')+'. Zoom retains the original samples.';
     const ref=state.reference;
-    q('output').textContent='Sample '+format(d.x[i],8)+' MHz. '+(ref
+    q('output').textContent='Sample '+formatCoord(d.x[i],sampleStep)+' MHz. '+(ref
       ? 'Detuning '+q('.mc-offset').textContent+' from '+ref.label+'.'
-      : 'Transmission '+format(curve.transmission[i],6)+', optical depth '+format(curve.optical_depth[i],6)+'.');
+      : 'Transmission '+formatSig4(curve.transmission[i])+', optical depth '+formatSig4(curve.optical_depth[i])+'.');
     draw();
   }
   let width=0, frame=0;
@@ -429,7 +437,7 @@ export default function mount({parentElement, data, key, setStateValue}) {
       for(const radio of groups.querySelectorAll('input'))radio.checked=radio.value===state.group_id;
       root.dataset.gesture='preview';
       showPoint(state.sample_index);
-      q('.mc-loc').textContent='Preview · '+format(d.x[state.sample_index],8)+' MHz · window '+bounds().map(v=>format(v,7)).join(' to ')+' MHz';
+      q('.mc-loc').textContent='Preview · '+formatCoord(d.x[state.sample_index],sampleStep)+' MHz · window '+bounds().map(v=>formatCoord(v,sampleStep)).join(' to ')+' MHz';
     },
     commit(drag,e) {
       if(drag.action==='pan' && Math.abs(e.clientX-drag.startX)<2)

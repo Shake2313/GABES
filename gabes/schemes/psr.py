@@ -10,7 +10,7 @@ from ..psr_conventions import jones_from_angles, measurement_conventions
 from ..psr_full_obe import solve_psr_pump
 from ..psr_noise import psr_gaussian_readout
 from ..report import derived_table
-from .base import ParamSpec, Scheme
+from .base import ParamSpec, Scheme, beam_conditions, detection_conditions
 from . import psr_rf
 
 
@@ -73,7 +73,61 @@ class PSRScheme(Scheme):
     def atom_conditions(self, params):
         fixed = ({} if params.get("calculation", CONDITIONAL) == CONDITIONAL else
                  {"Atom": "Rb", "Isotope": "87", "Transition line": "D1"})
-        return dict(fields=("isotope", "line", "temp_c", "cell_mm"), line="line", fixed=fixed)
+        return dict(fields=("isotope", "line", "temp_c", "cell_mm",
+                            "obe_velocity_m_s", "prop_velocity_m_s"),
+                    line="line", fixed=fixed)
+
+    def inline_condition_names(self, params):
+        return ()  # Edit intensity with the waist, including during comparison.
+
+    def inactive_controls(self, params):
+        return {"calculation", "prop_velocity_model"}
+
+    def condition_selectors(self, params):
+        """Expose independent RF choices using only the existing model IDs."""
+        model = params["calculation"]
+        purpose = {CONDITIONAL: "Conditional", FULL_OBE: "Steady state"}.get(model, "RF")
+        selectors = (dict(title="Calculation", value=purpose, choices={
+            "Conditional": {"calculation": CONDITIONAL},
+            "Steady state": {"calculation": FULL_OBE},
+            "RF": {"calculation": model if purpose == "RF" else psr_rf.THERMAL_RF_MODEL},
+        }),)
+        if purpose != "RF":
+            return selectors
+
+        propagated = model == psr_rf.PROPAGATED_RF_MODEL
+        uniform_models = {"thermal": psr_rf.THERMAL_RF_MODEL, "single": psr_rf.RF_MODEL}
+        velocity = (params["prop_velocity_model"] if propagated else
+                    "single" if model == psr_rf.RF_MODEL else "thermal")
+        return (*selectors,
+                dict(title="Propagation", value="Propagated" if propagated else "Uniform",
+                     choices={
+                         "Uniform": {"calculation": uniform_models[velocity]},
+                         "Propagated": {"calculation": psr_rf.PROPAGATED_RF_MODEL,
+                                        "prop_velocity_model": velocity},
+                     }),
+                dict(title="Velocity", value=velocity.title(), choices={
+                    key.title(): ({"prop_velocity_model": key} if propagated else
+                                  {"calculation": uniform})
+                    for key, uniform in uniform_models.items()
+                }))
+
+    def condition_groups(self, params):
+        weak = params["calculation"] == CONDITIONAL
+        intensity = "intensity_mw_cm2" if weak else "obe_intensity_mw_cm2"
+        return (
+            beam_conditions("Carrier Beam" if weak else "Pump Beam", intensity,
+                            waist="pump_waist_mm",
+                            extra=("obe_detuning_mhz", "obe_ellipticity_deg", "obe_azimuth_deg")),
+            dict(title="Readout", fields=("view", "detuning_mhz", "rf_view", "rf_frequency_mhz"),
+                 summary=("detuning_mhz",) if weak else ("rf_frequency_mhz",)),
+            detection_conditions(params),
+            dict(title="Model assumptions", fields=("doppler", "excess_noise_per_od"),
+                 advanced=True),
+            dict(title="Numerics", fields=("resolution", "finite_difference_deg",
+                                          "thermal_accuracy", "propagation_accuracy",
+                                          "prop_thermal_accuracy"), advanced=True),
+        )
 
     def param_schema(self):
         weak = {"calculation": CONDITIONAL}

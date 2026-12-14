@@ -368,7 +368,9 @@ def render_fit_panel(panel, *, params=None, view=None):
         panel.caption(f"{od} · Samples {scope.start + 1:,}–{scope.stop:,} of {scope.total:,}"
                       f" · {len(trace.x):,} used")
     if scope is not None and params.get("species") == "Rb (natural)":
-        panel.selectbox("Fit model", FIT_MODEL_CHOICES, key=FIT_MODEL_KEY)
+        panel.selectbox("Fit model", FIT_MODEL_CHOICES, key=FIT_MODEL_KEY,
+                        help="AutoOD beam transit reproduces the desktop Gaussian fit. "
+                             "Files with a recorded model use that model.")
     acquisition = (scope.od, scope.start, scope.stop, scope.manual) if scope else None
     source = upload.sha256, upload.columns, acquisition
     incoming_shift, issue = inputs.native_reference_shift(upload, params) if unit != "arbitrary" else (0., None)
@@ -440,7 +442,8 @@ def render_fit_panel(panel, *, params=None, view=None):
         model["ballistic_diagnostics"] = readout["ballistic_diagnostics"]
     if origin := measurement.native_frequency_reference(upload.metadata):
         model["experiment_frequency_reference"] = origin
-    theory = {"detuning": tx.tolist(), "transmission": ty.tolist(), "n_eff": readout.get("n_eff")}
+    theory = {"detuning": tx.tolist(), "transmission": ty.tolist(),
+              "n_eff": readout.get("n_eff"), "effective": readout.get("effective")}
     for quantity in ("optical_depth", "od0"):
         if readout.get(quantity) is not None:
             theory[quantity] = np.asarray(readout[quantity]).tolist()

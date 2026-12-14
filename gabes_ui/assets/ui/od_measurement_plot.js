@@ -38,7 +38,8 @@ export default function mount({parentElement, data:d}) {
   q('.mc-legend .off').style.borderColor = d.measuredColor;
   const mx = d.measuredX, my = d.measuredY;
   const {depth, measuredDepth} = d;
-  const native = {sampleX:mx, sampleY:my, sampleDepth:measuredDepth, coverage:d.coverage};
+  const sampleStep = gridMinStep([mx]), gridStep = gridMinStep([x]);
+  const native = {sampleX:mx, sampleY:my, sampleDepth:measuredDepth, coverage:d.coverage, sampleStep};
   function pick(value) {
     state.index = nearestSample(x, value);
     const picked = x[state.index], [lo, hi] = state.detail;
@@ -50,20 +51,16 @@ export default function mount({parentElement, data:d}) {
   function refresh() {
     const view = state.views[state.position], selected = x[state.index];
     for (const [name, value] of [['low',state.detail[0]], ['high',state.detail[1]], ['point',selected]]) {
-      const input = q('[name='+name+']'); input.value=Number(value.toPrecision(12)); input.setCustomValidity('');
+      const input = q('[name='+name+']'); input.value=cleanInputNumber(value); input.setCustomValidity('');
     }
     q('[data-action=back]').disabled = state.position === 0;
     q('[data-action=forward]').disabled = state.position === state.views.length-1;
     q('[data-action=home]').disabled = view.every((v,i)=>v===domain[i]);
     const nearest = curveSample(native, x, selected);
-    q('.mc-loc').textContent = format(selected,8)+' GHz';
+    q('.mc-loc').textContent = formatCoord(selected,gridStep)+' GHz';
     renderOdReadings(q('.mc-readings'), {od0:d.od0?.[state.index], odEff:depth[state.index],
-      nEff:d.nEff, transmission:d.transmission[state.index]});
-    const measured = nearest.x === null ? 'No measured point at this frequency'
-      : format(nearest.x,8)+' GHz · '+(d.absolute
-        ? 'T '+format(100*nearest.y,6)+'% · OD '+format(nearest.depth,6)
-        : 'Relative signal '+format(nearest.y,6));
-    q('output').textContent = measured;
+      nEff:d.nEff, transmission:d.transmission[state.index], effective:d.effective});
+    q('output').textContent = formatMeasuredSample(nearest, d.absolute, sampleStep, 'GHz');
     function panel(selector,title,limits,isDepth,overview) {
       const host=q(selector);
       const oldChart=host.querySelector('svg');
@@ -72,7 +69,7 @@ export default function mount({parentElement, data:d}) {
       const theory={label:'Theory',color:d.theoryColor,y:isDepth?depth:d.transmission};
       const curves=[theory], samplesY=isDepth?measuredDepth:my;
       if(samplesY) curves.push({...measurementPath(mx,samplesY,d.coverage,limits,host.clientWidth || 500),
-        label:'Measurement',color:d.measuredColor,dash:'5 3',sampleX:mx,sampleY:samplesY,coverage:d.coverage});
+        label:'Measurement',color:d.measuredColor,dash:'5 3',sampleX:mx,sampleY:samplesY,coverage:d.coverage,sampleStep});
       spectrum(host,{title,description:title+' versus frequency',grid:x,series:curves,
         xlim:limits,ylim:plotLimits(curves,x,limits,isDepth?0:1),yLabel:isDepth?'Optical depth':d.absolute?'Transmission':'Transmission / relative signal',
         yUnit:'1',unit:'GHz',divisor:1,compact:!overview,band:overview?state.detail:null,index:state.index});

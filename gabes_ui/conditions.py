@@ -1,9 +1,12 @@
 """Shared main-panel editors using canonical parameters and unit-aware entry."""
+from contextlib import nullcontext
+from dataclasses import replace
 import math
 
 import streamlit as st
 
-from gabes_ui.controls import current_params, param_visible, selected_atom_row, skey
+from gabes_ui.controls import current_params, param_visible, render_param, selected_atom_row, skey
+from gabes_ui.format import display_number
 from gabes_ui.parameters import integer_input
 from gabes_ui.units import display_text, parse_entry
 
@@ -86,10 +89,10 @@ def _input(scheme_name, sp, current, key, *, label=None):
     options = dict(on_change=_apply_fields,
                    args=(scheme_name, [(sp, widget_key, key)], key+"-error"))
     if sp.control == "checkbox":
-        st.checkbox(sp.label, value=bool(draft), key=widget_key, help=sp.help or None, **options)
+        st.checkbox(label or sp.label, value=bool(draft), key=widget_key, help=sp.help or None, **options)
     elif sp.choices is not None:
         choices = tuple(sp.choices)
-        st.selectbox(sp.label, choices, index=choices.index(draft),
+        st.selectbox(label or sp.label, choices, index=choices.index(draft),
                      key=widget_key, help=sp.help or None,
                      format_func=lambda value: (sp.choice_labels or {}).get(value, value), **options)
     else:
@@ -98,15 +101,6 @@ def _input(scheme_name, sp, current, key, *, label=None):
     error = st.session_state.get(key+"-error")
     if error:
         st.error(error)
-
-
-def _field_popover(scheme, title, fields, params):
-    if not fields:
-        return
-    with st.popover(title):
-        for sp in fields:
-            key = f"conditions-{scheme.name}-{sp.name}"
-            _input(scheme.name, sp, params[sp.name], key)
 
 
 def _apply_atom(scheme_name, rows, current, atom_key, field="species", draft_key=None):
@@ -173,8 +167,9 @@ def atom_condition_descriptor(scheme, specs, params=None):
     by_name = {sp.name: sp for sp in specs}
     names = tuple(dict.fromkeys(metadata.get("fields", ())))
     fields = [by_name[name] for name in names]
-    visible = [sp for sp in fields if sp.control != "derived_slider"
-               and param_visible(scheme.name, sp)]
+    inactive = _inactive(scheme, params)
+    visible = [sp for sp in fields if sp.name not in inactive and sp.control != "derived_slider"
+               and param_visible(scheme.name, sp, params)]
     atom_spec = next((sp for sp in visible if sp.atom_menu), None)
     fixed = dict(metadata.get("fixed", {}))
     atom = fixed.get("Atom", "")
@@ -204,12 +199,11 @@ def render_atom_conditions(scheme, specs, params=None):
     if not descriptor["fields"] and not descriptor["fixed"]:
         return descriptor["names"]
     inline = descriptor["inline_fields"]
-    row = st.container(horizontal=True, vertical_alignment="bottom", gap="small") if inline else st
-    popup = row.popover(descriptor["title"])
+    popup = st.popover(descriptor["title"])
     for label, value in descriptor["fixed"].items():
         popup.caption(f"{label} · {value}")
     for sp in descriptor["fields"]:
-        editor = row.container(width=160) if sp.name in inline else popup
+        editor = st.container(width=140) if sp.name in inline else popup
         with editor:
             if sp.atom_menu:
                 _atom_editors(scheme, sp, params)
@@ -221,47 +215,164 @@ def render_atom_conditions(scheme, specs, params=None):
 
 
 def _value_label(sp, value):
-    shown = ("On" if value else "Off") if isinstance(value, bool) else (
-        f"{value:.5g}" if isinstance(value, (int, float)) and abs(value) >= 1e6 else
-        display_text(value, None) if isinstance(value, (int, float)) else
-        str((sp.choice_labels or {}).get(value, value)))
-    return f"{shown} {sp.unit}".strip()
+    if isinstance(value, bool):
+        return "On" if value else "Off"
+    if isinstance(value, (int, float)):
+        return f"{display_number(value)} {sp.unit}".strip()
+    return str((sp.choice_labels or {}).get(value, value))
+
+
+def _inactive(scheme, params):
+    method = getattr(scheme, "inactive_controls", None)
+    return method(params) if method else set()
 
 
 def _workspace_inputs(scheme, params):
-    declared = getattr(scheme, "comparison_input_names", None)
+    declared = getattr(scheme, "inline_condition_names", None)
+    if declared is None:
+        declared = getattr(scheme, "comparison_input_names", None)
     return declared(params) if callable(declared) else scheme.workspace_inputs
 
 
-def render_conditions(scheme, specs, *, overrides=None):
-    """Mount automatic editors before compute; presets and exports share their state."""
-    params = current_params(scheme.name, scheme)
-    workspace = set(_workspace_inputs(scheme, params)) | set(scheme.model_comparison_controls)
-    main = [sp for sp in specs if not sp.advanced and sp.control != "derived_slider"
-            and not (sp.applies_defaults and sp.control == "segmented")
-            and param_visible(scheme.name, sp, overrides)]
-    with st.container(key="gabes_conditions"):
-        st.html('<h3 class="gabes-conditions-heading">Conditions</h3>')
-        with st.container(horizontal=True, gap="small", key="gabes_conditions_options"):
-            grouped = render_atom_conditions(scheme, specs, params)
-            for sp in main:
-                if sp.name not in grouped and sp.name not in workspace:
-                    _field_popover(scheme, f"{sp.label} · {_value_label(sp, params[sp.name])}",
-                                   [sp], params)
-            advanced = [sp for sp in specs if sp.advanced and sp.control != "derived_slider"
-                        and sp.name not in grouped and sp.name not in workspace
-                        and param_visible(scheme.name, sp, overrides)]
-            _field_popover(scheme, "Advanced", advanced, params)
-    return params
+def _display_specs(scheme, specs, params):
+    """Presentation copies keep presets, solver keys and saved choices intact."""
+    method = getattr(scheme, "condition_options", None)
+    choices = method(params) if method else {}
+    by_name = {}
+    for sp in specs:
+        if sp.name in choices:
+            options = tuple(choices[sp.name])
+            # A restored diagnostic must stay visible until explicitly changed.
+            if params[sp.name] not in options:
+                options += (params[sp.name],)
+            sp = replace(sp, choices=options)
+        by_name[sp.name] = sp
+    return by_name
 
+
+def _group_title(group, visible, params):
+    summary = group.get("summary_text")
+    if not summary:
+        parts = []
+        for name in group.get("summary", ()):
+            if name not in visible or name not in params:
+                continue
+            prefix = group.get("summary_labels", {}).get(name, "")
+            parts.append(prefix + _value_label(visible[name], params[name]))
+        summary = " · ".join(parts)
+    return group["title"] + (f" | {summary}" if summary else "")
+
+
+def condition_layout(scheme, specs, params, atom_names, *, rail=False):
+    """Assign each editor one owner even as a comparison axis changes.
+
+    OD measurements omit the pump specs entirely. A group may still name an
+    inline field in its summary, but cannot mount a duplicate editor for it.
+    """
+    inactive = _inactive(scheme, params)
+    claimed = set(atom_names) | set(_workspace_inputs(scheme, params)) | inactive
+    claimed.update(scheme.model_comparison_controls)
+    visible = {name: sp for name, sp in _display_specs(scheme, specs, params).items()
+               if name not in inactive and param_visible(scheme.name, sp, params)}
+    declare = getattr(scheme, "condition_groups", None)
+    main, advanced = [], []
+    for group in declare(params) if declare else ():
+        fields = [visible[name] for name in group["fields"]
+                  if name in visible and name not in claimed]
+        claimed.update(group["fields"])
+        if fields:
+            target = advanced if group.get("advanced") else main
+            target.append((group, fields, _group_title(group, visible, params)))
+    if not rail:
+        extra = []
+        for name, sp in visible.items():
+            if (name in claimed or sp.control == "derived_slider"
+                    or (sp.applies_defaults and sp.control == "segmented")):
+                continue
+            if sp.advanced:
+                extra.append(sp)
+            else:
+                main.append(({}, [sp], f"{sp.label} · {_value_label(sp, params[name])}"))
+        if extra:
+            advanced.append(({}, extra, "Other"))
+    return main, advanced, claimed
+
+
+def _render_fields(scheme, group, fields, params, derived_slots):
+    for sp in fields:
+        if sp.control == "derived_slider":
+            derived_slots[sp.name] = (sp, st.empty(), scheme.name)
+        elif sp.name in group.get("preview_scrub", ()):
+            render_param(st, scheme.name, sp, scheme)
+        else:
+            _input(scheme.name, sp, params[sp.name], f"conditions-{scheme.name}-{sp.name}",
+                   label=group.get("labels", {}).get(sp.name))
+    if group.get("note"):
+        st.caption(group["note"])
+
+
+def _apply_selector(scheme_name, key, active, choices):
+    if active == _active_draft_key(key):
+        value = st.session_state[active]
+        _write(scheme_name, choices[value])
+        _commit_draft(key, value)
+
+
+def _render_selectors(scheme, params):
+    declare = getattr(scheme, "condition_selectors", None)
+    for selector in declare(params) if declare else ():
+        title, current, choices = selector["title"], selector["value"], selector["choices"]
+        key = f"conditions-{scheme.name}-select-{title}"
+        active, draft = _draft(key, current, current)
+        with st.popover(f"{title} · {current}"):
+            st.selectbox(title, tuple(choices), index=list(choices).index(draft),
+                         key=active, on_change=_apply_selector,
+                         args=(scheme.name, key, active, choices))
+
+
+def render_conditions(scheme, specs, *, overrides=None, rail=None, derived_slots=None):
+    """Mount scheme-declared editors before compute and keep saved state canonical."""
+    params = current_params(scheme.name, scheme)
+    display = {**params, **(overrides or {})}
+    slots = derived_slots if derived_slots is not None else {}
+    with st.container(key="gabes_conditions"):
+        heading = st.container(horizontal=True, gap="small") if rail is not None else nullcontext()
+        with heading:
+            st.html('<h3 class="gabes-conditions-heading">Conditions</h3>', width="content")
+            if rail is not None:
+                from gabes_ui.update_status import render_update_status
+                render_update_status(scheme.name)
+        with st.container(horizontal=True, vertical_alignment="bottom", gap="small",
+                          key="gabes_conditions_options"):
+            atom = render_atom_conditions(scheme, specs, display)
+            _render_selectors(scheme, display)
+            main, advanced, claimed = condition_layout(
+                scheme, specs, display, atom, rail=rail is not None)
+            for group, fields, title in main:
+                with st.popover(title):
+                    _render_fields(scheme, group, fields, display, slots)
+            if advanced:
+                with st.popover("Advanced"):
+                    for group, fields, title in advanced:
+                        if len(advanced) > 1:
+                            with st.expander(title):
+                                _render_fields(scheme, group, fields, display, slots)
+                        else:
+                            _render_fields(scheme, group, fields, display, slots)
+    if rail is not None:
+        from gabes_ui.controls import render_rail
+        skip = [sp for sp in specs if sp.name in claimed
+                or (sp.applies_defaults and sp.control == "segmented")]
+        return render_rail(rail, scheme, specs, skip=skip, derived_slots=slots)
+    return params
 
 
 def render_comparison_controls(scheme, specs):
     """Place declared comparison controls beside the comparison workspace."""
     params = current_params(scheme.name, scheme)
     grouped = atom_condition_descriptor(scheme, specs, params)["names"]
-    excluded = grouped | set(_workspace_inputs(scheme, params))
-    by_name = {sp.name: sp for sp in specs}
+    excluded = grouped | set(_workspace_inputs(scheme, params)) | _inactive(scheme, params)
+    by_name = _display_specs(scheme, specs, params)
     live_controls = getattr(scheme, "comparison_control_names", None)
     for name in (live_controls(params) if callable(live_controls) else scheme.model_comparison_controls):
         sp = by_name[name]
@@ -273,11 +384,13 @@ def render_comparison_controls(scheme, specs):
 def render_power_inputs(scheme, specs, *, columns=None):
     """Place a scheme's directly editable physical inputs beside its plots."""
     params = current_params(scheme.name, scheme)
+    inactive = _inactive(scheme, params)
     beams = [sp for name in _workspace_inputs(scheme, params)
-             for sp in specs if sp.name == name and param_visible(scheme.name, sp)]
+             for sp in specs if sp.name == name and name not in inactive and param_visible(scheme.name, sp)]
     if not beams:
         return params
-    slots = columns if columns is not None else st.columns(len(beams))
+    slots = columns if columns is not None else (
+        [nullcontext()] if len(beams) == 1 else st.columns(len(beams)))
     for column, sp in zip(slots, beams):
         with column:
             name = {"pump_power_mw": "Pump power", "probe_power_uw": "Probe power"}.get(sp.name, sp.label)

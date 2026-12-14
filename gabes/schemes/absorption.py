@@ -26,7 +26,7 @@ from .. import affine_doppler, core, transit
 from ..linear_hyperfine import rb85_d1_alpha_faddeeva
 from ..lineshape import MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM, fwhm_halfmax, level_crossing
 from ..report import derived_table
-from .base import ParamSpec, Preset, Scheme
+from .base import ParamSpec, Preset, Scheme, beam_conditions
 
 PROBE_RABI = 1e-3              # weak probe, in units of Γ
 GAMMA_MHZ = GAMMA / (2 * np.pi) / 1e6
@@ -442,8 +442,50 @@ class LambdaScheme(Scheme):
 
     def atom_conditions(self, params):
         fields = ("species", "line", "temp_c", "cell_mm")
+        # The Generic medium uses the 85Rb D1 constants even if the last
+        # real atom selected D2. Preserve that selection for the return trip.
+        fixed = {"Transition line": "D1"} if params.get("species") == LAMBDA_GENERIC else {}
         return dict(fields=tuple(name for name in fields if name not in self.comparison_input_names(params)),
-                    line="line")
+                    line="line", fixed=fixed)
+
+    def condition_groups(self, params):
+        note = ""
+        if params.get("doppler") == "off" and params.get("lambda_compare") == "Beam angle":
+            note = "Turn on Doppler averaging to see the effect of beam angle."
+        return (
+            beam_conditions("Coupling Beam", "coupling_power_mw", diameter="coupling_diameter_mm",
+                            extra=("coupling_detuning_mhz", "beam_angle_mrad"), note=note),
+            dict(title="Cell environment", fields=("optical_collision_model", "ne_pressure_torr"),
+                 advanced=True),
+            dict(title="Velocity averaging", fields=("doppler", "angled_doppler_model"),
+                 advanced=True),
+        )
+
+    def inactive_controls(self, params):
+        inactive = set()
+        if params.get("species") == LAMBDA_GENERIC:
+            inactive.add("line")
+        if params.get("lambda_compare") != "Beam angle":
+            if params.get("doppler") == "off":
+                inactive.add("beam_angle_mrad")
+            if (not params.get("beam_angle_mrad", 0.)
+                    and params.get("angled_doppler_model", LAMBDA_AUTO_DOPPLER) == LAMBDA_AUTO_DOPPLER):
+                inactive.add("angled_doppler_model")
+        return inactive
+
+    def condition_options(self, params):
+        # Automatic already chooses Joint Maxwell at nonzero angle. A pinned
+        # reference or an existing angle scan remains inspectable and editable.
+        options = {}
+        if params.get("angled_doppler_model") != LAMBDA_JOINT_MAXWELL:
+            options["angled_doppler_model"] = (LAMBDA_AUTO_DOPPLER, "Scalar")
+        if params.get("doppler") == "off" and params.get("lambda_compare") != "Beam angle":
+            options["lambda_compare"] = ("Coupling power", "Detuning map")
+        return options
+
+    def inline_condition_names(self, params):
+        from .lambda_comparison import comparison_key
+        return (comparison_key(params),)
 
     def comparison_input_names(self, params):
         from .lambda_comparison import comparison_key
@@ -467,7 +509,7 @@ class LambdaScheme(Scheme):
             ParamSpec("species", "Atom", "Atomic", "Rb (natural)",
                       choices=tuple(species.SPECIES_ORDER) + (LAMBDA_GENERIC,),
                       atom_menu=LAMBDA_ATOM_MENU,
-                      help="Scalar D-line medium. Natural Rb uses abundance-weighted density."),
+                      help="Natural Rb uses abundance-weighted density. Generic uses ⁸⁵Rb D1 constants."),
             ParamSpec("line", "Transition line", "Atomic", "D1",
                       choices=("D1", "D2"),
                       help="Sets linewidth, wavelength, Doppler scale and dipole moment."),
@@ -514,6 +556,8 @@ class LambdaScheme(Scheme):
                       choices=("on", "off"), advanced=True),
             ParamSpec("angled_doppler_model", "Angled Doppler model", "Numerics", LAMBDA_AUTO_DOPPLER,
                       choices=(LAMBDA_AUTO_DOPPLER, "Scalar", LAMBDA_JOINT_MAXWELL), advanced=True,
+                      choice_labels={LAMBDA_AUTO_DOPPLER: "Automatic (joint Maxwell at nonzero angle)",
+                                     "Scalar": "Scalar (1D comparison)"},
                       visible_if={"doppler": "on"},
                       help="Automatic uses joint Maxwell averaging for nonparallel beams with Doppler on. "
                            "The optical and Raman shifts share the longitudinal velocity; "
@@ -813,7 +857,8 @@ class LambdaScheme(Scheme):
         metrics = self._metrics(m, x, alpha, T_trans, ic, center, raw, params, window,
                                 integration_issue=integration_issue, joint_failed=joint_failed)
         details = [
-            ("Medium", f"{raw.get('medium_label', '85Rb')} {raw.get('line', 'D1')}"),
+            ("Medium", "Generic (⁸⁵Rb D1 constants)" if raw.get("medium_label") == LAMBDA_GENERIC
+             else f"{raw.get('medium_label', '85Rb')} {raw.get('line', 'D1')}"),
             ("Γ / 2π", f"{raw.get('gamma_mhz', GAMMA_MHZ):.4f} MHz"),
             ("Ω_c / 2π", f"{raw['coupling_rabi_mhz']:.4f} MHz"),
             ("Coupling power", f"{raw['coupling_power_mw']:.3f} mW"),

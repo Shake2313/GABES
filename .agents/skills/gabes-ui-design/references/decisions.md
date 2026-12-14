@@ -1,4 +1,4 @@
-# UI decisions D1-D25 (digest)
+# UI decisions D1-D28 (digest)
 
 One line per decision. Code comments cite these numbers. The full text, with
 alternatives, scores and the user's words, is in
@@ -40,3 +40,4 @@ P0-P3 on 2026-09-23 but recorded no separate decision on them.
 | D25 | 2026-12-08 | User | Remove the FWM solver tier control and use Fast by default. User: "확인하고, 만약 사실이라면 프론트엔드에서 해당 속도 티어 선택지를 아예 빼고 Fast를 디폴트로 해주세요." |
 | D26 | 2026-12-09 | User (Claude handoff) | Retire fixed transit from the OD/SAS screen. Move saved controls to the current model with a notice and keep recorded comparison replay. |
 | D27 | 2026-12-14 | User | Opt-in graph preview, independent of solver resolution. Trigger precision explicitly for final readouts and export. Leave browser physics off. User requested the recommended plan · “그럼 권장 기본 방침대로 0단계부터 V단계까지 전부 진행해주세요.” |
+| D28 | 2026-12-14 | User | Group shared controls under Conditions, including Beam with power and size. “'Beam'에 대해 하나의 팝아웃 함수가 처리 가능하면 좋겠습니다.” “좋습니다. 이대로 병렬 작업 해서 쭉 진행해주세요.” ⟦AI⟧ Implemented with scheme declarations, a single editor per input and reversible visibility. This preserves D17 direct power inputs and existing radius/diameter conventions. |

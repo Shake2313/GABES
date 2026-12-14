@@ -7,7 +7,7 @@ from .. import buffer_relaxation, collisions, magneto_multilevel, species, trans
 from ..magneto_noise import magnetic_sensitivities, shot_noise_reference
 from ..plot_style import apply_gabes_plot_style
 from ..report import derived_table
-from .base import ParamSpec, Preset, Scheme
+from .base import ParamSpec, Preset, Scheme, beam_conditions
 
 
 FIELD_SCAN = "Magnetic field"
@@ -167,6 +167,47 @@ class UnifiedMagnetoScheme(Scheme):
     def atom_conditions(self, params):
         return {"fields": ("isotope", "line", "temp_c", "cell_mm", "cell_type"),
                 "line": "line", "cell": "Buffer" if params["cell_type"] == BUFFER else "Paraffin"}
+
+    def inline_condition_names(self, params):
+        return ("qwp_deg",)
+
+    def condition_groups(self, params):
+        use_cylinder = (params["cell_type"] == BUFFER
+                        and params["buffer_ground_model"] == buffer_relaxation.QUENCHING_CYLINDER)
+        # Keep the manual rate reachable whenever an incomplete or
+        # inapplicable cylinder calibration can fall back to this input.
+        fallback = {"ground_relaxation_hz": "Manual fallback reset rate (s⁻¹)"} if use_cylinder else {}
+        return (
+            beam_conditions("Beam", "intensity_mw_cm2", diameter="beam_diameter_mm"),
+            dict(title="Scan", fields=("scan_axis", "b_max_ut", "detuning_max_mhz",
+                                       "laser_detuning_mhz", "ground_center"),
+                 summary=("scan_axis",)),
+            dict(title="Magnetic field",
+                 fields=("b_offset_ut", "residual_transverse_b_ut", "transverse_field_angle_deg"),
+                 summary=("b_offset_ut", "residual_transverse_b_ut"),
+                 summary_labels={"b_offset_ut": "B∥ ", "residual_transverse_b_ut": "B⊥ "}),
+            dict(title="Relaxation", advanced=True, labels=fallback,
+                 fields=("ne_pressure_torr", "use_ne_optical_reference", "buffer_ground_model",
+                         "buffer_radius_mm", "buffer_beam_radius_mm", "buffer_wall",
+                         "gamma_in_hz", "wall_relaxation_hz", "ground_relaxation_hz",
+                         "pure_dephasing_hz", "velocity_mixing")),
+            dict(title="Detection", advanced=True,
+                 fields=("show_shot_noise", "detection_efficiency", "noise_bandwidth_hz",
+                         "magnetic_signal_ft")),
+            dict(title="Numerics", advanced=True,
+                 fields=("doppler", "velocity_points", "scan_points", "detuning_points")),
+        )
+
+    def inactive_controls(self, params):
+        inactive = set()
+        if not params["residual_transverse_b_ut"]:
+            inactive.add("transverse_field_angle_deg")
+        if params["doppler"] == "off":
+            inactive.add("velocity_points")
+        if _uses_single_region_transit(params):
+            inactive.update(("buffer_ground_model", "buffer_radius_mm", "buffer_beam_radius_mm",
+                             "buffer_wall", "ground_relaxation_hz"))
+        return inactive
 
     def param_schema(self):
         field = {"scan_axis": FIELD_SCAN}

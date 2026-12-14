@@ -11,10 +11,63 @@ export function nearestSample(grid, value) {
   return lo && Math.abs(value - grid[lo-1]) <= Math.abs(grid[lo] - value) ? lo-1 : lo;
 }
 
-function format(value, digits=5) {
+function format(value, digits=4) {
   if (!Number.isFinite(value)) return 'unavailable';
   if (value === 0) return '0';
   return Number(value.toPrecision(digits)).toString().replace('-', '−');
+}
+
+// Shared by the spectrum, OD comparison and measurement inspectors.
+const _SUP = {'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+function toSup(exp) {
+  return String(Number(exp)).split('').map(ch => _SUP[ch] || ch).join('');
+}
+
+function cleanZero(value) {
+  return (typeof value === 'number' && value === 0) ? 0 : value;
+}
+
+export function cleanInputNumber(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+  const v = cleanZero(value);
+  return v === 0 ? '0' : String(Number(v.toPrecision(12)));
+}
+
+export function formatSig4(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return format(value, 4);
+  const v = cleanZero(value);
+  if (v === 0) return '0';
+  if (Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3) {
+    const [m, e] = v.toExponential(3).split('e');
+    return m.replaceAll('-', '−') + ' × 10' + toSup(e);
+  }
+  return format(v, 4).replaceAll('-', '−');
+}
+
+export function formatCoord(value, minStep=0) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return format(value, 4);
+  const v = cleanZero(value);
+  if (v === 0) return '0';
+  const digits = (minStep > 0 && Number.isFinite(minStep))
+    ? Math.min(12, Math.max(4, Math.ceil(Math.log10(Math.abs(v) / minStep)) + 1))
+    : 4;
+  return format(v, digits).replaceAll('-', '−');
+}
+
+export function gridMinStep(grids, samples=[]) {
+  let step = Infinity;
+  for (const xs of grids) {
+    for (let i = 1; i < xs.length; i++) {
+      const d = Math.abs(xs[i] - xs[i - 1]);
+      if (d > 0 && d < step) step = d;
+    }
+  }
+  const finite = samples.filter(Number.isFinite).sort((a, b) => a - b);
+  for (let i = 1; i < finite.length; i++) {
+    const d = Math.abs(finite[i] - finite[i - 1]);
+    if (d > 0 && d < step) step = d;
+  }
+  return Number.isFinite(step) ? step : 0;
 }
 
 function element(tag, text, cls) {
@@ -117,6 +170,13 @@ export function spectrumScale(lo, hi, left, right, logarithmic=false) {
     inverse:pixel=>inverse(a+(pixel-left)/(right-left)*span)};
 }
 
+// Nominally identical scans can put the cursor on different native samples.
+// Account for offsets between curves as well as the spacing within each grid.
+function inspectorStep(x, points, nativeStep) {
+  const offset = gridMinStep([], [x, ...points.map(point => point.x)]);
+  return offset && nativeStep ? Math.min(offset, nativeStep) : offset || nativeStep;
+}
+
 function sampleInspector(fig, svg, spec, geometry) {
   const {left, right, top, bottom, sx, sy, w, h, toFrequency} = geometry;
   const overlay = svgNode('g', {'aria-hidden':'true', class:'mc-hover-overlay', visibility:'hidden'});
@@ -143,6 +203,9 @@ function sampleInspector(fig, svg, spec, geometry) {
   });
   const spoken = element('span', undefined, 'mc-sr');
   spoken.setAttribute('role','status'); fig.append(tip, spoken);
+  const unitScale = spec.divisor ?? (spec.unit === 'GHz' ? 1000 : 1);
+  const nativeStep = gridMinStep([spec.grid, ...spec.series.map(curve => curve.x || [])]);
+  const measuredSteps = spec.series.map(curve => curve.sampleStep).filter(step => step > 0);
   let index = spec.index;
   let prior = -1;
   const [lo,hi] = spec.xlim;
@@ -154,14 +217,20 @@ function sampleInspector(fig, svg, spec, geometry) {
     index = Math.max(first,Math.min(last,i));
     const x = spec.grid[index], px = sx(x);
     if (index !== prior || tip.hidden) {
-      const unitScale = spec.divisor ?? (spec.unit === 'GHz' ? 1000 : 1);
+      const points = spec.series.map(curve => curveSample(curve, spec.grid, x));
+      const step = inspectorStep(x, points, Math.min(nativeStep, ...measuredSteps)) / unitScale;
       const label=spec.tickLabels?.[Math.round(x)];
-      title.textContent = (label || format(x/unitScale,8)+' '+spec.unit)+' · '+spec.yLabel;
+      title.textContent = (label || formatCoord(x/unitScale,step)+' '+spec.unit)+' · '+spec.yLabel;
       ruler.setAttribute('x1',px);ruler.setAttribute('x2',px);
       spec.series.forEach((curve,k)=>{
-        const point=curveSample(curve,spec.grid,x), y=point.y,shown=displaySample(curve,point);
+        const point=points[k], y=point.y,shown=displaySample(curve,point);
         const scope=sampleScope(curve,spec.grid,point.x);
-        values[k].textContent=point.x==null ? (curve.coverage ? 'no measured point' : 'outside scan') : format(y,6)+(Number.isFinite(y) && spec.yUnit && spec.yUnit!=='1' ? ' '+spec.yUnit : '')+(curve.x ? ' @ '+format(point.x/unitScale,7)+' '+spec.unit : '')+(scope.status && scope.status!=='available'?' · '+scope.status:'');
+        values[k].textContent = point.x == null
+          ? (curve.coverage ? 'no measured point' : 'outside scan')
+          : formatSig4(y)
+            + (Number.isFinite(y) && spec.yUnit && spec.yUnit !== '1' ? ' '+spec.yUnit : '')
+            + (point.x !== x ? ' @ '+formatCoord(point.x/unitScale,step)+' '+spec.unit : '')
+            + (scope.status && scope.status !== 'available' ? ' · '+scope.status : '');
         values[k].parentElement.title=scope.reasons.join('; ');
         const inside=sampleInsidePlot(shown,geometry);
         dots[k].setAttribute('visibility',inside?'inherit':'hidden');
@@ -237,11 +306,12 @@ function spectrum(host, spec) {
   const divisor = spec.divisor ?? (spec.unit === 'GHz' ? 1000 : 1);
   const xticks=spec.tickLabels ? spec.grid.filter(x=>x>=xlo && x<=xhi).filter((_,i)=>i%Math.max(1,Math.ceil((xhi-xlo+1)/((right-left)/35)))===0)
     : spectrumXTicks(xlo/divisor,xhi/divisor,Math.max(2,Math.floor((right-left)/72)),spec.xScale==='log');
+  const tickStep = gridMinStep([xticks]);
   for (const tick of xticks) {
     const px = sx(tick*divisor);
     add('line',{x1:px,x2:px,y1:bottom,y2:bottom+3,stroke:'#738986'});
     add('text',{x:px,y:bottom+15,'text-anchor':spec.tickLabels?'end':'middle',
-      ...(spec.tickLabels?{transform:`rotate(-45 ${px} ${bottom+15})`}:{})},spec.tickLabels?.[Math.round(tick)] || format(tick,5));
+      ...(spec.tickLabels?{transform:`rotate(-45 ${px} ${bottom+15})`}:{})},spec.tickLabels?.[Math.round(tick)] || formatCoord(tick,tickStep));
   }
   add('text',{x:4,y:12,'font-weight':'600'},spec.yLabel);
   add('text',{x:right,y:h-2,'text-anchor':'end'},(spec.xLabel || 'Relative frequency')+' ('+spec.unit+')');
@@ -256,7 +326,7 @@ function spectrum(host, spec) {
     }
     const amount=spec.stacked.scaleStep,py=sy(ylo+amount),base=sy(ylo);
     add('path',{d:`M${right-6},${py}h6m-3,0v${base-py}m-3,0h6`,fill:'none',stroke:'#526b70'});
-    add('text',{x:right-12,y:(py+base)/2+3,'text-anchor':'end'},format(amount,3)+' '+(spec.stacked.scaleUnit || ''));
+    add('text',{x:right-12,y:(py+base)/2+3,'text-anchor':'end'},formatSig4(amount)+' '+(spec.stacked.scaleUnit || ''));
   }
   if (Number.isFinite(spec.reference) && spec.reference>=ylo && spec.reference<=yhi) {
     add('line',{x1:left,x2:right,y1:sy(spec.reference),y2:sy(spec.reference),stroke:'#4b6068','stroke-dasharray':'4 3'});

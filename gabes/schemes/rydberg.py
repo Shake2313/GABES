@@ -29,7 +29,7 @@ from ..lineshape import (MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM,
                          MIN_SUBDOPPLER_SAMPLES_PER_FWHM, level_crossing)
 from ..report import derived_table
 from ..transit import gaussian_transit_rate_s
-from .base import ExtraView, ParamSpec, Scheme
+from .base import ExtraView, ParamSpec, Scheme, beam_conditions
 
 MHZ = 2 * np.pi * 1e6
 PROBE_RABI = 1e-3
@@ -188,13 +188,66 @@ class RydbergEITScheme(Scheme):
                     fixed={"Atom": "Rb", "Isotope": "85", "Transition line": "D2"})
 
     def comparison_input_names(self, params):
-        from .rydberg_comparison import comparison_key
-        return tuple(dict.fromkeys((*self.workspace_inputs, comparison_key(params))))
+        return tuple(dict.fromkeys((*self.workspace_inputs, *self.inline_condition_names(params))))
 
     def comparison_control_names(self, params):
         selector = "eit_compare" if params.get("view", "EIT") == "EIT" else "at_compare"
         return (selector,) + (("temperature_compare",) if params.get(selector) == "Temperature"
                              and params.get("temperature_model") == "Separated" else ())
+
+    def inline_condition_names(self, params):
+        from .rydberg_comparison import comparison_key
+        return (comparison_key(params),)
+
+    def inactive_controls(self, params):
+        # Correlation enters only the cross term of the two-arm RIN variance.
+        if params["detector_rin_per_sqrt_hz"] == 0 or params["detector_reference_power_ratio"] == 0:
+            return {"detector_rin_correlation"}
+        return set()
+
+    def condition_groups(self, params):
+        """Keep the two optical powers on one shared beam diameter."""
+        at = params["view"] == "AT electrometry"
+        participation = params["atom_participation_fraction"] * params["beam_overlap_efficiency"]
+        # The optional cell-heating sweep evaluates a dressed RF response even
+        # from EIT. Keep its settings accessible without dressing the EIT scan.
+        return (
+            beam_conditions("Beams", "probe_power_uw", "coupling_power_mw",
+                            diameter="beam_diameter_mm",
+                            labels={"beam_diameter_mm": "Shared beam diameter (mm)"}),
+            dict(title="Scan", fields=("scan_axis", "probe_detuning_mhz", "coupling_detuning_mhz"),
+                 summary=("scan_axis",)),
+            dict(title="RF" if at else "RF · cell-heating sweep", advanced=not at,
+                 fields=("lo_rabi_mhz", "mw_detuning_mhz", "if_khz", "rf_dephasing_mhz"),
+                 summary=("lo_rabi_mhz", "mw_detuning_mhz") if at else (),
+                 summary_labels={"lo_rabi_mhz": "Ω/2π ", "mw_detuning_mhz": "Δ "}),
+            dict(title="Detector" if at else "Detector · cell-heating sweep", advanced=not at,
+                 fields=("detector_quantum_efficiency", "detector_path_efficiency",
+                         "detector_reference_power_ratio", "detector_electronic_noise_pa_sqrt_hz",
+                         "detector_rin_per_sqrt_hz", "detector_rin_correlation", "measurement_enbw_hz"),
+                 summary=("measurement_enbw_hz",) if at else (),
+                 summary_labels={"measurement_enbw_hz": "ENBW "}),
+            dict(title="Atomic response", advanced=True,
+                 fields=("doppler", "residual_zeeman_mhz", "rydberg_dephasing_mhz",
+                         "temp_dephasing_mhz_per_c", "density_dephasing_mhz_per_1e16_m3")),
+            dict(title="Model assumptions", advanced=True,
+                 fields=("probe_rabi_ref_mhz", "coupling_rabi_mhz", "effective_opacity_participation",
+                         "effective_opacity_relative_uncertainty")),
+            dict(title="Effective atom number", advanced=True,
+                 fields=("atom_participation_fraction", "beam_overlap_efficiency"),
+                 note=f"Participation × overlap = {participation:.4g} for atom counting only."),
+            dict(title="RF calibration", advanced=True,
+                 fields=("rf_transition_dipole_ea0", "rf_angular_factor", "rf_field_convention",
+                         "mw_frequency_ghz", "sam_enabled")),
+            dict(title="Standard antenna", advanced=True,
+                 fields=("sam_source_power_dbm", "sam_antenna_gain_dbi", "sam_distance_m",
+                         "sam_antenna_max_dimension_m", "sam_cable_loss_db", "sam_additional_loss_db",
+                         "sam_field_correction")),
+            dict(title="Antenna calibration uncertainties", advanced=True,
+                 fields=("sam_source_power_std_db", "sam_antenna_gain_std_db", "sam_distance_std_m",
+                         "sam_cable_loss_std_db", "sam_additional_loss_std_db",
+                         "sam_field_correction_std")),
+        )
 
     def param_schema(self):
         r = self._REF
@@ -295,10 +348,11 @@ class RydbergEITScheme(Scheme):
                       visible_if={"scan_axis": "Probe detuning"},
                       help="Δc held fixed during a probe-frequency scan. The bare "
                            "two-photon resonance is Δp + Δc = 0."),
-            ParamSpec("mw_frequency_ghz", "Microwave frequency (display only)", "Fields",
+            ParamSpec("mw_frequency_ghz", "Microwave frequency", "Fields",
                       r["mw_frequency_ghz"], 1.0, 100.0, 0.1, "GHz", recompute=False,
                       advanced=True,
-                      help="Display-only metadata; not used in the solve."),
+                      help="Frequency recorded for the RF leg. The standard-antenna calibration "
+                           "uses it for the far-field check. Microwave detuning controls the atomic response."),
             ParamSpec("rydberg_dephasing_mhz", "Excess dephasing (5S–40D)", "Atomic",
                       r["rydberg_dephasing_mhz"], 0.0, 5.0, 0.01, "MHz", advanced=True,
                       help="Assumed baseline pure-dephasing rate γ/2π for 5S–40D "

@@ -20,9 +20,8 @@ DOM contract the redesign must keep (or update here in the same commit):
   * plot candidates inside stMain include the OD/SAS .mc-overview SVG as
     well as img / iframe / canvas, including component shadow roots;
   * schemes with a rail use Streamlit's sidebar (stSidebar / stSidebarContent);
-    OD/SAS uses inline .st-key-gabes_conditions instead;
-  * the advanced toggle is a sidebar summary/button whose text contains
-    "Advanced controls", "Show advanced" or "Hide advanced".
+    all six schemes have inline .st-key-gabes_conditions with Beam and
+    Advanced popovers. Check these separately from the optional sidebar.
 """
 from __future__ import annotations
 
@@ -409,6 +408,31 @@ def _center_js(selector_expr):
     )
 
 
+async def condition_roundtrip(cdp):
+    """Open a beam and Advanced by pointer, including off-screen phone buttons."""
+    result = {}
+    for label in ("Beam", "Advanced"):
+        target = ("[...document.querySelectorAll('.st-key-gabes_conditions button')]"
+                  f".find(b => b.textContent.includes('{label}'))")
+        point = await cdp.js(_center_js(target))
+        if point is None:
+            result[label] = "absent"
+            continue
+        await cdp.click(*point)
+        await asyncio.sleep(.35)
+        visible = ("[...document.querySelectorAll('[data-testid=stPopoverBody]')]"
+                   ".some(el => el.getBoundingClientRect().height > 0 && el.textContent.trim())")
+        opened = await cdp.js(visible)
+        await cdp.send("Input.dispatchKeyEvent", type="keyDown", key="Escape",
+                       code="Escape", windowsVirtualKeyCode=27)
+        await cdp.send("Input.dispatchKeyEvent", type="keyUp", key="Escape",
+                       code="Escape", windowsVirtualKeyCode=27)
+        await asyncio.sleep(.25)
+        result[label] = opened and not await cdp.js(visible)
+    await cdp.js("document.querySelector('.st-key-gabes_conditions_options')?.scrollTo(0, 0)")
+    return result
+
+
 async def wait_ready(cdp, *, expect_title=None, timeout=600.0, min_wait=0.0):
     from gabes_ui.readout import scheme_label
     if expect_title is not None:
@@ -536,6 +560,7 @@ async def run_audit(url, out_dir, browser, *, sabes=False):
             results[row["name"]]["sidebar_roundtrip_desktop"] = await sidebar_roundtrip(cdp, end_open=True)
             results[row["name"]]["desktop"] = await cdp.js(JS_MEASURE)
             await screenshot(cdp, out_dir / f"{row['name']}_desktop.png")
+            results[row["name"]]["conditions_desktop"] = await condition_roundtrip(cdp)
             if row["n_advanced_controls"] and await cdp.js(JS_ADVANCED_TOGGLE):
                 # The toggle may be client-side (expander) or a rerun (button):
                 # wait for a settled page either way.
@@ -559,6 +584,7 @@ async def run_audit(url, out_dir, browser, *, sabes=False):
             log(f"mobile: {row['title']}")
             results[row["name"]]["mobile"] = await cdp.js(JS_MEASURE)
             await screenshot(cdp, out_dir / f"{row['name']}_mobile.png")
+            results[row["name"]]["conditions_mobile"] = await condition_roundtrip(cdp)
     except Exception:
         # Keep the page as it was at the failure for diagnosis.
         try:
@@ -584,7 +610,14 @@ def git_head():
 # ----------------------------------------------------------------------
 # Reporting
 # ----------------------------------------------------------------------
+def _condition_result(row, key):
+    checks = row.get(key)
+    return all(value is True for value in checks.values()) if checks else None
+
+
 ROWS = [
+    ("Beam and Advanced (desktop)", lambda s: _condition_result(s, "conditions_desktop")),
+    ("Beam and Advanced (phone)", lambda s: _condition_result(s, "conditions_mobile")),
     ("sidebar close/reopen (desktop)", lambda s: s.get("sidebar_roundtrip_desktop")),
     ("sidebar open/close (phone)", lambda s: s.get("sidebar_roundtrip_mobile")),
     ("plot top (desktop, px)", lambda s: (s.get("desktop") or {}).get("plot", {}) and s["desktop"]["plot"]["top"]),

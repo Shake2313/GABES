@@ -28,7 +28,7 @@ from gabes_ui import plotcard
 from gabes_ui import theme as ui_theme
 from gabes_ui.update_status import render_update_status
 from gabes_ui.controls import (
-    current_params, param_visible, render_derived_params, render_rail, skey,
+    current_params, param_visible, render_derived_params, skey,
 )
 from gabes_ui.defaults import render_defaults
 from gabes_ui.dropdowns import render_dropdown_policy
@@ -329,14 +329,8 @@ def render_spectra():
                 od_fit_panel.render_fit_panel(st.container())
                 return
     else:
-        from gabes_ui.conditions import render_atom_conditions
-        with st.container(key="gabes_conditions"):
-            st.html('<h3 class="gabes-conditions-heading">Conditions</h3>')
-            grouped = render_atom_conditions(scheme, specs)
-        params = render_rail(st.sidebar, scheme, specs,
-                             skip=(regime_spec, *(sp for sp in specs if sp.name in grouped)),
-                             derived_slots=derived_slots)
-        render_update_status(scheme.name)
+        from gabes_ui.conditions import render_conditions
+        params = render_conditions(scheme, specs, rail=st.sidebar, derived_slots=derived_slots)
 
     recompute_items = solve_items(scheme, params)
     cache_version = scheme.cache_version
@@ -431,18 +425,19 @@ def render_spectra():
 
     spec_by_name = {sp.name: sp for sp in specs}
     metrics = present_metrics(view.get("metrics", []), scheme_name=scheme.name, raw=raw)
-    if metrics:
-        heroes, secondary, statuses, overflow = partition_readout(
-            metrics, hero_count=view.get("hero_count") or 2)
-        with st.container(horizontal=True, vertical_alignment="center", gap="small",
-                          key="gabes_readout"):
-            st.markdown(strip_html(heroes, secondary, statuses,
-                                   compact_statuses=scheme.name == "magneto"), unsafe_allow_html=True)
-            if overflow:
-                with st.popover(f"+{len(overflow)} more", type="tertiary"):
-                    st.markdown(metrics_table_markdown(metrics))
+    with st.container(key="gabes_results", gap=None):
+        if metrics:
+            heroes, secondary, statuses, overflow = partition_readout(
+                metrics, hero_count=view.get("hero_count") or 2)
+            with st.container(horizontal=True, vertical_alignment="center", gap="small",
+                              key="gabes_readout"):
+                st.markdown(strip_html(heroes, secondary, statuses,
+                                       compact_statuses=scheme.name == "magneto"), unsafe_allow_html=True)
+                if overflow:
+                    with st.popover(f"+{len(overflow)} more", type="tertiary"):
+                        st.markdown(metrics_table_markdown(metrics))
 
-    render_plot_section(view, scheme, spec_by_name, raw, params, cache_version, READOUT_CACHE_VERSION)
+        render_plot_section(view, scheme, spec_by_name, raw, params, cache_version, READOUT_CACHE_VERSION)
     render_more(view, scheme, params, cache_version, READOUT_CACHE_VERSION)
 
 

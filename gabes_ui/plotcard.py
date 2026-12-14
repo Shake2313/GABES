@@ -969,7 +969,7 @@ def render_plot_card(view, scheme, spec_by_name, raw=None, params=None):
     with plot_area:
         # Keep this row mounted in both modes so toggling zoom does not move the
         # plot, associated controls or side-by-side diagram.
-        focus_note = "\u00a0"
+        focus_note = ""
         if focus_unavailable:
             focus_note = "No focusable sampled resonance in this view; showing the full range."
         elif window is not None:

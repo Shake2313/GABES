@@ -648,7 +648,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   opacity: 1;
 }
 .st-key-gabes_plotstage { min-height: 220px; }
-.st-key-gabes_plotfocus_note { min-height: 1.4rem; }
+[data-testid="stLayoutWrapper"]:has(> .st-key-gabes_plotfocus_note [data-spectrum-alt]:empty) { display: none; }
 
 /* Phone: let plot controls wrap, then keep the model caption by the plot. */
 @media (max-width: 640px) {
@@ -832,6 +832,73 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 .st-key-gabes_spectrum_toolbar [data-testid="stTextInput"] input {
   background: var(--g-surface, #fff);
   font-variant-numeric: tabular-nums;
+}
+
+/* Keep the live scan axis next to the comparison choice. */
+.st-key-gabes_spectrum_toolbar > [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]) {
+  flex: 2 1 13rem;
+  width: auto !important;
+  max-width: 20rem;
+}
+.st-key-gabes_spectrum_toolbar > [data-testid="stElementContainer"]:has([data-testid="stTextInput"]) {
+  flex: 1 1 10rem;
+  width: auto !important;
+  max-width: 15rem;
+}
+
+@media (min-width: 641px) {
+  .st-key-gabes_results { --g-plot-height: clamp(220px, calc(100dvh - 28rem), 900px); }
+}
+
+@media (max-width: 640px) {
+  [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: .45rem; }
+  .st-key-gabes_conditions { gap: 0; }
+  .st-key-gabes_sas_workspace { gap: .15rem; }
+  .st-key-gabes_spectrum_toolbar [data-baseweb="select"] > div { font-size: .875rem; }
+  .st-key-gabes_results > [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_readout) {
+    order: 1;
+  }
+  .st-key-gabes_spectrum_toolbar [data-testid="stPopoverButton"] {
+    min-width: 44px;
+    padding-inline: .45rem;
+  }
+  /* Retain the accessible label and tooltip for the compact scan action. */
+  .st-key-gabes_spectrum_toolbar [data-testid="stPopoverButton"] p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .st-key-gabes_conditions_options {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: .3rem;
+    padding: .3rem;
+    align-items: end;
+  }
+  .st-key-gabes_conditions_options > * { flex: 0 0 auto; scroll-snap-align: start; }
+  .st-key-gabes_conditions_options [data-testid="stPopoverButton"] {
+    min-height: 44px;
+  }
+  .st-key-gabes_conditions h3.gabes-conditions-heading::after {
+    content: "  ↔";
+    color: var(--g-muted);
+  }
+  .st-key-gabes_spectrum_toolbar { gap: .4rem; }
+  .st-key-gabes_spectrum_toolbar > [data-testid="stElementContainer"]:is(:has([data-testid="stSelectbox"]), :has([data-testid="stTextInput"])) {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+  .st-key-gabes_spectrum_toolbar [data-testid="stHorizontalBlock"] { gap: .4rem; }
+  .st-key-gabes_spectrum_toolbar [data-testid="stColumn"]:not(:first-child) {
+    min-width: 0;
+    flex: 1 1 42%;
+    width: auto !important;
+  }
+  .g-strip .g-cell { flex-basis: 6rem; padding: .5rem .4rem; }
+  .g-strip .g-cell--hero { flex-basis: 7.5rem; }
 }
 
 /* In the OD precision editor, keep a graph beside the instrument controls.

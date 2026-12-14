@@ -102,6 +102,27 @@ class ExtraView:
     inspect_point: Callable[[dict, float, float], dict] | None = None  # (params, x, y)
 
 
+def beam_conditions(title, *inputs, waist=None, diameter=None, extra=(),
+                    summary_labels=None, **options):
+    """One Beam descriptor. Keep each scheme's radius or diameter convention."""
+    prefixes = dict(summary_labels or {})
+    if waist and diameter:
+        raise ValueError("A beam size must use one convention.")
+    if waist or diameter:
+        size = waist or diameter
+        inputs += (size,)
+        prefixes[size] = "w " if waist else "Ø "
+    return dict(title=title, fields=inputs + extra, summary=inputs,
+                summary_labels=prefixes, **options)
+
+
+def detection_conditions(params, *, readouts=()):
+    """Summarize the external efficiency while preserving both measured factors."""
+    efficiency_pct = params["after_cell_eff_pct"] * params["qe_pct"] / 100
+    return dict(title="Detection", fields=("after_cell_eff_pct", "qe_pct", *readouts),
+                summary_text=f"ηext {efficiency_pct:.4g} %")
+
+
 class Scheme(ABC):
     name: str = ""
     cluster: str = ""
@@ -129,6 +150,31 @@ class Scheme(ABC):
     def atom_conditions(self, params: dict) -> dict:
         """Supported common Atom-popover fields and fixed model identity."""
         return {}
+
+    def condition_groups(self, params: dict) -> tuple[dict, ...]:
+        """Ordered presentation groups. Fields always refer to existing schema keys.
+
+        Optional summary fields may include an inline editor. Advanced groups
+        are sections of the common Advanced panel. Never change solver inputs
+        or preset retention to control layout.
+        """
+        return ()
+
+    def inline_condition_names(self, params: dict) -> tuple[str, ...]:
+        """Direct-edit fields alongside the graph, rendered exactly once."""
+        return self.comparison_input_names(params)
+
+    def inactive_controls(self, params: dict) -> set[str]:
+        """Exclude ineffective editors without losing their saved values."""
+        return set()
+
+    def condition_options(self, params: dict) -> dict:
+        """Optional subset of choices for the current display context."""
+        return {}
+
+    def condition_selectors(self, params: dict) -> tuple[dict, ...]:
+        """User-facing choices mapped onto existing persisted settings."""
+        return ()
 
     def migrate_default_params(self, params: dict) -> dict:
         """Read a previously saved parameter snapshot before schema validation."""

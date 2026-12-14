@@ -4,7 +4,7 @@ Memory for agents. Update it after every UI change: the state, the open work
 and one line under "Recent work". Open work itself is tracked in
 `docs/checklist.json`; this file only points to it.
 
-## Where it stands (2026-12-01)
+## Where it stands (2026-12-14)
 
 - Shell, ScrubField and portrait desktop done (P0-P3, P4.5).
 - The three-view plan is done: shared map and selection (stage 1), Lambda view
@@ -13,20 +13,18 @@ and one line under "Recent work". Open work itself is tracked in
   PSR (G05-G08). The shared Atom popover is applied to 6 schemes (D18).
 - OD/SAS spectrum and measured-CSV fitting are on one screen (D20 revision).
   Three- and four-channel scope imports share AutoOD's channel detection and fit solver.
-- Information hierarchy R1-R6 (D22) is applied to the shared components and to
-  Rydberg. Stage 4 audit: `post_anti_slop`.
-  - Still to do: OD/SAS `model_compare` R4, after the OD lane releases those
-    files. Checklist `ui-anti-ai-slop-information-hierarchy` stays in_progress.
+- ⟦AI⟧ D22 now includes OD/SAS and measured data. Coordinates retain enough
+  digits to distinguish adjacent samples. P4 readout work is done.
+- ⟦AI⟧ All six schemes use shared Conditions groups (D28). The FWM rail keeps
+  presets, topology choices and the squeezing view. On phones the conditions
+  row scrolls horizontally, and the main graph precedes analysis controls.
 - D21 colour/brightness tokens are waiting for a user decision; D2 holds.
 - SABES Part 2 uses the dated folded geometry through D1/D2. The Beam profiler
   shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
 
 ## Open work (checklist ids)
 
-- `ui-anti-ai-slop-information-hierarchy`: OD/SAS R4 application.
 - `gabes-ui-cards-gradients-after-csv`: D21 tokens; parked for the user.
-- `ui-p4-readout-contract`: readout contract P4 (D5): tier, attach_to,
-  evidence tagging in 5 schemes.
 - `ui-p5-polish-mobile-a11y-guide`: phone 390, WCAG AA and ux-copy, optional
   dark theme, User Guide screenshots, final audit.
 - `sabes-optical-table-open-questions-and-pump-noise`: open apparatus
@@ -34,6 +32,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-14 · ⟦AI⟧ D28 groups beam inputs, active scan axes and derived values. Both OD inspectors use the shared numeric formatter. The browser audit opens Beam and Advanced on desktop and phone.
 - 2026-12-14 · ⟦AI⟧ About offers opt-in graph preview, Run precision restores readings and exports. FWM has a separate on-demand Zeeman24 detuning map with direct point inspection. Spectral rows use exact numeric IDs and share cache and input rules. OD measurement shares measured depths, retaining pump-off and hyperfine selection. Magneto keeps the secondary rotation sample in status details and counts only the declared heroes.
 - 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.
 - 2026-12-09 · Rydberg distinguishes EIT peaks from bare resonance and flags finite-IF scan-edge results.
@@ -43,5 +42,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-08 · Transit follows beam and cell conditions; readouts show the applied model and rate.
 - 2026-12-08 · FWM and SABES use the Fast default with the solver tier control removed (D25).
 - 2026-12-08 · PSR propagated RF defaults to Maxwell thermal (D24).
-- 2026-12-01 · Design hub moved into this skill; `docs/ui_redesign/` and
-  `docs/SABES/` archived (D23).

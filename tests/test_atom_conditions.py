@@ -246,7 +246,7 @@ with st.container(key='comparison_controls'):
     assert app.session_state['example__count'] == 33 and numeric.proto.default == '33'
 
 
-def test_descriptor_uses_declared_roles_and_excludes_hidden_details_from_summary(monkeypatch):
+def test_descriptor_uses_declared_roles_and_excludes_hidden_details_from_summary():
     from gabes.schemes.base import ParamSpec
     from gabes_ui import conditions
 
@@ -262,7 +262,6 @@ def test_descriptor_uses_declared_roles_and_excludes_hidden_details_from_summary
              ParamSpec('optical_line', 'Transition line', 'Atomic', 'L2', choices=('L1', 'L2')),
              ParamSpec('length', 'Cell length', 'Cell', 25.),
              ParamSpec('hidden_detail', 'Hidden detail', 'Cell', 13., hidden=True)]
-    monkeypatch.setattr(conditions, 'param_visible', lambda scheme, spec: not spec.hidden)
     descriptor = conditions.atom_condition_descriptor(
         Example(), specs, {'medium': 'stored', 'optical_line': 'L2', 'length': 25., 'hidden_detail': 13.})
     assert descriptor['title'] == 'Atom \u00b7 Custom Example L2 Buffer'

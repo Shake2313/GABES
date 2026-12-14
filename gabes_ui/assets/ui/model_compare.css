@@ -104,6 +104,15 @@
   .mc .mc-layout { grid-template-columns:minmax(0,1fr); gap:.5rem; }
   .mc .mc-reader { border-left:0; border-top:1px solid var(--mc-edge); padding:.5rem 0 0; }
 }
+/* Phone overview, then its legend and detailed controls. Keep one graph
+   subtree for cursor, zoom, keyboard focus and the measured overlay. */
+@media (max-width: 640px) {
+  .mc:has(.mc-overview) { display:flex; flex-direction:column; }
+  .mc .mc-layout:not([style]), .mc .mc-layout:not([style]) > .mc-graphs {
+    display:contents;
+  }
+  .mc .mc-layout:not([style]) :is(.mc-overview, .sc-map) { order:-1; }
+}
 @container (max-width: 570px) {
   .mc .mc-local { grid-template-columns:minmax(0,1fr); gap:0; }
   .mc .mc-choice span { padding:.25rem .4rem; }

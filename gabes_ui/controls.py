@@ -12,7 +12,7 @@ import math
 
 import streamlit as st
 
-from gabes_ui.format import slider_format
+from gabes_ui.format import display_number, slider_format
 from gabes_ui.parameters import integer_input
 from gabes_ui.scrub import scrub_field
 from gabes_ui.readout import caption_html
@@ -335,7 +335,7 @@ def render_derived_params(derived_slots, readouts):
         available = math.isfinite(value)
         label = caption_html(sp.label)
         note = " ".join(dict.fromkeys(text for text in (sp.help, status if available else "") if text))
-        number = (sp.format or "%.6g") % value if available else "Unavailable"
+        number = display_number(value) if available else "Unavailable"
         unit = f"<span class='g-derived-unit'>{escape(sp.unit)}</span>" if available and sp.unit else ""
         with slot.container():
             values = (f"<span class='g-derived-label'>{label}</span>"

@@ -31,7 +31,7 @@ def render_measurement_plot(comparison):
     payload = dict(
         grid=theory["detuning"], transmission=theory["transmission"],
         depth=depth, od0=theory.get("od0"), nEff=theory.get("n_eff"),
-        measuredX=x,
+        effective=theory.get("effective"), measuredX=x,
         measuredY=y, coverage=comparison["coverage_ghz"],
         absolute=absolute,
         measuredDepth=sample_values(optical_depth_from_transmission(y)) if absolute else None,

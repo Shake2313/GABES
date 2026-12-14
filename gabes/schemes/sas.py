@@ -65,7 +65,7 @@ from ..optical_pumping import steady_populations as _pump_pops
 from ..transit import gaussian_transit_rate_s, rate_from_khz_over_2pi
 from ..report import derived_table
 from ..rydberg_experiment import effective_atom_number
-from .base import ExtraView, ParamSpec, Scheme
+from .base import ExtraView, ParamSpec, Scheme, beam_conditions
 from . import sas_axial
 
 PROBE_RABI = 1e-3                       # weak probe, in units of Γ
@@ -516,9 +516,38 @@ class SASScheme(Scheme):
             rate = collisions.CS_SELF_BROADENING[params.get("line", "D1")]
             cell.append(f"Cs width ±{rate.relative_uncertainty:.2%}")
         return dict(fields=("species", "rb_composition", "rb85_fraction", "line", "temp_c", "cell_mm",
-                            "constrain_doppler_temp", "doppler_temp_c", "paraffin_coated", "ne_pressure_torr"),
+                            "constrain_doppler_temp", "doppler_temp_c", "paraffin_coated"),
                     line="line", cell=" ".join(cell),
                     labels={"rb85_fraction": "⁸⁵Rb fraction (Natural 0.7217)"})
+
+    def condition_groups(self, params):
+        # Pump/probe powers stay editable beside the Doppler group. The waist
+        # here and in the saved parameters is the 1/e² radius.
+        return (
+            beam_conditions("Pump Beam", "pump_power_mw", waist="waist_mm"),
+            beam_conditions("Probe Beam", "probe_power_uw", waist="probe_waist_mm",
+                            extra=("od_probe_azimuth_deg", "od_probe_ellipticity_deg")),
+            dict(title="Cell environment", fields=("ne_pressure_torr", "optical_collision_model",
+                                                   "cs_self_broadening_reference"),
+                 summary=("ne_pressure_torr",)),
+            dict(title="Magnetic field", fields=("od_field_x_ut", "od_field_y_ut", "od_field_z_ut"),
+                 advanced=True),
+            dict(title="Axial profile", fields=("cell_propagation", "axial_segments",
+                                               "axial_temperature_span_c", "axial_center_field_ut",
+                                               "axial_field_span_ut", "axial_pump_depletion"),
+                 advanced=True),
+            dict(title="Numerics", fields=("scan_points",), advanced=True),
+        )
+
+    def inactive_controls(self, params):
+        inactive = set()
+        if not _pump_is_driven(params.get("pump_power_mw", 0.)):
+            inactive.add("axial_pump_depletion")
+        # A tied midpoint is the cold spot. Only zero span is possible.
+        # Keep any conflicting saved span accessible so it can be corrected.
+        if params.get("constrain_doppler_temp", True) and not params.get("axial_temperature_span_c", 0.):
+            inactive.add("axial_temperature_span_c")
+        return inactive
 
     def param_schema(self):
         return [
@@ -567,7 +596,7 @@ class SASScheme(Scheme):
                       help="Cold-spot temperature: it fixes the saturated vapor pressure, "
                       "hence the number density (absorption scale) and the density-"
                       "dependent self-broadening. It also sets the Doppler width unless "
-                      "the Advanced Doppler-width temperature is released."),
+                      "the Doppler-width temperature is set separately."),
             ParamSpec("cell_mm", "Cell length", "Cell & beams", 75.0, 0.5, 200.0, 0.5, "mm",
                       recompute=False),
             ParamSpec(
@@ -667,7 +696,7 @@ class SASScheme(Scheme):
             ParamSpec("axial_temperature_span_c", "Axial temperature change", "Cell & beams", 0.0,
                       -60.0, 60.0, 0.5, "°C", advanced=True, advanced_group="Axial reference",
                       visible_if={"cell_propagation": sas_axial.SEGMENTED},
-                      help="Linear probe-exit minus probe-entrance temperature. "
+                      help="Probe exit minus entrance. Set the Doppler temperature separately in Atom. "
                            "Both endpoints must be at or above the cold spot."),
             ParamSpec("axial_center_field_ut", "Axial center field", "Cell & beams", 0.0,
                       -100.0, 100.0, 1.0, "µT", advanced=True, advanced_group="Axial reference",
@@ -826,7 +855,7 @@ class SASScheme(Scheme):
             return ("Select Rb D1 or D2, turn off the pump, and use a uniform, uncoated cell "
                     "with zero buffer pressure and Legacy broadening.")
         if _od_model_setting(params)[1] in BALLISTIC_FIDELITIES:
-            return "The stationary probe reference uses a replacement rate. Select Fixed rate or Gaussian beam to compare it."
+            return "The stationary probe reference is unavailable for beam-crossing histories."
         if not 0.0 <= _probe_power_mw(params) <= 0.1:
             return "Set the probe power between 0 and 100 µW."
         cold_k, path_k, _ = _temperatures(params)

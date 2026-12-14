@@ -11,7 +11,7 @@ from .common import (
     TOPOLOGY_DIAMOND, TOPOLOGY_LABELS, TOPOLOGY_RB87_TELECOM, TPD_LIMIT_MHZ, WINDOW_GHZ, W_PROBE,
     W_PUMP, normalize_fidelity, seeded_transit,
 )
-from ..base import ExtraView, ParamSpec, Preset, Scheme
+from ..base import ExtraView, ParamSpec, Preset, Scheme, beam_conditions, detection_conditions
 from ...fwm_gain_calibration import (
     MODELS as GAIN_CALIBRATION_MODELS, MODEL_CHI, MODEL_LAB_CURRENT, MODEL_LITERATURE, MODEL_STARK,
     MODEL_ZEEMAN, calibrate_spectrum as calibrate_experimental_gain, normalize_model,
@@ -67,6 +67,57 @@ class FWMScheme(Scheme):
                 fixed["Transition line"] = "D2"
         return dict(fields=("temp_c", "cell_mm", "biphoton_temp_c", "biphoton_cell_mm"),
                     inline_fields=("temp_c",), fixed=fixed)
+
+    def inactive_controls(self, params):
+        if params["mode"] == MODE_BIPHOTON:
+            return set()
+        # Focused raw and lab readouts already use exact source coordinates.
+        # Keep the selected uncalibrated model for fallback and saved settings.
+        calibrated = params["experimental_gain_calibration"]
+        inactive = {"seeded_gain_model"} if calibrated else set()
+        if not calibrated or normalize_model(params["gain_calibration_model"]) == MODEL_LAB_CURRENT:
+            inactive.add("exact_readout_coordinates")
+        return inactive
+
+    def condition_groups(self, params):
+        if params["mode"] == MODE_BIPHOTON:
+            return (
+                beam_conditions("Pump Beam", "pump_biphoton_uw", "pump_detuning_mhz"),
+                beam_conditions("Coupling Beam", "coupling_mw", "two_photon_detuning_mhz",
+                                summary_labels={"two_photon_detuning_mhz": "δ "}),
+                dict(title="Collection", fields=("signal_angle_deg", "idler_angle_offset_deg"),
+                     summary=("signal_angle_deg", "idler_angle_offset_deg"),
+                     summary_labels={"signal_angle_deg": "θₛ ", "idler_angle_offset_deg": "Δθᵢ "}),
+                dict(title="Detection", fields=("filter_bandwidth_mhz", "coincidence_window_ns"),
+                     summary=("filter_bandwidth_mhz", "coincidence_window_ns")),
+                dict(title="Source comparison", fields=("biphoton_model",), advanced=True),
+                dict(title="Diamond wavelengths", advanced=True,
+                     fields=("diamond_pump_nm", "diamond_coupling_nm", "diamond_signal_nm",
+                             "diamond_idler_nm")),
+                dict(title="Detector calibration", advanced=True,
+                     fields=("signal_eff_pct", "dark_signal_cps", "idler_eff_pct",
+                             "dark_idler_cps", "timing_jitter_ns")),
+                dict(title="Numerics", fields=("tau_max_ns", "biphoton_velocity_step"),
+                     advanced=True),
+            )
+
+        return (
+            beam_conditions("Pump Beam", "pump_mw", waist="pump_waist_um"),
+            beam_conditions("Seed Beam", "probe_uw", waist="probe_waist_um"),
+            dict(title="Crossing angle", fields=("seeded_angle_deg",), summary=("seeded_angle_deg",)),
+            dict(title="Detunings", fields=("opd", "tpd"), summary=("opd", "tpd"),
+                 summary_labels={"opd": "Δ ", "tpd": "δ "}, preview_scrub=("tpd",)),
+            dict(title="Gain", fields=("experimental_gain_calibration", "gain_calibration_model"),
+                 summary_text=("Calibrated" if params["experimental_gain_calibration"] else
+                               "Zeeman24" if _uses_zeeman24_gain(params) else "Lumped (legacy)")),
+            dict(title="Seed noise", fields=("seed_classical_rin_scaled", "seed_shot_noise_b"),
+                 summary_text=(f"a {params['seed_classical_rin_scaled']:.4g} × 10⁻¹⁴ Hz⁻¹"
+                               if params["seed_classical_rin_scaled"] else "a 0 Hz⁻¹")),
+            detection_conditions(params, readouts=("eta_probe_pct", "eta_conjugate_pct")),
+            dict(title="Uncalibrated gain", fields=("seeded_gain_model",), advanced=True),
+            dict(title="Jasperse model", fields=("jasperse_loss_pct",), advanced=True),
+            dict(title="Numerics", fields=("exact_readout_coordinates",), advanced=True),
+        )
 
     retired_squeezing_controls = frozenset(("velocity_measure", "noise_model"))
 

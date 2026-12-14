@@ -30,11 +30,13 @@ ui_audit depends on these. If you change one, fix the tool in the same commit.
   options are `role=option` with the scheme title as text.
 - The main plot is the largest of `stMain`'s `img`, `iframe`, `canvas` and the
   OD/SAS overview `.mc-overview svg`, including inline-component shadow roots.
-- OD/SAS conditions and Advanced live in `.st-key-gabes_conditions` on the
-  main screen; the sidebar round trip is `N/A` there.
-- Schemes with a sidebar are checked by really opening and closing it on
-  desktop and mobile. The Advanced toggle is a summary/button in the sidebar
-  containing "Advanced controls", "Show advanced" or "Hide advanced".
+- ⟦AI⟧ All six schemes have Beam and Advanced buttons under
+  `.st-key-gabes_conditions`. `conditions_desktop` and `conditions_mobile`
+  capture a pointer click, a visible `stPopoverBody` with content and Escape.
+  Keep the phone row scrollable to both targets.
+- Sidebar round trips are N/A without a sidebar. FWM retains the rail for
+  defaults and mode-dependent selectors. The legacy sidebar Advanced probe
+  measures only a separate rail expander when present.
 - ScrubField knobs live inside shadow DOM (`.stBidiComponent` host, then
   `.sf`); the value is `[role=spinbutton]`. DOM walkers must recurse into
   `el.shadowRoot`.

@@ -281,7 +281,7 @@ def _scan_controls(entry, scheme, params, resolve_raw):
     prefix = "spectral-scan-" + scheme.name + entry["identity"][:12] + str(entry["revision"])
     def dirty():
         entry["dirty"] = True
-    with st.popover("Condition scan"):
+    with st.popover("Condition scan", icon=":material/tune:", help="Condition scan"):
         st.caption(data["varied"].get("label", spec.label) + (f" ({spec.unit})" if spec.unit else ""))
         low = st.number_input("From", value=float(min(values)), key=prefix+"-from", on_change=dirty)
         high = st.number_input("To", value=float(max(values)), key=prefix+"-to", on_change=dirty)
@@ -321,12 +321,14 @@ def _render_spectral_section(dataset, *, scheme, raw, params, view, readout_vers
         dataset = entry["dataset"]
         if polling and snapshot["status"] != "running":
             st.rerun(scope="app")
-    with st.container(key="gabes_spectrum_toolbar"):
-        render_comparison_controls(scheme, scheme.param_schema())
-        current = render_power_inputs(scheme, scheme.param_schema())
-    if current != params:
-        st.rerun(scope="app")
-    _scan_controls(entry, scheme, params, resolve_raw)
+    with st.container(key="gabes_spectrum_toolbar", horizontal=True,
+                      vertical_alignment="bottom", gap="small"):
+        specs = scheme.param_schema()
+        render_comparison_controls(scheme, specs)
+        current = render_power_inputs(scheme, specs)
+        if current != params:
+            st.rerun(scope="app")
+        _scan_controls(entry, scheme, params, resolve_raw)
     if snapshot:
         st.progress(snapshot["completed"]/max(1, snapshot["total"]),
                     text=f'{snapshot["completed"]}/{snapshot["total"]} conditions · {snapshot["status"]} · {snapshot["cached"]} cached')

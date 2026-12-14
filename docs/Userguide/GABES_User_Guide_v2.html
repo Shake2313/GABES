@@ -533,11 +533,14 @@ streamlit run streamlit_app.py</pre>
     직접 입력합니다. FWM 스퀴징의 온도 입력란은 <b>Atom</b> 버튼 옆에 항상 표시됩니다.
     선택은 즉시, 숫자는 Enter 또는 포커스 이동으로 반영됩니다.
     각 스킴과 계산 모드가 지원하는 항목만 나타나며, 원자·전이가 고정된 모델에서는 해당 값을 읽기 전용으로 표시합니다.</p>
+  <p>빔 버튼에는 현재 출력이나 세기와 크기가 함께 표시됩니다. <b>w</b>는 1/e² 세기 반경, <b>Ø</b>는 지름입니다.
+    휴대폰에서는 <b>Conditions</b> 줄을 좌우로 밀어 다른 조건과 <b>Advanced</b>를 엽니다.
+    그래프 위에 직접 입력하는 값은 해당 버튼에도 표시되며 입력란은 한 곳에만 있습니다.</p>
   <p>OD/SAS의 <b>Custom</b> 동위원소 구성에서는 <b>⁸⁵Rb fraction (Natural 0.7217)</b>이 나타납니다.
     Doppler 온도를 분리하거나 Rydberg의 온도 모형을 바꾸면 그 조건에 맞는 온도 입력이 Atom 안에 나타납니다.
     <b>Doppler group</b> 옆에서 펌프와 프로브 출력을 입력하고, <b>Advanced</b>에서 계산 표본 수 등을 조정합니다.
     <b>Open CSV...</b>로 파일을 열면 펌프 입력이 숨겨지고 펌프를 끈 OD 이론선과 측정값을 같은 그래프에서 비교합니다. <b>Close CSV</b>를 누르면 원래 펌프 설정이 복원됩니다.
-    FWM의 원자·셀 조건은 메인의 <b>Conditions</b>에서, 빔 출력과 검출 효율은 사이드바에서 조정합니다.</p>
+    펌프와 프로브의 반경은 각각 <b>Pump Beam</b>과 <b>Probe Beam</b>에서 입력합니다.</p>
 
   <div class="pipe">
     <div class="step"><div class="n">STEP 1</div><div class="t">Scheme 선택</div>
@@ -635,7 +638,7 @@ streamlit run streamlit_app.py</pre>
     <b>Probe beam power</b>는 0–100&nbsp;µW 범위에서 조절합니다. 기본값 <b>0&nbsp;µW</b>에서는
     약한 프로브의 투과율을 계산합니다. 출력을 높이면 각 전이의 포화와 파워 넓어짐을 계산한 뒤
     <span class="var">dI/dz</span> = −<span class="var">α(I)I</span>를 셀 길이 방향으로 풀고
-    전체 Gaussian 단면의 출력 파워를 평균합니다. 1/e² probe waist는 Advanced에 있습니다.
+    전체 Gaussian 단면의 출력 파워를 평균합니다. 1/e² probe waist는 <b>Conditions → Probe Beam</b>에서 입력합니다.
     유한 펌프와 유한 프로브를 함께 쓸 때는 pump-prepared population을 고정한 정성적 순차
     근사이며, probe-induced hyperfine repumping은 포함하지 않습니다. 이 분리 근사가 음의 흡수를
     만들 경우 pump residual을 수동성 범위로 줄이고 결과에
@@ -699,7 +702,7 @@ streamlit run streamlit_app.py</pre>
     GABES 비교 파일을 다시 열면 현재 셀·프로브 조건에 파일에 기록된 펌프 없는 이론 모델을 적용합니다.
     파일을 제거하면 원래 선택한 모델로 돌아갑니다. 구형 파일의 <code>frequency_reference</code>는 이론 표시축의 영점입니다.
     새 파일은 표시축과 계산 모델의 영점을 따로 기록합니다. 측정 영점은 실험에서 지정한 경우에만 사용합니다.</p>
-  <p><b>축 방향 분할 셀</b>　Advanced의 <b>Cell propagation → Segmented reference</b>에서
+  <p><b>축 방향 분할 셀</b>　<b>Advanced → Axial profile → Cell propagation → Segmented reference</b>에서
     <b>Axial segments</b>(기본 4), 온도 변화와 종방향 자기장을 지정합니다. 온도·자기장 변화는
     프로브 출구에서 입구를 뺀 값입니다. 온도 구배를 넣을 때는 Doppler 온도 연결을 풀고 경로 중심
     온도를 입력합니다. 두 끝 온도는 냉점 온도 이상이어야 합니다. <b>Axial pump depletion</b>을 켜면
@@ -730,11 +733,11 @@ streamlit run streamlit_app.py</pre>
       CPT 암흑공명을 봅니다. Rb/Cs D-line 매질, 물리 단위(MHz/kHz) 컨트롤을 씁니다.</p>
     <ol>
       <li>상단에서 <b>EIT / AT / CPT</b> 영역을 고릅니다. 메인 <b>Conditions → Atom</b>에서
-        원자·전이선·온도·셀 조건을 조정하고, 빔 조건은 옆 팝오버에서 고릅니다. 아래 <b>Coupling power</b>는
-        직접 입력하고 Enter 또는 포커스 이동으로 확정합니다.</li>
-      <li><b>Compare</b>에서 <b>Coupling power</b>, <b>Ground relaxation</b>, <b>Beam angle</b>,
-        <b>Detuning map</b>을 고릅니다. 현재 비교하는 변수는 그래프 위에서 직접 입력합니다.
-        다른 조건은 고정되며, 결합 출력 비교는 EIT·AT에서 대수 간격의 9조건, CPT에서 소수 조건의 곡선을 먼저 제공합니다.
+        원자·전이선·온도·셀 조건을 조정하고, <b>Coupling Beam</b>에서 빔 지름과 이조를 입력합니다.
+        Doppler 평균을 켜면 빔 사이 각도도 조정할 수 있습니다.</li>
+      <li><b>Compare</b>에서 <b>Coupling power</b>, <b>Beam angle</b>,
+        <b>Detuning map</b> 중 현재 조건에서 가능한 항목을 고릅니다. 현재 비교하는 변수는 그래프 위에서 직접 입력합니다.
+        바닥상태 완화율은 빔 조건에서 계산합니다. 결합 출력 비교는 EIT·AT에서 대수 간격의 9조건, CPT에서 소수 조건의 곡선을 먼저 제공합니다.
         허용 범위와 현재 값에 따라 조건을 조정하며 P = 0도 원래 값을 보존합니다.</li>
       <li><b>EIT·AT</b>는 지도를 기본으로 엽니다. <b>Map vertical axis</b>에서 결합 출력(mW)과
         유효 <b>Ω<sub>c</sub>/2π (MHz)</b> 좌표를 바꿔도 해를 다시 구하지 않습니다.
@@ -803,19 +806,20 @@ streamlit run streamlit_app.py</pre>
       AT 스펙트럼의 fitted RF Rabi로 장을 환산하며, 단순 피크 분리는 optical line pulling의
       영향을 받는 근사 추정입니다. LO-dressed 정상상태의 finite-IF 약신호 응답과 검출기
       PSN·RIN·전자잡음으로 조건부 절대 감도를 계산합니다.</p>
-    <p class="out">Advanced의 <b>Coupling Rabi (reference model)</b> 기본값 3.0 MHz는 Ju 등의
+    <p class="out"><b>Advanced → Model assumptions → Coupling Rabi (reference model)</b> 기본값 3.0 MHz는 Ju 등의
       Maxwell 계산에 쓰인 입력값입니다. <b>Probe Rabi (assumed)</b> 기본값 2.0 MHz와 초과 결맞음
       감쇠율은 GABES 모형의 가정값입니다. <b>Residual Zeeman FWHM</b>은 자기장 보상 전
       곡선에 적용하는 가우스 합성곱의 폭이며, 스캔한 레이저의 디튜닝 축에서 정의합니다.</p>
-    <p class="out">Advanced의 <b>Effective opacity participation (assumed)</b> 기본값은
+    <p class="out"><b>Advanced → Model assumptions → Effective opacity participation (assumed)</b> 기본값은
       <b>0.001</b>입니다. 원자 line strength와 atom-number participation은 별개입니다.
       이 opacity는 <b>UNCALIBRATED</b>이며 온도·프로브 파워 sweep은 <b>PREDICTED</b>입니다.
       기본 ±50% opacity 범위는 가정 시나리오로, 실측 불확도나 신뢰구간이 아닙니다.
       각 시나리오의 예측값·최적점과 출처를 함께 확인할 수 있습니다.</p>
     <ol>
       <li><b>Conditions → Atom</b>에서 고정된 ⁸⁵Rb D2 전이와 셀·온도 조건을 확인합니다.
-        RF장 진폭의 <b>RMS / Peak</b> 규약과 검출 조건은 옆 팝오버에서 선택합니다.
-        아래 <b>Probe power</b>·<b>Coupling power</b>·<b>Microwave Rabi Ω_RF</b>에는 단위를 확인하며 직접 입력합니다.
+        <b>Beams</b>에서 프로브와 결합 빔의 출력 및 공통 지름을 확인합니다. 비교하는 물리량은 그래프 위에서 직접 조정합니다.
+        <b>AT electrometry</b>에서는 <b>RF</b>와 <b>Detector</b>에서 구동장과 검출 조건을 입력합니다.
+        RF장 진폭의 <b>RMS / Peak</b> 규약은 <b>Advanced → RF calibration</b>에서 선택합니다.
         선택은 즉시, 숫자는 Enter 또는 포커스 이동으로 반영됩니다.</li>
       <li><b>EIT</b>의 기본 지도는 광학 이조 × <b>Probe power</b>입니다.
         <b>Compare</b>에서 Coupling power·Temperature·Residual width로 바꿀 수 있습니다.
@@ -873,9 +877,9 @@ streamlit run streamlit_app.py</pre>
       <li><b>Conditions → Atom</b>에서 동위원소·전이선·셀 종류를 고르고 온도와 셀 길이를 입력합니다.
         <b>Scan axis</b>가 <b>Magnetic field</b>이면 주 신호는 회전(<b>mrad</b>),
         <b>Optical detuning</b>이면 투과율(<b>%</b>)로 자동 결정됩니다.
-        아래의 <b>QWP angle (°)</b>, <b>Beam intensity</b>,
-        <b>Physical longitudinal bias</b>를 직접 조정합니다.</li>
-      <li>그래프 아래 <b>Compare → Polarization angle</b>은 나머지 조건을 고정한 채
+        <b>Beam</b>에서 세기와 지름, <b>Magnetic field</b>에서 종방향 바이어스와 횡자기장을 조정합니다.
+        <b>QWP angle (°)</b>은 그래프 위에서 직접 입력합니다.</li>
+      <li>그래프 위 <b>Compare → Polarization angle</b>은 나머지 조건을 고정한 채
         <b>QWP 0°, 9°, 18°, 27°, 36°, 45°</b>와 현재 각도의 투과율을 비교합니다.
         QWP는 λ/4 파장판의 각도이며 0°에서 선편광, 45°에서 원형편광입니다. 선편광 방향각을 돌리는 조작과 구별하세요.
         현재 모델의 회전은 <b>선편광 입사에서만 지원</b>합니다. 타원·원형편광의 회전은 unavailable이며 투과율을 읽습니다.
@@ -890,7 +894,7 @@ streamlit run streamlit_app.py</pre>
         잔류 횡장이 있으면 이 위치도 전체 자기장 벡터의 영점은 아닙니다.
         <a href="#shared-spectrum-navigation">공통 확대·표본 판독</a>으로 특징과 날개를 비교합니다.</li>
     </ol>
-    <p class="out"><b>Advanced → Show shot noise</b>를 켜면 광자 샷 잡음에 해당하는 자기장 ASD
+    <p class="out"><b>Advanced → Detection → Show shot noise</b>를 켜면 광자 샷 잡음에 해당하는 자기장 ASD
       (<b>fT/√Hz</b>) 곡선과 감도 판독값을 표시합니다. 끄면 이 잡음 표시와 판독값을 숨깁니다.
       원자 잡음·기술 잡음을 제외한 한계이며 총 잡음 감도를 뜻하지 않습니다.
       자기장 스캔의 비교 수치는 명령 영점에서, 광학 스캔의 감도는 계산한 이조 표본 중 최선의 점에서 읽습니다.
@@ -947,10 +951,14 @@ streamlit run streamlit_app.py</pre>
       <b>Temperature (°C)</b>에 셀 온도를 입력하면 증기 밀도와 도플러 폭을 반영해 스펙트럼을 다시 계산합니다.
       셀 길이는 <b>Atom</b>에서 입력합니다. Biphoton에서는 <b>Atom</b>에서 온도와 셀 길이를 입력하고
       선택한 topology의 원자·전이를 확인합니다.
-      나머지 기존 FWM 컨트롤은 사이드바에 있습니다.
-      씨앗형 FWM에서는 <b>Seed power</b>, <b>Seed classical noise a</b>,
-      <b>After-cell optical efficiency</b>, <b>Detector quantum efficiency</b>를 조절합니다.
-      shot RIN <b>b</b>와 양팔 total efficiency는 계산값으로 표시합니다.
+      씨앗형에서는 <b>Pump Beam</b>과 <b>Seed Beam</b>에서 출력과 반경을 설정합니다.
+      <b>Detunings</b>에서 Δ와 δ를, <b>Gain</b>에서 실험 보정 사용 여부를 선택합니다.
+      보정을 끄면 <b>Advanced</b>에서 비보정 이득 모델을 고를 수 있습니다.
+      <b>Seed noise</b>에서 입력한 고전 잡음 a와 함께 계산된 shot RIN b를 확인합니다.
+      <b>Detection</b>에서 광학 효율과 검출기 양자 효율을 따로 입력합니다. 버튼에는 두 효율의 곱이,
+      내부에는 각 팔의 총효율이 표시됩니다.
+      Biphoton의 <b>Coupling Beam</b>은 결합 출력의 배율(×)을 사용합니다.
+      <b>Collection</b>에서 수집 각도를, <b>Detection</b>에서 필터 대역폭과 동시계수 창을 지정합니다.
       EOM carrier·sideband를 직접 설정하는 실험 구성은 SABES에서 다룹니다.
       Biphoton의 <b>Reduced model</b>은 파형을 계산하고 Rb/Cs 발생률 스케일은 문헌 기준입니다.
       Generic diamond의 계수는 문헌 anchor가 없는 가정 template입니다.
@@ -998,18 +1006,19 @@ streamlit run streamlit_app.py</pre>
     <ol>
       <li><b>Conditions → Calculation</b>에서 계산 종류를 고릅니다. <b>Atom</b>에서 해당 모드가 지원하는
         원자·전이선·온도·셀 조건을 확인하고, 검출·잡음 가정은 옆 팝오버에서 선택합니다.
-        아래에 나타나는 <b>Carrier intensity</b> 또는 <b>Pump intensity</b>는 직접 입력합니다.
+        <b>Carrier Beam</b> 또는 <b>Pump Beam</b>에서 세기와 반경을 입력합니다.
         계산 모드에 따라 가정과 가로축이 달라집니다.</li>
-      <li><b>Conditional squeezing</b>은 같은 원자 응답에 대해 가정한 과잉 잡음 <b>n<sub>ex</sub> = 0, 1, 2</b>와
+      <li><b>Conditional</b>은 같은 원자 응답에 대해 가정한 과잉 잡음 <b>n<sub>ex</sub> = 0, 1, 2</b>와
         현재값을 비교합니다. 광학 이조별 최소·최대 잡음 또는 분석 위상별 두 직교 Stokes 잡음을 봅니다.
         <b>0 dB</b>는 해당 편광 사분면의 샷 잡음입니다. n<sub>ex</sub> = 0은 과잉 확산 항을 생략한 가정이며,
         원자 잡음이 없다는 검증이 아닙니다.</li>
-      <li><b>Rb87 D1 steady state</b>는 현재 국소 세기의 <b>0.5배·1배·2배</b>를 허용 범위 안에서 비교합니다.
+      <li><b>Steady state</b>는 ⁸⁷Rb D1에서 현재 국소 세기의 <b>0.5배·1배·2배</b>를 허용 범위 안에서 비교합니다.
         16개 바닥·들뜬 하위준위의 점유율과 국소 흡수계수 <b>α (m⁻¹)</b>를 함께 읽습니다.
         가로축은 하위준위이며 연속 주파수가 아닙니다. 이 결과에 셀 전파는 포함하지 않습니다.</li>
-      <li><b>Rb87 D1 RF squeezing</b>은 RF 주파수(<b>MHz</b>, 로그 눈금)별 최소·최대 잡음과
+      <li><b>RF</b>에서는 ⁸⁷Rb D1의 RF 주파수(<b>MHz</b>, 로그 눈금)별 최소·최대 잡음과
         별도 최적 위상 패널을 함께 읽습니다. 위상 보기에서는 두 직교 Stokes 잡음을 비교합니다.
-        선택한 한 축방향 속도군과 균일·비고갈 펌프 근사는 그대로 유지됩니다.</li>
+        <b>Propagation</b>에서 균일 펌프(Uniform)와 셀 전파(Propagated)를 선택합니다.
+        <b>Velocity</b>에서 열평균(Thermal)과 단일 속도군(Single)을 고릅니다.</li>
     </ol>
     <p class="out"><a href="#shared-spectrum-navigation">공통 확대·표본 판독</a>으로 관심 구간을 살펴보세요.
       계산이 불가능하거나 유효하지 않은 표본은 선의 빈 구간으로 남습니다. 빈 구간을 0 dB로 읽지 말고

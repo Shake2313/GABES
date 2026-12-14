@@ -55,58 +55,6 @@ export function stackedCurves(curves, window) {
     ylim:[lo,hi+Math.max(0,curves.length-1)*step],scaleStep};
 }
 
-const _SUP = {'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
-function toSup(exp) {
-  return String(Number(exp)).split('').map(ch => _SUP[ch] || ch).join('');
-}
-
-function cleanZero(value) {
-  return (typeof value === 'number' && value === 0) ? 0 : value;
-}
-
-export function cleanInputNumber(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
-  const v = cleanZero(value);
-  return v === 0 ? '0' : String(Number(v.toPrecision(12)));
-}
-
-export function formatSig4(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return format(value, 4);
-  const v = cleanZero(value);
-  if (v === 0) return '0';
-  if (Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3) {
-    const [m, e] = v.toExponential(3).split('e');
-    return m.replaceAll('-', '−') + ' × 10' + toSup(e);
-  }
-  return format(v, 4).replaceAll('-', '−');
-}
-
-export function formatCoord(value, minStep=0) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return format(value, 4);
-  const v = cleanZero(value);
-  if (v === 0) return '0';
-  const digits = (minStep > 0 && Number.isFinite(minStep))
-    ? Math.min(12, Math.max(4, Math.ceil(Math.log10(Math.abs(v) / minStep)) + 1))
-    : 4;
-  return format(v, digits).replaceAll('-', '−');
-}
-
-export function gridMinStep(grids, samples=[]) {
-  let step = Infinity;
-  for (const xs of grids) {
-    for (let i = 1; i < xs.length; i++) {
-      const d = Math.abs(xs[i] - xs[i - 1]);
-      if (d > 0 && d < step) step = d;
-    }
-  }
-  const finite = samples.filter(Number.isFinite).sort((a, b) => a - b);
-  for (let i = 1; i < finite.length; i++) {
-    const d = Math.abs(finite[i] - finite[i - 1]);
-    if (d > 0 && d < step) step = d;
-  }
-  return Number.isFinite(step) ? step : 0;
-}
-
 function readable(value, unit='', status='') {
   const text=typeof value==='number' ? formatSig4(value)
     : value==null ? (status || 'unavailable') : String(value);

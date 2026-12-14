@@ -1,6 +1,6 @@
 # Visual system
 
-Source decisions: D1-D4, D7-D10, D12, D21, D22 (`decisions.md`).
+Source decisions: D1-D4, D7-D10, D12, D21, D22, D28 (`decisions.md`).
 
 ## Shell
 
@@ -10,6 +10,12 @@ Source decisions: D1-D4, D7-D10, D12, D21, D22 (`decisions.md`).
 - The sidebar and variable sliders are being reduced. New or reworked schemes
   put their conditions in the main-screen Conditions popover with values and
   units, and beam powers as direct numeric input (D17).
+- ⟦AI⟧ D28 implementation. Declare groups on the scheme with `condition_groups`
+  and `beam_conditions`. The shared renderer reads the current schema. Mark a
+  1/e² radius with w and a diameter with Ø. Direct input next to the plot
+  takes precedence over a group editor. OD/SAS keeps both powers next to
+  Doppler group, CSV mode keeps the probe. An inactive field retains its value
+  through mode switches. Use `condition_selectors` for projections of saved IDs.
 - Streamlit 1.54 is the design basis (`st.components.v2`, `st.popover`,
   `segmented_control`). After a version bump, re-measure with ui_audit.
 

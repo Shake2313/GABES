@@ -14,7 +14,7 @@ def test_reversed_display_axis_is_sorted_for_inspection_without_modifying_source
     monkeypatch.setattr(plot, "_COMPONENT", lambda **kwargs: calls.append(kwargs["data"]))
     measured = {"detuning": [3.0, 2.8, -2.5], "transmission": [0.91, 0.3, 0.89]}
     assert plot.render_measurement_plot({
-        "theory_trace": {"detuning": [-3, 0, 3], "transmission": [1, 0, 1],
+        "theory_trace": {"detuning": [-3, 0, 3], "transmission": [1, 0, 1], "effective": True,
                         "od0": [0, 1200, 0], "optical_depth": [0, 900, 0], "n_eff": 1.2e9},
         "comparison_trace": measured, "coverage_ghz": [[-2.5, -2.5], [2.8, 3.0]],
         "source_fingerprint_sha256": "example", "calibration_mode": "relative_extrema",
@@ -23,6 +23,7 @@ def test_reversed_display_axis_is_sorted_for_inspection_without_modifying_source
     assert calls[0]["measuredY"] == [0.89, 0.3, 0.91]
     assert calls[0]["depth"][1] == 900 and calls[0]["od0"][1] == 1200
     assert calls[0]["transmission"][1] == 0 and calls[0]["nEff"] == 1.2e9
+    assert calls[0]["effective"] is True
     assert not calls[0]["absolute"]
     assert measured["detuning"] == [3.0, 2.8, -2.5]
 
@@ -62,3 +63,44 @@ console.log(JSON.stringify({nav, selected:x[state.index],detail:state.detail,
     assert data["missing"]["depth"] is None
     assert data["native"] == {"x": 2.8, "y": .2, "depth": 1.609}
     assert data["hole"]["y"][data["hole"]["x"].index(2)] is None
+
+
+@pytest.mark.parametrize("asset", ["model_compare.js", "od_measurement_plot.js"])
+def test_od_inspectors_merge_only_declared_weak_depth_and_format_native_samples(asset, tmp_path):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js required for OD readouts")
+    script = tmp_path / "readout.mjs"
+    script.write_text(spectrum_component_js(asset) + """
+import assert from 'node:assert/strict';
+const rows = {};
+const dl = {
+  firstElementChild: true,
+  querySelector(selector) {
+    const key = selector.split('"')[1];
+    return rows[key] ??= {previousElementSibling:{},setAttribute(){},removeAttribute(){}};
+  }
+};
+const fields = {od0:1.23456789,odEff:1.23456789,nEff:-0,transmission:0.123456789};
+for (const [effective, odEff, hidden] of [
+    [false, fields.od0, true], [true, fields.od0, false],
+    [false, fields.od0+1e-8, false], [false, null, false], [undefined, fields.od0, false]]) {
+  renderOdReadings(dl, {...fields, effective, odEff});
+  assert.equal(rows.odEff.hidden, hidden);
+  assert.equal(rows.odEff.previousElementSibling.hidden, hidden);
+  assert.equal(rows.od0.textContent, '1.235');
+  assert.equal(rows.nEff.textContent, '0');
+  assert.equal(rows.transmission.textContent, '12.35%');
+}
+assert.equal(formatMeasuredSample({x:-0,y:.12345678,depth:null},true,1,'MHz'),
+  '0 MHz · T 12.35% · OD unavailable');
+assert.equal(formatMeasuredSample({x:0,y:null},true,1,'MHz'), 'No measured point at this frequency');
+const points = [100.00001, 100.00002], step = gridMinStep([points]);
+const [a,b] = points.map(x=>formatMeasuredSample({x,y:-0},false,step,'GHz'));
+assert.notEqual(a,b);
+const [left,right] = points;
+const gap = inspectorStep(left,[{x:left},{x:null},{x:right}],.25);
+assert.notEqual(formatCoord(left,gap),formatCoord(right,gap));
+assert.ok(a.endsWith('Relative signal 0'));
+""", encoding="utf-8")
+    subprocess.run([node, str(script)], text=True, capture_output=True, check=True, timeout=20)

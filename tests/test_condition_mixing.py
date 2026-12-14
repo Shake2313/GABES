@@ -1,0 +1,176 @@
+"""Conditions preserve the PSR model IDs, FWM control state and optical inputs."""
+
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from gabes import fwm_gain_calibration
+from gabes.schemes import fwm, psr, psr_rf
+from gabes_ui.conditions import condition_layout
+
+
+def test_psr_rf_selectors_keep_velocity_and_distinct_atomic_inputs():
+    app = AppTest.from_string("""
+import streamlit as st
+from gabes.schemes.psr import PSRScheme
+from gabes_ui.conditions import render_conditions, render_power_inputs
+scheme = PSRScheme()
+for key, value in dict(scheme.defaults(), obe_velocity_m_s=12., prop_velocity_m_s=-7.).items():
+    st.session_state.setdefault('psr__' + key, value)
+specs = scheme.param_schema()
+st.session_state['params'] = render_conditions(scheme, specs)
+render_power_inputs(scheme, specs)
+""", default_timeout=15).run()
+
+    def choose(title, value):
+        selector, = [box for box in app.selectbox if box.label == title]
+        selector.select(value).run()
+        assert not app.exception and not app.error and not app.warning
+        return app.session_state["params"]
+
+    def velocity_editor():
+        return [field.value for field in app.text_input if field.label.startswith("Axial atomic velocity")]
+
+    assert app.session_state["params"]["calculation"] == psr.CONDITIONAL
+    assert len([field for field in app.text_input if field.label.startswith("Carrier intensity")]) == 1
+    assert choose("Calculation", "Steady state")["calculation"] == psr.FULL_OBE
+    assert velocity_editor() == ["12"]
+    assert choose("Calculation", "RF")["calculation"] == psr_rf.THERMAL_RF_MODEL
+    assert not velocity_editor()
+    assert choose("Velocity", "Single")["calculation"] == psr_rf.RF_MODEL
+    assert velocity_editor() == ["12"]
+    propagated = choose("Propagation", "Propagated")
+    assert propagated["calculation"] == psr_rf.PROPAGATED_RF_MODEL
+    assert propagated["prop_velocity_model"] == "single"
+    assert velocity_editor() == ["-7"]
+    assert choose("Velocity", "Thermal")["prop_velocity_model"] == "thermal"
+    assert not velocity_editor()
+    assert choose("Propagation", "Uniform")["calculation"] == psr_rf.THERMAL_RF_MODEL
+    assert choose("Calculation", "Conditional") == dict(
+        psr.PSRScheme().defaults(), obe_velocity_m_s=12., prop_velocity_m_s=-7.)
+
+
+def _groups(scheme, params):
+    main, advanced, claimed = condition_layout(
+        scheme, scheme.param_schema(), params, scheme.atom_conditions(params)["fields"], rail=True)
+    return ({group["title"]: (tuple(sp.name for sp in fields), title)
+             for group, fields, title in main + advanced}, claimed)
+
+
+@pytest.mark.parametrize("calibration,show_exact", [
+    (None, False),
+    (fwm_gain_calibration.MODEL_LAB_CURRENT, False),
+    (fwm_gain_calibration.MODEL_LITERATURE, True),
+])
+def test_fwm_seeded_groups_keep_readouts_and_hide_inactive_controls(calibration, show_exact):
+    scheme = fwm.FWMScheme()
+    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24,
+                  experimental_gain_calibration=bool(calibration), exact_readout_coordinates=True)
+    if calibration:
+        params["gain_calibration_model"] = calibration
+    original = params.copy()
+    groups, claimed = _groups(scheme, params)
+    assert params == original
+    assert "squeezing_view" not in claimed
+    assert groups["Pump Beam"][0] == ("pump_mw", "pump_waist_um")
+    assert groups["Seed Beam"][0] == ("probe_uw", "probe_waist_um")
+    assert groups["Seed noise"][0] == ("seed_classical_rin_scaled", "seed_shot_noise_b")
+    assert groups["Detection"][0] == ("after_cell_eff_pct", "qe_pct", "eta_probe_pct", "eta_conjugate_pct")
+    assert "86.94 %" in groups["Detection"][1]
+    assert {"seeded_gain_model", "exact_readout_coordinates"} <= claimed
+    assert ("Uncalibrated gain" in groups) == (calibration is None)
+    assert ("Numerics" in groups) == show_exact
+
+
+def test_fwm_conditions_follow_presets_calibration_and_mode():
+    # Isolate browser component stubs from the other Streamlit tests.
+    script = """
+from unittest.mock import patch
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+from gabes.schemes import fwm
+
+with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {}):
+    from gabes_ui import scrub
+    scrub._MOUNTABLE = False  # Use the native TPD editor in AppTest.
+    app = AppTest.from_file("streamlit_app.py", default_timeout=90)
+    app.query_params["scheme"] = "fwm"
+    app.run()
+
+    def inspect(seeded=True):
+        assert not app.exception and not app.error
+        buttons = app.get("button_group")
+        # AppTest serializes single-selection buttons as lists on rerun.
+        for button in buttons:
+            if not isinstance(button.value, list):
+                button.set_value([] if button.value is None else [button.value])
+        keys = [widget.key for widget in [*buttons, *app.slider, *app.selectbox]]
+        assert keys.count("fwm___mode_control") == 1
+        assert keys.count("fwm__squeezing_view") == keys.count("fwm__tpd") == int(seeded)
+        assert keys.count("fwm__phase_detail") == keys.count("fwm__topology") == int(not seeded)
+        rows = [item.value for item in app.main.markdown if "class='g-derived-value'" in item.value]
+        assert len(rows) == (3 if seeded else 0)
+        assert all("Unavailable" not in row for row in rows)
+        return rows
+
+    def calibration():
+        control, = [w for w in app.checkbox if w.label == "Empirical gain calibration"]
+        return control
+
+    original = inspect()
+    app.selectbox(key="fwm___named_default").select("builtin:0").run()
+    assert all(a != b for a, b in zip(original, inspect()))
+    assert calibration().value
+    assert not any(w.label == "Uncalibrated gain model" for w in app.selectbox)
+    assert app.slider(key="fwm__tpd").value == fwm.FWMScheme().presets()[0].values["tpd"]
+
+    calibration().uncheck().run()
+    inspect()
+    selector, = [w for w in app.selectbox if w.label == "Uncalibrated gain model"]
+    selector.select(fwm.SEEDED_GAIN_ZEEMAN24).run()
+    inspect()
+    calibration().check().run()
+    inspect()
+    assert not any(w.label == "Uncalibrated gain model" for w in app.selectbox)
+    calibration().uncheck().run()
+    inspect()
+    restored, = [w for w in app.selectbox if w.label == "Uncalibrated gain model"]
+    assert restored.value == fwm.SEEDED_GAIN_ZEEMAN24
+
+    mode, = [b for b in app.get("button_group") if b.label == "Mode"]
+    mode.set_value([fwm.MODE_BIPHOTON]).run()
+    inspect(seeded=False)
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=Path(__file__).resolve().parents[1],
+                   check=True, timeout=240)
+
+
+def test_biphoton_uses_coupling_scale_and_keeps_preset_selectors():
+    scheme = fwm.FWMScheme()
+    params = dict(scheme.defaults(), mode=fwm.MODE_BIPHOTON)
+    groups, claimed = _groups(scheme, params)
+    assert not {"mode", "topology", "cs_channel"} & claimed
+    assert "×" in groups["Coupling Beam"][1] and "mW" not in groups["Coupling Beam"][1]
+    assert groups["Collection"][0] == ("signal_angle_deg", "idler_angle_offset_deg")
+    assert "Diamond wavelengths" not in groups
+    assert "Seed Beam" not in groups
+
+
+def test_diamond_explicit_idler_and_conserving_fallback_remain_distinct():
+    scheme = fwm.FWMScheme()
+    defaults = scheme.recommended_defaults({"topology": fwm.TOPOLOGY_DIAMOND})[fwm.MODE_BIPHOTON]
+    groups, _ = _groups(scheme, defaults)
+    assert "diamond_idler_nm" in groups["Diamond wavelengths"][0]
+    recorded = fwm.topology_from_params(defaults)
+    assert recorded.field_map["idler"].wavelength_nm == 761.702
+    assert fwm.energy_mismatch_hz(recorded.fields) == pytest.approx(17_568_975., abs=1.)
+
+    # The existing three-input API conserves carrier frequency before rounding.
+    three = {k: v for k, v in defaults.items() if k != "diamond_idler_nm"}
+    derived = fwm.topology_from_params(three)
+    assert derived.field_map["idler"].wavelength_nm == pytest.approx(761.70196599867, abs=1e-10)
+    assert abs(fwm.energy_mismatch_hz(derived.fields)) < 1.
+    assert fwm.topology_from_params(defaults) == recorded
