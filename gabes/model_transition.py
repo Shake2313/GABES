@@ -44,13 +44,22 @@ class Gate:
 
 @dataclass(frozen=True)
 class Transition:
-    id: str            # checklist item id
+    id: str            # checklist item id, optionally "#part" when one item covers several
     scheme: str
     legacy: tuple      # model ids kept callable for replay
     candidate: object  # replacement model id, or None for a distinct diagnostic
     gates: tuple = ()
     replay: str = ""   # how saved settings and model IDs replay
     removal: str = ""  # condition before the legacy bridge may be deleted
+    candidate_built: bool = True  # False: the replacement does not exist yet
+
+    def __post_init__(self):
+        if self.candidate is None and self.gates:
+            raise ValueError(f"{self.id}: a distinct diagnostic has no retirement gates")
+
+    @property
+    def checklist_item(self):
+        return self.id.split("#", 1)[0]
 
     @property
     def open_gates(self):
@@ -84,4 +93,87 @@ FWM_SEEDED_GAIN = Transition(
             "paths no longer need lumped gains, and the user decides retirement.",
 )
 
-TRANSITIONS = {t.id: t for t in (FWM_SEEDED_GAIN,)}
+# Stage 2 map (registry only). Schemes attach resolve() where they already
+# choose a path; until then these entries document scope for coverage.
+OD_SAS_EXACT_REGIMES = Transition(
+    id="od-sas-exact-maxwell-remaining-cell-regimes",
+    scheme="sas",
+    legacy=("Legacy velocity grid",),
+    candidate="Exact Maxwell Voigt",
+    gates=(Gate("per_regime_convergence",
+                "od-sas-exact-maxwell-remaining-cell-regimes.acceptance_criteria"),),
+    replay="Coated, Ne, measured-Ne, segmented and Cs cells keep the velocity grid; "
+           "existing model IDs and sealed bytes replay unchanged.",
+    removal="Per-regime grid convergence and Exact comparison pass and the user approves each regime.",
+    candidate_built=False,
+)
+
+FIELD_HISTORY_FAST = Transition(
+    id="field-history-fast-across-schemes",
+    scheme="sas",
+    legacy=("od_rb_field_history_v1",),
+    candidate="field_history_fast",
+    gates=(Gate("per_scheme_error_and_time", "field-history-fast-across-schemes.acceptance_criteria"),),
+    replay="Field history uses the Reference model; Fast exists only on the B=0 linear path.",
+    removal="Not a removal: the Reference stays. Fast becomes the automatic default inside its "
+            "validated range (user decision 2026-12-08).",
+    candidate_built=False,
+)
+
+NE_REENTRY_DIFFUSION = Transition(
+    id="buffer-gas-transit-diffusion-extension",
+    scheme="magneto",
+    legacy=("cylinder wall diffusion and spin destruction",),
+    candidate="beam crossing and re-entry diffusion",
+    gates=(Gate("reentry_validation", "buffer-gas-transit-diffusion-extension.acceptance_criteria"),),
+    replay="Gas cells keep the current cylinder model (user decision 2026-12-08).",
+    removal="Re-entry model validated against the no-buffer limit and Knudsen range, then a user decision.",
+    candidate_built=False,
+)
+
+OD_SAS_JOINT_FINITE = Transition(
+    id="od-sas-finite-pump-finite-probe-joint-model",
+    scheme="sas",
+    legacy=("finite_power_2level_gaussian_propagation_v3",),
+    candidate="joint two-beam population model",
+    gates=(Gate("user_approves_model_and_targets",
+                "od-sas-finite-pump-finite-probe-joint-model.activation_trigger"),
+           Gate("pump_off_and_weak_probe_limits",
+                "od-sas-finite-pump-finite-probe-joint-model.acceptance_criteria")),
+    replay="Pump plus finite probe uses the two-level Gaussian propagation estimate.",
+    removal="Joint model passes both limits and the user approves its operating range.",
+    candidate_built=False,
+)
+
+NE_MEASURED_COEFFICIENTS = Transition(
+    id="ui-retirement-coverage-ne-psr#ne",
+    scheme="sas",
+    legacy=("Legacy broadening",),
+    candidate="Measured Ne reference",
+    gates=(Gate("temperature_segmented_replay", "ui-retirement-coverage-ne-psr.acceptance_criteria"),),
+    replay="Legacy broadening (78.2/0 MHz at 20 Torr) stays the default; the measured reference "
+           "is opt-in.",
+    removal="Temperature range, segmented cells and saved-setting replay verified, then a separate "
+            "user decision on the default coefficient.",
+)
+
+PSR_DIAGNOSTICS = Transition(
+    id="ui-retirement-coverage-ne-psr#psr",
+    scheme="psr",
+    legacy=("Conditional squeezing", "RF squeezing", "thermal RF", "Rb87 D1 steady state"),
+    candidate=None,
+    replay="Each PSR calculation is a separate diagnostic with its own coverage.",
+)
+
+RYDBERG_READOUTS = Transition(
+    id="rydberg-readout-validity-guardrails",
+    scheme="rydberg_eit",
+    legacy=("static AT readout", "finite-IF sensitivity"),
+    candidate=None,
+    replay="Static AT and finite-IF stay separate gates; Doppler and calibration modes are "
+           "not changed without opacity calibration and data.",
+)
+
+TRANSITIONS = {t.id: t for t in (
+    FWM_SEEDED_GAIN, OD_SAS_EXACT_REGIMES, FIELD_HISTORY_FAST, NE_REENTRY_DIFFUSION,
+    OD_SAS_JOINT_FINITE, NE_MEASURED_COEFFICIENTS, PSR_DIAGNOSTICS, RYDBERG_READOUTS)}

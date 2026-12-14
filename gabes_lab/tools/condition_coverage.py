@@ -100,6 +100,8 @@ def _transitions():
     """
     registry = {
         t.id: dict(scheme=t.scheme, legacy=list(t.legacy), candidate=t.candidate,
+                   kind="distinct_diagnostic" if t.candidate is None else "retirement",
+                   candidate_built=t.candidate_built,
                    gates={g.id: g.status for g in t.gates}, replay=t.replay, removal=t.removal)
         for t in model_transition.TRANSITIONS.values()}
     cases = []

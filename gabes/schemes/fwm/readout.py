@@ -405,7 +405,7 @@ def _seeded_gain_and_noise(raw, params, calibration):
 def _seeded_gain_transition(params, *, gain_active, gain_model, zeeman_ran):
     """Record which uncalibrated gain model produced the displayed gains, and why."""
     transition = model_transition.FWM_SEEDED_GAIN
-    requested = params.get("seeded_gain_model", SEEDED_GAIN_LUMPED)
+    requested = params.get("seeded_gain_model") or SEEDED_GAIN_LUMPED
     if gain_active:
         basis = SEEDED_GAIN_LUMPED if gain_model != MODEL_ZEEMAN else None
         return model_transition.resolve(

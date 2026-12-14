@@ -782,6 +782,8 @@ class FWMScheme(Scheme):
         transition = selected["model_transition"]
         transition_text = (f"{transition['status']}: {transition['applied']}"
                            + (f" ({transition['reason']})" if transition["status"] == "fallback" else "")
+                           + (f", basis {transition['calibration_basis']}"
+                              if transition.get("calibration_basis") else "")
                            + (f"; open gates {', '.join(transition['open_gates'])}"
                               if transition["open_gates"] else ""))
         gain_peak = selected["gain_peak"]

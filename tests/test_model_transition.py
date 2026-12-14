@@ -20,13 +20,28 @@ def _checklist_items():
 def test_registry_ids_and_gate_references_resolve_in_the_canonical_checklist():
     items = _checklist_items()
     for transition in mt.TRANSITIONS.values():
-        assert transition.id in items
+        assert transition.checklist_item in items
         for gate in transition.gates:
             item_id, *keys = gate.checklist_ref.split(".")
             node = items[item_id]
             for key in keys:
                 node = node[key]
             assert node
+
+
+def test_stage_two_map_registers_every_retirement_and_distinct_diagnostic():
+    by_scheme = {}
+    for transition in mt.TRANSITIONS.values():
+        by_scheme.setdefault(transition.scheme, []).append(transition)
+    assert {"fwm", "sas", "magneto", "psr", "rydberg_eit"} <= set(by_scheme)
+    distinct = [t for t in mt.TRANSITIONS.values() if t.candidate is None]
+    assert {t.scheme for t in distinct} == {"psr", "rydberg_eit"}
+    assert all(not t.gates and not t.open_gates for t in distinct)
+    # Registry only: every replacement gate stays open until the checklist records evidence.
+    assert all(g.status == mt.GATE_OPEN for t in mt.TRANSITIONS.values() for g in t.gates)
+    assert mt.FWM_SEEDED_GAIN.candidate_built and not mt.OD_SAS_JOINT_FINITE.candidate_built
+    with pytest.raises(ValueError):
+        mt.Transition("x", "psr", ("a",), None, gates=(mt.Gate("g", "x"),))
 
 
 def test_gate_and_record_validation():
@@ -109,3 +124,9 @@ def test_view_and_details_carry_the_transition(default_case):
     tables = {table["title"]: table["markdown"] for table in view["tables"]}
     assert ("| Gain model transition | legacy: lumped_legacy; open gates fast_gate, residual_gate |"
             in tables["Model diagnostics"])
+
+
+def test_explicit_none_request_reads_as_the_legacy_default():
+    record = readout._seeded_gain_transition(
+        {"seeded_gain_model": None}, gain_active=False, gain_model=None, zeeman_ran=False)
+    assert record["requested"] == "lumped_legacy" and record["status"] == mt.LEGACY
