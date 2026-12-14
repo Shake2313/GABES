@@ -779,6 +779,11 @@ class FWMScheme(Scheme):
         displayed_gs = gain_curve["G_s"]
         displayed_gc = gain_curve["G_c"]
         reference_model = selected["gain_reference_model"]
+        transition = selected["model_transition"]
+        transition_text = (f"{transition['status']}: {transition['applied']}"
+                           + (f" ({transition['reason']})" if transition["status"] == "fallback" else "")
+                           + (f"; open gates {', '.join(transition['open_gates'])}"
+                              if transition["open_gates"] else ""))
         gain_peak = selected["gain_peak"]
         zeeman_reference = reference_model == SEEDED_GAIN_MODELS[SEEDED_GAIN_ZEEMAN24]
         noise_model = selected["noise_model"]
@@ -1286,6 +1291,7 @@ class FWMScheme(Scheme):
             f"{raw.get('response_estimator', {}).get('velocity_average', 'unavailable')} |\n"
             f"| Atomic readout source coordinates | {selected['readout_coordinate_status']} |\n"
             f"| Gain reference | {reference_model} |\n"
+            f"| Gain model transition | {transition_text} |\n"
             + (f"| Probe gain peak | {gain_peak['G_s']:.4g} at {gain_peak['two_photon_detuning_mhz']:+.4g} MHz |\n"
                if gain_peak is not None else "")
             + f"| Legacy noise/source coordinate scope | {certification} |\n"
@@ -1309,6 +1315,7 @@ class FWMScheme(Scheme):
             "quadrature_phase_scan": phase_scan,
             "gain_operating_point": gain_point,
             "gain_reference_model": reference_model,
+            "model_transition": transition,
             "gain_peak": gain_peak,
             "jasperse_readout": experimental_noise,
             "experimental_jasperse_readout": experimental_noise,

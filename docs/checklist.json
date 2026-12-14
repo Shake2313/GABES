@@ -693,6 +693,33 @@
   ],
   "items": [
     {
+      "id": "model-transition-registry-interim",
+      "area": "엔진 공용 · 모델 퇴역 과도기",
+      "title": "⟦AI⟧ 퇴역 후보 모델의 과도기 기록(gabes/model_transition.py) 확장",
+      "origin": "⟦AI⟧ 사용자 요청(2026-12-14, Codex 경유: 선행 패치가 필요한 퇴역 후보의 과도 단계 얼개)에 대한 Claude 제안. 미채택.",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "medium",
+      "user_request": "사용자, 2026-12-14 (Codex 허브 20261214-1814 인용): 'FWM lumped를 포함한 선행 패치가 필요한 퇴역 후보는 먼저 대략적으로 엉성한 얼개를 클로드한테 짜 달라고 해주세요. 그러니까, 지금보다는 보다 낫지만, 완벽하게 대체안이 도입하는 건 조금 거리가 먼 과도 단계에서 쓸 수 있고, 향후 패치를 통해 완전히 잘 도입할 때 부드럽게 패치가 들어갈 수 있도록 해주는 구조를 잘 구축해달라고 해 주세요.'",
+      "current_state": "⟦AI⟧ 1단계(05813aa 이후 로컬): gabes/model_transition.py 등록부에 FWM seeded gain(lumped_legacy→zeeman24_b0) 한 건. 판독에 model_transition 기록(legacy·candidate_opt_in·calibrated·fallback+사유), 상세 표 한 줄, 화면 view 키. condition_coverage에 transitions 절. 게이트 fast_gate·residual_gate는 open, 체크리스트가 정본이고 등록부는 경로만 참조(테스트로 확인).",
+      "proposal": "⟦AI⟧ 2단계: 등록부 항목만 추가하고 각 스킴이 이미 경로를 고르는 곳에서 resolve()를 붙인다. 대상 od-sas-exact-maxwell-remaining-cell-regimes(SAS _weak_probe_profile가 첫 대상), field-history-fast-across-schemes, buffer-gas-transit-diffusion-extension, od-sas-finite-pump-finite-probe-joint-model, ui-retirement-coverage-ne-psr(Ne 실측 계수). PSR Conditional/RF·열·단일 속도와 Rydberg 정적 AT/유한 IF는 candidate 없이 distinct_diagnostic으로 등록(퇴역 아님 명시).",
+      "design_constraints": [
+        "⟦AI⟧ 게이트 통과는 증거일 뿐 기본값 자동 전환이 아니다. 기본값 전환과 퇴역은 각각 사용자 결정·별도 커밋.",
+        "⟦AI⟧ 기록은 실제 선택 뒤 판독 경로에서 만든다. 보정 상태를 무거운 풀이 캐시에 넣지 않는다.",
+        "⟦AI⟧ 물리 없음, gabes_ui에 물리 없음. 값·기본값·baseline 불변."
+      ],
+      "decision_needed": [
+        "⟦AI⟧ 상태 문구 위치: 출처·Advanced 상세만(현재) / 대체(fallback) 발생 시 주 화면 경고 추가."
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 등록부 항목마다 체크리스트 경로 해석 테스트, 선택 행렬 테스트, 결과 배열 비트 동일."
+      ],
+      "related": [
+        "fwm-zeeman24-b0-default-reference",
+        "fwm-lumped-fast-approximation-of-zeeman24"
+      ]
+    },
+    {
       "id": "fwm-tpd-opd-map-view",
       "area": "FWM 화면·최적화 분석",
       "title": "FWM TPD(x)–OPD(y)–이득/잡음(색) 2차원 맵",

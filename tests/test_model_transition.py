@@ -100,3 +100,12 @@ def test_zeeman_opt_in_readout_records_the_candidate():
     params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
     record = fwm.seeded_operating_readout(scheme.compute(params), params)["model_transition"]
     assert (record["applied"], record["status"]) == (fwm.SEEDED_GAIN_ZEEMAN24, mt.CANDIDATE_OPT_IN)
+
+
+def test_view_and_details_carry_the_transition(default_case):
+    scheme, params, raw = default_case
+    view = scheme.headless_observables(raw, params)
+    assert view["model_transition"]["status"] == mt.LEGACY
+    tables = {table["title"]: table["markdown"] for table in view["tables"]}
+    assert ("| Gain model transition | legacy: lumped_legacy; open gates fast_gate, residual_gate |"
+            in tables["Model diagnostics"])
