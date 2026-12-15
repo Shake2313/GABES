@@ -1,4 +1,9 @@
 {
+  "_streamlit_file_watching_2026_12_15": {
+    "decision_date": "2026-12-15",
+    "provenance": "User in the Codex chat, 2026-12-15 KST. “그럼 파일 감시는 기본적으로 꺼놓고 개발자가 필요할 때만 켜는 방식으로 바꿔주세요.”",
+    "decision": "Disable Streamlit source file watching by default. Developers may enable it per launch with --server.fileWatcherType=auto."
+  },
   "_math_audit_fixes_2026_12_12": {
     "decision_date": "2026-12-12",
     "provenance": "User in the Claude chat, 2026-12-12 KST, after the main-repository math audit: '네. 모두 권장안대로 고쳐주세요.'",

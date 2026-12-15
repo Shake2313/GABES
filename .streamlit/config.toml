@@ -110,5 +110,7 @@ unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U
 toolbarMode = "minimal"
 
 [server]
+# Developers can opt in at launch with --server.fileWatcherType=auto.
+fileWatcherType = "none"
 # Serve the User's Guide and the UI fonts from ./static (app/static/<file>).
 enableStaticServing = true

@@ -278,6 +278,16 @@ streamlit run"). The supported application entry point is the Streamlit command
 above. Root-level `fwm_obe` CLI/import compatibility is retired; its shim is kept
 under `archive/` for historical reference only.
 
+### File watching for development
+
+The standard command above starts GABES with source file watching off. Restart
+the server after updating the code. To watch for edits during development,
+enable file watching for that session from the repository root.
+
+```
+streamlit run streamlit_app.py --server.fileWatcherType=auto
+```
+
 ### Experimental CSV comparison (OD / SAS)
 
 Under the OD/SAS readout, choose **Fit OD Data → Open CSV...**. The full spectrum
