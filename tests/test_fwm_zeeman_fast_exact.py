@@ -210,3 +210,81 @@ def test_disabled_numba_subprocess_parity():
         check=True,
         timeout=120,
     )
+
+
+def test_v4_non_mirror_offgrid_guard_and_cold_cache_dir(tmp_path):
+    # 1. Non-mirror prepare_pump (mirror_pump=False) + non-mirror direct vs elimination parity
+    v_off = np.array([-220.0, -70.0, 40.0, 190.0])
+    w_off = np.array([0.1, 0.4, 0.35, 0.15])
+    delta = np.array([-18.0, 8.0]) * 2.0 * np.pi * 1e6
+    prep_m = zeeman.prepare_response(
+        0.9, T=380.15, pump_power_W=0.55, pump_waist_m=530e-6,
+        velocities=v_off, velocity_weights=w_off, mirror_pump=True,
+    )
+    prep_d = zeeman.prepare_response(
+        0.9, T=380.15, pump_power_W=0.55, pump_waist_m=530e-6,
+        velocities=v_off, velocity_weights=w_off, mirror_pump=False,
+    )
+    opt = zeeman.evaluate_prepared(prep_m, delta, method=zeeman.OPTICAL_ELIMINATION)
+    direct = zeeman.evaluate_prepared(prep_d, delta, method="direct", use_mirror_symmetry=False)
+    assert _rel_err(opt.chi_matrix, direct.chi_matrix) <= 1e-12
+
+    # 2. compute_mean_pump=False guard & identical chi / pump_state
+    omitted = zeeman.evaluate_prepared(
+        prep_m, delta, method=zeeman.OPTICAL_ELIMINATION,
+        return_velocity_chi=True, compute_mean_pump=False,
+    )
+    with pytest.raises(ValueError, match="compute_mean_pump=False"):
+        _ = omitted.mean_pump_state
+    full = zeeman.evaluate_prepared(
+        prep_m, delta, method=zeeman.OPTICAL_ELIMINATION, return_velocity_chi=True,
+    )
+    assert _rel_err(omitted.velocity_chi_matrix, full.velocity_chi_matrix) == 0.0
+    assert _rel_err(omitted.pump_state, full.pump_state) == 0.0
+
+    # 3. Cold NUMBA_CACHE_DIR subprocess verifying zero stale-cache dispatcher refs
+    script = textwrap.dedent("""
+        import numpy as np
+        from gabes import fwm_zeeman_scan as scan, fwm_experiment_noise as en
+        from gabes.schemes import fwm
+        from gabes.schemes.fwm import detuning_map as dmap
+
+        p = dict(fwm.FWMScheme().defaults(), temp_c=107.0)
+        m = scan.map_scan(p, opd_ghz=[0.8, 0.9], delta_mhz=[-8.0, 0.0])
+        pt = dmap._inspect_point(p, -8.0, 0.9)
+        idx = int(np.argmin(np.abs(m["opd_ghz"] - 0.9)))
+        assert np.isfinite(pt["NF_dB"])
+        gp = np.linspace(1.2, 18.0, 20)
+        gc = gp - 1.0
+        noise = en.experimental_jasperse_readout({}, p, gains={"G_s": gp, "G_c": gc})
+        assert np.all(np.isfinite(noise["NF_dB"]))
+    """)
+    env = dict(os.environ, NUMBA_CACHE_DIR=str(tmp_path / "cold_nb_cache"))
+    env.pop("GABES_DISABLE_NUMBA", None)
+    subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+        timeout=120,
+    )
+
+
+def test_candidate2_sources_bit_identical_to_full_commutator():
+    from gabes import core
+
+    with core.blas_single_thread():
+        for mirror in (True, False):
+            for omega in (0.0, 2.0 * np.pi * 1e7):
+                prep = zeeman.prepare_pump(
+                    omega, np.linspace(-1e9, 1e9, 32), T=380.15, mirror_pump=mirror,
+                )
+                rho = prep.pump_state
+                lower = prep.model.weak_coupling
+                pert = np.stack((0.5 * lower.conj().T, 0.5 * lower))
+                naive = (
+                    -1j * (pert[:, None, :, :] @ rho[None, :, :, :] - rho[None, :, :, :] @ pert[:, None, :, :])
+                ).transpose(1, 2, 3, 0).reshape(len(rho), zeeman.N_LEVELS ** 2, 2)
+                for q in (-1, 1):
+                    expected = naive[:, prep.model.sectors[q], :]
+                    assert np.array_equal(prep.sources[q], expected)

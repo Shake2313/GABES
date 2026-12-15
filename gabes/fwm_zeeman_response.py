@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import lru_cache
+import weakref
 
 import numpy as np
 
@@ -57,6 +58,29 @@ class PreparedPump:
     pole_data: dict = field(default_factory=dict)
 
 
+_OMITTED_MEAN_PUMP = object()
+_MODEL_CACHE_LIMIT = 16
+_MODEL_PUMP_CACHE: dict[int, tuple[weakref.ref, dict]] = {}
+_OPTICAL_RECIPE_CACHE: dict[tuple[int, float], tuple[weakref.ref, object]] = {}
+_MIRROR_GEN_CACHE: dict[tuple[int, float], tuple[weakref.ref, dict]] = {}
+
+
+def _get_model_cached(table, key, model, builder):
+    """Bound cache keyed on immutable frozen model instance (never shared across models)."""
+    entry = table.get(key)
+    if entry is not None and entry[0]() is model:
+        return entry[1]
+    val = builder()
+    if len(table) >= _MODEL_CACHE_LIMIT:
+        dead = [k for k, (ref, _) in table.items() if ref() is None]
+        for k in dead:
+            table.pop(k, None)
+        while len(table) >= _MODEL_CACHE_LIMIT:
+            table.pop(next(iter(table)))
+    table[key] = (weakref.ref(model), val)
+    return val
+
+
 @dataclass(frozen=True)
 class ZeemanResponse:
     chi_matrix: np.ndarray
@@ -70,6 +94,12 @@ class ZeemanResponse:
     velocity_chi_matrix: np.ndarray | None
     diagnostics: dict
     provenance: dict
+
+    def __getattribute__(self, name):
+        value = object.__getattribute__(self, name)
+        if name == "mean_pump_state" and value is _OMITTED_MEAN_PUMP:
+            raise ValueError("mean_pump_state was not computed (compute_mean_pump=False)")
+        return value
 
     @property
     def chi_ss(self):
@@ -252,13 +282,40 @@ def _chunks(size, chunk_size):
 
 @lru_cache(maxsize=1)
 def _mirror_even_basis(fs, ms, indices):
-    """Hermitian coordinates even under signed reflection of m."""
+    """Hermitian coordinates even under signed reflection of m (direct sectors[0] build)."""
     indices = np.asarray(indices)
     reflection, sign = _magnetic_reflection(np.asarray(fs), np.asarray(ms))
     i, j = np.divmod(indices, N_LEVELS)
     mirror = np.searchsorted(indices, reflection[i]*N_LEVELS+reflection[j])
-    hermitian = core.hermitian_basis(N_LEVELS)[indices]
-    hermitian = hermitian[:, np.any(hermitian != 0, axis=0)]
+    idx_pos = {int(val): k for k, val in enumerate(indices)}
+    cols = []
+    inv_sqrt2 = 1.0 / np.sqrt(2.0)
+    for r in range(N_LEVELS):
+        p = idx_pos.get(r * N_LEVELS + r)
+        if p is not None:
+            col = np.zeros(len(indices), complex)
+            col[p] = 1.0
+            cols.append(col)
+    for r in range(N_LEVELS):
+        mr = ms[r]
+        for c in range(r + 1, N_LEVELS):
+            if ms[c] != mr:
+                continue
+            p_rc = idx_pos.get(r * N_LEVELS + c)
+            p_cr = idx_pos.get(c * N_LEVELS + r)
+            if p_rc is None and p_cr is None:
+                continue
+            col_re = np.zeros(len(indices), complex)
+            col_im = np.zeros(len(indices), complex)
+            if p_rc is not None:
+                col_re[p_rc] = inv_sqrt2
+                col_im[p_rc] = 1j * inv_sqrt2
+            if p_cr is not None:
+                col_re[p_cr] = inv_sqrt2
+                col_im[p_cr] = -1j * inv_sqrt2
+            cols.append(col_re)
+            cols.append(col_im)
+    hermitian = np.column_stack(cols)
     reflected = (sign[i]*sign[j])[:, None]*hermitian[mirror]
     partners = np.argmax(abs(hermitian.conj().T @ reflected), axis=0)
     even = hermitian+reflected
@@ -274,16 +331,145 @@ def _minimum_pump_eigenvalue(rho, level_m, mirror_symmetric):
     minimum = np.inf
     for m in m_values:
         idx = np.flatnonzero(level_m == m)
-        if idx.size:
+        if idx.size == 2:
+            b = rho[:, idx[:, None], idx[None, :]]
+            a = b[:, 0, 0].real
+            d = b[:, 1, 1].real
+            off = b[:, 0, 1]
+            disc = np.sqrt((a - d) ** 2 + 4.0 * (off.real ** 2 + off.imag ** 2))
+            minimum = min(minimum, float(np.min(0.5 * ((a + d) - disc))))
+        elif idx.size:
             block = rho[:, idx[:, None], idx[None, :]]
             minimum = min(minimum, float(np.min(np.linalg.eigvalsh(block))))
     return float(minimum)
 
 
-def _solve_mirror_pump_fast(model, basis, projected, projected_doppler, trace_row, deff):
+def _build_weak_source_maps(model):
+    """Precompute exact 12x12 weak source operators and sector index masks per model."""
+    indices0 = model.sectors[0]
+    i0, j0 = np.divmod(indices0, N_LEVELS)
+    lower = model.weak_coupling
+    raise_ = lower.conj().T
+    p0_eg = np.ascontiguousarray((0.5 * raise_)[N_GROUND:, :N_GROUND])
+    p1_ge = np.ascontiguousarray((0.5 * lower)[:N_GROUND, N_GROUND:])
+    p0_eg.flags.writeable = p1_ge.flags.writeable = False
+
+    basis, dual = _mirror_even_basis(tuple(model.level_F), tuple(model.level_m), tuple(indices0))
+    basis_T = np.ascontiguousarray(basis.T)
+    s_v_diag = np.diag(model.atom.S_v)
+    vdiag0 = s_v_diag[indices0]
+    readout = np.stack((lower.T.reshape(-1), raise_.T.reshape(-1)))
+
+    source_blocks, diagonals, readouts = {}, {}, {}
+    for q in (-1, 1):
+        ind_q = model.sectors[q]
+        iq, jq = np.divmod(ind_q, N_LEVELS)
+        gg = (iq < N_GROUND) & (jq < N_GROUND)
+        ge = (iq < N_GROUND) & (jq >= N_GROUND)
+        eg = (iq >= N_GROUND) & (jq < N_GROUND)
+        ee = (iq >= N_GROUND) & (jq >= N_GROUND)
+        source_blocks[q] = dict(
+            nq=len(ind_q),
+            gg=gg, ge=ge, eg=eg, ee=ee,
+            iq_gg=iq[gg], jq_gg=jq[gg],
+            iq_eg_loc=iq[eg] - N_GROUND, iq_eg=iq[eg], jq_eg=jq[eg],
+            iq_ee_loc=iq[ee] - N_GROUND, jq_ee=jq[ee],
+            iq_ge=iq[ge], jq_ge=jq[ge], jq_ge_loc=jq[ge] - N_GROUND,
+            iq_ee=iq[ee], jq_ee_loc=jq[ee] - N_GROUND,
+        )
+        diagonals[q] = s_v_diag[ind_q].copy()
+        readouts[q] = readout[:, ind_q].copy()
+
+    diag_in_0 = np.flatnonzero(i0 == j0)
+    conj_perm_0 = np.searchsorted(indices0, j0 * N_LEVELS + i0)
+    trace0 = np.eye(N_LEVELS).reshape(-1)[indices0]
+    projected_doppler = (dual @ (vdiag0[:, None] * basis)).real
+    trace_row = (trace0 @ basis).real
+    col_norm_sq = np.sum(abs(basis) ** 2, axis=0).astype(float)
+
+    opt0 = (i0 < N_GROUND) != (j0 < N_GROUND)
+    opt_cols = np.ascontiguousarray(np.flatnonzero(np.any(abs(basis[opt0, :]) > 0, axis=0)), dtype=np.int64)
+    ret_cols = np.ascontiguousarray(np.flatnonzero(np.any(abs(basis[~opt0, :]) > 0, axis=0)), dtype=np.int64)
+    no, nr = len(opt_cols), len(ret_cols)
+    valid_elim = (
+        no % 2 == 0 and no + nr == basis.shape[1]
+        and not np.intersect1d(opt_cols, ret_cols).size
+        and not np.any(trace_row[opt_cols] != 0.)
+        and not np.any(projected_doppler[ret_cols, :] != 0.)
+        and not np.any(projected_doppler[:, ret_cols] != 0.)
+    )
+    oo_dopp = projected_doppler[np.ix_(opt_cols, opt_cols)]
+    nb = no // 2
+    block_mask = np.kron(np.eye(nb, dtype=bool), np.ones((2, 2), dtype=bool))
+    if valid_elim and np.any(oo_dopp[~block_mask] != 0.):
+        valid_elim = False
+    od_blocks = (np.ascontiguousarray(np.stack([oo_dopp[2*b:2*b+2, 2*b:2*b+2] for b in range(nb)]), dtype=np.float64)
+                 if valid_elim else None)
+
+    return dict(
+        indices0=indices0, basis=basis, dual=dual, basis_T=basis_T,
+        col_norm_sq=col_norm_sq, vdiag0=vdiag0, vdiag_sq=float(np.sum(abs(vdiag0) ** 2)),
+        trace0=trace0, projected_doppler=projected_doppler, trace_row=trace_row,
+        diag_in_0=diag_in_0, conj_perm_0=conj_perm_0,
+        p0_eg=p0_eg, p1_ge=p1_ge, source_blocks=source_blocks,
+        diagonals=diagonals, readouts=readouts,
+        opt_cols=opt_cols, ret_cols=ret_cols, block_mask=block_mask,
+        valid_elim=valid_elim, od_blocks=od_blocks,
+    )
+
+
+def _model_pump_cache(model):
+    return _get_model_cached(_MODEL_PUMP_CACHE, id(model), model, lambda: _build_weak_source_maps(model))
+
+
+def _mirror_gen_cache(model, omega, base, mcache):
+    def build():
+        basis = mcache["basis"]
+        dual = mcache["dual"]
+        vdiag0 = mcache["vdiag0"]
+        projected = (dual @ base @ basis).real
+        base_diagonal = base.diagonal()
+        off_diagonal = base.copy()
+        np.fill_diagonal(off_diagonal, 0.)
+        off_norm_sq = float(np.sum(abs(off_diagonal) ** 2))
+        base_diag_norm_sq = float(np.sum(abs(base_diagonal) ** 2))
+        cross_diag_sum = float(2.0 * np.sum(np.real(base_diagonal.conj() * vdiag0)))
+        base_basis_T = np.ascontiguousarray((base @ basis).T)
+
+        elim = None
+        if mcache["valid_elim"]:
+            opt_cols, ret_cols = mcache["opt_cols"], mcache["ret_cols"]
+            oo_base = projected[np.ix_(opt_cols, opt_cols)]
+            if not np.any(oo_base[~mcache["block_mask"]] != 0.):
+                nb = len(opt_cols) // 2
+                o0 = np.ascontiguousarray(np.stack([oo_base[2*b:2*b+2, 2*b:2*b+2] for b in range(nb)]), dtype=np.float64)
+                elim = (
+                    np.ascontiguousarray(projected[np.ix_(ret_cols, ret_cols)], dtype=np.float64),
+                    np.ascontiguousarray(projected[np.ix_(ret_cols, opt_cols)], dtype=np.float64),
+                    np.ascontiguousarray(projected[np.ix_(opt_cols, ret_cols)], dtype=np.float64),
+                    o0,
+                    mcache["od_blocks"],
+                    np.ascontiguousarray(mcache["trace_row"][ret_cols], dtype=np.float64),
+                    ret_cols,
+                    opt_cols,
+                )
+        return dict(
+            projected=projected, base_diagonal=base_diagonal, off_norm_sq=off_norm_sq,
+            base_diag_norm_sq=base_diag_norm_sq, cross_diag_sum=cross_diag_sum,
+            base_basis_T=base_basis_T, elim=elim,
+        )
+    return _get_model_cached(_MIRROR_GEN_CACHE, (id(model), float(omega)), model, build)
+
+
+def _solve_mirror_pump_fast(model, basis, projected, projected_doppler, trace_row, deff, gcache=None):
     """Attempt analytical 11x(2x2) optical elimination for the 44-dim mirror-real pump."""
     if not optical.NUMBA_AVAILABLE:
         return None
+    if gcache is not None:
+        elim = gcache["elim"]
+        if elim is None:
+            return None
+        return optical.solve_mirror_pump_eliminated(*elim, np.ascontiguousarray(deff, dtype=np.float64))
     i0, j0 = np.divmod(model.sectors[0], N_LEVELS)
     opt0 = (i0 < N_GROUND) != (j0 < N_GROUND)
     opt_cols = np.flatnonzero(np.any(abs(basis[opt0, :]) > 0, axis=0))
@@ -316,28 +502,36 @@ def _solve_mirror_pump_fast(model, basis, projected, projected_doppler, trace_ro
     )
 
 
-def _mirror_pump_states(model, base, velocity_diag, trace, deff, omega, chunk_size):
-    indices = model.sectors[0]
-    basis, dual = _mirror_even_basis(tuple(model.level_F), tuple(model.level_m), tuple(indices))
-    projected = (dual @ base @ basis).real
-    projected_doppler = (dual @ (velocity_diag[:, None]*basis)).real
-    trace_row = (trace @ basis).real
-    base_diagonal = base.diagonal()
-    off_diagonal = base.copy()
-    np.fill_diagonal(off_diagonal, 0.)
-    off_norm_sq = np.sum(abs(off_diagonal)**2)
+def _mirror_pump_states(model, base, velocity_diag, trace, deff, omega, chunk_size, mcache=None):
+    if mcache is None:
+        mcache = _model_pump_cache(model)
+    indices = mcache["indices0"]
+    basis, basis_T = mcache["basis"], mcache["basis_T"]
+    projected_doppler = mcache["projected_doppler"]
+    trace_row = mcache["trace_row"]
+    gcache = _mirror_gen_cache(model, omega, base, mcache)
+    projected = gcache["projected"]
+    base_diagonal = gcache["base_diagonal"]
+    off_norm_sq = gcache["off_norm_sq"]
     rho = np.zeros((len(deff), N_LEVELS, N_LEVELS), complex)
     maximum_residual = 0.
     fast_result = None if omega == 0. else _solve_mirror_pump_fast(
-        model, basis, projected, projected_doppler, trace_row, deff)
+        model, basis, projected, projected_doppler, trace_row, deff, gcache=gcache)
+    states44_exact = None
+    states_all = np.empty((len(deff), len(indices)), dtype=complex)
     with core.blas_single_thread():
         if fast_result is not None:
             states44, bad = fast_result
-            states_all = states44 @ basis.T
+            states_all = states44 @ basis_T
             detuning = deff[:, None]*velocity_diag
-            residual = states_all @ base.T - detuning*states_all
-            norm = np.sqrt(off_norm_sq+np.sum(abs(base_diagonal-detuning)**2, axis=1))
-            norm *= np.linalg.norm(states_all, axis=1)
+            residual = states44 @ gcache["base_basis_T"] - detuning*states_all
+            norm_mat_sq = np.maximum(
+                (off_norm_sq + gcache["base_diag_norm_sq"])
+                - deff * gcache["cross_diag_sum"]
+                + (deff ** 2) * mcache["vdiag_sq"],
+                0.0,
+            )
+            norm = np.sqrt(norm_mat_sq) * np.sqrt((states44 ** 2) @ mcache["col_norm_sq"])
             rel_residuals = np.linalg.norm(residual, axis=1)/np.maximum(norm, 1e-300)
             replay_idx = np.flatnonzero((bad != 0) | ~np.isfinite(rel_residuals) | (rel_residuals > 1e-11))
             if replay_idx.size:
@@ -348,13 +542,15 @@ def _mirror_pump_states(model, base, velocity_diag, trace, deff, omega, chunk_si
                     rhs = np.zeros((*matrix.shape[:2], 1))
                     rhs[:, 0, 0] = 1.
                     scale = np.max(abs(matrix), axis=2)[..., None]
-                    replayed = np.linalg.solve(matrix/scale, rhs/scale)[..., 0] @ basis.T
+                    replayed = np.linalg.solve(matrix/scale, rhs/scale)[..., 0] @ basis_T
                     states_all[idx] = replayed
                     det_sub = deff[idx, None]*velocity_diag
                     res_sub = replayed @ base.T - det_sub*replayed
                     norm_sub = np.sqrt(off_norm_sq+np.sum(abs(base_diagonal-det_sub)**2, axis=1))
                     norm_sub *= np.linalg.norm(replayed, axis=1)
                     rel_residuals[idx] = np.linalg.norm(res_sub, axis=1)/np.maximum(norm_sub, 1e-300)
+            else:
+                states44_exact = states44
             rho.reshape(-1, N_LEVELS**2)[:, indices] = states_all
             maximum_residual = float(np.max(rel_residuals))
         else:
@@ -367,7 +563,8 @@ def _mirror_pump_states(model, base, velocity_diag, trace, deff, omega, chunk_si
                     rhs = np.zeros((*matrix.shape[:2], 1))
                     rhs[:, 0, 0] = 1.
                     scale = np.max(abs(matrix), axis=2)[..., None]
-                    states = np.linalg.solve(matrix/scale, rhs/scale)[..., 0] @ basis.T
+                    states = np.linalg.solve(matrix/scale, rhs/scale)[..., 0] @ basis_T
+                states_all[chunk] = states
                 rho[chunk].reshape(-1, N_LEVELS**2)[:, indices] = states
                 detuning = deff[chunk, None]*velocity_diag
                 residual = states @ base.T-detuning*states
@@ -375,7 +572,7 @@ def _mirror_pump_states(model, base, velocity_diag, trace, deff, omega, chunk_si
                 norm *= np.linalg.norm(states, axis=1)
                 maximum_residual = max(maximum_residual, float(np.max(
                     np.linalg.norm(residual, axis=1)/np.maximum(norm, 1e-300))))
-    return rho, maximum_residual, basis.shape[1]
+    return rho, maximum_residual, basis.shape[1], states_all, states44_exact
 
 
 def prepare_pump(pump_rabi_rad_s, delta_eff_axis_rad_s, *, T=394.15,
@@ -401,18 +598,21 @@ def prepare_pump(pump_rabi_rad_s, delta_eff_axis_rad_s, *, T=394.15,
     half_omega = .5*omega
     generator = {q: (model.sector_bases[q]+half_omega*model.sector_pump[q])+model.sector_lindblad[q]
                  for q in (0, -1, 1)}
-    indices = model.sectors[0]
+    mcache = _model_pump_cache(model)
+    indices = mcache["indices0"]
     base = generator[0]
-    velocity_diag = np.diag(model.atom.S_v)[indices]
-    trace = np.eye(N_LEVELS).reshape(-1)[indices]
+    velocity_diag = mcache["vdiag0"]
+    trace = mcache["trace0"]
     # Without transit replacement the stationary state need not be unique.
     use_mirror = mirror_pump and model.provenance["transit_reset_rate_rad_s"] > 0.
+    states44_exact = None
     if use_mirror:
-        rho, maximum_residual, steady_dimension = _mirror_pump_states(
-            model, base, velocity_diag, trace, deff, omega, chunk_size)
+        rho, maximum_residual, steady_dimension, states_all, states44_exact = _mirror_pump_states(
+            model, base, velocity_diag, trace, deff, omega, chunk_size, mcache=mcache)
     else:
         steady_dimension = len(indices)
         rho = np.zeros((len(deff), N_LEVELS, N_LEVELS), complex)
+        states_all = np.empty((len(deff), len(indices)), dtype=complex)
         maximum_residual = 0.
         with core.blas_single_thread():
             for chunk in _chunks(len(deff), chunk_size):
@@ -428,28 +628,41 @@ def prepare_pump(pump_rabi_rad_s, delta_eff_axis_rad_s, *, T=394.15,
                     rhs = np.zeros((len(matrices), len(indices), 1), complex)
                     rhs[:, 0, 0] = scale
                     states = np.linalg.solve(constrained, rhs)[..., 0]
+                states_all[chunk] = states
                 rho[chunk].reshape(-1, N_LEVELS**2)[:, indices] = states
                 residual = np.einsum("bij,bj->bi", matrices, states)
                 norm = np.linalg.norm(matrices, axis=(1, 2))*np.linalg.norm(states, axis=1)
                 maximum_residual = max(maximum_residual, float(np.max(np.linalg.norm(residual, axis=1)/np.maximum(norm, 1e-300))))
-    lower = model.weak_coupling
-    raise_ = lower.conj().T
-    perturbations = np.stack((.5*raise_, .5*lower))
-    source = -1j*(perturbations[:, None, :, :] @ rho[None, :, :, :]
-                  - rho[None, :, :, :] @ perturbations[:, None, :, :])
-    source = source.transpose(1, 2, 3, 0).reshape(len(deff), N_LEVELS**2, 2)
-    readout = np.stack((lower.T.reshape(-1), raise_.T.reshape(-1)))
     bases, diagonals, sources, readouts = {}, {}, {}, {}
+    nv = len(deff)
+    p0_eg = mcache["p0_eg"]
+    p1_ge = mcache["p1_ge"]
+    with core.blas_single_thread():
+        # Preserve exact K-ascending OpenBLAS zgemm accumulation order per term before subtraction.
+        l0 = (p0_eg @ rho[:, :N_GROUND, :].transpose(1, 0, 2).reshape(N_GROUND, -1)).reshape(12, nv, N_LEVELS).transpose(1, 0, 2)
+        r0 = (rho[:, :, N_GROUND:].reshape(-1, 12) @ p0_eg).reshape(nv, N_LEVELS, 12)
+        l1 = (p1_ge @ rho[:, N_GROUND:, :].transpose(1, 0, 2).reshape(12, -1)).reshape(N_GROUND, nv, N_LEVELS).transpose(1, 0, 2)
+        r1 = (rho[:, :, :N_GROUND].reshape(-1, N_GROUND) @ p1_ge).reshape(nv, N_LEVELS, 12)
     for q in (-1, 1):
-        ind = model.sectors[q]
+        sb = mcache["source_blocks"][q]
+        buf = np.zeros((nv, sb["nq"], 2), dtype=complex)
+        gg, ge, eg, ee = sb["gg"], sb["ge"], sb["eg"], sb["ee"]
+        buf[:, gg, 0] = -1j * (0.0 - r0[:, sb["iq_gg"], sb["jq_gg"]])
+        buf[:, eg, 0] = -1j * (l0[:, sb["iq_eg_loc"], sb["jq_eg"]] - r0[:, sb["iq_eg"], sb["jq_eg"]])
+        buf[:, ee, 0] = -1j * l0[:, sb["iq_ee_loc"], sb["jq_ee"]]
+        buf[:, gg, 1] = -1j * l1[:, sb["iq_gg"], sb["jq_gg"]]
+        buf[:, ge, 1] = -1j * (l1[:, sb["iq_ge"], sb["jq_ge"]] - r1[:, sb["iq_ge"], sb["jq_ge_loc"]])
+        buf[:, ee, 1] = -1j * (0.0 - r1[:, sb["iq_ee"], sb["jq_ee_loc"]])
         bases[q] = generator[q]
-        diagonals[q] = np.diag(model.atom.S_v)[ind].copy()
-        sources[q] = source[:, ind, :].copy()
-        readouts[q] = readout[:, ind].copy()
+        diagonals[q] = mcache["diagonals"][q].copy()
+        sources[q] = buf
+        readouts[q] = mcache["readouts"][q].copy()
+    diag_sum = np.sum(states_all[:, mcache["diag_in_0"]], axis=1)
+    herm_diff = states_all - states_all[:, mcache["conj_perm_0"]].conj()
     diagnostics = dict(
         max_pump_normalized_residual=maximum_residual,
-        max_pump_trace_error=float(np.max(abs(np.trace(rho, axis1=-2, axis2=-1)-1.))),
-        max_pump_hermiticity_error=float(np.max(abs(rho-rho.conj().swapaxes(-1, -2)))),
+        max_pump_trace_error=float(np.max(abs(diag_sum - 1.))),
+        max_pump_hermiticity_error=float(np.max(abs(herm_diff))),
         minimum_pump_eigenvalue=_minimum_pump_eigenvalue(rho, model.level_m, use_mirror),
         steady_sector_dimension=steady_dimension, response_sector_dimensions={str(q):len(model.sectors[q]) for q in (-1, 1)},
         velocity_classes=len(deff))
@@ -551,23 +764,39 @@ def _weak_response_replay_mask(response):
     return _DIRECT_PARITY_RTOL*smallest_cross < resolution
 
 
+def _optical_recipe(prepared):
+    model = prepared.model
+    if model.provenance["transit_reset_rate_rad_s"] <= 0.:
+        return None
+    def build():
+        permutation, sign = model.weak_mirror
+        readout = prepared.readouts[-1]
+        if not np.array_equal(readout, -prepared.readouts[1][:, permutation]*sign):
+            return None
+        mirror_base = prepared.response_bases[1][np.ix_(permutation, permutation)]
+        base = .5*(prepared.response_bases[-1] + sign[:, None]*mirror_base*sign)
+        doppler_diagonal = .5*(prepared.velocity_diagonals[-1] + prepared.velocity_diagonals[1][permutation])
+        i, j = np.divmod(model.sectors[-1], N_LEVELS)
+        mask = (i < N_GROUND) != (j < N_GROUND)
+        retained_i = i[~mask]
+        recipe = optical.prepare_blocks(
+            base, doppler_diagonal, readout, mask,
+            retained_m=model.level_m[retained_i],
+            retained_is_ee=(retained_i >= N_GROUND).astype(np.int64),
+        )
+        return None if recipe is None else (recipe, mask, permutation, sign)
+    return _get_model_cached(
+        _OPTICAL_RECIPE_CACHE, (id(model), float(prepared.pump_rabi_rad_s)), model, build)
+
+
 def _optical_response(prepared, frequencies, return_velocity_chi, *, short_sweeps=False):
-    blocks = _direct_blocks(prepared, True)
-    if len(blocks) != 1:
+    cached = _optical_recipe(prepared)
+    if cached is None:
         return None
-    base, doppler_diagonal, source, readout, _ = blocks[0]
-    i, j = np.divmod(prepared.model.sectors[-1], N_LEVELS)
-    mask = (i < N_GROUND) != (j < N_GROUND)
-    retained_i = i[~mask]
-    recipe = optical.prepare_blocks(
-        base, doppler_diagonal, readout, mask,
-        retained_m=prepared.model.level_m[retained_i],
-        retained_is_ee=(retained_i >= N_GROUND).astype(np.int64),
-    )
-    if recipe is None:
-        return None
-    retained = np.ascontiguousarray(-source[:, ~mask])
-    eliminated = np.ascontiguousarray(-source[:, mask])
+    recipe, mask, permutation, sign = cached
+    neg_source = -.5*(prepared.sources[-1] - sign[:, None]*prepared.sources[1][:, permutation, :])
+    retained = np.ascontiguousarray(neg_source[:, ~mask])
+    eliminated = np.ascontiguousarray(neg_source[:, mask])
     with core.blas_single_thread():
         output, raw, residual = optical.evaluate(
             recipe, retained, eliminated, prepared.delta_eff_axis_rad_s,
@@ -579,7 +808,7 @@ def _optical_response(prepared, frequencies, return_velocity_chi, *, short_sweep
 def evaluate_prepared(prepared, delta_axis_rad_s, *, branch=-1,
                       analysis_frequency_axis_rad_s=(0.,), chunk_size=64,
                       return_velocity_chi=False, method="direct", use_mirror_symmetry=True,
-                      short_sweeps=False):
+                      short_sweeps=False, compute_mean_pump=True):
     """Resolve the Nambu response. Disable mirroring for the two-sector direct reference."""
     delta = np.atleast_1d(np.asarray(delta_axis_rad_s, float))
     analysis = np.atleast_1d(np.asarray(analysis_frequency_axis_rad_s, float))
@@ -661,8 +890,10 @@ def evaluate_prepared(prepared, delta_axis_rad_s, *, branch=-1,
             diagnostics["retained_response_dimension"], diagnostics["eliminated_response_dimension"] = dimensions
         provenance["pump_solver"] = ("mirror_real_44"
                                      if prepared.diagnostics["steady_sector_dimension"] == 44 else "complex_88")
+    mean_pump = (np.einsum("v,vij->ij", prepared.velocity_weights, prepared.pump_state)
+                 if compute_mean_pump else _OMITTED_MEAN_PUMP)
     return ZeemanResponse(output, prepared.pump_state,
-        np.einsum("v,vij->ij", prepared.velocity_weights, prepared.pump_state),
+        mean_pump,
         delta.copy(), analysis.copy(), frequencies, prepared.delta_eff_axis_rad_s.copy(),
         prepared.velocity_weights.copy(), velocity_chi, diagnostics, provenance)
 

@@ -6,12 +6,14 @@ functions. Neither the map nor a visual scan supplies a precision spectrum.
 """
 from __future__ import annotations
 
-from dataclasses import replace
 import json
 
 import numpy as np
 
-from . import adaptive_scan, constants, doppler, fwm_zeeman_gain as gain
+from . import (
+    adaptive_scan, constants, doppler, fwm_chi_gain as propagation,
+    fwm_zeeman_gain as gain, hyperfine, observables,
+)
 from . import fwm_zeeman_response as atom
 from .schemes import fwm
 from .schemes.fwm import readout
@@ -87,7 +89,8 @@ def _union(raw, opd, delta):
         mirror_pump=True, transit_rate=inputs["transit_rate"])
     response = atom.evaluate_prepared(
         prepared, delta * 2 * np.pi * 1e6, branch=raw["branch"],
-        method=gain.DEFAULT_RESPONSE_METHOD, return_velocity_chi=True)
+        method=gain.DEFAULT_RESPONSE_METHOD, return_velocity_chi=True,
+        compute_mean_pump=False)
     _check(response.diagnostics)
     velocity = (offsets[:, None] - effective) / k[:, None]
     sigma = constants.thermal_speed(temperature, constants.MASS_85RB)
@@ -110,8 +113,10 @@ def _union(raw, opd, delta):
         else:
             averaged[row_idx] = 0.0
             states_nz[row_idx] = 0.0
-    # Use the same conjugate-row convention as single-OPD calculations.
-    chi = replace(response, chi_matrix=averaged.reshape(opd.size, delta.size, 2, 2)).positive_frequency_chi_matrix
+    # Use the same conjugate-row convention as single-OPD calculations without
+    # calling dataclasses.replace (which accesses omitted mean_pump_state).
+    chi = averaged.reshape(opd.size, delta.size, 2, 2).copy()
+    chi[..., 1, :] = chi[..., 1, :].conj()
     states_flat = np.zeros((opd.size, response.pump_state.shape[1] * response.pump_state.shape[2]), dtype=np.complex128)
     states_flat[:, idx0] = states_nz
     states = states_flat.reshape(opd.size, response.pump_state.shape[1], response.pump_state.shape[2])
@@ -128,6 +133,88 @@ def _axis(values, name):
     return axis
 
 
+def _contexts_for_opd(params, opd):
+    if opd.size <= 1:
+        return [_context(dict(params, opd=float(d))) for d in opd]
+    base = _context(dict(params, opd=float(opd[0])))
+    out = [base]
+    for d in opd[1:]:
+        df = float(d)
+        out.append(dict(
+            base,
+            D_GHz=df,
+            raman_center_minus_GHz=fwm.branch_center_GHz(df, -1),
+            raman_center_plus_GHz=fwm.branch_center_GHz(df, 1),
+        ))
+    return out
+
+
+def _rows_batched(contexts, params, delta, responses):
+    """Evaluate 37x61 propagation, masks, and Jasperse readout in one batch."""
+    chi_stack = np.stack([item[0] for item in responses], axis=0)
+    diagnostics = responses[0][2]
+    residual_norm = _check(diagnostics)
+
+    raw0 = contexts[0]
+    branch = int(raw0.get("branch", -1))
+    line_residual = gain._line_strength_residual(raw0)
+    density = hyperfine.number_density(raw0["temperature_K"])
+    centers = np.array(
+        [c["raman_center_minus_GHz"] if branch == -1 else c["raman_center_plus_GHz"] for c in contexts],
+        dtype=float,
+    )
+    axis_2d = centers[:, None] + delta[None, :] * 1e-3
+
+    n_opd = len(contexts)
+    n_delta = delta.size
+    kp_2d = np.empty((n_opd, n_delta), dtype=float)
+    kc_2d = np.empty((n_opd, n_delta), dtype=float)
+    mismatch_2d = np.empty((n_opd, n_delta), dtype=float)
+    angle = raw0["pump_probe_angle_deg"]
+    for i, raw in enumerate(contexts):
+        d = raw["D_GHz"]
+        ax = axis_2d[i]
+        _, kp_2d[i], kc_2d[i] = fwm.seeded_option_a_wavenumbers(d, ax)
+        # The pump-index term is scalar per OPD, including at zero power.
+        pump_index, _ = gain.pump_phase_mismatch(raw, responses[i][1])
+        mismatch_2d[i] = fwm.seeded_phase_mismatch_z(d, ax, angle_deg=angle) + pump_index
+
+    snapshot = raw0.get("propagation_snapshot")
+    if snapshot is not None:
+        segment_profile = np.asarray(snapshot["segment_profile"], float)
+        dynamic = bool(snapshot["dynamic_depletion"])
+        area_ratio = float(snapshot["conjugate_power_ratio"])
+    else:
+        segment_profile = fwm._gaussian_overlap_profile(
+            fwm.ULTRA_PROPAGATION_SEGMENTS, raw0["cell_length_m"],
+            raw0["w_pump_m"], raw0["w_probe_m"], angle,
+        )
+        dynamic = True
+        area_ratio = float(raw0.get("w_conjugate_m", raw0["w_probe_m"]) / raw0["w_probe_m"]) ** 2
+
+    chi_flat = chi_stack.reshape(-1, 2, 2)
+    matrix = observables._gain_matrix_from_chi(
+        chi_flat[:, 0, 0], chi_flat[:, 0, 1],
+        chi_flat[:, 1, 0], chi_flat[:, 1, 1],
+        kp_2d.ravel(), kc_2d.ravel(), density, constants.DIPOLE_D1,
+        line_residual / 3.0, delta_k_z=mismatch_2d.ravel(),
+    )
+    gs_flat, gc_flat, clipped_flat = propagation.propagate(
+        matrix, raw0["cell_length_m"], segment_profile,
+        raw0["input_pump_power_W"], raw0["input_seed_power_W"], area_ratio, dynamic,
+    )
+    gains = readout.zeeman_reference_gains(raw0, dict(
+        G_s=gs_flat.reshape(n_opd, n_delta), G_c=gc_flat.reshape(n_opd, n_delta),
+        stability_clipped=clipped_flat.reshape(n_opd, n_delta),
+        zeeman_response_provenance=responses[0][3],
+    ))
+    source = dict(raw0, omega_probe_rad_s=constants.C_LIGHT * kp_2d,
+                  omega_conjugate_rad_s=constants.C_LIGHT * kc_2d)
+    noise = readout._zeeman_jasperse(source, params, gains)
+    return dict(G_s=gains["G_s"], G_c=gains["G_c"], NF_dB=noise["NF_dB"],
+                available=gains["available"], residual=residual_norm)
+
+
 def map_scan(params, *, opd_ghz=None, delta_mhz=None, exact=False):
     """Gain and effective noise arrays indexed by OPD and then internal delta.
 
@@ -138,7 +225,7 @@ def map_scan(params, *, opd_ghz=None, delta_mhz=None, exact=False):
         raise ValueError("The Zeeman24 map requires uncalibrated seeded intensity difference")
     opd = _axis(np.arange(20, 201, 5) / 100 if opd_ghz is None else opd_ghz, "OPD")
     delta = _axis(np.arange(-150., 151., 5.) if delta_mhz is None else delta_mhz, "delta")
-    contexts = [_context(dict(params, opd=d)) for d in opd]
+    contexts = _contexts_for_opd(params, opd)
     if len(contexts) > 1 and not exact:
         raw0 = contexts[0]
         segment_profile = fwm._gaussian_overlap_profile(
@@ -155,13 +242,17 @@ def map_scan(params, *, opd_ghz=None, delta_mhz=None, exact=False):
             raw.setdefault("propagation_snapshot", shared_snapshot)
     if exact or opd.size == 1:
         responses, info = [None] * len(opd), dict(approximation=None)
+        rows = [_row(raw, params, delta, atomic) for raw, atomic in zip(contexts, responses)]
+        curves = {key: np.stack([row[key] for row in rows]) for key in (*_CURVES, "available")}
+        max_res = max(row["residual"] for row in rows)
     else:
         responses, info = _union(contexts[0], opd, delta)
-    rows = [_row(raw, params, delta, atomic) for raw, atomic in zip(contexts, responses)]
-    curves = {key: np.stack([row[key] for row in rows]) for key in (*_CURVES, "available")}
+        batched = _rows_batched(contexts, params, delta, responses)
+        curves = {key: batched[key] for key in (*_CURVES, "available")}
+        max_res = batched["residual"]
     provenance = dict(info, model=SEEDED_GAIN_ZEEMAN24, velocity_step_m_s=_DV,
                       velocity_cutoff_sigma=_CUTOFF, exact=info["approximation"] is None,
-                      max_normalized_residual=max(row["residual"] for row in rows))
+                      max_normalized_residual=max_res)
     return dict(opd_ghz=opd.copy(), delta_mhz=delta.copy(), **curves, provenance=provenance)
 
 

@@ -98,9 +98,26 @@ def test_union_has_the_reference_phase_and_average_on_identical_ladders(monkeypa
         np.testing.assert_allclose(candidate[key], reference[key], rtol=1e-9, atol=1e-12)
 
 
+def test_zero_pump_map_matches_row_propagation_for_distinct_opds(monkeypatch, params):
+    monkeypatch.setattr(scan, "_CUTOFF", .03)
+    p = dict(params, pump_mw=0.)
+    opd, delta = np.array([.8, .9]), np.array([-8., 0.])
+    actual = scan.map_scan(p, opd_ghz=opd, delta_mhz=delta)
+    # Compare identical union samples so the test isolates propagation.
+    contexts = [scan._context(dict(p, opd=d)) for d in opd]
+    responses, _ = scan._union(contexts[0], opd, delta)
+    rows = [scan._row(raw, p, delta, response) for raw, response in zip(contexts, responses)]
+    assert actual["available"].any()
+    np.testing.assert_array_equal(actual["available"], [row["available"] for row in rows])
+    for key in ("G_s", "G_c", "NF_dB"):
+        np.testing.assert_allclose(actual[key], [row[key] for row in rows], rtol=1e-12, atol=1e-12)
+
+
 def test_unsupported_inputs_and_invalid_axes_fail_before_any_solve(params, atomic):
     for flags in (dict(experimental_gain_calibration=True), dict(measured_gain_calibration=True),
-                  dict(mode="Biphoton"), dict(squeezing_view="Quadrature phase")):
+                  dict(gain_closure_enabled=True), dict(legacy_gain_calibration_fixture=True),
+                  dict(mode="Biphoton"), dict(branch=1), dict(squeezing_view="Quadrature phase"),
+                  dict(legacy_coupling_fixture=True)):
         with pytest.raises(ValueError):
             scan.map_scan(dict(params, **flags))
     with pytest.raises(ValueError):
@@ -109,3 +126,73 @@ def test_unsupported_inputs_and_invalid_axes_fail_before_any_solve(params, atomi
         with pytest.raises(ValueError):
             scan.map_scan(params, delta_mhz=axis)
     assert not atomic
+
+
+def test_cold_warm_and_changed_params_and_disable_numba_parity():
+    import os
+    import subprocess
+    import sys
+
+    code = r'''
+import json, sys, numpy as np
+from gabes import fwm_zeeman_scan as scan
+from gabes.schemes import fwm
+from gabes.schemes.fwm import detuning_map as dmap
+
+defaults = fwm.FWMScheme().defaults()
+cold_map = scan.map_scan(defaults)
+warm_map = scan.map_scan(defaults)
+assert cold_map["G_s"].shape == (37, 61)
+np.testing.assert_array_equal(cold_map["available"], warm_map["available"])
+for k in ("G_s", "G_c", "NF_dB"):
+    np.testing.assert_allclose(cold_map[k], warm_map[k], rtol=1e-13, atol=1e-13, equal_nan=True)
+
+p_cold = dmap._inspect_point(defaults, -8.137, 0.923)
+p_warm = dmap._inspect_point(defaults, -8.137, 0.923)
+for k in ("G_s", "G_c", "NF_dB"):
+    assert p_cold[k] == pytest_approx(p_warm[k]) if False else abs(p_cold[k] - p_warm[k]) <= 1e-13
+
+changed = dict(defaults, temp_c=150.0, cell_mm=25.0, pump_mw=300.0, qe_pct=85.0)
+ch_map = scan.map_scan(changed)
+assert not np.allclose(ch_map["G_s"], cold_map["G_s"], rtol=1e-6, equal_nan=True)
+ch_pt = dmap._inspect_point(changed, -8.137, 0.923)
+assert abs(ch_pt["NF_dB"] - p_cold["NF_dB"]) > 1e-3
+
+scan._CUTOFF = 0.03
+small_numba = scan.map_scan(defaults, opd_ghz=[0.8, 0.9], delta_mhz=[-8.0, 0.0])
+print(json.dumps({
+    "gs0": small_numba["G_s"].tolist(),
+    "gc0": small_numba["G_c"].tolist(),
+    "nf0": small_numba["NF_dB"].tolist(),
+    "av0": small_numba["available"].tolist(),
+}))
+'''
+    p1 = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert p1.returncode == 0, p1.stdout + p1.stderr
+    ref = json.loads(p1.stdout.strip().splitlines()[-1])
+
+    no_nb_code = r'''
+import json, sys
+from gabes import fwm_zeeman_scan as scan, kernels
+from gabes.schemes import fwm
+
+assert "numba" not in sys.modules
+assert not kernels.available()
+scan._CUTOFF = 0.03
+defaults = fwm.FWMScheme().defaults()
+small_np = scan.map_scan(defaults, opd_ghz=[0.8, 0.9], delta_mhz=[-8.0, 0.0])
+assert "numba" not in sys.modules
+print(json.dumps({
+    "gs0": small_np["G_s"].tolist(),
+    "gc0": small_np["G_c"].tolist(),
+    "nf0": small_np["NF_dB"].tolist(),
+    "av0": small_np["available"].tolist(),
+}))
+'''
+    env = dict(os.environ, GABES_DISABLE_NUMBA="1")
+    p2 = subprocess.run([sys.executable, "-c", no_nb_code], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    assert p2.returncode == 0, p2.stdout + p2.stderr
+    got = json.loads(p2.stdout.strip().splitlines()[-1])
+    np.testing.assert_array_equal(got["av0"], ref["av0"])
+    for key in ("gs0", "gc0", "nf0"):
+        np.testing.assert_allclose(got[key], ref[key], rtol=1e-12, atol=1e-10, equal_nan=True)

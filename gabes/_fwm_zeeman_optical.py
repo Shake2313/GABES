@@ -4,7 +4,9 @@ import math
 
 import numpy as np
 
-from .kernels import NUMBA_AVAILABLE, _LU_OK, _lu_factor, _lu_solve, njit, prange
+from .kernels import (
+    NUMBA_AVAILABLE, _LU_OK, _lu_factor, _lu_solve, njit, prange, register_jitable,
+)
 
 
 _FALLBACK_RESIDUAL_LIMIT = 1e-11
@@ -191,15 +193,14 @@ def prepare_blocks(base, doppler, readout, optical, *, retained_m=None, retained
         float(np.sum(abs(base_off_diagonal)**2)), tridiagonal=tridiagonal)
 
 
-@njit(cache=True)
 def _original_drive_norms(rhs_retained, rhs_optical):
-    norms = np.empty(len(rhs_retained))
-    for v in range(len(norms)):
-        norms[v] = np.sqrt(np.sum(np.abs(rhs_retained[v])**2) + np.sum(np.abs(rhs_optical[v])**2))
-    return norms
+    return np.sqrt(
+        np.sum(rhs_retained.real ** 2 + rhs_retained.imag ** 2, axis=(1, 2))
+        + np.sum(rhs_optical.real ** 2 + rhs_optical.imag ** 2, axis=(1, 2))
+    )
 
 
-@njit(cache=True)
+@register_jitable
 def _lu_factor_small(D, b, sz, piv, scale):
     """In-place row-equilibrated LU with cabs1 partial pivoting on D[b, :sz, :sz]."""
     for i in range(sz):
@@ -246,7 +247,7 @@ def _lu_factor_small(D, b, sz, piv, scale):
     return True
 
 
-@njit(cache=True)
+@register_jitable
 def _lu_solve_small(D, b, sz, piv, scale, B, ncols, X):
     """Solve row-equilibrated block LU * X = B[:sz, :ncols] into X[:sz, :ncols]."""
     for c in range(ncols):
@@ -268,204 +269,6 @@ def _lu_solve_small(D, b, sz, piv, scale, B, ncols, X):
     return True
 
 
-@njit(cache=True)
-def _solve_tridiag_freq(
-    f, D0, l_compact, u_compact, starts, sizes, optical, opt_dopp, readout,
-    s_blk, s_li, s_lj, s_o, s_val,
-    tr_ptr, tr_col, tr_val, to_ptr, to_col, to_val, rt_ptr, rt_col, rt_val,
-    off_diag_norm_sq, ret_diag, rhs_ret, rhs_opt, drive_norms,
-    deff, freq_scale, weights, raw_row, write_raw,
-):
-    nv = len(deff)
-    nb = len(sizes)
-    no = len(optical)
-    n = len(ret_diag)
-
-    D = np.empty((nb, 8, 8), np.complex128)
-    pivs = np.empty((nb, 8), np.int64)
-    scales = np.empty((nb, 8), np.float64)
-    u_sol = np.empty((nb - 1, 8, 4), np.complex128)
-    u_rhs = np.empty((8, 4), np.complex128)
-    rhs_mod = np.empty((nb, 8, 2), np.complex128)
-    tmp_sol = np.empty((8, 2), np.complex128)
-    x = np.empty((n, 2), np.complex128)
-    y = np.empty((no, 2), np.complex128)
-    inv = np.empty(no, np.complex128)
-    driven_opt = np.empty((no, 2), np.complex128)
-
-    avg = np.zeros((2, 2), np.complex128)
-    local_res = 0.0
-
-    for v in range(nv):
-        shift = 1j * f * freq_scale[v]
-        d = deff[v]
-        opt_norm_sq = 0.0
-        for o in range(no):
-            od = optical[o] - d * opt_dopp[o] + shift
-            opt_norm_sq += od.real * od.real + od.imag * od.imag
-            if od == 0.0:
-                return avg, 1.0
-            io = 1.0 / od
-            inv[o] = io
-            driven_opt[o, 0] = io * rhs_opt[v, o, 0]
-            driven_opt[o, 1] = io * rhs_opt[v, o, 1]
-
-        for b in range(nb):
-            sz = sizes[b]
-            for i in range(sz):
-                for j in range(sz):
-                    D[b, i, j] = D0[b, i, j]
-                D[b, i, i] += shift
-        for k in range(len(s_val)):
-            D[s_blk[k], s_li[k], s_lj[k]] -= s_val[k] * inv[s_o[k]]
-
-        for b in range(nb):
-            s0 = starts[b]
-            sz = sizes[b]
-            for i in range(sz):
-                g = s0 + i
-                a0 = rhs_ret[v, g, 0]
-                a1 = rhs_ret[v, g, 1]
-                for p in range(tr_ptr[g], tr_ptr[g + 1]):
-                    c = tr_col[p]
-                    val = tr_val[p]
-                    a0 -= val * driven_opt[c, 0]
-                    a1 -= val * driven_opt[c, 1]
-                rhs_mod[b, i, 0] = a0
-                rhs_mod[b, i, 1] = a1
-
-        for b in range(nb):
-            sz = sizes[b]
-            ng = sz // 2
-            if not _lu_factor_small(D, b, sz, pivs, scales):
-                return avg, 1.0
-            if not _lu_solve_small(D, b, sz, pivs, scales, rhs_mod[b], 2, tmp_sol):
-                return avg, 1.0
-            for i in range(sz):
-                rhs_mod[b, i, 0] = tmp_sol[i, 0]
-                rhs_mod[b, i, 1] = tmp_sol[i, 1]
-            if b < nb - 1:
-                sz_next = sizes[b + 1]
-                ng_next = sz_next // 2
-                for i in range(ng):
-                    for j in range(ng_next):
-                        u_rhs[i, j] = u_compact[b, i, j]
-                for i in range(ng, sz):
-                    for j in range(ng_next):
-                        u_rhs[i, j] = 0.0
-                if not _lu_solve_small(D, b, sz, pivs, scales, u_rhs, ng_next, u_sol[b]):
-                    return avg, 1.0
-                for i in range(ng_next):
-                    for j in range(ng_next):
-                        acc = 0.0 + 0.0j
-                        for k in range(ng):
-                            acc += l_compact[b, i, k] * u_sol[b, ng + k, j]
-                        D[b + 1, i, ng_next + j] -= acc
-                    a0 = 0.0 + 0.0j
-                    a1 = 0.0 + 0.0j
-                    for k in range(ng):
-                        lk = l_compact[b, i, k]
-                        a0 += lk * rhs_mod[b, ng + k, 0]
-                        a1 += lk * rhs_mod[b, ng + k, 1]
-                    rhs_mod[b + 1, i, 0] -= a0
-                    rhs_mod[b + 1, i, 1] -= a1
-
-        for b in range(nb - 1, -1, -1):
-            s0 = starts[b]
-            sz = sizes[b]
-            if b == nb - 1:
-                for i in range(sz):
-                    x[s0 + i, 0] = rhs_mod[b, i, 0]
-                    x[s0 + i, 1] = rhs_mod[b, i, 1]
-            else:
-                s1 = starts[b + 1]
-                ng_next = sizes[b + 1] // 2
-                for i in range(sz):
-                    a0 = rhs_mod[b, i, 0]
-                    a1 = rhs_mod[b, i, 1]
-                    for j in range(ng_next):
-                        u = u_sol[b, i, j]
-                        a0 -= u * x[s1 + ng_next + j, 0]
-                        a1 -= u * x[s1 + ng_next + j, 1]
-                    x[s0 + i, 0] = a0
-                    x[s0 + i, 1] = a1
-
-        c00 = 0.0 + 0.0j
-        c01 = 0.0 + 0.0j
-        c10 = 0.0 + 0.0j
-        c11 = 0.0 + 0.0j
-        sol_norm_sq = 0.0
-        def_sq = 0.0
-        for o in range(no):
-            m0 = 0.0 + 0.0j
-            m1 = 0.0 + 0.0j
-            for p in range(to_ptr[o], to_ptr[o + 1]):
-                c = to_col[p]
-                val = to_val[p]
-                m0 += val * x[c, 0]
-                m1 += val * x[c, 1]
-            y0 = driven_opt[o, 0] - inv[o] * m0
-            y1 = driven_opt[o, 1] - inv[o] * m1
-            y[o, 0] = y0
-            y[o, 1] = y1
-            sol_norm_sq += y0.real*y0.real + y0.imag*y0.imag + y1.real*y1.real + y1.imag*y1.imag
-            r0 = readout[0, o]
-            r1 = readout[1, o]
-            c00 += r0 * y0
-            c01 += r0 * y1
-            c10 += r1 * y0
-            c11 += r1 * y1
-            od = optical[o] - d * opt_dopp[o] + shift
-            ro0 = m0 + od * y0 - rhs_opt[v, o, 0]
-            ro1 = m1 + od * y1 - rhs_opt[v, o, 1]
-            def_sq += ro0.real*ro0.real + ro0.imag*ro0.imag + ro1.real*ro1.real + ro1.imag*ro1.imag
-
-        c00 *= 2.0
-        c01 *= 2.0
-        c10 *= 2.0
-        c11 *= 2.0
-        if write_raw:
-            raw_row[v, 0, 0] = c00
-            raw_row[v, 0, 1] = c01
-            raw_row[v, 1, 0] = c10
-            raw_row[v, 1, 1] = c11
-        w = weights[v]
-        avg[0, 0] += w * c00
-        avg[0, 1] += w * c01
-        avg[1, 0] += w * c10
-        avg[1, 1] += w * c11
-
-        mat_norm_sq = off_diag_norm_sq + opt_norm_sq
-        for g in range(n):
-            x0 = x[g, 0]
-            x1 = x[g, 1]
-            sol_norm_sq += x0.real*x0.real + x0.imag*x0.imag + x1.real*x1.real + x1.imag*x1.imag
-            rd = ret_diag[g] + shift
-            mat_norm_sq += rd.real*rd.real + rd.imag*rd.imag
-            rr0 = shift * x0 - rhs_ret[v, g, 0]
-            rr1 = shift * x1 - rhs_ret[v, g, 1]
-            for p in range(rt_ptr[g], rt_ptr[g + 1]):
-                c = rt_col[p]
-                val = rt_val[p]
-                rr0 += val * x[c, 0]
-                rr1 += val * x[c, 1]
-            for p in range(tr_ptr[g], tr_ptr[g + 1]):
-                c = tr_col[p]
-                val = tr_val[p]
-                rr0 += val * y[c, 0]
-                rr1 += val * y[c, 1]
-            def_sq += rr0.real*rr0.real + rr0.imag*rr0.imag + rr1.real*rr1.real + rr1.imag*rr1.imag
-        denom = np.sqrt(mat_norm_sq) * np.sqrt(sol_norm_sq) + drive_norms[v]
-        if denom < 1e-300:
-            denom = 1e-300
-        r = np.sqrt(def_sq) / denom
-        if not math.isfinite(r):
-            return avg, 1.0
-        if r > local_res:
-            local_res = r
-    return avg, local_res
-
-
 @njit(cache=True, parallel=True)
 def _solve_tridiag_sweep(
     d0, l_compact, u_compact, starts, sizes, optical, opt_dopp, readout,
@@ -475,27 +278,215 @@ def _solve_tridiag_sweep(
     deff, freq_scale, weights, frequencies, return_velocity_chi,
 ):
     count = len(frequencies)
-    nv = len(weights)
+    nv = len(deff)
+    nb = len(sizes)
+    no = len(optical)
+    n = len(ret_diag)
     avg = np.empty((count, 2, 2), np.complex128)
     raw = np.empty((count if return_velocity_chi else 0, nv, 2, 2), np.complex128)
     residuals = np.empty(count, np.float64)
     dummy_raw = np.empty((1, 2, 2), np.complex128)
     for i in prange(count):
+        f = frequencies[i]
         raw_row = raw[i] if return_velocity_chi else dummy_raw
-        val, res = _solve_tridiag_freq(
-            frequencies[i],
-            d0, l_compact, u_compact, starts, sizes, optical, opt_dopp, readout,
-            s_blk, s_li, s_lj, s_o, s_val,
-            tr_ptr, tr_col, tr_val, to_ptr, to_col, to_val, rt_ptr, rt_col, rt_val,
-            off_diag_norm_sq, ret_diag, rhs_ret, rhs_opt, drive_norms,
-            deff, freq_scale, weights, raw_row, return_velocity_chi,
-        )
-        avg[i] = val
-        residuals[i] = res
+        D = np.empty((nb, 8, 8), np.complex128)
+        pivs = np.empty((nb, 8), np.int64)
+        scales = np.empty((nb, 8), np.float64)
+        u_sol = np.empty((nb - 1, 8, 4), np.complex128)
+        u_rhs = np.empty((8, 4), np.complex128)
+        rhs_mod = np.empty((nb, 8, 2), np.complex128)
+        tmp_sol = np.empty((8, 2), np.complex128)
+        x = np.empty((n, 2), np.complex128)
+        y = np.empty((no, 2), np.complex128)
+        inv = np.empty(no, np.complex128)
+        driven_opt = np.empty((no, 2), np.complex128)
+
+        local_avg = np.zeros((2, 2), np.complex128)
+        local_res = 0.0
+        failed = False
+
+        for v in range(nv):
+            shift = 1j * f * freq_scale[v]
+            d = deff[v]
+            opt_norm_sq = 0.0
+            for o in range(no):
+                od = optical[o] - d * opt_dopp[o] + shift
+                opt_norm_sq += od.real * od.real + od.imag * od.imag
+                if od == 0.0:
+                    failed = True
+                    break
+                io = 1.0 / od
+                inv[o] = io
+                driven_opt[o, 0] = io * rhs_opt[v, o, 0]
+                driven_opt[o, 1] = io * rhs_opt[v, o, 1]
+            if failed:
+                break
+
+            for b in range(nb):
+                sz = sizes[b]
+                for ii in range(sz):
+                    for jj in range(sz):
+                        D[b, ii, jj] = d0[b, ii, jj]
+                    D[b, ii, ii] += shift
+            for k in range(len(s_val)):
+                D[s_blk[k], s_li[k], s_lj[k]] -= s_val[k] * inv[s_o[k]]
+
+            for b in range(nb):
+                s0 = starts[b]
+                sz = sizes[b]
+                for ii in range(sz):
+                    g = s0 + ii
+                    a0 = rhs_ret[v, g, 0]
+                    a1 = rhs_ret[v, g, 1]
+                    for p in range(tr_ptr[g], tr_ptr[g + 1]):
+                        c = tr_col[p]
+                        val = tr_val[p]
+                        a0 -= val * driven_opt[c, 0]
+                        a1 -= val * driven_opt[c, 1]
+                    rhs_mod[b, ii, 0] = a0
+                    rhs_mod[b, ii, 1] = a1
+
+            for b in range(nb):
+                sz = sizes[b]
+                ng = sz // 2
+                if not _lu_factor_small(D, b, sz, pivs, scales):
+                    failed = True
+                    break
+                if not _lu_solve_small(D, b, sz, pivs, scales, rhs_mod[b], 2, tmp_sol):
+                    failed = True
+                    break
+                for ii in range(sz):
+                    rhs_mod[b, ii, 0] = tmp_sol[ii, 0]
+                    rhs_mod[b, ii, 1] = tmp_sol[ii, 1]
+                if b < nb - 1:
+                    sz_next = sizes[b + 1]
+                    ng_next = sz_next // 2
+                    for ii in range(ng):
+                        for jj in range(ng_next):
+                            u_rhs[ii, jj] = u_compact[b, ii, jj]
+                    for ii in range(ng, sz):
+                        for jj in range(ng_next):
+                            u_rhs[ii, jj] = 0.0
+                    if not _lu_solve_small(D, b, sz, pivs, scales, u_rhs, ng_next, u_sol[b]):
+                        failed = True
+                        break
+                    for ii in range(ng_next):
+                        for jj in range(ng_next):
+                            acc = 0.0 + 0.0j
+                            for k in range(ng):
+                                acc += l_compact[b, ii, k] * u_sol[b, ng + k, jj]
+                            D[b + 1, ii, ng_next + jj] -= acc
+                        a0 = 0.0 + 0.0j
+                        a1 = 0.0 + 0.0j
+                        for k in range(ng):
+                            lk = l_compact[b, ii, k]
+                            a0 += lk * rhs_mod[b, ng + k, 0]
+                            a1 += lk * rhs_mod[b, ng + k, 1]
+                        rhs_mod[b + 1, ii, 0] -= a0
+                        rhs_mod[b + 1, ii, 1] -= a1
+            if failed:
+                break
+
+            for b in range(nb - 1, -1, -1):
+                s0 = starts[b]
+                sz = sizes[b]
+                if b == nb - 1:
+                    for ii in range(sz):
+                        x[s0 + ii, 0] = rhs_mod[b, ii, 0]
+                        x[s0 + ii, 1] = rhs_mod[b, ii, 1]
+                else:
+                    s1 = starts[b + 1]
+                    ng_next = sizes[b + 1] // 2
+                    for ii in range(sz):
+                        a0 = rhs_mod[b, ii, 0]
+                        a1 = rhs_mod[b, ii, 1]
+                        for jj in range(ng_next):
+                            u = u_sol[b, ii, jj]
+                            a0 -= u * x[s1 + ng_next + jj, 0]
+                            a1 -= u * x[s1 + ng_next + jj, 1]
+                        x[s0 + ii, 0] = a0
+                        x[s0 + ii, 1] = a1
+
+            c00 = 0.0 + 0.0j
+            c01 = 0.0 + 0.0j
+            c10 = 0.0 + 0.0j
+            c11 = 0.0 + 0.0j
+            sol_norm_sq = 0.0
+            def_sq = 0.0
+            for o in range(no):
+                m0 = 0.0 + 0.0j
+                m1 = 0.0 + 0.0j
+                for p in range(to_ptr[o], to_ptr[o + 1]):
+                    c = to_col[p]
+                    val = to_val[p]
+                    m0 += val * x[c, 0]
+                    m1 += val * x[c, 1]
+                y0 = driven_opt[o, 0] - inv[o] * m0
+                y1 = driven_opt[o, 1] - inv[o] * m1
+                y[o, 0] = y0
+                y[o, 1] = y1
+                sol_norm_sq += y0.real*y0.real + y0.imag*y0.imag + y1.real*y1.real + y1.imag*y1.imag
+                r0 = readout[0, o]
+                r1 = readout[1, o]
+                c00 += r0 * y0
+                c01 += r0 * y1
+                c10 += r1 * y0
+                c11 += r1 * y1
+                od = optical[o] - d * opt_dopp[o] + shift
+                ro0 = m0 + od * y0 - rhs_opt[v, o, 0]
+                ro1 = m1 + od * y1 - rhs_opt[v, o, 1]
+                def_sq += ro0.real*ro0.real + ro0.imag*ro0.imag + ro1.real*ro1.real + ro1.imag*ro1.imag
+
+            c00 *= 2.0
+            c01 *= 2.0
+            c10 *= 2.0
+            c11 *= 2.0
+            if return_velocity_chi:
+                raw_row[v, 0, 0] = c00
+                raw_row[v, 0, 1] = c01
+                raw_row[v, 1, 0] = c10
+                raw_row[v, 1, 1] = c11
+            w = weights[v]
+            local_avg[0, 0] += w * c00
+            local_avg[0, 1] += w * c01
+            local_avg[1, 0] += w * c10
+            local_avg[1, 1] += w * c11
+
+            mat_norm_sq = off_diag_norm_sq + opt_norm_sq
+            for g in range(n):
+                x0 = x[g, 0]
+                x1 = x[g, 1]
+                sol_norm_sq += x0.real*x0.real + x0.imag*x0.imag + x1.real*x1.real + x1.imag*x1.imag
+                rd = ret_diag[g] + shift
+                mat_norm_sq += rd.real*rd.real + rd.imag*rd.imag
+                rr0 = shift * x0 - rhs_ret[v, g, 0]
+                rr1 = shift * x1 - rhs_ret[v, g, 1]
+                for p in range(rt_ptr[g], rt_ptr[g + 1]):
+                    c = rt_col[p]
+                    val = rt_val[p]
+                    rr0 += val * x[c, 0]
+                    rr1 += val * x[c, 1]
+                for p in range(tr_ptr[g], tr_ptr[g + 1]):
+                    c = tr_col[p]
+                    val = tr_val[p]
+                    rr0 += val * y[c, 0]
+                    rr1 += val * y[c, 1]
+                def_sq += rr0.real*rr0.real + rr0.imag*rr0.imag + rr1.real*rr1.real + rr1.imag*rr1.imag
+            denom = np.sqrt(mat_norm_sq) * np.sqrt(sol_norm_sq) + drive_norms[v]
+            if denom < 1e-300:
+                denom = 1e-300
+            r = np.sqrt(def_sq) / denom
+            if not math.isfinite(r):
+                failed = True
+                break
+            if r > local_res:
+                local_res = r
+
+        avg[i] = local_avg
+        residuals[i] = 1.0 if failed else local_res
     return avg, raw, residuals
 
 
-@njit(cache=True)
 def _solve_tridiag_serial(
     d0, l_compact, u_compact, starts, sizes, optical, opt_dopp, readout,
     s_blk, s_li, s_lj, s_o, s_val,
@@ -503,91 +494,13 @@ def _solve_tridiag_serial(
     off_diag_norm_sq, ret_diag, rhs_ret, rhs_opt, drive_norms,
     deff, freq_scale, weights, frequencies, return_velocity_chi,
 ):
-    count = len(frequencies)
-    nv = len(weights)
-    avg = np.empty((count, 2, 2), np.complex128)
-    raw = np.empty((count if return_velocity_chi else 0, nv, 2, 2), np.complex128)
-    residuals = np.empty(count, np.float64)
-    dummy_raw = np.empty((1, 2, 2), np.complex128)
-    for i in range(count):
-        raw_row = raw[i] if return_velocity_chi else dummy_raw
-        val, res = _solve_tridiag_freq(
-            frequencies[i],
-            d0, l_compact, u_compact, starts, sizes, optical, opt_dopp, readout,
-            s_blk, s_li, s_lj, s_o, s_val,
-            tr_ptr, tr_col, tr_val, to_ptr, to_col, to_val, rt_ptr, rt_col, rt_val,
-            off_diag_norm_sq, ret_diag, rhs_ret, rhs_opt, drive_norms,
-            deff, freq_scale, weights, raw_row, return_velocity_chi,
-        )
-        avg[i] = val
-        residuals[i] = res
-    return avg, raw, residuals
-
-
-@njit(cache=True)
-def _solve_mirror_pump_one(
-    d, r_rr, r_ro, o_or, o0, od, trace_ret, ret_cols, opt_cols, out_row,
-):
-    nr = len(ret_cols)
-    no = len(opt_cols)
-    nb = no // 2
-    w = np.empty((no, nr), np.float64)
-    for b in range(nb):
-        a00 = o0[b, 0, 0] - d * od[b, 0, 0]
-        a01 = o0[b, 0, 1] - d * od[b, 0, 1]
-        a10 = o0[b, 1, 0] - d * od[b, 1, 0]
-        a11 = o0[b, 1, 1] - d * od[b, 1, 1]
-        det = a00 * a11 - a01 * a10
-        if not math.isfinite(det) or det == 0.0:
-            return False
-        inv_det = 1.0 / det
-        r0 = 2 * b
-        r1 = r0 + 1
-        for j in range(nr):
-            c0 = o_or[r0, j]
-            c1 = o_or[r1, j]
-            w[r0, j] = (a11 * c0 - a01 * c1) * inv_det
-            w[r1, j] = (-a10 * c0 + a00 * c1) * inv_det
-
-    schur = np.empty((nr, nr), np.float64)
-    for i in range(nr):
-        for j in range(nr):
-            acc = 0.0
-            for k in range(no):
-                acc += r_ro[i, k] * w[k, j]
-            schur[i, j] = r_rr[i, j] - acc
-    for j in range(nr):
-        schur[0, j] = trace_ret[j]
-
-    rhs = np.empty((nr, 1), np.float64)
-    rhs[0, 0] = 1.0
-    for i in range(1, nr):
-        rhs[i, 0] = 0.0
-    for i in range(nr):
-        mx = 0.0
-        for j in range(nr):
-            av = abs(schur[i, j])
-            if av > mx:
-                mx = av
-        if not math.isfinite(mx) or mx == 0.0:
-            return False
-        inv_mx = 1.0 / mx
-        for j in range(nr):
-            schur[i, j] *= inv_mx
-        rhs[i, 0] *= inv_mx
-
-    piv = np.empty(nr, np.int64)
-    if _lu_factor(schur, piv) != _LU_OK or _lu_solve(schur, piv, rhs) != _LU_OK:
-        return False
-
-    for j in range(nr):
-        out_row[ret_cols[j]] = rhs[j, 0]
-    for o in range(no):
-        acc = 0.0
-        for j in range(nr):
-            acc += w[o, j] * rhs[j, 0]
-        out_row[opt_cols[o]] = -acc
-    return True
+    return _solve_tridiag_sweep(
+        d0, l_compact, u_compact, starts, sizes, optical, opt_dopp, readout,
+        s_blk, s_li, s_lj, s_o, s_val,
+        tr_ptr, tr_col, tr_val, to_ptr, to_col, to_val, rt_ptr, rt_col, rt_val,
+        off_diag_norm_sq, ret_diag, rhs_ret, rhs_opt, drive_norms,
+        deff, freq_scale, weights, frequencies, return_velocity_chi,
+    )
 
 
 @njit(cache=True, parallel=True)
@@ -598,13 +511,77 @@ def solve_mirror_pump_eliminated(
     nv = len(deff)
     nr = len(ret_cols)
     no = len(opt_cols)
+    nb = no // 2
     states44 = np.zeros((nv, nr + no), np.float64)
     bad = np.zeros(nv, np.int8)
     for v in prange(nv):
-        if not _solve_mirror_pump_one(
-            deff[v], r_rr, r_ro, o_or, o0, od, trace_ret, ret_cols, opt_cols, states44[v],
-        ):
+        d = deff[v]
+        w = np.empty((no, nr), np.float64)
+        ok = True
+        for b in range(nb):
+            a00 = o0[b, 0, 0] - d * od[b, 0, 0]
+            a01 = o0[b, 0, 1] - d * od[b, 0, 1]
+            a10 = o0[b, 1, 0] - d * od[b, 1, 0]
+            a11 = o0[b, 1, 1] - d * od[b, 1, 1]
+            det = a00 * a11 - a01 * a10
+            if not math.isfinite(det) or det == 0.0:
+                ok = False
+                break
+            inv_det = 1.0 / det
+            r0 = 2 * b
+            r1 = r0 + 1
+            for j in range(nr):
+                c0 = o_or[r0, j]
+                c1 = o_or[r1, j]
+                w[r0, j] = (a11 * c0 - a01 * c1) * inv_det
+                w[r1, j] = (-a10 * c0 + a00 * c1) * inv_det
+        if not ok:
             bad[v] = 1
+            continue
+
+        schur = np.empty((nr, nr), np.float64)
+        for i in range(nr):
+            for j in range(nr):
+                acc = 0.0
+                for k in range(no):
+                    acc += r_ro[i, k] * w[k, j]
+                schur[i, j] = r_rr[i, j] - acc
+        for j in range(nr):
+            schur[0, j] = trace_ret[j]
+
+        rhs = np.empty((nr, 1), np.float64)
+        rhs[0, 0] = 1.0
+        for i in range(1, nr):
+            rhs[i, 0] = 0.0
+        for i in range(nr):
+            mx = 0.0
+            for j in range(nr):
+                av = abs(schur[i, j])
+                if av > mx:
+                    mx = av
+            if not math.isfinite(mx) or mx == 0.0:
+                ok = False
+                break
+            inv_mx = 1.0 / mx
+            for j in range(nr):
+                schur[i, j] *= inv_mx
+            rhs[i, 0] *= inv_mx
+        if not ok:
+            bad[v] = 1
+            continue
+
+        piv = np.empty(nr, np.int64)
+        if _lu_factor(schur, piv) != _LU_OK or _lu_solve(schur, piv, rhs) != _LU_OK:
+            bad[v] = 1
+            continue
+
+        for j in range(nr):
+            states44[v, ret_cols[j]] = rhs[j, 0]
+        for o in range(no):
+            acc = 0.0
+            for j in range(nr):
+                acc += w[o, j] * rhs[j, 0]
+            states44[v, opt_cols[o]] = -acc
     return states44, bad
 
 

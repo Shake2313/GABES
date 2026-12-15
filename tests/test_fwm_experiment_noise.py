@@ -248,3 +248,56 @@ def test_efficiency_defaults_and_legacy_precedence_preserve_both_apis():
         settings_eta(dict(modern, qe_pct=101.))
     with pytest.raises(ValueError, match="after-cell transmission"):
         _external_efficiency_inputs(raw, dict(modern, after_cell_eff_pct=-1.))
+
+
+def test_numba_2d_batch_matches_scalar_reference_and_disable_numba_subprocess():
+    import json
+    import os
+    import subprocess
+    import sys
+
+    gp = np.array([
+        [1.0, 2.5, 4.0, 12.0, 25.0, 1.8, 0.5, 1.0 + 1e-15, 0.2, 6.5, 15.0, 3.2],
+        [1.1, 3.1, 5.2, 18.0, 40.0, 2.2, 0.8, 1.4, 0.0, 9.5, 1e6, 2.0],
+    ], dtype=float)
+    gc = np.array([
+        [0.0, 1.5, 3.0, 10.5, 22.0, 1.2, 0.4, 0.0, 0.1, 5.0, 13.5, 2.9],
+        [0.05, 2.0, 4.8, 16.0, 38.0, 1.9, 0.7, 0.9, 0.0, 8.2, 1e6 - 1.0, 0.0],
+    ], dtype=float)
+    params = {"jasperse_loss_pct": 5.0, "after_cell_eff_pct": 90.0, "qe_pct": 92.0, "probe_uw": 8.0}
+    nb_out = experimental_jasperse_readout({}, params, gains={"G_s": gp, "G_c": gc})
+    assert nb_out["NF_dB"].shape == (2, 12)
+
+    code = r'''
+import json, sys, numpy as np
+from gabes import fwm_experiment_noise as en, kernels
+
+assert "numba" not in sys.modules
+assert not kernels.available()
+gp = np.array([
+    [1.0, 2.5, 4.0, 12.0, 25.0, 1.8, 0.5, 1.0 + 1e-15, 0.2, 6.5, 15.0, 3.2],
+    [1.1, 3.1, 5.2, 18.0, 40.0, 2.2, 0.8, 1.4, 0.0, 9.5, 1e6, 2.0],
+], dtype=float)
+gc = np.array([
+    [0.0, 1.5, 3.0, 10.5, 22.0, 1.2, 0.4, 0.0, 0.1, 5.0, 13.5, 2.9],
+    [0.05, 2.0, 4.8, 16.0, 38.0, 1.9, 0.7, 0.9, 0.0, 8.2, 1e6 - 1.0, 0.0],
+], dtype=float)
+params = {"jasperse_loss_pct": 5.0, "after_cell_eff_pct": 90.0, "qe_pct": 92.0, "probe_uw": 8.0}
+out = en.experimental_jasperse_readout({}, params, gains={"G_s": gp, "G_c": gc})
+assert "numba" not in sys.modules
+print(json.dumps({
+    "nf_db": out["NF_dB"].tolist(),
+    "sq": out["effective_squeeze"].tolist(),
+    "ta": out["probe_transmission"].tolist(),
+    "tb": out["conjugate_transmission"].tolist(),
+    "app": out["inference_approximate"].tolist(),
+}))
+'''
+    env = dict(os.environ, GABES_DISABLE_NUMBA="1")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", env=env, timeout=30)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    ref = json.loads(proc.stdout.strip().splitlines()[-1])
+    np.testing.assert_array_equal(nb_out["inference_approximate"], ref["app"])
+    np.testing.assert_allclose(nb_out["NF_dB"], ref["nf_db"], rtol=1e-11, atol=1e-10, equal_nan=True)
+    for k, rk in (("effective_squeeze", "sq"), ("probe_transmission", "ta"), ("conjugate_transmission", "tb")):
+        np.testing.assert_allclose(nb_out[k], ref[rk], rtol=1e-11, atol=1e-12)
