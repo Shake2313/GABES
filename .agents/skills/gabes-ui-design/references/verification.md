@@ -30,13 +30,11 @@ ui_audit depends on these. If you change one, fix the tool in the same commit.
   options are `role=option` with the scheme title as text.
 - The main plot is the largest of `stMain`'s `img`, `iframe`, `canvas` and the
   OD/SAS overview `.mc-overview svg`, including inline-component shadow roots.
-- ⟦AI⟧ All six schemes have Beam and Advanced buttons under
-  `.st-key-gabes_conditions`. `conditions_desktop` and `conditions_mobile`
-  capture a pointer click, a visible `stPopoverBody` with content and Escape.
-  Keep the phone row scrollable to both targets.
-- Sidebar round trips are N/A without a sidebar. FWM retains the rail for
-  defaults and mode-dependent selectors. The legacy sidebar Advanced probe
-  measures only a separate rail expander when present.
+- ⟦AI⟧ All six schemes have Beam buttons in `.st-key-gabes_conditions`.
+  Check Advanced only when populated. At seeded FWM defaults the audit
+  checks Atom, Gain, Detection and Readout instead. Keep the phone row
+  scrollable to all buttons and verify Escape closes each popover.
+- Sidebar round trips are N/A for GABES. SABES retains its own sidebar.
 - ScrubField knobs live inside shadow DOM (`.stBidiComponent` host, then
   `.sf`); the value is `[role=spinbutton]`. DOM walkers must recurse into
   `el.shadowRoot`.

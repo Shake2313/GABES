@@ -4,7 +4,7 @@ Memory for agents. Update it after every UI change: the state, the open work
 and one line under "Recent work". Open work itself is tracked in
 `docs/checklist.json`; this file only points to it.
 
-## Where it stands (2026-12-14)
+## Where it stands (2026-12-15)
 
 - Shell, ScrubField and portrait desktop done (P0-P3, P4.5).
 - The three-view plan is done: shared map and selection (stage 1), Lambda view
@@ -15,15 +15,19 @@ and one line under "Recent work". Open work itself is tracked in
   Three- and four-channel scope imports share AutoOD's channel detection and fit solver.
 - ⟦AI⟧ D22 now includes OD/SAS and measured data. Coordinates retain enough
   digits to distinguish adjacent samples. P4 readout work is done.
-- ⟦AI⟧ All six schemes use shared Conditions groups (D28). The FWM rail keeps
-  presets, topology choices and the squeezing view. On phones the conditions
-  row scrolls horizontally, and the main graph precedes analysis controls.
+- ⟦AI⟧ D34–D36 put all six schemes on the same layout. Saved settings
+  follow the workspace. Single-condition details open below the spectra
+  where available. FWM uses shared Conditions, a side readout and three
+  linked Zeeman24 maps in one on-demand view.
 - ⟦AI⟧ D32 implements the D21 palette in both themes. About → Dark theme
   and the SABES sidebar share the same URL preference.
 - SABES Part 2 uses the dated folded geometry through D1/D2. The Beam profiler
   shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
 
 ## Open work (checklist ids)
+
+- `fwm-tpd-opd-map-view`: preparation for a future automatic display. The
+  measurement of gains and noise from an inspection click stays independent.
 
 - `preview-precision-dual-tier`: D31 targets one UI and preview by default after
   visual verification. D27 opt-in remains active during the transition.
@@ -32,6 +36,8 @@ and one line under "Recent work". Open work itself is tracked in
   questions, unmodelled elements, residual pump noise (blocked on the user).
 
 ## Recent work (newest first, keep 10)
+
+- 2026-12-15 · ⟦AI⟧ D34–D36 remove the view switch and FWM sidebar, move the FWM inputs and link the three maps. The shared spectral component stays mounted through a condition change and coalesces rapid gestures.
 
 - 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference.
 - 2026-12-14 · ⟦AI⟧ D32 shares five colours across the shell, screen figures, curves, maps and SABES. Light by default. Dark links survive reload.
@@ -42,4 +48,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.
 - 2026-12-09 · Rydberg distinguishes EIT peaks from bare resonance and flags finite-IF scan-edge results.
 - 2026-12-09 · ⟦AI⟧ Retired the fixed-transit choice from OD fitting and added a notice when saved controls migrate.
-- 2026-12-09 · Rydberg Advanced labels identify reference-model and assumed inputs, including scan-axis Zeeman FWHM.

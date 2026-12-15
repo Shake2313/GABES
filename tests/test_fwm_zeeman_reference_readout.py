@@ -22,7 +22,7 @@ def raw_case():
 def test_default_and_saved_legacy_settings_skip_zeeman_solve(monkeypatch):
     scheme = fwm.FWMScheme()
     control = next(spec for spec in scheme.param_schema() if spec.name == "seeded_gain_model")
-    assert control.advanced and control.visible_if == {"mode": fwm.MODE_SEEDED}
+    assert not control.advanced and control.visible_if == {"mode": fwm.MODE_SEEDED}
     assert control.choice_labels[fwm.SEEDED_GAIN_ZEEMAN24] == "Zeeman24 (B=0, crossed linear)"
     assert control.default == fwm.SEEDED_GAIN_LUMPED
     assert {fwm.SEEDED_GAIN_LUMPED, fwm.SEEDED_GAIN_ZEEMAN24}.issubset(control.choices)

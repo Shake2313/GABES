@@ -95,7 +95,7 @@ class FWMScheme(Scheme):
             if topology.name != TOPOLOGY_DIAMOND:
                 fixed["Transition line"] = "D2"
         return dict(fields=("temp_c", "cell_mm", "biphoton_temp_c", "biphoton_cell_mm"),
-                    inline_fields=("temp_c",), fixed=fixed)
+                    fixed=fixed)
 
     def inactive_controls(self, params):
         if params["mode"] == MODE_BIPHOTON:
@@ -111,6 +111,8 @@ class FWMScheme(Scheme):
     def condition_groups(self, params):
         if params["mode"] == MODE_BIPHOTON:
             return (
+                dict(title="Topology", fields=("topology", "cs_channel"),
+                     summary=("topology", "cs_channel")),
                 beam_conditions("Pump Beam", "pump_biphoton_uw", "pump_detuning_mhz"),
                 beam_conditions("Coupling Beam", "coupling_mw", "two_photon_detuning_mhz",
                                 summary_labels={"two_photon_detuning_mhz": "δ "}),
@@ -134,15 +136,16 @@ class FWMScheme(Scheme):
             dict(title="Crossing angle", fields=("seeded_angle_deg",), summary=("seeded_angle_deg",)),
             dict(title="Detunings", fields=("opd", "tpd"), summary=("opd", "tpd"),
                  summary_labels={"opd": "Δ ", "tpd": "δ "}, preview_scrub=("tpd",)),
-            dict(title="Gain", fields=("experimental_gain_calibration", "gain_calibration_model"),
+            dict(title="Gain", fields=("experimental_gain_calibration", "gain_calibration_model",
+                                       "seeded_gain_model"),
                  summary_text=("Calibrated" if params["experimental_gain_calibration"] else
                                "Zeeman24" if _uses_zeeman24_gain(params) else "Lumped (legacy)")),
             dict(title="Seed noise", fields=("seed_classical_rin_scaled", "seed_shot_noise_b"),
                  summary_text=(f"a {params['seed_classical_rin_scaled']:.4g} × 10⁻¹⁴ Hz⁻¹"
                                if params["seed_classical_rin_scaled"] else "a 0 Hz⁻¹")),
-            detection_conditions(params, readouts=("eta_probe_pct", "eta_conjugate_pct")),
-            dict(title="Uncalibrated gain", fields=("seeded_gain_model",), advanced=True),
-            dict(title="Jasperse model", fields=("jasperse_loss_pct",), advanced=True),
+            detection_conditions(params, extra=("jasperse_loss_pct",),
+                                 readouts=("eta_probe_pct", "eta_conjugate_pct")),
+            dict(title="Readout", fields=("squeezing_view",), summary=("squeezing_view",)),
             dict(title="Numerics", fields=("exact_readout_coordinates",), advanced=True),
         )
 
@@ -251,7 +254,7 @@ class FWMScheme(Scheme):
                       help="Crossing angle used in the longitudinal phase mismatch."),
             ParamSpec("seeded_gain_model", "Uncalibrated gain model", "Model", SEEDED_GAIN_LUMPED,
                       choices=tuple(SEEDED_GAIN_MODELS), choice_labels=SEEDED_GAIN_MODELS,
-                      advanced=True, visible_if=seeded,
+                      visible_if=seeded,
                       help="Turn off Empirical gain calibration to display this model's uncalibrated gains. "
                            "Effective Jasperse noise uses the displayed model's probe and conjugate gains."),
             ParamSpec("experimental_gain_calibration", "Empirical gain calibration",
@@ -276,7 +279,6 @@ class FWMScheme(Scheme):
                            "validation separately from noise."),
             ParamSpec("jasperse_loss_pct", "Jasperse common cell loss", "Detection & scaling",
                       0.0, 0.0, 95.0, 1.0, "%", recompute=False, visible_if=seeded,
-                      advanced=True,
                       help="Extra common in-cell loss assumed when matching the two gains. Zero uses the "
                            "minimum asymmetric loss; this is an effective model assumption."),
             ParamSpec("measured_gain_calibration", "Measured-data reference only",

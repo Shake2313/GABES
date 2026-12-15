@@ -158,8 +158,7 @@ def atom_condition_descriptor(scheme, specs, params=None):
     ``atom_conditions(params)`` declares ordered ``fields`` (including fields
     currently hidden by their ParamSpec), optional read-only ``fixed`` identity
     entries, the ``line`` parameter used in the summary, a compact ``cell``
-    label, and optional per-field ``labels``. Visible ``inline_fields`` appear
-    beside the Atom button. All widget choices, validation,
+    label, and optional per-field ``labels``. All widget choices, validation,
     visibility and compute state continue to come from the existing schema.
     """
     params = current_params(scheme.name, scheme) if params is None else params
@@ -188,24 +187,19 @@ def atom_condition_descriptor(scheme, specs, params=None):
                                      metadata.get("cell", "")) if value]
     return dict(names=frozenset(names), fields=visible, fixed=fixed,
                 labels=metadata.get("labels", {}),
-                inline_fields={sp.name for sp in visible if sp.name in metadata.get("inline_fields", ())},
                 title="Atom" + (" · " + " ".join(parts) if parts else ""))
 
 
 def render_atom_conditions(scheme, specs, params=None):
-    """Render each grouped field once, in the Atom popover or alongside it."""
+    """Render each grouped field once inside the Atom popover."""
     params = current_params(scheme.name, scheme) if params is None else params
     descriptor = atom_condition_descriptor(scheme, specs, params)
     if not descriptor["fields"] and not descriptor["fixed"]:
         return descriptor["names"]
-    inline = descriptor["inline_fields"]
-    popup = st.popover(descriptor["title"])
-    for label, value in descriptor["fixed"].items():
-        popup.caption(f"{label} · {value}")
-    for sp in descriptor["fields"]:
-        editor = (st.container(width=140, key=f"gabes_inline_{sp.name}")
-                  if sp.name in inline else popup)
-        with editor:
+    with st.popover(descriptor["title"]):
+        for label, value in descriptor["fixed"].items():
+            st.caption(f"{label} · {value}")
+        for sp in descriptor["fields"]:
             if sp.atom_menu:
                 _atom_editors(scheme, sp, params)
             else:
@@ -304,7 +298,8 @@ def _render_fields(scheme, group, fields, params, derived_slots):
     for sp in fields:
         if sp.control == "derived_slider":
             derived_slots[sp.name] = (sp, st.empty(), scheme.name)
-        elif sp.name in group.get("preview_scrub", ()):
+        elif sp.applies_defaults or sp.name in group.get("preview_scrub", ()):
+            # Preset selectors must apply their dependent defaults on change.
             render_param(st, scheme.name, sp, scheme)
         else:
             _input(scheme.name, sp, params[sp.name], f"conditions-{scheme.name}-{sp.name}",
@@ -348,9 +343,8 @@ def render_conditions(scheme, specs, *, overrides=None, rail=None, derived_slots
                 from gabes_ui.guide import guide_button
                 guide_button(first_guide, key="sas_first_spectrum", label="First spectrum",
                              anchor="first-spectrum")
-            if rail is not None or first_guide:
-                from gabes_ui.update_status import render_update_status
-                render_update_status(scheme.name)
+            from gabes_ui.update_status import render_update_status
+            render_update_status(scheme.name)
         with st.container(horizontal=True, vertical_alignment="bottom", gap="small",
                           key="gabes_conditions_options"):
             atom = render_atom_conditions(scheme, specs, display)

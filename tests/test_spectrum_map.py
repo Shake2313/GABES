@@ -286,3 +286,60 @@ assert.equal(comparisonHeading(block,{y_label:'Transmission'}),'EIT · Transmiss
 assert.equal(comparisonHeading({title:'EIT · Detuning map'},{y_label:'T'}),'EIT · Detuning map');
 assert.equal(JSON.stringify(block),before);
 """.replace('MODULE',module_url))
+
+
+def test_map_edits_coalesce_until_same_grid_confirms_applied_condition(module_url):
+    _node(module_url, r"""
+const {mapDelivery,nextMapSelection}=await import('MODULE');
+const data={workspace:'probe sweep',revision:'grid 1',context:'p1',selection:{series_id:'A'}};
+const state=mapDelivery(null,data);
+const first=nextMapSelection(state,{series_id:'B',x:1});
+assert.deepEqual(first,{series_id:'B',x:1,context:'p1',mapEvent:1});
+for(let i=2;i<24;i++)assert.equal(nextMapSelection(state,{series_id:'C',x:i}),null);
+// A fragment render alone has not applied the new physical input yet.
+assert.equal(nextMapSelection(mapDelivery(state,{...data,mapAck:null})),null);
+const applied={...data,context:'p2',selection:{series_id:'B'},mapAck:1};
+const next=nextMapSelection(mapDelivery(state,applied));
+assert.deepEqual(next,{series_id:'C',x:23,context:'p2',mapEvent:2});
+assert.equal(nextMapSelection(state,{series_id:'C',x:24}),null);
+// No queued click can override new scan settings or a manual condition change.
+for(const change of [{workspace:'other axis'},{revision:'grid 2'},{context:'p3'},{mapAck:2}]){
+  const replacement=mapDelivery(state,{...applied,...change});
+  assert.equal(nextMapSelection(replacement),null);
+  assert.equal(replacement.inflight,null);
+}
+// A duplicate acknowledgment cannot finish a newer request.
+assert.equal(nextMapSelection(mapDelivery(state,applied)),null);
+const confirmed={...data,context:'p3',selection:{series_id:'C'},mapAck:2};
+const last=nextMapSelection(mapDelivery(state,confirmed));
+assert.deepEqual(last,{series_id:'C',x:24,context:'p3',mapEvent:3});
+mapDelivery(state,{...confirmed,mapAck:3});
+assert.equal(state.inflight,null);
+assert.equal(nextMapSelection(state),null);
+""".replace('MODULE',module_url))
+
+
+def test_map_row_change_keeps_plot_mounted_until_app_acknowledges(monkeypatch):
+    from types import SimpleNamespace
+
+    from gabes_ui import spectral_compare as workspace
+
+    scheme = SimpleNamespace(name='demo', param_schema=lambda: [
+        SimpleNamespace(name='power', choices=None, vmin=0, vmax=100)])
+    rows = [dict(id=str(p), x=[0., 1.], parameter=dict(key='power', value=p)) for p in (2, 4)]
+    data = dict(scheme='demo', axis={}, varied=dict(key='power'), series=rows, panels=[dict(key='T')])
+    incoming = dict(context='power-2', series_id='4', x=1., mapEvent=17, display_mode='map')
+    session = {'spectral-demo': {'selection': incoming}}
+    calls = []
+    monkeypatch.setattr(workspace.st, 'session_state', session)
+    monkeypatch.setattr(workspace, '_COMPONENT', lambda **kwargs: calls.append(kwargs['data']))
+    monkeypatch.setattr(workspace.st, 'rerun', lambda scope: calls.append(scope))
+    workspace._render_plot(data, 'power-2', scheme=scheme, params={'power': 2}, workspace='sweep')
+    assert calls[0]['mapAck'] is None and calls[1] == 'app'
+    assert session['demo__power'] == 4
+    selected = workspace._render_plot(data, 'power-4', scheme=scheme, params={'power': 4}, workspace='sweep')
+    assert len(calls) == 3 and calls[-1]['mapAck'] == 17
+    assert calls[-1]['workspace'] == calls[0]['workspace'] == 'sweep'
+    assert calls[-1]['selection'] == selected
+    assert selected['series_id'] == '4' and selected['x'] == 1 and selected['display_mode'] == 'map'
+    assert 'mapEvent' not in selected

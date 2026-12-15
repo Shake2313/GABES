@@ -120,10 +120,10 @@ def beam_conditions(title, *inputs, waist=None, diameter=None, extra=(),
                 summary_labels=prefixes, **options)
 
 
-def detection_conditions(params, *, readouts=()):
+def detection_conditions(params, *, extra=(), readouts=()):
     """Summarize the external efficiency while preserving both measured factors."""
     efficiency_pct = params["after_cell_eff_pct"] * params["qe_pct"] / 100
-    return dict(title="Detection", fields=("after_cell_eff_pct", "qe_pct", *readouts),
+    return dict(title="Detection", fields=("after_cell_eff_pct", "qe_pct", *extra, *readouts),
                 summary_text=f"ηext {efficiency_pct:.4g} %")
 
 

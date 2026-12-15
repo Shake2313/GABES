@@ -471,26 +471,26 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 /* Align hero numbers even if a label wraps. Extra notes and status chips
    retain their own row on each card. This grid applies to the two-hero
    strip only; arbitrary auxiliary readouts still wrap normally. */
-.g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) {
+.g-strip:where(:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child)) {
   display: grid;
   grid-template-columns: 1.4fr 1.4fr 1fr;
   grid-template-rows: auto auto 1fr;
   row-gap: 0;
 }
-.g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) > .g-cell {
+.g-strip:where(:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child)) > .g-cell {
   display: grid;
   grid-template-rows: subgrid;
   grid-row: span 3;
   justify-content: stretch;
   align-items: start;
 }
-.g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) .g-cell-label { align-self: end; }
+.g-strip:where(:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child)) .g-cell-label { align-self: end; }
 @media(max-width:640px){
-  .g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) {
+  .g-strip:where(:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child)) {
     grid-template-columns: repeat(2,minmax(0,1fr));
     grid-template-rows: auto auto auto auto;
   }
-  .g-strip:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child) > .g-cell--secondary {
+  .g-strip:where(:has(.g-cell--hero:nth-child(2)):has(.g-cell--secondary:nth-child(3):last-child)) > .g-cell--secondary {
     grid-row: 4;
     grid-column: 1 / -1;
     display: flex;
@@ -498,6 +498,66 @@ button[data-testid="stBaseButton-tertiary"]:hover {
     align-items: baseline;
     justify-content: space-between;
     border-top: 1px solid var(--g-line);
+  }
+}
+
+/* Place the operating-point readings beside the detuning plot. Keep the
+   chart first when there is only enough width for one column. */
+.st-key-gabes_side_results {
+  gap: .65rem;
+}
+.st-key-gabes_side_results > [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_readout) {
+  order: 1;
+}
+@media (min-width: 900px) {
+  .st-key-gabes_side_results .st-key-gabes_readout { flex-direction: column; }
+  .st-key-gabes_side_results .st-key-gabes_readout > [data-testid="stElementContainer"] {
+    flex: none;
+    width: 100%;
+  }
+  .st-key-gabes_side_results .g-cell:nth-child(3) .g-cell-value {
+    font: 600 1.6rem/1.2 var(--g-font-mono);
+    letter-spacing: -.02em;
+  }
+  :is(.st-key-gabes_side_results, .st-key-gabes_map_results) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(17rem, 24%, 23rem);
+    align-items: start;
+    gap: 1rem;
+  }
+  :is(.st-key-gabes_side_results, .st-key-gabes_map_results) > * { min-width: 0; }
+  :is(.st-key-gabes_side_results, .st-key-gabes_map_results) .g-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  :is(.st-key-gabes_side_results, .st-key-gabes_map_results) .g-strip > .g-cell {
+    display: flex;
+    align-items: flex-start;
+    flex: none;
+    padding: .95rem 1.1rem;
+  }
+  .st-key-gabes_side_results .g-cell .g-cell-label { align-self: start; }
+}
+/* Keep all three maps abreast through tablet landscape widths. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .st-key-gabes_map_results { display: flex; }
+  .st-key-gabes_map_results .g-strip { flex-direction: row; }
+  .st-key-gabes_map_results .g-strip > .g-cell { flex: 1 1 0; }
+}
+
+@media (max-width: 640px) {
+  .st-key-gabes_point_readout .g-strip { flex-direction: column; }
+  .st-key-gabes_point_readout .g-strip .g-cell {
+    flex: none;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: .65rem;
+  }
+  .st-key-gabes_point_readout .g-cell-value {
+    font-size: 1.15rem;
+    text-align: right;
   }
 }
 
@@ -888,7 +948,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 @media (max-width: 640px) {
   [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: .45rem; }
   .st-key-gabes_conditions { gap: 0; }
-  .st-key-gabes_sas_workspace { gap: .15rem; }
+  .st-key-gabes_workspace { gap: .15rem; }
   .st-key-gabes_spectrum_toolbar [data-baseweb="select"] > div { font-size: .875rem; }
   .st-key-gabes_results > [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_readout) {
     order: 1;
@@ -997,17 +1057,17 @@ body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
 }
 
 /* Match equivalent toggles across the native UI and the curve controls. */
-:is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+:is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
   button[data-testid^="stBaseButton-segmented_control"] {
   min-height: 35px;
   font-size: .87rem;
 }
-:is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+:is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
   button[data-testid^="stBaseButton-segmented_control"]:first-child { border-radius: 5px 0 0 5px; }
-:is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+:is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
   button[data-testid^="stBaseButton-segmented_control"]:last-child { border-radius: 0 5px 5px 0; }
 @media(max-width:640px) {
-  :is(.st-key-gabes_topbar, .st-key-gabes_comparison_actions, .st-key-gabes_spectrum_toolbar)
+  :is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
     button[data-testid^="stBaseButton-segmented_control"] { min-height: 44px; }
   .st-key-gabes_spectrum_toolbar [data-testid="stPopoverButton"] { min-height: 44px; }
 }
@@ -1056,11 +1116,6 @@ body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
   .st-key-gabes_conditions_options [data-testid="stPopoverButton"] { padding: .22rem .52rem .22rem .3rem; }
   .st-key-gabes_conditions_options [data-testid="stPopoverButton"]:has([data-heading])
     > div > div:last-child { display: none; }
-  .st-key-gabes_conditions_options > [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gabes_inline_"]) {
-    width: 6.5rem !important;
-    min-width: 0;
-  }
-  [class*="st-key-gabes_inline_"] [data-testid="stTextInput"] label p { font-size: .78rem; }
   .st-key-gabes_spectrum_toolbar [data-baseweb="select"] > div > div:first-child {
     padding-left: .4rem;
   }

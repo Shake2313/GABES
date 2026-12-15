@@ -55,7 +55,7 @@ render_power_inputs(scheme, specs)
 
 def _groups(scheme, params):
     main, advanced, claimed = condition_layout(
-        scheme, scheme.param_schema(), params, scheme.atom_conditions(params)["fields"], rail=True)
+        scheme, scheme.param_schema(), params, scheme.atom_conditions(params)["fields"])
     return ({group["title"]: (tuple(sp.name for sp in fields), title)
              for group, fields, title in main + advanced}, claimed)
 
@@ -74,14 +74,17 @@ def test_fwm_seeded_groups_keep_readouts_and_hide_inactive_controls(calibration,
     original = params.copy()
     groups, claimed = _groups(scheme, params)
     assert params == original
-    assert "squeezing_view" not in claimed
+    assert groups["Readout"][0] == ("squeezing_view",)
     assert groups["Pump Beam"][0] == ("pump_mw", "pump_waist_um")
     assert groups["Seed Beam"][0] == ("probe_uw", "probe_waist_um")
     assert groups["Seed noise"][0] == ("seed_classical_rin_scaled", "seed_shot_noise_b")
-    assert groups["Detection"][0] == ("after_cell_eff_pct", "qe_pct", "eta_probe_pct", "eta_conjugate_pct")
+    assert groups["Detection"][0] == ("after_cell_eff_pct", "qe_pct", "jasperse_loss_pct",
+                                      "eta_probe_pct", "eta_conjugate_pct")
     assert "86.94 %" in groups["Detection"][1]
     assert {"seeded_gain_model", "exact_readout_coordinates"} <= claimed
-    assert ("Uncalibrated gain" in groups) == (calibration is None)
+    gain_choice = "gain_calibration_model" if calibration else "seeded_gain_model"
+    assert groups["Gain"][0] == ("experimental_gain_calibration", gain_choice)
+    assert not {"Uncalibrated gain", "Jasperse model"} & groups.keys()
     assert ("Numerics" in groups) == show_exact
 
 
@@ -107,9 +110,11 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
         for button in buttons:
             if not isinstance(button.value, list):
                 button.set_value([] if button.value is None else [button.value])
-        keys = [widget.key for widget in [*buttons, *app.slider, *app.selectbox]]
+        keys = [(widget.key or "").split("-refresh-", 1)[0]
+                for widget in [*buttons, *app.slider, *app.selectbox]]
         assert keys.count("fwm___mode_control") == 1
-        assert keys.count("fwm__squeezing_view") == keys.count("fwm__tpd") == int(seeded)
+        assert not app.sidebar.selectbox and not app.sidebar.get("button_group")
+        assert keys.count("conditions-fwm-squeezing_view") == keys.count("fwm__tpd") == int(seeded)
         assert keys.count("fwm__phase_detail") == keys.count("fwm__topology") == int(not seeded)
         rows = [item.value for item in app.main.markdown if "class='g-derived-value'" in item.value]
         assert len(rows) == (3 if seeded else 0)
@@ -120,7 +125,21 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
         control, = [w for w in app.checkbox if w.label == "Empirical gain calibration"]
         return control
 
+    def group(label):
+        popup, = [p for p in app.get("popover") if p.proto.popover.label.startswith(label)]
+        return popup
+
     original = inspect()
+    assert not any(p.proto.popover.label == "Advanced" for p in app.get("popover"))
+    assert group("Atom").text_input(key="conditions-fwm-temp_c").value == "107"
+    assert group("Gain").selectbox(key="conditions-fwm-seeded_gain_model").value == fwm.SEEDED_GAIN_LUMPED
+    group("Detection").text_input(key="conditions-fwm-jasperse_loss_pct").set_value("2.5").run()
+    inspect()
+    assert app.session_state["fwm__jasperse_loss_pct"] == 2.5
+    readout = group("Readout").selectbox(key="conditions-fwm-squeezing_view")
+    readout.select(fwm.SQUEEZING_QUADRATURE_PHASE).run()
+    inspect()
+    assert app.session_state["fwm__squeezing_view"] == fwm.SQUEEZING_QUADRATURE_PHASE
     app.selectbox(key="fwm___named_default").select("builtin:0").run()
     assert all(a != b for a, b in zip(original, inspect()))
     assert calibration().value
@@ -143,6 +162,12 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
     mode, = [b for b in app.get("button_group") if b.label == "Mode"]
     mode.set_value([fwm.MODE_BIPHOTON]).run()
     inspect(seeded=False)
+    group("Topology").selectbox(key="fwm__topology").select(fwm.TOPOLOGY_CS_BTW).run()
+    inspect(seeded=False)
+    assert app.session_state["fwm__biphoton_temp_c"] == 75.0
+    group("Topology").selectbox(key="fwm__cs_channel").select(fwm.CS_CHANNEL_795).run()
+    inspect(seeded=False)
+    assert app.session_state["fwm__cs_channel"] == fwm.CS_CHANNEL_795
     app.selectbox(key="fwm__topology").select(fwm.TOPOLOGY_DIAMOND).run()
     inspect(seeded=False)
 
@@ -179,7 +204,10 @@ def test_biphoton_uses_coupling_scale_and_keeps_preset_selectors():
     scheme = fwm.FWMScheme()
     params = dict(scheme.defaults(), mode=fwm.MODE_BIPHOTON)
     groups, claimed = _groups(scheme, params)
-    assert not {"mode", "topology", "cs_channel"} & claimed
+    assert "mode" not in claimed
+    assert groups["Topology"][0] == ("topology",)
+    cs, _ = _groups(scheme, dict(params, topology=fwm.TOPOLOGY_CS_BTW))
+    assert cs["Topology"][0] == ("topology", "cs_channel")
     assert "×" in groups["Coupling Beam"][1] and "mW" not in groups["Coupling Beam"][1]
     assert groups["Collection"][0] == ("signal_angle_deg", "idler_angle_offset_deg")
     assert "Diamond wavelengths" not in groups

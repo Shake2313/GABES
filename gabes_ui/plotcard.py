@@ -1006,19 +1006,19 @@ def render_plot_card(view, scheme, spec_by_name, raw=None, params=None):
 
 
 def _render_plot_and_export(view, scheme, spec_by_name, raw, params,
-                            cache_version, readout_cache_version):
+                            cache_version, readout_cache_version, *, key_suffix=""):
     comparison, plots, export_box = render_plot_card(view, scheme, spec_by_name, raw, params)
     if export_box is not None:
         ui_export.render_export(
             export_box, scheme=scheme, raw=raw, params=params, view=view,
-            plot_payloads=plots, comparison_payload=comparison,
+            plot_payloads=plots, comparison_payload=comparison, key_suffix=key_suffix,
             cache_version=cache_version, readout_cache_version=readout_cache_version,
         )
 
 
 @st.fragment
 def _render_comparison_fragment(view, scheme, spec_by_name, raw, params,
-                                 cache_version, readout_cache_version):
+                                 cache_version, readout_cache_version, *, key_suffix=""):
     # Fragment reruns reuse their input objects. Clone only the plot figures so
     # every rerun starts with clean theory, without accumulated CSV lines/titles.
     with cancel_hidden_od_fit(), PLOT_LOCK:
@@ -1030,7 +1030,7 @@ def _render_comparison_fragment(view, scheme, spec_by_name, raw, params,
         try:
             _render_plot_and_export(
                 local_view, scheme, spec_by_name, raw, params,
-                cache_version, readout_cache_version,
+                cache_version, readout_cache_version, key_suffix=key_suffix,
             )
         finally:
             # Closed figures retain their data and can still seed the next clone.
@@ -1042,13 +1042,13 @@ def _render_comparison_fragment(view, scheme, spec_by_name, raw, params,
 
 
 def render_plot_section(view, scheme, spec_by_name, raw, params,
-                        cache_version, readout_cache_version):
+                        cache_version, readout_cache_version, *, key_suffix=""):
     """Keep CSV and export reruns local; physics controls retain full reruns."""
     renderer = (_render_comparison_fragment
                 if view.get("comparison") and not view.get("figure_controls")
                 else _render_plot_and_export)
     renderer(view, scheme, spec_by_name, raw, params,
-             cache_version, readout_cache_version)
+             cache_version, readout_cache_version, key_suffix=key_suffix)
 
 
 def _extra_export_metadata(key, data, compute_params, figure):
@@ -1147,6 +1147,17 @@ def _render_extra_view(obj, scheme, params, cache_version, readout_cache_version
         key_suffix="extra-view")
 
 
+def more_choice(labels, key, *, container_key="gabes_more", default=None):
+    """Shared, deselectable actions for views below the main result."""
+    if key in st.session_state and st.session_state[key] not in [None, *labels]:
+        st.session_state[key] = None
+    with st.container(horizontal=True, vertical_alignment="center", gap="small",
+                      key=container_key):
+        st.markdown("<span class='g-more-label'>More</span>",
+                    unsafe_allow_html=True, width="content")
+        return st.pills("More", labels, key=key, default=default, label_visibility="collapsed")
+
+
 def render_more(view, scheme, params, cache_version, readout_cache_version=None, *, remember_extra=False):
     """Tables, diagnostic figures and heavy on-demand views behind pills."""
     items = [(table["title"], "table", table) for table in view.get("tables", [])]
@@ -1155,15 +1166,10 @@ def render_more(view, scheme, params, cache_version, readout_cache_version=None,
     items += [(view_def.key, "extra", view_def) for view_def in scheme.extra_views()]
     if not items:
         return
+    # Put the inspection map next to the main result, ahead of auxiliary scans.
+    items.sort(key=lambda item: item[1] != "extra" or getattr(item[2], "inspect_point", None) is None)
     labels = [label for label, _, _ in items]
-    more_key = skey(scheme.name, "_more")
-    if st.session_state.get(more_key) not in labels:
-        st.session_state[more_key] = None
-    with st.container(horizontal=True, vertical_alignment="center", gap="small",
-                      key="gabes_more"):
-        st.markdown("<span class='g-more-label'>More</span>",
-                    unsafe_allow_html=True, width="content")
-        picked = st.pills("More", labels, key=more_key, label_visibility="collapsed")
+    picked = more_choice(labels, skey(scheme.name, "_more"))
     for label, kind, obj in items:
         if kind == "figure" and label != picked:
             _close_fig(obj)

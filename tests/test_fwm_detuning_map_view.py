@@ -8,6 +8,8 @@ from gabes import fwm_zeeman_scan as scan
 from gabes.schemes import fwm
 from gabes.schemes.fwm.detuning_map import MAP_KEY
 from gabes_ui.spectral_compare import workspace_selection
+from test_spectrum_map import _map_node
+from test_spectrum_presentation import module_url
 
 
 def _map_view():
@@ -18,6 +20,37 @@ def _sample_grid():
     grid = np.array([[1., 2., np.nan], [11., 12., 13.]])
     return dict(opd_ghz=np.array([.9, 1.7]), delta_mhz=np.array([-10., 0., 10.]),
                 G_s=grid, G_c=2.*grid, NF_dB=-grid)
+
+
+def test_all_map_quantities_share_one_coordinate_and_native_grid(module_url):
+    dataset = _map_view().render(_sample_grid(), fwm.FWMScheme().defaults())
+    assert dataset["display"]["all_map_panels"]
+    assert [p["key"] for p in dataset["panels"]] == ["NF_dB", "G_s", "G_c"]
+    _map_node(module_url, "const dataset=" + json.dumps(dataset, allow_nan=False) + ";" + r"""
+const {drawConditionMaps}=await import('MODULE');
+const host=new Node('div'), chosen=[];
+const selection={series_id:dataset.series[0].id,x:-8};
+const options={dataset,palette,selection,panel:dataset.panels[0],window:[-10,10],
+  onKeyboardSelect:(...args)=>chosen.push(args)};
+const maps=drawConditionMaps(host,options);
+assert.equal(maps.length,3);
+assert.equal(host.querySelectorAll('.sc-map-figure').length,3);
+assert.deepEqual(maps.map(svg=>svg._navigation.rows[0].curve.y[1]),[-2,2,4]);
+for(const [index,svg] of maps.entries()){
+  finiteSvg(svg);
+  assert.equal(svg.style.touchAction,'pan-y');
+  svg.events.keydown({key:'ArrowUp',preventDefault(){}});
+  assert.deepEqual(chosen.at(-1),[dataset.series[1].id,-10,index]);
+}
+for(const svg of maps)svg._navigation.mark({series_id:dataset.series[1].id,x:5});
+for(const name of ['.sc-map-cursor','.sc-map-selection']){
+  const marks=maps.map(svg=>svg.querySelector(name).attrs);
+  assert.deepEqual(marks[0],marks[1]);
+  assert.deepEqual(marks[1],marks[2]);
+}
+delete dataset.display.all_map_panels;
+assert.equal(drawConditionMaps(new Node('div'),options).length,1);
+""".replace('MODULE', module_url))
 
 
 def test_display_sign_missing_samples_and_off_grid_cursor(monkeypatch):
@@ -95,6 +128,11 @@ _render_extra_view(scheme.extra_views()[-1], scheme, params, "test-detuning-map"
     assert {"temp_c", "cell_mm", "probe_uw", "after_cell_eff_pct", "qe_pct",
             "line_strength", "seed_classical_rin_scaled", "jasperse_loss_pct"} <= keys
     assert calls[1][2] == dict(opd_ghz=[.9], delta_mhz=[8.])
+    assert any("Direct solve" in block.value for block in app.markdown)
+    card, = (block.value for block in app.markdown if "g-strip" in block.value)
+    assert card.count("g-cell--hero") == 3
+    assert all(name in card for name in ("Intensity-difference noise", "Seed gain", "Conjugate gain"))
+    assert any("Lab TPD −8 MHz" in row.value and "OPD 0.9 GHz" in row.value for row in app.caption)
     assert not app.get("download_button")
 
     app.session_state["edits"] = dict(opd=1.7, tpd=-7.25)

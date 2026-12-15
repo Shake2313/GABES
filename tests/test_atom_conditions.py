@@ -89,9 +89,7 @@ def test_atom_group_contains_supported_controls_once(scheme_name, updates):
         matches = [widget for widget in all_widgets
                    if widget.key == key or widget.key.startswith(key+'-refresh-')]
         assert len(matches) == 1, name
-        inline_temperature = (scheme_name == 'fwm' and updates.get('mode') != 'Biphoton'
-                              and name == 'temp_c')
-        assert (matches[0].key in popup_keys) == (not inline_temperature), name
+        assert matches[0].key in popup_keys, name
     # Canonical grouping replaces the old separate Atom and Isotope triggers.
     assert not any(p.proto.popover.label.startswith('Isotope') for p in app.get('popover'))
     labels = Counter(widget.label for widget in all_widgets)
@@ -142,7 +140,7 @@ def test_atom_helper_excludes_grouped_fields_from_legacy_fwm_rail(updates):
     temperature_key = 'conditions-fwm-' + ('biphoton_temp_c' if updates else 'temp_c')
     temperatures = [widget for widget in app.main.text_input if widget.label == 'Temperature (\u00b0C)']
     assert [widget.key for widget in temperatures] == [temperature_key]
-    assert (temperature_key in {widget.key for widget in popup.text_input}) == bool(updates)
+    assert temperature_key in {widget.key for widget in popup.text_input}
     assert sum(widget.label == 'Cell length (mm)' for widget in popup.text_input) == 1
     grouped = set(app.session_state['_grouped'])
     assert not any(widget.key.startswith('fwm__') and widget.key[5:] in grouped

@@ -87,7 +87,9 @@ function mapBackground(ctx, palette, left, top, right, bottom, pointsOnly) {
 
 function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeyboardSelect}) {
   const fig=element('figure',undefined,'mc-figure sc-map-figure');
-  const title=element('figcaption',panel.title+' · condition map');
+  const grouped=dataset.display?.all_map_panels;
+  const quantity=panel.y_label+(panel.unit && panel.unit!=='1'?' ['+panel.unit+']':'')+(panel.scale==='log'?' · log':'');
+  const title=element('figcaption',grouped?quantity:panel.title+' · condition map');
   const surface=element('div',undefined,'sc-map-surface'),canvas=element('canvas');
   canvas.setAttribute('aria-hidden','true');
   const svg=svgNode('svg',{role:'application',tabindex:0,
@@ -195,11 +197,12 @@ function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeybo
   }
   mark(selection);
   const legend=element('div',undefined,'sc-map-key');
-  const low=element('span',format(diverging?-Math.max(...limits.map(Math.abs)):limits[0],5));
-  const high=element('span',format(diverging?Math.max(...limits.map(Math.abs)):limits[1],5));
+  const formatLimit=grouped?formatSig4:value=>format(value,5);
+  const low=element('span',formatLimit(diverging?-Math.max(...limits.map(Math.abs)):limits[0]));
+  const high=element('span',formatLimit(diverging?Math.max(...limits.map(Math.abs)):limits[1]));
   const ramp=element('i');
   ramp.style.background='linear-gradient(to right,'+stops.join(',')+')';
-  legend.append(element('span',panel.y_label+(panel.unit && panel.unit!=='1'?' ['+panel.unit+']':'')+(logarithmic?' · log':'')));
+  if(!grouped)legend.append(element('span',quantity));
   if(hasValues)legend.append(low,ramp,high);else legend.append(element('span','No finite samples for this quantity.'));
   if(hasGaps && !panel.sampled_only){
     const gaps=element('span','Unavailable','sc-map-missing');
@@ -241,6 +244,8 @@ function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeybo
     onKeyboardSelect(row.id,visible[index]);
   });
   svg._navigation={kind:'condition-map',rows,w,h,left,right,top,bottom,toFrequency:sx.inverse,toCondition:sy.inverse,mark};
-  svg.style.touchAction='none';
+  // A stack can fill the entire phone. A vertical swipe scrolls it while
+  // taps and horizontal drags still select a point.
+  svg.style.touchAction=grouped?'pan-y':'none';
   return svg;
 }

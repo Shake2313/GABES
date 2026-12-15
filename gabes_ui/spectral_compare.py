@@ -171,7 +171,7 @@ def _map_palette(theme_base=None):
     }
 
 
-def _render_plot(dataset, context, *, scheme=None, params=None):
+def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None):
     # Caught native solve failures may leave nonfinite diagnostics even though
     # the spectrum already contains null gaps. The browser requires strict JSON.
     dataset = ui_export.to_json_primitive(dataset)
@@ -179,6 +179,8 @@ def _render_plot(dataset, context, *, scheme=None, params=None):
     widget = st.session_state.get(key, {})
     incoming = widget.get("selection") if hasattr(widget, "get") else None
     fresh = isinstance(incoming, dict) and incoming.get("context") == context
+    # The transport id is not part of the exported selection.
+    event = incoming.get("mapEvent") if isinstance(incoming, dict) else None
     saved_key = key + "-accepted"
     identity = json.dumps([dataset["scheme"], dataset.get("mode"), dataset["axis"], dataset.get("varied", {}).get("key")], sort_keys=True)
     if not isinstance(incoming, dict) or incoming.get("context") != context:
@@ -196,12 +198,8 @@ def _render_plot(dataset, context, *, scheme=None, params=None):
         st.info("No finite sampled axis is available for these conditions.")
         return None
     st.session_state[saved_key] = dict(selection, axis_key=identity)
-    if fresh and scheme is not None:
-        changes = selected_parameter_change(scheme, dataset, selection, params)
-        if changes:
-            for name, value in changes.items():
-                st.session_state[skey(scheme.name, name)] = value
-            st.rerun(scope="app")
+    changes = (selected_parameter_change(scheme, dataset, selection, params)
+               if fresh and scheme is not None else {})
     summary = dataset.get("summary")
     if summary:
         for row in summary["series"]:
@@ -212,6 +210,7 @@ def _render_plot(dataset, context, *, scheme=None, params=None):
     revision = digest([[(r["id"], len(r["x"])) for r in dataset["series"]], dataset.get("sweep"), palette])
     try:
         _COMPONENT(key=key, data={"dataset": dataset, "context": context, "selection": selection,
+                                 "workspace": workspace, "mapAck": None if changes else event,
                                  "grid": navigation_grid(dataset), "revision": revision, "mapPalette": palette},
                    default={"selection": None}, on_selection_change=lambda: None, width="stretch")
     except ValueError as error:
@@ -220,6 +219,12 @@ def _render_plot(dataset, context, *, scheme=None, params=None):
     except TypeError as error:
         if "bad argument type for built-in operation" not in str(error):
             raise
+    if changes:
+        # Keep the graph mounted through a row change. The application rerun
+        # updates the conditions, exports and readouts, then acknowledges it.
+        for name, value in changes.items():
+            st.session_state[skey(scheme.name, name)] = value
+        st.rerun(scope="app")
     return selection
 
 
@@ -229,10 +234,14 @@ def render_inspection_map(obj, data, params, identity):
     import numpy as np
     from gabes.core import blas_single_thread
     from gabes_ui.format import display_number
+    from gabes_ui.readout import strip_html
 
     dataset = obj.render(data, params)
     context = digest([obj.key, identity, dataset["display"]])
-    selected = _render_plot(dataset, context)
+    with st.container(key="gabes_map_results"):
+        with st.container():
+            selected = _render_plot(dataset, context)
+        card = st.container(key="gabes_point_readout", gap="small")
     if selected is None:
         return
     x = selected["x"]
@@ -241,18 +250,22 @@ def render_inspection_map(obj, data, params, identity):
         with blas_single_thread():
             point = obj.inspect_point(params, x, y)
     except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
-        st.warning(f"Selected point unavailable. {error}")
+        card.warning(f"Selected point unavailable. {error}")
         return
 
-    def field(spec, value):
+    def reading(spec, value):
         unit = spec.get("unit", "")
         suffix = f" {unit}" if unit and unit != "1" and np.isfinite(value) else ""
-        return f'{spec["label"]} {display_number(value)}{suffix}'
+        return display_number(value) + suffix
 
-    location = [field(dataset["axis"], x), field(dataset["varied"], y)]
-    values = [field(dict(label=p["y_label"], unit=p["unit"]), point[p["key"]])
+    # Use only the direct solve here. Map colours interpolate a different grid.
+    location = [spec["label"] + " " + reading(spec, value)
+                for spec, value in ((dataset["axis"], x), (dataset["varied"], y))]
+    values = [dict(label=p["y_label"], value=reading(p, point[p["key"]]))
               for p in dataset["panels"]]
-    st.markdown("**Direct solve** · " + " · ".join(location + values))
+    card.markdown("**Direct solve**")
+    card.caption(" · ".join(location))
+    card.markdown(strip_html(values, [], []), unsafe_allow_html=True)
 
 
 def _workspace(dataset, scheme, params, readout_version, *, resolve_raw=None, raw=None, view=None):
@@ -354,7 +367,7 @@ def _render_spectral_section(dataset, *, scheme, raw, params, view, readout_vers
         if snapshot["error"]:
             st.error("Condition scan stopped: " + snapshot["error"])
     context = digest([scheme.cache_version, readout_version, params])
-    selection = _render_plot(dataset, context, scheme=scheme, params=params)
+    selection = _render_plot(dataset, context, scheme=scheme, params=params, workspace=entry["identity"])
     export_box = st.popover("Export", icon=":material/download:", type="tertiary")
     ui_export.render_export(
         export_box, scheme=scheme, raw=raw, params=params, view=view,

@@ -13,7 +13,6 @@ FWM two-photon detuning) update the readout instantly without re-solving.
 Run with:
     streamlit run streamlit_app.py
 """
-from contextlib import nullcontext
 from pathlib import Path
 import sys
 
@@ -27,7 +26,6 @@ from gabes.schemes.base import SchemeInputError
 
 from gabes_ui import plotcard
 from gabes_ui import theme as ui_theme
-from gabes_ui.update_status import render_update_status
 from gabes_ui.controls import (
     current_params, param_visible, render_derived_params, skey,
 )
@@ -37,7 +35,7 @@ from gabes_ui.guide import guide_button
 from gabes_ui.parameters import solve_items
 from gabes_ui.preview import cancel_preview, precision_request, render_preview
 from gabes_ui.paths import asset_text
-from gabes_ui.plotcard import (PLOT_LOCK, render_more, render_on_demand,
+from gabes_ui.plotcard import (PLOT_LOCK, more_choice, render_more, render_on_demand,
                                render_plot_section)
 from gabes_ui.readout import (
     metrics_table_markdown,
@@ -166,8 +164,6 @@ if st.query_params.get("app") == SABES_QUERY_VALUE:
 # ----------------------------------------------------------------------
 # Top bar — brand, scheme, about, regime, guide, SABES
 # ----------------------------------------------------------------------
-# The rail's brand band and the top bar share one 52 px line; the top-bar copy
-# of the brand shows only while the sidebar is collapsed (phone, or folded).
 menu_schemes = schemes.choices()
 titles = [s.title for s in menu_schemes]
 apply_scheme_link(st.session_state, st.query_params, menu_schemes)
@@ -224,15 +220,10 @@ measurement_open = is_sas and od_fit_panel.has_csv()
 if is_sas:
     od_fit_panel.sync_recorded_geometry()
 has_spectra = scheme.model_comparison_parameter is not None
-if has_spectra:
-    workspace = st.container(key="gabes_sas_workspace")
-    render_defaults(st.expander("Saved settings", icon=":material/bookmarks:"), scheme)
-    if is_sas:
-        od_fit_panel.migrate_retired_transit(workspace, scheme.defaults())
-else:
-    workspace = nullcontext()
-    st.sidebar.markdown(brand_html(ICON_SVG, "gabes-brand--rail"), unsafe_allow_html=True)
-    render_defaults(st.sidebar, scheme)
+workspace = st.container(key="gabes_workspace")
+render_defaults(st.expander("Saved settings", icon=":material/bookmarks:"), scheme)
+if is_sas:
+    od_fit_panel.migrate_retired_transit(workspace, scheme.defaults())
 
 # The regime/mode switch moves to the top bar: the first segmented control that
 # applies a recommended default set (FWM Mode, Λ/Rydberg/magneto Regime).
@@ -284,50 +275,27 @@ with about:
 
 
 def render_spectra():
-    comparing = has_spectra and (is_sas or st.query_params.get("compare") != "0")
+    from gabes_ui.conditions import render_conditions, render_power_inputs
+
     derived_slots = {}
-    if has_spectra:
-        from gabes_ui.conditions import render_conditions, render_power_inputs
-
-        if not is_sas:
-            with st.container(horizontal=True, vertical_alignment="center", gap="small",
-                              key="gabes_comparison_actions"):
-                model_label, details_label = "Model spectra", "Single-condition details"
-                view_key = skey(scheme.name, "_spectra_view")
-                st.session_state[view_key] = model_label if comparing else details_label
-
-                def change_view():
-                    picked = st.session_state[view_key]
-                    if picked == model_label:
-                        st.query_params.pop("compare", None)
-                    elif picked == details_label:
-                        st.query_params["compare"] = "0"
-
-                st.segmented_control("Spectrum view", [model_label, details_label], key=view_key,
-                                     on_change=change_view, label_visibility="collapsed")
-                render_update_status(scheme.name)
-        visible_specs = specs
-        if measurement_open:
-            from gabes.od_model import PUMP_GROUP
-            from gabes_ui.od_measurement import workspace_params
-            visible_specs = [sp for sp in specs if sp.group != PUMP_GROUP]
-        params = render_conditions(scheme, visible_specs, first_guide=GUIDE_URL if is_sas else None,
-                                   overrides={"pump_power_mw": 0.0} if measurement_open else None)
-        if not comparing:
-            params = render_power_inputs(scheme, visible_specs)
-        if measurement_open:
-            try:
-                upload = od_fit_panel.current_upload()
-                params = workspace_params(params, st.session_state, upload)
-            except ValueError as error:
-                from gabes_ui.od_field_job import cancel_field_job
-                cancel_field_job()
-                st.error(str(error))
-                od_fit_panel.render_fit_panel(st.container())
-                return
-    else:
-        from gabes_ui.conditions import render_conditions
-        params = render_conditions(scheme, specs, rail=st.sidebar, derived_slots=derived_slots)
+    visible_specs = specs
+    if measurement_open:
+        from gabes.od_model import PUMP_GROUP
+        from gabes_ui.od_measurement import workspace_params
+        visible_specs = [sp for sp in specs if sp.group != PUMP_GROUP]
+    params = render_conditions(scheme, visible_specs, derived_slots=derived_slots,
+                               first_guide=GUIDE_URL if is_sas else None,
+                               overrides={"pump_power_mw": 0.0} if measurement_open else None)
+    if measurement_open:
+        try:
+            upload = od_fit_panel.current_upload()
+            params = workspace_params(params, st.session_state, upload)
+        except ValueError as error:
+            from gabes_ui.od_field_job import cancel_field_job
+            cancel_field_job()
+            st.error(str(error))
+            od_fit_panel.render_fit_panel(st.container())
+            return
 
     recompute_items = solve_items(scheme, params)
     cache_version = scheme.cache_version
@@ -335,10 +303,10 @@ def render_spectra():
     cancel_inactive_sweeps(st.session_state, scheme.name)
     if render_preview(scheme, params, READOUT_CACHE_VERSION, enabled=preview_enabled,
                       available=not measurement_open,
-                      extra_controls=(lambda: render_power_inputs(scheme, visible_specs)) if comparing else None):
+                      extra_controls=(lambda: render_power_inputs(scheme, visible_specs)) if has_spectra else None):
         return
     retained = reusable_solution(st.session_state.get("spectral-workspace-"+scheme.name),
-                                 scheme, params, READOUT_CACHE_VERSION) if comparing else None
+                                 scheme, params, READOUT_CACHE_VERSION) if has_spectra else None
     from gabes.vapor_cell import CellTemperatureError
     input_errors = (CellTemperatureError, SchemeInputError)
     if is_sas:
@@ -381,16 +349,11 @@ def render_spectra():
             return
 
     param_items = tuple(sorted(params.items()))
-    if comparing:
-        view = retained[1] if retained is not None and retained[1] is not None else scheme.headless_observables(raw, params)
-    elif scheme.cache_observables:
-        view = _cached_observables(scheme.name, raw, param_items, (cache_version, READOUT_CACHE_VERSION))
-    else:
-        with PLOT_LOCK:
-            view = scheme.observables(raw, params)
-    render_derived_params(derived_slots, view.get("sidebar_readouts", {}))
+    if has_spectra:
+        view = (retained[1] if retained is not None and retained[1] is not None
+                else scheme.headless_observables(raw, params))
+        render_derived_params(derived_slots, view.get("sidebar_readouts", {}))
 
-    if comparing:
         from gabes_ui.model_compare_section import comparison_context, render_comparison
 
         from gabes_ui.spectral_sweep import reusable_dataset
@@ -417,11 +380,29 @@ def render_spectra():
                               fit_view=view if measurement_open else None)
         if is_sas:
             render_on_demand(scheme, params, cache_version, READOUT_CACHE_VERSION)
-        return
+            return
+
+        # Old ?compare=0 bookmarks open the detail panel below the spectra.
+        # Reuse the active solve and build figures only while the panel is open.
+        details = "Single-condition details (legacy)"
+        if not more_choice([details], skey(scheme.name, "_details"),
+                           container_key="gabes_details",
+                           default=details if st.query_params.get("compare") == "0" else None):
+            st.query_params.pop("compare", None)
+            return
+
+    if scheme.cache_observables:
+        view = _cached_observables(scheme.name, raw, param_items, (cache_version, READOUT_CACHE_VERSION))
+    else:
+        with PLOT_LOCK:
+            view = scheme.observables(raw, params)
+    if not has_spectra:
+        render_derived_params(derived_slots, view.get("sidebar_readouts", {}))
 
     spec_by_name = {sp.name: sp for sp in specs}
     metrics = present_metrics(view.get("metrics", []), scheme_name=scheme.name, raw=raw)
-    with st.container(key="gabes_results", gap=None):
+    side_card = any(item.get("quantity") == "intensity_difference_noise_db" for item in metrics)
+    with st.container(key="gabes_side_results" if side_card else "gabes_results", gap=None):
         if metrics:
             heroes, secondary, statuses, overflow = partition_readout(
                 metrics, hero_count=view.get("hero_count") or 2)
@@ -433,7 +414,9 @@ def render_spectra():
                     with st.popover(f"+{len(overflow)} more", type="tertiary"):
                         st.markdown(metrics_table_markdown(metrics))
 
-        render_plot_section(view, scheme, spec_by_name, raw, params, cache_version, READOUT_CACHE_VERSION)
+        with st.container(key="gabes_result_plot"):
+            render_plot_section(view, scheme, spec_by_name, raw, params, cache_version, READOUT_CACHE_VERSION,
+                                key_suffix="single-condition" if has_spectra else "")
     render_more(view, scheme, params, cache_version, READOUT_CACHE_VERSION)
 
 

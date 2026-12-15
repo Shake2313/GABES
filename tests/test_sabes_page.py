@@ -293,9 +293,10 @@ def test_the_router_constant_matches_what_the_page_expects():
     source = (ROOT / "streamlit_app.py").read_text(encoding="utf-8")
     assert 'SABES_QUERY_VALUE = "sabes"' in source
     assert 'st.query_params.get("app") == SABES_QUERY_VALUE' in source
-    # The router must sit before GABES draws its rail or top bar, or both pages draw.
+    # Only SABES retains a sidebar. GABES uses the shared saved-settings section.
     router = source.index("sabes_page.render")
-    assert router < source.index("st.sidebar.")
+    assert "st.sidebar" not in source
+    assert router < source.index('key="gabes_workspace"')
     assert router < source.index('key="gabes_topbar"')
 
 

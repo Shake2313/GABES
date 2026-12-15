@@ -43,8 +43,7 @@ def test_shared_layout_has_one_owner_and_preserves_values(name):
         before = params.copy()
         keys = solve_items(scheme, params)
         atom = atom_condition_descriptor(scheme, specs, params)
-        main, advanced, claimed = condition_layout(
-            scheme, specs, params, atom["names"], rail=name == "fwm")
+        main, advanced, _ = condition_layout(scheme, specs, params, atom["names"])
         displayed = [sp.name for sp in atom["fields"]]
         displayed += list(scheme.inline_condition_names(params))
         groups = scheme.condition_groups(params)
@@ -59,11 +58,8 @@ def test_shared_layout_has_one_owner_and_preserves_values(name):
         available = visible - scheme.inactive_controls(params)
         comparison = set(scheme.comparison_control_names(params)) & available
         displayed += list(comparison - atom["names"] - set(scheme.inline_condition_names(params)))
-        if name == "fwm":
-            displayed += list(available - claimed)
-        else:
-            displayed += [sp.name for sp in specs if sp.name in available
-                          and sp.applies_defaults and sp.control == "segmented"]
+        displayed += [sp.name for sp in specs if sp.name in available
+                      and sp.applies_defaults and sp.control == "segmented"]
         assert not [key for key, count in Counter(displayed).items() if count > 1]
         assert available - set(scheme.model_comparison_controls) <= set(displayed)
         assert params == before

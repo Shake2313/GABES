@@ -19,9 +19,9 @@ DOM contract the redesign must keep (or update here in the same commit):
     role=option elements whose text is the scheme title;
   * plot candidates inside stMain include the OD/SAS .mc-overview SVG as
     well as img / iframe / canvas, including component shadow roots;
-  * schemes with a rail use Streamlit's sidebar (stSidebar / stSidebarContent);
-    all six schemes have inline .st-key-gabes_conditions with Beam and
-    Advanced popovers. Check these separately from the optional sidebar.
+  * all six GABES schemes use inline .st-key-gabes_conditions. Check Beam
+    and Advanced, or Beam, Atom, Gain, Detection and Readout for seeded FWM.
+    Only SABES retains Streamlit's sidebar (stSidebar / stSidebarContent).
 """
 from __future__ import annotations
 
@@ -408,10 +408,14 @@ def _center_js(selector_expr):
     )
 
 
-async def condition_roundtrip(cdp):
-    """Open a beam and Advanced by pointer, including off-screen phone buttons."""
+async def condition_roundtrip(cdp, scheme_name):
+    """Open the primary popovers by pointer, including off-screen phone buttons."""
     result = {}
-    for label in ("Beam", "Advanced"):
+    # The seeded default has no active Advanced group. Check the editors that
+    # took its controls, plus the selector that replaced the readout sidebar.
+    labels = (("Beam", "Atom", "Gain", "Detection", "Readout")
+              if scheme_name == "fwm" else ("Beam", "Advanced"))
+    for label in labels:
         target = ("[...document.querySelectorAll('.st-key-gabes_conditions button')]"
                   f".find(b => b.textContent.includes('{label}'))")
         point = await cdp.js(_center_js(target))
@@ -560,7 +564,7 @@ async def run_audit(url, out_dir, browser, *, sabes=False):
             results[row["name"]]["sidebar_roundtrip_desktop"] = await sidebar_roundtrip(cdp, end_open=True)
             results[row["name"]]["desktop"] = await cdp.js(JS_MEASURE)
             await screenshot(cdp, out_dir / f"{row['name']}_desktop.png")
-            results[row["name"]]["conditions_desktop"] = await condition_roundtrip(cdp)
+            results[row["name"]]["conditions_desktop"] = await condition_roundtrip(cdp, row["name"])
             if row["n_advanced_controls"] and await cdp.js(JS_ADVANCED_TOGGLE):
                 # The toggle may be client-side (expander) or a rerun (button):
                 # wait for a settled page either way.
@@ -584,7 +588,7 @@ async def run_audit(url, out_dir, browser, *, sabes=False):
             log(f"mobile: {row['title']}")
             results[row["name"]]["mobile"] = await cdp.js(JS_MEASURE)
             await screenshot(cdp, out_dir / f"{row['name']}_mobile.png")
-            results[row["name"]]["conditions_mobile"] = await condition_roundtrip(cdp)
+            results[row["name"]]["conditions_mobile"] = await condition_roundtrip(cdp, row["name"])
     except Exception:
         # Keep the page as it was at the failure for diagnosis.
         try:
@@ -593,6 +597,12 @@ async def run_audit(url, out_dir, browser, *, sabes=False):
             pass
         raise
     finally:
+        # Edge may relaunch after spawning its bootstrap process. Close the
+        # browser we created through its own connection before reaping it.
+        try:
+            await cdp.send("Browser.close")
+        except (RuntimeError, OSError):
+            pass  # The browser can close the socket before replying.
         await cdp.close()
         proc.terminate()
         try:
@@ -616,8 +626,8 @@ def _condition_result(row, key):
 
 
 ROWS = [
-    ("Beam and Advanced (desktop)", lambda s: _condition_result(s, "conditions_desktop")),
-    ("Beam and Advanced (phone)", lambda s: _condition_result(s, "conditions_mobile")),
+    ("Condition popovers (desktop)", lambda s: _condition_result(s, "conditions_desktop")),
+    ("Condition popovers (phone)", lambda s: _condition_result(s, "conditions_mobile")),
     ("sidebar close/reopen (desktop)", lambda s: s.get("sidebar_roundtrip_desktop")),
     ("sidebar open/close (phone)", lambda s: s.get("sidebar_roundtrip_mobile")),
     ("plot top (desktop, px)", lambda s: (s.get("desktop") or {}).get("plot", {}) and s["desktop"]["plot"]["top"]),

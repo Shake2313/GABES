@@ -79,14 +79,67 @@ function readable(value, unit='', status='') {
   return text+(value!=null ? unitSuffix(unit) : '')+(status && value!=null && status!=='valid' && status!=='resolved' ? ' · '+status : '');
 }
 
+// All quantities from an inspection scan share one coordinate and one direct
+// solve. Mount the columns together so each canvas measures its final width.
+export function drawConditionMaps(host,{dataset,panel,onKeyboardSelect,...options}){
+  const panels=dataset.display?.all_map_panels?dataset.panels:[panel];
+  let slots=[host];
+  if(panels.length>1){
+    const grid=element('div',undefined,'sc-map-grid');
+    slots=panels.map(()=>element('div'));
+    grid.append(...slots);
+    host.append(grid);
+  }
+  return panels.map((item,index)=>spectrumMap(slots[index],{...options,dataset,panel:item,
+    onKeyboardSelect:(id,x)=>onKeyboardSelect(id,x,index)}));
+}
+
+// A map row also changes a physical control. Rendering each intermediate row
+// on the server can interrupt the preceding app rerun and unmount the map.
+// Draw every click immediately. Keep only the latest unsent selection.
+export function mapDelivery(prior, data) {
+  // The physical condition is part of context. Permit a queued selection
+  // across its own acknowledged change only, never across other inputs.
+  const same=prior && prior.workspace===data.workspace && prior.revision===data.revision;
+  const reply=same && prior.inflight && data.mapAck===prior.inflight.id;
+  if(same && (reply ? data.selection.series_id===prior.inflight.row : prior.context===data.context)){
+    if(reply)prior.inflight=null;
+    prior.context=data.context;
+    return prior;
+  }
+  return {workspace:data.workspace,revision:data.revision,context:data.context,
+    serial:Number.isSafeInteger(data.mapAck)?data.mapAck:0,inflight:null,queued:null};
+}
+
+export function nextMapSelection(state, value) {
+  if(value)state.queued=value;
+  if(state.inflight || !state.queued)return null;
+  const next={...state.queued,context:state.context,mapEvent:++state.serial};
+  state.queued=null;
+  state.inflight={id:next.mapEvent,row:next.series_id};
+  return next;
+}
+
 export default function mountSpectral({parentElement,data,key,setStateValue}) {
   const root=parentElement.querySelector('.sc');
   if(!root) return;
   const d=data.dataset, grid=data.grid, prior=spectralSessions.get(key);
-  if(prior?.root===root && prior.context===data.context && prior.revision===data.revision) return;
+  const delivery=mapDelivery(prior?.delivery,data);
+  const sendQueued=value=>{
+    const next=nextMapSelection(delivery,value);
+    if(next)setStateValue('selection',next);
+  };
+  if(prior?.root===root && prior.delivery===delivery){
+    // No redraw for an accepted row of this same grid. Retain pointer
+    // capture, keyboard focus, scroll position and any newer local gesture.
+    prior.context=data.context;
+    prior.selection.context=data.context;
+    sendQueued();return;
+  }
   prior?.cleanup();
   const inspectOnly=Boolean(d.display?.inspection_only);
-  const selection={...(prior?.context===data.context ? prior.selection : data.selection)};
+  const saved=prior?.context===data.context ? prior.selection : data.selection;
+  const selection={...(delivery.queued || saved),context:data.context};
   selection.window=[...selection.window];
   if(!d.series.some(row=>row.id===selection.series_id))selection.series_id=data.selection.series_id || d.series[0].id;
   if(!d.panels.some(panel=>panel.key===selection.panel_key))selection.panel_key=d.panels[0].key;
@@ -169,6 +222,10 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     // The scheme supplies exact point readouts separately. Keep approximate
     // samples on the map, outside reader tables and comparison downloads.
     for(const selector of ['.sc-heading','.sc-legend','.sc-display-switch','.mc-range','.mc-reader'])q(selector).hidden=true;
+    if(d.display.all_map_panels){
+      panelChoice.parentElement.hidden=true;
+      conditionChoice.parentElement.firstChild.textContent=d.varied.label+' ';
+    }
     q('.sc-explore-controls').append(q('.mc-cursor'));
     q('.mc-layout').style.display='block';
     selection.display_mode='map';
@@ -227,12 +284,15 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   }
   let frame=0, width=0;
   const listeners=[];
+  let lastSent=JSON.stringify({...selection,context:null});
   function publish() {
     selection.condition=d.series.find(row=>row.id===selection.series_id)?.parameter || null;
-    const value={...selection,window:[...selection.window],context:data.context};
-    const stamp=JSON.stringify(value);
-    if(stamp===entry.lastSent)return;
-    entry.lastSent=stamp;setStateValue('selection',value);
+    const value={...selection,window:[...selection.window]};
+    const stamp=JSON.stringify({...value,context:null});
+    if(stamp===lastSent)return;
+    lastSent=stamp;
+    if(data.workspace && (selection.display_mode==='map' || delivery.inflight))sendQueued(value);
+    else setStateValue('selection',value);
   }
   function choose(frequency) {
     const [a,b]=selection.window;
@@ -322,6 +382,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       shape(d.summary,panel,host,[a-pad,b+pad],false,true);
     }
   }
+  let maps=[], focusMap=null;
   function draw() {
     for(const stop of listeners.splice(0))stop();
     q('.sc-panel-notes')?.replaceChildren();
@@ -330,12 +391,16 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     const panel=activePanel();
     if(!overview.hidden)shape(d,{...panel,title:'Full range · '+panel.title},overview,domain,true);
     const host=q('.sc-map');host.replaceChildren();host.hidden=selection.display_mode!=='map';
-    if(!host.hidden)spectrumMap(host,{dataset:d,palette:data.mapPalette,panel,window:selection.window,selection,onKeyboardSelect:(id,x)=>{entry.restoreFocus=true;selectCondition(id,x);refresh();publish();}});
+    maps=host.hidden?[]:drawConditionMaps(host,{dataset:d,palette:data.mapPalette,panel,window:selection.window,selection,
+      onKeyboardSelect:(id,x,index)=>{focusMap=index;selectCondition(id,x);refresh();publish();}});
     if(!inspectOnly){drawCuts();drawSummary();}
-    if(entry.restoreFocus)host.querySelector('svg')?.focus({preventScroll:true});
+    if(focusMap!=null){
+      maps[focusMap]?.focus({preventScroll:true});
+      focusMap=null;
+    }
   }
   function refresh(preview=false) {
-    quantityOptions();
+    if(!d.display?.all_map_panels)quantityOptions();
     for(const button of q('.sc-profiles').querySelectorAll('button')){
       button.setAttribute('aria-pressed',String(button.dataset.profile===profile()?.key));
       const pObj=d.profiles?.find(p=>p.key===button.dataset.profile);
@@ -350,7 +415,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     overlays.textContent=enabled ? 'Overlays ('+enabled+')' : 'Overlays';
     options.hidden=overlays.hidden || overlays.getAttribute('aria-expanded')!=='true';
     q('.sc-optimum').hidden=!profile()?.inspect_optimum || !Number.isFinite(d.series.find(row=>row.id===selection.series_id)?.optimum?.x);
-    conditionLegend();
+    if(!inspectOnly)conditionLegend();
     panelChoice.value=selection.panel_key;conditionChoice.value=selection.series_id;
     axisChoice.value=selection.condition_axis || 'parameter';
     q('.sc-axis-label').hidden=selection.display_mode!=='map' || !d.condition_axes?.length;
@@ -359,7 +424,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     freq.value=cleanInputNumber(selection.x);freq.min=domain[0];freq.max=domain[1];
     from.value=cleanInputNumber(selection.window[0]);to.value=cleanInputNumber(selection.window[1]);
     if(inspectOnly){
-      if(preview)q('.sc-map svg')?._navigation.mark(selection);else draw();
+      if(preview){for(const map of maps)map._navigation.mark(selection);}else draw();
       return;
     }
     const body=q('.sc-samples tbody');body.replaceChildren();
@@ -486,14 +551,27 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
       root.dataset.gesture='preview';q('.mc-loc').textContent='Preview · '+formatCoord(selection.x,gridMinStep([grid]))+unitSuffix(d.axis.unit);
     },
     commit(drag,e){
-      if(drag.action==='condition')entry.restoreFocus=true;
+      if(drag.action==='condition')focusMap=maps.indexOf(drag.svg);
       if(drag.action==='pan'&&Math.abs(e.clientX-drag.startX)<2)choose(drag.x);
       root.dataset.gesture='ready';refresh();publish();
     },
     cancel(drag){if(drag.series_id)selection.series_id=drag.series_id;apply({window:drag.window,cursor:drag.cursor});root.dataset.gesture='ready';refresh();}
   });
   const observer=new ResizeObserver(records=>{const next=records[0].contentRect.width;if(Math.abs(next-width)<.5)return;width=next;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>refresh());});
-  const entry={root,context:data.context,revision:data.revision,selection,separate,restoreFocus:prior?.restoreFocus || false,lastSent:JSON.stringify({...selection,context:data.context}),cleanup:()=>{observer.disconnect();stop();cancelAnimationFrame(frame);}};
-  spectralSessions.set(key,entry);refresh();observer.observe(root);
-  return ()=>{entry.cleanup();if(spectralSessions.get(key)===entry)spectralSessions.set(key,{context:data.context,separate:entry.separate,restoreFocus:entry.restoreFocus,selection:{...selection,window:[...selection.window]},cleanup:()=>{}});};
+  const entry={root,context:data.context,selection,separate,delivery,
+    cleanup:()=>{observer.disconnect();stop();cancelAnimationFrame(frame);}};
+  spectralSessions.set(key,entry);
+  refresh();observer.observe(root);sendQueued();
+  return ()=>{
+    entry.cleanup();
+    if(spectralSessions.get(key)!==entry)return;
+    const saved={context:entry.context,delivery,separate:entry.separate,
+      selection:{...selection,window:[...selection.window]},cleanup:()=>{}};
+    spectralSessions.set(key,saved);
+    // A switch to another view can discard a pending server reply. Never
+    // wait for that reply or replay its queued input when returning.
+    if(delivery.inflight)queueMicrotask(()=>{
+      if(!root.isConnected && spectralSessions.get(key)===saved)spectralSessions.delete(key);
+    });
+  };
 }

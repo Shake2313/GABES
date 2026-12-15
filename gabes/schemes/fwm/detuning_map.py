@@ -14,8 +14,8 @@ _MAP_INPUTS = (
     "after_cell_eff_pct", "qe_pct", "jasperse_loss_pct", "loss_pct", "detection_eff_pct",
 )
 _QUANTITIES = (
-    ("NF_dB", "Squeezing", "dB"),
-    ("G_s", "Probe gain", "1"),
+    ("NF_dB", "Intensity-difference noise", "dB"),
+    ("G_s", "Seed gain", "1"),
     ("G_c", "Conjugate gain", "1"),
 )
 
@@ -70,7 +70,7 @@ def _dataset(data, params):
         schema=SPECTRAL_SCHEMA, scheme="fwm-zeeman24-map",
         axis=dict(label="Lab TPD", unit="MHz", reference="Lab TPD = −δ"),
         varied=varied, series=rows, panels=panels,
-        display=dict(inspection_only=True, default_mode="map",
+        display=dict(inspection_only=True, default_mode="map", all_map_panels=True,
                      x=-float(params["tpd"]), y=float(params["opd"])),
     )
 

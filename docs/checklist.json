@@ -719,6 +719,9 @@
     },
     {
       "id": "fwm-tpd-opd-map-view",
+      "user_d36_2026_12_15": "TPD-OPD 맵을 이제 디폴트로 보이기 위한 준비를 해 주세요. 물리량은 선택지로 보이는 게 아니라, 1x3으로 세 맵을 모두 보이도록 해주세요. IDS 스퀴징, 시드 컨저게이트 게인의 물리 계산량은 다른 스킴처럼 우측 카드에 표시되도록 해주세요.",
+      "map_layout_d36": "⟦AI⟧ 한 격자에서 강도차 잡음, 시드 이득, 컨저게이트 이득을 함께 표시한다. 1차원 동작점과 맵에서 직접 계산한 값은 별도 카드로 구분한다. 좁은 화면에서는 세로로 배치한다.",
+      "automatic_display_d36": {"status": "pending", "scope": "⟦AI⟧ 기본 표시 준비까지 적용. 현재 More 첫 항목에서 수동으로 실행한다. 1차원 모델과 별도인 비보정 Zeeman24 맵이며 실험 보정이나 위상 스캔에서는 지원하지 않는다."},
       "area": "FWM 화면·최적화 분석",
       "title": "FWM TPD(x)–OPD(y)–이득/잡음(색) 2차원 맵",
       "origin": "user_request_2026_12_12",
@@ -9127,6 +9130,10 @@
     },
     {
       "id": "ui-scheme-conditions-d28",
+      "user_d34_2026_12_15": "모든 스킴의 'Single-condition details' 뷰는 이제 구버전으로 두고, 아직 빼기는 애매하기 때문에 FWM 스킴 하단에 있는 'Full probe scan'처럼 하단 버튼으로 만드는 게 좋겠습니다. 뷰 선택 기능을 빼는 걸로 상단 공간 확보를 하도록 해주세요(OD 스킴처럼).",
+      "user_d35_2026_12_15": "FWM 스킴의 변수들이 이제 사이드바에서 다 빠졌기 때문에, 다른 스킴과 공통되게 사이드바 없도록 패치해도 좋을 것 같습니다. 셀 온도는 다시 Atom 안에 넣어주세요.",
+      "condition_placement_d35": "⟦AI⟧ 모든 GABES 스킴의 Saved settings는 하단으로 통일. FWM의 온도는 Atom, 비보정 이득 모델은 Gain, Jasperse 셀 손실은 Detection으로 이동. Readout과 Topology도 Conditions에서 설정한다. Lumped와 경험적 보정 기능의 퇴역은 별도 과제로 유지한다.",
+      "interaction_d34": "⟦AI⟧ 네 스킴에서 하단 More 버튼을 누르면 현재 계산으로 상세 화면을 연다. 행 선택 갱신 중에도 기존 컴포넌트를 유지하고 연속 입력은 마지막 좌표를 보존한다.",
       "area": "gabes_ui / scheme declarations",
       "status": "done",
       "priority": "P1",

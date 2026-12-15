@@ -7,7 +7,7 @@
 | `assets/` | Logo and mark SVGs. `assets/ui/` holds the shared stylesheets `gabes.css`, `widgets.css` and component JS/CSS. |
 | `format.py`, `units.py` | Number display (D7, D22 R4); unit-aware input parsing (D9). |
 | `scrub.py` | ScrubField precise input (D3, D9). |
-| `controls.py`, `conditions.py` | Rail assembly; main-screen Conditions popover (D17). |
+| `controls.py`, `conditions.py` | Shared Conditions and scheme controls (D17, D28, D35). |
 | `shell.py`, `plotcard.py`, `readout.py`, `export.py`, `guide.py` | Top bar, plot card with overlay and More, readout strip, export, Guide button. |
 | `liveplot.py`, `model_compare_plot.py`, `model_compare_section.py`, `spectral_compare.py`, `spectral_sweep.py`, `plot_focus.py` | Spectrum and map exploration components. |
 | `component_runtime.py`, `dropdowns.py`, `update_status.py`, `diagnostics.py` | Shared Streamlit v2 component runtime, dropdown policy, update status, diagnostics. |
