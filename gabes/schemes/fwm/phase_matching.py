@@ -1,7 +1,6 @@
 """Seeded and biphoton phase matching and temporal overlap."""
-from .. import fwm
 from .common import FieldSpec, NM, SEEDED_PHASE_ANGLE_DEG, SIDE_MINUS, SIDE_PLUS
-from ...constants import OMEGA_HF
+from ...constants import OMEGA_EXCITED_HF, OMEGA_HF
 from ... import constants
 import math
 import numpy as np
@@ -210,7 +209,7 @@ def _optical_k_from_offset(offset_rad_s):
     # Scan offsets are relative to F=2 -> F'=3, whereas OMEGA_D1 is the
     # fine-structure centroid. The hyperfine degeneracies are 5:7 on both
     # manifolds: Eg(F=2)=-7*HF/12 and Ee(F'=3)=+5*excited_HF/12.
-    origin = (7.0 * OMEGA_HF + 5.0 * fwm.OMEGA_EXCITED_HF) / 12.0
+    origin = (7.0 * OMEGA_HF + 5.0 * OMEGA_EXCITED_HF) / 12.0
     return (constants.OMEGA_D1 + origin
             + np.asarray(offset_rad_s, dtype=float)) / constants.C_LIGHT
 

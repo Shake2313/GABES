@@ -124,6 +124,7 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
   const root=parentElement.querySelector('.sc');
   if(!root) return;
   const d=data.dataset, grid=data.grid, prior=spectralSessions.get(key);
+  const inspectOnly=Boolean(d.display?.inspection_only);
   const delivery=mapDelivery(prior?.delivery,data);
   const sendQueued=value=>{
     const next=nextMapSelection(delivery,value);
@@ -134,10 +135,13 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     // capture, keyboard focus, scroll position and any newer local gesture.
     prior.context=data.context;
     prior.selection.context=data.context;
-    sendQueued();return;
+    sendQueued();
+    if(inspectOnly && !delivery.inflight && !delivery.queued){
+      window.dispatchEvent(new CustomEvent('gabes-map-point-pending',{detail:{pending:false}}));
+    }
+    return;
   }
   prior?.cleanup();
-  const inspectOnly=Boolean(d.display?.inspection_only);
   const saved=prior?.context===data.context ? prior.selection : data.selection;
   const selection={...(delivery.queued || saved),context:data.context};
   selection.window=[...selection.window];
@@ -282,7 +286,9 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     }
     q('.sc-readout-title').hidden=!row?.readouts?.length;
   }
-  let frame=0, width=0;
+  const currentDpr=()=>Math.min(2,globalThis.window?.devicePixelRatio || 1);
+  const measureWidth=()=>root.getBoundingClientRect?.().width ?? root.clientWidth ?? 0;
+  let frame=0, width=measureWidth(), dpr=currentDpr();
   const listeners=[];
   let lastSent=JSON.stringify({...selection,context:null});
   function publish() {
@@ -291,7 +297,22 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     const stamp=JSON.stringify({...value,context:null});
     if(stamp===lastSent)return;
     lastSent=stamp;
-    if(data.workspace && (selection.display_mode==='map' || delivery.inflight))sendQueued(value);
+    if(inspectOnly || (data.workspace && selection.display_mode==='map')){
+      const cond=d.series.find(row=>row.id===selection.series_id);
+      window.dispatchEvent(new CustomEvent('gabes-map-point-pending',{
+        detail:{
+          context:data.context,
+          x:selection.x,
+          y:cond?.parameter?.value,
+          axisLabel:d.axis.label,
+          axisUnit:d.axis.unit,
+          variedLabel:d.varied?.label || '',
+          variedUnit:d.varied?.unit || '',
+          pending:true,
+        },
+      }));
+    }
+    if((data.workspace || inspectOnly) && (selection.display_mode==='map' || delivery.inflight))sendQueued(value);
     else setStateValue('selection',value);
   }
   function choose(frequency) {
@@ -557,11 +578,18 @@ export default function mountSpectral({parentElement,data,key,setStateValue}) {
     },
     cancel(drag){if(drag.series_id)selection.series_id=drag.series_id;apply({window:drag.window,cursor:drag.cursor});root.dataset.gesture='ready';refresh();}
   });
-  const observer=new ResizeObserver(records=>{const next=records[0].contentRect.width;if(Math.abs(next-width)<.5)return;width=next;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>refresh());});
+  const observer=new ResizeObserver(records=>{
+    const record=records[0], next=record.borderBoxSize?.[0]?.inlineSize ?? record.contentRect.width, nextDpr=currentDpr();
+    if(Math.abs(next-width)<.5 && nextDpr===dpr)return;
+    width=next;dpr=nextDpr;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>refresh());
+  });
   const entry={root,context:data.context,selection,separate,delivery,
     cleanup:()=>{observer.disconnect();stop();cancelAnimationFrame(frame);}};
   spectralSessions.set(key,entry);
   refresh();observer.observe(root);sendQueued();
+  if(inspectOnly && !delivery.inflight && !delivery.queued){
+    window.dispatchEvent(new CustomEvent('gabes-map-point-pending',{detail:{pending:false}}));
+  }
   return ()=>{
     entry.cleanup();
     if(spectralSessions.get(key)!==entry)return;

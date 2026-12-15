@@ -100,7 +100,12 @@ export default function (component) {
   } else if (!state.reads.has(data.readToken)) {
     state.reads.add(data.readToken);
     try {
-      send("load-" + data.readToken, "load", read(), null);
+      const records = read();
+      // Empty browser storage adds no defaults to Python; skip the initial
+      // no-op load event so opening or switching schemes avoids a rerun.
+      if (Object.keys(records).length > 0) {
+        send("load-" + data.readToken, "load", records, null);
+      }
     } catch (error) {
       send("load-" + data.readToken, "load", Object.create(null), errorText(error));
     }

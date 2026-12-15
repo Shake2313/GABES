@@ -32,7 +32,7 @@ _COMPONENT = st.components.v2.component(
     .lp-stage svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:ew-resize;
       user-select:none;-webkit-user-select:none}
     .lp-responsive{position:relative;--lp-end:18px;font-size:12px}
-    .lp-responsive .lp-stage{height:clamp(250px,calc(var(--g-plot-height,450px) - 58px),530px);
+    .lp-responsive .lp-stage{height:clamp(215px,calc(var(--g-plot-height,450px) - 58px),530px);
       margin:0 var(--lp-end) 42px var(--lp-gutter)}
     .lp-responsive .lp-stage img{height:100%}
     .lp-responsive .lp-status:empty,.lp-controls:empty,.lp-key:empty{display:none}
@@ -306,8 +306,9 @@ def render_live_plot(fig, scheme_name, comparison=None, *, canonical_noise=False
     data["ack"] = (acknowledgement.get("n", 0)
                    if acknowledgement.get("context") == context else 0)
     data["scheme"] = scheme_name
+    payload = json.dumps(data, allow_nan=False).encode("utf-8")
     try:
-        _COMPONENT(key=component_key, data=data, default={"gesture": None}, width="stretch",
+        _COMPONENT(key=component_key, data=payload, default={"gesture": None}, width="stretch",
                    on_gesture_change=lambda: _commit(component_key, scheme_name, context))
     except TypeError:
         # AppTest stubs the v2 component registry; keep its native-widget path.

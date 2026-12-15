@@ -1,5 +1,4 @@
 """Readout-only selection of practical FWM gain calibrations."""
-from . import fwm_experiment_gain
 
 
 MODEL_LAB = "2026-10-13 lab"
@@ -20,6 +19,7 @@ def normalize_model(model=MODEL_LAB_CURRENT):
 
 def _module(model):
     if model == MODEL_LAB_CURRENT:
+        from . import fwm_experiment_gain
         return fwm_experiment_gain
     if model == MODEL_LITERATURE:
         from . import fwm_literature_gain

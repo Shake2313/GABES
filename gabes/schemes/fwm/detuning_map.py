@@ -21,7 +21,7 @@ _QUANTITIES = (
 
 
 def unavailable_reason(params):
-    from ...fwm_zeeman_scan import supports_map
+    from .common import supports_map
 
     if not supports_map(params):
         return ("Available for Squeezing · Intensity difference with uncalibrated gains. "

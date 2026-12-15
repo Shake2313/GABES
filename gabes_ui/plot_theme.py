@@ -1,6 +1,7 @@
 """Adapt Matplotlib figures for the active screen without styling exports."""
 from contextlib import contextmanager
 from copy import deepcopy
+import sys
 
 from gabes.plot_style import LINE_CYCLE, PALETTE, apply_gabes_plot_style
 from . import theme
@@ -94,8 +95,6 @@ def screen_figure(figure, moving=()):
     Clone movable artists with the figure so each points into the same copy.
     Never change process-wide style or leave a themed figure in a session cache.
     """
-    from matplotlib import pyplot as plt
-
     display, overlay = deepcopy((figure, moving))
     try:
         t = theme.tokens()
@@ -114,4 +113,8 @@ def screen_figure(figure, moving=()):
             _maps(axis, t)
         yield display, overlay
     finally:
-        plt.close(display)
+        pyplot = sys.modules.get("matplotlib.pyplot")
+        if pyplot is not None:
+            pyplot.close(display)
+        else:
+            display.clear()

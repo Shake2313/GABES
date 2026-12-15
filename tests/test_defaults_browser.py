@@ -83,7 +83,7 @@ def test_apptest_component_registry_falls_back():
         'import streamlit as st\n'
         'render_browser_store(st,"fwm")\n'
         'st.write("Local import remains available")\n'
-    ).run()
+    ).run(timeout=10)
     assert not app.exception
     assert app.markdown[0].value == "Local import remains available"
 
@@ -116,6 +116,20 @@ run(failed);
 if (!lostError.error || JSON.stringify(events.at(-1)) !== JSON.stringify(lostError)) throw Error('lost error acknowledgement');
 if (failures !== 1) throw Error('replayed error retried write');
 if (events.at(-1).records[0].name !== 'Lab A') throw Error('failed save changed stored list');
+const emptyEvents = [];
+const emptyRun = data => bridge({data, setStateValue:(key,value)=>emptyEvents.push(JSON.parse(value))});
+stored.delete('gabes.defaults.v1.empty1');
+emptyRun({scheme:'empty1',readToken:'r-null',command:null});
+if (emptyEvents.length !== 0) throw Error('null storage emitted load event');
+stored.set('gabes.defaults.v1.empty2', '{}');
+emptyRun({scheme:'empty2',readToken:'r-empty',command:null});
+if (emptyEvents.length !== 0) throw Error('empty object storage emitted load event');
+stored.set('gabes.defaults.v1.nonempty', JSON.stringify({Saved:{name:'Saved',scheme:'nonempty',params:{x:2}}}));
+emptyRun({scheme:'nonempty',readToken:'r-full',command:null});
+if (emptyEvents.length !== 1 || emptyEvents[0].action !== 'load' || emptyEvents[0].records.length !== 1) throw Error('populated storage did not emit load');
+stored.set('gabes.defaults.v1.bad', '{not-json');
+emptyRun({scheme:'bad',readToken:'r-err',command:null});
+if (emptyEvents.length !== 2 || !emptyEvents[1].error) throw Error('corrupt storage did not emit error');
 '''
     result = subprocess.run(
         [shutil.which("node"), "--input-type=module"], input=script,

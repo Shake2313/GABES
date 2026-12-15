@@ -9,15 +9,14 @@ from .common import (
     PUMP_OVERLAP_EXCLUSION_MHZ,
     RESPONSE_GRID, RESPONSE_POLE, SEEDED_POST_CELL_LOSS_PCT,
     SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
+    SQUEEZING_INTENSITY_DIFFERENCE, SQUEEZING_QUADRATURE_PHASE,
 )
-from .seeded import branch_center_GHz
 from ...fwm_experiment_noise import _external_efficiency_inputs
-from ... import constants, fwm_experiment_gain, fwm_measured_gain, fwm_zeeman_gain, observables
+from ... import constants, fwm_measured_gain, observables
 from ... import model_transition
 import functools
 import json
 import numpy as np
-from ...dressed_cell_absorption import selected_dressed_cell_absorption
 from ...passive_readout import NOISE_PASSIVE_L1  # legacy settings label
 
 
@@ -64,13 +63,19 @@ def _measured_gain_reference_readout(raw, *, enabled=False,
     result["context"] = context
     center = raw.get("raman_center_minus_GHz")
     if center is None:
+        from .seeded import branch_center_GHz
+
         center = branch_center_GHz(raw.get("D_GHz", np.nan), -1)
     delta = (np.asarray(raw["probe_axis_GHz"], dtype=float)-center)*1e3
     eom = _measured_gain_rf_roundoff(
         fwm_measured_gain.eom_mhz_from_internal_delta(delta))
-    curve = fwm_measured_gain.reference_curve(eom)
     active = bool(result["applied"])
-    within = np.asarray(curve["within_support"], dtype=bool)
+    if active:
+        curve = fwm_measured_gain.reference_curve(eom)
+        within = np.asarray(curve["within_support"], dtype=bool)
+    else:
+        lo_eom, hi_eom = fwm_measured_gain.EOM_SUPPORT_MHZ
+        within = np.isfinite(eom) & (eom >= lo_eom) & (eom <= hi_eom)
     result.update(eom_MHz=eom, internal_delta_mhz=delta, within_support=within)
     for key in ("measured_gain_probe", "measured_gain_conjugate"):
         result[key] = (np.asarray(curve[key], dtype=float) if active
@@ -82,8 +87,12 @@ def _measured_gain_reference_readout(raw, *, enabled=False,
     if selected_delta_mhz is not None:
         selected_eom = float(_measured_gain_rf_roundoff(
             fwm_measured_gain.eom_mhz_from_internal_delta(selected_delta_mhz)))
-        selected = fwm_measured_gain.reference_curve(selected_eom)
-        inside = bool(selected["within_support"])
+        if active:
+            selected = fwm_measured_gain.reference_curve(selected_eom)
+            inside = bool(selected["within_support"])
+        else:
+            lo_eom, hi_eom = fwm_measured_gain.EOM_SUPPORT_MHZ
+            inside = bool(np.isfinite(selected_eom) and lo_eom <= selected_eom <= hi_eom)
         available = bool(active and inside)
         point = {
             "eom_MHz": selected_eom,
@@ -150,6 +159,9 @@ def _seeded_sidebar_readouts(axis, readout, probe_GHz, absorption):
 
 def _seeded_absorption_readout(raw, probe_GHz):
     """Selected-point ordered absorption; no efficiency is inferred from gain."""
+    from ...dressed_cell_absorption import selected_dressed_cell_absorption
+    from .seeded import branch_center_GHz
+
     required = ("temperature_K", "input_pump_power_W", "input_seed_power_W",
                 "w_pump_m", "w_probe_m", "cell_length_m", "effective_line_strength")
     if any(key not in raw for key in required):
@@ -171,8 +183,6 @@ def _seeded_absorption_readout(raw, probe_GHz):
 
 
 NOISE_EXPERIMENTAL_JASPERSE = "Experimental Jasperse"
-SQUEEZING_INTENSITY_DIFFERENCE = "Intensity difference"
-SQUEEZING_QUADRATURE_PHASE = "Quadrature phase scan"
 _JASPERSE_POINT_FIELDS = (
     "G_s", "G_c", "input_G_s", "input_G_c", "effective_squeeze",
     "probe_transmission", "conjugate_transmission",
@@ -228,6 +238,8 @@ def _readout_extra_coordinates(raw, tpd, gain_axis, *, lab_calibration):
 
     extra = in_span([tpd] if tpd is not None else [])
     if lab_calibration:
+        from ... import fwm_experiment_gain
+
         warp = fwm_experiment_gain.source_detunings(gain_axis, model_id=fwm_experiment_gain.CURRENT_MODEL_ID)
         extra = np.concatenate((extra, *(in_span(delta) for delta in warp.values())))
     return np.setdiff1d(extra, native)
@@ -343,6 +355,8 @@ def _seeded_readout_rows(result, rows, source_size):
 
 
 def _zeeman_reference_gains(raw, delta_mhz):
+    from ... import fwm_zeeman_gain
+
     return zeeman_reference_gains(raw, fwm_zeeman_gain.build_response(raw, delta_mhz))
 
 

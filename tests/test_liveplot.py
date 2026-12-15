@@ -81,7 +81,8 @@ def test_live_render_restores_all_export_artists_and_uses_fixed_canvas(monkeypat
     before = [(line.get_visible(), np.array(line.get_ydata()))
               for axis in seeded_figure.axes for line in axis.lines]
     assert liveplot.render_live_plot(seeded_figure, "fwm", canonical_noise=True)
-    data = captured["data"]
+    raw = captured["data"]
+    data = json.loads(raw.decode("utf-8")) if isinstance(raw, (bytes, bytearray)) else raw
     assert data["linear_noise"] is True
     assert data["width"] == 1020 and data["height"] == 768
     assert data["axes"][0]["log"] is True
@@ -134,7 +135,8 @@ def test_theme_switch_keeps_live_coordinates_and_source_artists(monkeypatch, see
     for mode in ("light", "dark"):
         monkeypatch.setattr(theme, "current_base", lambda: mode)
         assert liveplot.render_live_plot(seeded_figure, "fwm")
-        data = captured["data"]
+        raw = captured["data"]
+        data = json.loads(raw.decode("utf-8")) if isinstance(raw, (bytes, bytearray)) else raw
         payloads.append(data)
         with Image.open(BytesIO(base64.b64decode(data["image"].split(",")[1]))) as image:
             # The left spine now reaches the corner. Sample the unpainted
@@ -211,7 +213,9 @@ def test_live_csv_uses_themed_trace_without_editing_the_export(monkeypatch):
                           descriptor=dict(axis_index=0, axis_x_unit="GHz"),
                           calibration_mode="absolute_dark_reference")
         assert liveplot.render_live_plot(fig, "sas", comparison)
-        assert captured["data"]["traces"][0]["color"] == theme.DARK["burgundy"].lower()
+        raw = captured["data"]
+        data = json.loads(raw.decode("utf-8")) if isinstance(raw, (bytes, bytearray)) else raw
+        assert data["traces"][0]["color"] == theme.DARK["burgundy"].lower()
         assert line.get_color() == PALETTE["rose"] and line.get_visible()
     finally:
         plt.close(fig)

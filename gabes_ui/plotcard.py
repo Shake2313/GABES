@@ -113,6 +113,8 @@ def _cached_experimental_csv(
 
 
 def _close_fig(fig):
+    if getattr(getattr(fig, "canvas", None), "manager", None) is None:
+        return
     from matplotlib import pyplot as plt
     with PLOT_LOCK:
         plt.close(fig)
@@ -1069,10 +1071,51 @@ def _extra_export_metadata(key, data, compute_params, figure):
     return metadata
 
 
+def _reserved_map_space_html(*, busy=False, stale_notice=False):
+    import html
+    busy_str = "true" if busy else "false"
+    msg = ("Calculating 37 × 61 maps…" if busy else
+           "Conditions changed · select Run to update." if stale_notice else
+           "Ready · select Run to compute maps and Direct solve.")
+    panels = "".join(
+        '<div class="g-map-skeleton-panel">'
+        '<div class="g-skel-line g-skel-line--title"></div>'
+        '<div class="g-skel-canvas"></div>'
+        '<div class="g-skel-key"></div>'
+        '</div>'
+        for _ in range(3)
+    )
+    cells = "".join(
+        '<div class="g-skel-cell">'
+        '<div class="g-skel-line g-skel-line--label"></div>'
+        '<div class="g-skel-bar"></div>'
+        '</div>'
+        for _ in range(3)
+    )
+    return (
+        f'<div class="g-map-reserve" data-g-busy="{busy_str}" aria-busy="{busy_str}">'
+        '<div class="g-map-reserve-main">'
+        '<div class="g-map-reserve-bar">'
+        '<span class="g-skel-pill" aria-hidden="true"></span>'
+        '<span class="g-skel-pill g-skel-pill--wide" aria-hidden="true"></span>'
+        f'<span class="g-map-reserve-msg" role="status" aria-live="polite">{html.escape(msg)}</span>'
+        '</div>'
+        f'<div class="g-map-skeleton-grid" aria-hidden="true">{panels}</div>'
+        '</div>'
+        '<aside class="g-point-reserve" aria-label="Direct solve placeholder">'
+        '<div class="g-skel-line g-skel-line--heading"></div>'
+        '<div class="g-skel-line g-skel-line--sub"></div>'
+        f'<div class="g-point-skeleton-cells" aria-hidden="true">{cells}</div>'
+        '</aside>'
+        '</div>'
+    )
+
+
 @st.fragment
 def render_on_demand(scheme, params, cache_version, readout_cache_version):
     """Render retained manual runs without rerunning the spectrum workspace."""
-    render_more({}, scheme, params, cache_version, readout_cache_version, remember_extra=True)
+    _render_more_body({}, scheme, params, cache_version, readout_cache_version,
+                      remember_extra=True, in_fragment=True)
 
 
 @st.fragment
@@ -1084,19 +1127,20 @@ def _render_inspection_extra_view(obj, scheme, params, cache_version, readout_ca
     )
 
 
-def _render_extra_view(obj, scheme, params, cache_version, readout_cache_version, *, remember):
+def _render_extra_view(obj, scheme, params, cache_version, readout_cache_version, *, remember, in_fragment=None):
+    if in_fragment is None:
+        in_fragment = remember
     inspection = getattr(obj, "inspect_point", None) is not None
-    if inspection and not remember:
+    if inspection and not in_fragment:
         _render_inspection_extra_view(obj, scheme, params, cache_version, readout_cache_version)
         return
     _render_extra_view_body(
         obj, scheme, params, cache_version, readout_cache_version,
-        remember=remember, in_fragment=remember,
+        remember=remember, in_fragment=in_fragment,
     )
 
 
 def _render_extra_view_body(obj, scheme, params, cache_version, readout_cache_version, *, remember, in_fragment=False):
-    st.caption(obj.description)
     inspection = getattr(obj, "inspect_point", None) is not None
     remember = remember or inspection
     solve_keys = getattr(obj, "compute_keys", None)
@@ -1110,12 +1154,39 @@ def _render_extra_view_body(obj, scheme, params, cache_version, readout_cache_ve
     saved = st.session_state.get(result_key) if remember else None
     unavailable = getattr(scheme, "extra_view_unavailable", None)
     reason = unavailable(obj.key, params) if unavailable is not None else None
+    if inspection:
+        with st.container(horizontal=True, vertical_alignment="center", gap="small", key="gabes_morepanel_head"):
+            st.caption(obj.description)
+            run_clicked = st.button("Run", key=button_key, icon=":material/play_arrow:", disabled=bool(reason))
+    else:
+        st.caption(obj.description)
+        run_clicked = st.button("Run", key=button_key, icon=":material/play_arrow:", disabled=bool(reason))
     if reason:
         st.caption(reason)
-    if saved is not None and (saved[0] != identity or reason):
+    stale_notice = bool(saved is not None and (saved[0] != identity or reason))
+    if stale_notice:
         st.caption("Conditions changed. Run again to see the reference for the current settings.")
         saved = None
-    if st.button("Run", key=button_key, icon=":material/play_arrow:", disabled=bool(reason)):
+    if inspection:
+        status_slot = st.empty()
+        body_slot = st.empty()
+        if run_clicked:
+            status_slot.caption("Calculating 37 × 61 Zeeman24 maps…")
+            body_slot.html(_reserved_map_space_html(busy=True))
+            try:
+                data = _cached_extra(scheme.name, obj.key, extra_items, cache_version,
+                                     retry_unresolved=remember)
+            except _UnresolvedExtraView as exc:
+                data = exc.data
+            saved = (identity, data)
+            if remember:
+                st.session_state[result_key] = saved
+            status_slot.empty()
+            body_slot.empty()
+        elif saved is None and not reason:
+            body_slot.html(_reserved_map_space_html(busy=False, stale_notice=stale_notice))
+            return
+    elif run_clicked:
         with st.spinner("Running…"):
             try:
                 data = _cached_extra(scheme.name, obj.key, extra_items, cache_version,
@@ -1187,18 +1258,29 @@ def more_choice(labels, key, *, container_key="gabes_more", default=None):
         return st.pills("More", labels, key=key, default=default, label_visibility="collapsed")
 
 
-def render_more(view, scheme, params, cache_version, readout_cache_version=None, *, remember_extra=False):
-    """Tables, diagnostic figures and heavy on-demand views behind pills."""
+def _more_items(view, scheme):
     items = [(table["title"], "table", table) for table in view.get("tables", [])]
     items += [(f"Diagnostic · {title}", "figure", extra_fig)
               for title, extra_fig in view.get("figures", [])]
     items += [(view_def.key, "extra", view_def) for view_def in scheme.extra_views()]
-    if not items:
-        return
     # Put the inspection map next to the main result, ahead of auxiliary scans.
     items.sort(key=lambda item: item[1] != "extra" or getattr(item[2], "inspect_point", None) is None)
+    return items
+
+
+def _render_more_body(view, scheme, params, cache_version, readout_cache_version=None, *,
+                      remember_extra=False, in_fragment=False):
+    items = _more_items(view, scheme)
+    if not items:
+        return
     labels = [label for label, _, _ in items]
     picked = more_choice(labels, skey(scheme.name, "_more"))
+    st.html(
+        '<div class="g-more-pending-slot" role="status" aria-live="polite" aria-busy="true" hidden>'
+        '<span class="g-skel-dot" aria-hidden="true"></span>'
+        '<span class="g-more-pending-text">Opening panel…</span>'
+        '</div>'
+    )
     for label, kind, obj in items:
         if kind == "figure" and label != picked:
             _close_fig(obj)
@@ -1216,4 +1298,20 @@ def render_more(view, scheme, params, cache_version, readout_cache_version=None,
             render_fig(obj)
         else:
             _render_extra_view(obj, scheme, params, cache_version, readout_cache_version,
-                               remember=remember_extra)
+                               remember=remember_extra, in_fragment=in_fragment)
+
+
+@st.fragment
+def _render_more_fragment(view, scheme, params, cache_version, readout_cache_version=None, *, remember_extra=False):
+    _render_more_body(
+        view, scheme, params, cache_version, readout_cache_version,
+        remember_extra=remember_extra, in_fragment=True,
+    )
+
+
+def render_more(view, scheme, params, cache_version, readout_cache_version=None, *, remember_extra=False):
+    """Tables, diagnostic figures and heavy on-demand views behind pills."""
+    if not _more_items(view, scheme):
+        return
+    _render_more_fragment(view, scheme, params, cache_version, readout_cache_version,
+                          remember_extra=remember_extra)

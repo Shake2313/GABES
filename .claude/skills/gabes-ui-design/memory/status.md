@@ -37,6 +37,8 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-15 · ⟦AI⟧ Browser responsiveness pass: isolated More panel in `_render_more_fragment`, added <100ms local ack and non-flashing `aria-busy` map/card placeholders without 1080p scroll, progressive 3-map -> `Direct solve` reveal, deduplicated `ResizeObserver` initial redraw, skipped empty `localStorage` load rerun, and bypassed `pandas` serialization in `liveplot`.
+
 - 2026-12-15 · ⟦AI⟧ D34–D36 remove the view switch and FWM sidebar, move the FWM inputs and link the three maps. The shared spectral component stays mounted through a condition change and coalesces rapid gestures.
 
 - 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference.
@@ -47,4 +49,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-14 · ⟦AI⟧ About offers opt-in graph preview, Run precision restores readings and exports. FWM has a separate on-demand Zeeman24 detuning map with direct point inspection. Spectral rows use exact numeric IDs and share cache and input rules. OD measurement shares measured depths, retaining pump-off and hyperfine selection. Magneto keeps the secondary rotation sample in status details and counts only the declared heroes.
 - 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.
 - 2026-12-09 · Rydberg distinguishes EIT peaks from bare resonance and flags finite-IF scan-edge results.
-- 2026-12-09 · ⟦AI⟧ Retired the fixed-transit choice from OD fitting and added a notice when saved controls migrate.

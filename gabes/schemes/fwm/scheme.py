@@ -1,12 +1,12 @@
 """Streamlit-facing FWM scheme, controls, plots and extra views."""
-from .. import fwm
 from .common import (
     BIPHOTON_MODELS, BIPHOTON_MODEL_LABELS, BIPHOTON_PREDICTIVE, CS_CHANNEL_795, CS_CHANNEL_917,
     CS_CHANNEL_LABELS, DEFAULT_BRANCH, FIDELITY_BALANCED, FIDELITY_FAST,
     FWM_FIDELITY, L_CELL,
     MODE_BIPHOTON, MODE_LABELS, MODE_SEEDED, PRED_V_FWHM_TOL,
     PROBE_WAVELENGTH_NM, QE_DETECTOR, SEEDED_FLOQUET_ORDER, SEEDED_PHASE_ANGLE_DEG,
-    SEEDED_POST_CELL_LOSS_PCT, SEEDED_REFERENCE_RESIDUAL, SIDE_CHOICES, SIDE_PLUS, TOPOLOGY_CS_BTW,
+    SEEDED_POST_CELL_LOSS_PCT, SEEDED_REFERENCE_RESIDUAL, SIDE_CHOICES, SIDE_PLUS,
+    SQUEEZING_INTENSITY_DIFFERENCE, SQUEEZING_QUADRATURE_PHASE, TOPOLOGY_CS_BTW,
     SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
     TOPOLOGY_DIAMOND, TOPOLOGY_LABELS, TOPOLOGY_RB87_TELECOM, TPD_LIMIT_MHZ, WINDOW_GHZ, W_PROBE,
     W_PUMP, normalize_fidelity, seeded_transit,
@@ -17,25 +17,18 @@ from ...fwm_gain_calibration import (
     MODELS as GAIN_CALIBRATION_MODELS, MODEL_CHI, MODEL_LAB_CURRENT, MODEL_LITERATURE, MODEL_STARK,
     MODEL_ZEEMAN, calibrate_spectrum as calibrate_experimental_gain, normalize_model,
 )
-from .readout import (
-    SQUEEZING_INTENSITY_DIFFERENCE,
-    SQUEEZING_QUADRATURE_PHASE, _detection_efficiency_from_params, _label_noise_axis,
-    post_cell_loss_pct,
-    _measured_gain_context, _plot_reference, _power_gain_metric, _seeded_noise_caption,
-    _seeded_gain_and_noise, _seeded_sidebar_readouts, _with_seeded_gain_reference,
-)
-from .biphoton import (
-    _biphoton_source_items, _cached_biphoton_source, _default_biphoton_geometry,
-    _solver_from_topology_key, _topology_cache_key, topology_from_params,
-)
-from .phase_matching import (
-    _side_label, phase_matching_weight, phase_mismatch_vector_grid, transverse_matched_angle_deg,
-)
-from ...biphoton_evidence import biphoton_output_evidence
-from .seeded import branch_center_GHz
-from ... import detection, fwm_gain_closure, fwm_measured_gain, observables
-from ...fwm_quadrature import experimental_quadrature_phase_scan
 import numpy as np
+
+
+def _figure_subplots(*args, **kwargs):
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+
+    figsize = kwargs.pop("figsize", None)
+    fig = Figure(figsize=figsize)
+    FigureCanvasAgg(fig)
+    axes = fig.subplots(*args, **kwargs)
+    return fig, axes
 
 
 def _uses_zeeman24_gain(params):
@@ -45,6 +38,8 @@ def _uses_zeeman24_gain(params):
 
 
 def _diamond_conditions(params):
+    from .biphoton import topology_from_params
+
     group = dict(title="Diamond wavelengths", advanced=True,
                  fields=("diamond_pump_nm", "diamond_coupling_nm", "diamond_signal_nm"))
     if params.get("topology") != TOPOLOGY_DIAMOND:
@@ -87,6 +82,8 @@ class FWMScheme(Scheme):
         if params.get("mode", MODE_SEEDED) != MODE_BIPHOTON:
             fixed = {"Atom": "Rb", "Isotope": "85", "Transition line": "D1"}
         else:
+            from .biphoton import topology_from_params
+
             # Identity is independent of the editable wavelengths, even mid-edit.
             topology = topology_from_params({key: params[key] for key in ("topology", "cs_channel")
                                              if key in params})
@@ -166,11 +163,15 @@ class FWMScheme(Scheme):
         for name in replay_flags:
             if name in migrated and not isinstance(migrated[name], bool):
                 raise ValueError(f"{name} must be true or false.")
+        from ... import fwm_gain_closure
+
         fwm_gain_closure.reject_retired_replay(
             *(migrated.pop(name, False) for name in replay_flags))
         return self.normalize_params(migrated)
 
     def param_schema(self):
+        from .phase_matching import transverse_matched_angle_deg
+
         seeded = {"mode": MODE_SEEDED}
         biphoton = {"mode": MODE_BIPHOTON}
         cs_btw = {"mode": MODE_BIPHOTON, "topology": TOPOLOGY_CS_BTW}
@@ -453,6 +454,8 @@ class FWMScheme(Scheme):
         ]
 
     def presets(self):
+        from ... import detection, fwm_measured_gain
+
         context = fwm_measured_gain.nominal_context()
         # A default is a complete input snapshot: switching back to the Sim
         # reference also clears experiment-specific calibration and provenance.
@@ -529,6 +532,9 @@ class FWMScheme(Scheme):
                      seeded_angle_deg=SEEDED_PHASE_ANGLE_DEG)
 
     def _biphoton_defaults(self, params):
+        from .biphoton import _default_biphoton_geometry
+        from .phase_matching import transverse_matched_angle_deg
+
         topology = params.get("topology", TOPOLOGY_RB87_TELECOM)
         base = dict(
             mode=MODE_BIPHOTON,
@@ -574,6 +580,9 @@ class FWMScheme(Scheme):
         out = dict(params)
         if out.get("mode", MODE_SEEDED) != MODE_BIPHOTON:
             return out
+
+        from .biphoton import topology_from_params
+        from .phase_matching import transverse_matched_angle_deg
 
         topology = topology_from_params(out)
         signal = topology.field_map["signal"]
@@ -669,6 +678,11 @@ class FWMScheme(Scheme):
         return tuple(key for key in keys if key not in inactive)
 
     def compute(self, params):
+        from .. import fwm
+        from ... import fwm_gain_closure
+        from .biphoton import _solver_from_topology_key, _topology_cache_key
+        from .readout import _with_seeded_gain_reference
+
         fwm_gain_closure.reject_retired_replay(
             params.get("gain_closure_enabled", False),
             params.get("legacy_gain_calibration_fixture", False))
@@ -686,6 +700,9 @@ class FWMScheme(Scheme):
         return raw
 
     def _seeded_compute_inputs(self, params):
+        from .readout import _detection_efficiency_from_params, post_cell_loss_pct
+        from .seeded import branch_center_GHz
+
         center = branch_center_GHz(params["opd"], -1)
         fidelity = normalize_fidelity(params.get("resolution", FIDELITY_FAST))
         res = FWM_FIDELITY[fidelity]
@@ -759,6 +776,14 @@ class FWMScheme(Scheme):
         return view
 
     def _seeded_observables(self, raw, params, include_figures=True):
+        from .. import fwm
+        from ... import fwm_measured_gain
+        from ...fwm_quadrature import experimental_quadrature_phase_scan
+        from .readout import (
+            _detection_efficiency_from_params, _label_noise_axis, _plot_reference,
+            _power_gain_metric, _seeded_noise_caption, _seeded_sidebar_readouts,
+        )
+
         tpd = params["tpd"]
         squeezing_view = params.get("squeezing_view", SQUEEZING_INTENSITY_DIFFERENCE)
         phase_view = squeezing_view == SQUEEZING_QUADRATURE_PHASE
@@ -822,10 +847,9 @@ class FWMScheme(Scheme):
                       if phase_view else None)
         fig = None
         if include_figures and phase_view:
-            import matplotlib.pyplot as plt
             from ...plot_style import PALETTE
 
-            fig, ax = plt.subplots(figsize=(8.5, 5.2))
+            fig, ax = _figure_subplots(figsize=(8.5, 5.2))
             ax.plot(phase_scan["phase_degrees"], phase_scan["noise_a_db"],
                     color=PALETTE["cyan"], lw=1.8, label="Quadrature A")
             ax.plot(phase_scan["phase_degrees"], phase_scan["noise_b_db"],
@@ -842,9 +866,7 @@ class FWMScheme(Scheme):
                         ha="center", va="center", transform=ax.transAxes, wrap=True)
             fig.tight_layout()
         elif include_figures:
-            import matplotlib.pyplot as plt
-
-            fig, (axG, axS) = plt.subplots(2, 1, figsize=(8.5, 6.4), sharex=True)
+            fig, (axG, axS) = _figure_subplots(2, 1, figsize=(8.5, 6.4), sharex=True)
             for ax in (axG, axS):
                 ax.grid(alpha=0.3)
             plot_gain_axis, plot_gs, plot_gc = gain_axis, displayed_gs, displayed_gc
@@ -1344,6 +1366,11 @@ class FWMScheme(Scheme):
         }
 
     def _biphoton_observables(self, raw, params, include_figures=True):
+        from .. import fwm
+        from ... import observables
+        from ...biphoton_evidence import biphoton_output_evidence
+        from .phase_matching import _side_label, phase_matching_weight, phase_mismatch_vector_grid
+
         topo = raw["topology"]
         predictive = raw.get("predictive", False)
         velocity_converged = raw.get("velocity_converged", True)
@@ -1391,9 +1418,7 @@ class FWMScheme(Scheme):
         fig = None
         extra_figures = []
         if include_figures:
-            import matplotlib.pyplot as plt
-
-            fig, (axG2, axPM) = plt.subplots(2, 1, figsize=(8.5, 6.4))
+            fig, (axG2, axPM) = _figure_subplots(2, 1, figsize=(8.5, 6.4))
             axG2.plot(stats["tau_axis_ns"], stats["g2_SI_tau"],
                       color="#1f77b4", lw=1.8)
             axG2.axhline(2.0, color="black", lw=0.7, ls=":")
@@ -1430,7 +1455,7 @@ class FWMScheme(Scheme):
             amp = np.abs(raw["source_v"])
             amp = amp / np.nanmax(amp) if np.nanmax(amp) > 0 else amp
             phase = np.unwrap(np.angle(raw["source_v"]))
-            figV, (axA, axP) = plt.subplots(2, 1, figsize=(8.5, 6.0), sharex=True)
+            figV, (axA, axP) = _figure_subplots(2, 1, figsize=(8.5, 6.0), sharex=True)
             axA.plot(raw["v_grid"], amp, color="#ff7f0e", lw=1.5)
             axA.set_ylabel("Velocity source amplitude")
             axA.grid(alpha=0.3)
@@ -1447,7 +1472,7 @@ class FWMScheme(Scheme):
                     signal_angle_deg=params["signal_angle_deg"],
                     idler_angle_deg=params["idler_angle_deg"],
                     reference_delta_k=topo.reference_delta_k)
-                figPM2, ax2 = plt.subplots(1, 1, figsize=(7.2, 5.2))
+                figPM2, ax2 = _figure_subplots(1, 1, figsize=(7.2, 5.2))
                 im = ax2.imshow(
                     pm2d.T, origin="lower", aspect="auto",
                     extent=[
@@ -1657,6 +1682,9 @@ class FWMScheme(Scheme):
         }
 
     def _reference_validation_table(self, raw, params, stats):
+        from ... import observables
+        from .biphoton import _biphoton_source_items, _cached_biphoton_source
+
         topo = raw["topology"]
         predictive = raw.get("predictive", False)
         velocity_converged = raw.get("velocity_converged", True)
@@ -1805,6 +1833,9 @@ class FWMScheme(Scheme):
 
     def _finite_seed_angular_view(self):
         def compute(params):
+            from .. import fwm
+            from .seeded import branch_center_GHz
+
             physical = self._seeded_compute_inputs(params)
             physical.update(coarse_points=81, fine_points=0)
             center = branch_center_GHz(physical["D_GHz"], -1)
@@ -1829,8 +1860,7 @@ class FWMScheme(Scheme):
             }
 
         def render(data):
-            import matplotlib.pyplot as plt
-            fig, ax = plt.subplots(figsize=(8.5, 4.5))
+            fig, ax = _figure_subplots(figsize=(8.5, 4.5))
             for arm, label, color in (("G_s", "Probe", "#1f77b4"),
                                       ("G_c", "Conjugate", "#d64771")):
                 ax.plot(data["delta_mhz"], data["angular"][arm], color=color,
@@ -1867,6 +1897,9 @@ class FWMScheme(Scheme):
         from .detuning_map import detuning_map_view
 
         def _compute_full(params):
+            from .. import fwm
+            from .readout import _detection_efficiency_from_params, _with_seeded_gain_reference, post_cell_loss_pct
+
             fidelity = normalize_fidelity(params.get("resolution", FIDELITY_FAST))
             fidelity_settings = FWM_FIDELITY[fidelity]
             T = params["temp_c"] + 273.15
@@ -1922,14 +1955,17 @@ class FWMScheme(Scheme):
             return full
 
         def _render_full(full, params=None):
-            import matplotlib.pyplot as plt
+            from .readout import (
+                _label_noise_axis, _plot_reference, _seeded_gain_and_noise, _seeded_noise_caption,
+            )
+
             params = params or {}
             gain_model = normalize_model(params.get("gain_calibration_model", MODEL_LAB_CURRENT))
             literature_gain = gain_model in (MODEL_LITERATURE, MODEL_CHI, MODEL_STARK, MODEL_ZEEMAN)
             chi_gain = gain_model in (MODEL_CHI, MODEL_STARK, MODEL_ZEEMAN)
             stark_gain = gain_model == MODEL_STARK
             zeeman_gain = gain_model == MODEL_ZEEMAN
-            figF, (aG, aS) = plt.subplots(2, 1, figsize=(8.5, 6.4), sharex=True)
+            figF, (aG, aS) = _figure_subplots(2, 1, figsize=(8.5, 6.4), sharex=True)
             for ax in (aG, aS):
                 ax.grid(alpha=0.3)
             styles = {
@@ -2027,6 +2063,9 @@ class FWMScheme(Scheme):
         This comparison remains available for internal provenance checks only.
         """
         def _compute_measured_comparison(params):
+            from ... import fwm_measured_gain
+            from .readout import _measured_gain_context
+
             observations = fwm_measured_gain.observations()
             profile = fwm_measured_gain.profile()
             lower, upper = profile["eom_support_MHz"]
@@ -2053,8 +2092,7 @@ class FWMScheme(Scheme):
                     "profile": profile, "current_context": gate}
 
         def _render_measured_comparison(data, params=None):
-            import matplotlib.pyplot as plt
-            figure, axis = plt.subplots(figsize=(8.5, 4.8))
+            figure, axis = _figure_subplots(figsize=(8.5, 4.8))
             measurements, curve = data["observations"], data["curve"]
             for arm, color, marker in (("probe", "#1f77b4", "o"),
                                        ("conjugate", "#ff7f0e", "s")):

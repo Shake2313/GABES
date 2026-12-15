@@ -244,6 +244,25 @@ def _cached_inspect_point(scheme_name, view_key, extra_items, cache_version, x, 
     return point
 
 
+def _point_skeleton_html(labels, loc_text="", *, overlay=False):
+    import html
+    cells = "".join(
+        '<div class="g-skel-cell">'
+        f'<div class="g-point-skeleton-label">{html.escape(label)}</div>'
+        '<div class="g-skel-bar"></div>'
+        '</div>'
+        for label in labels
+    )
+    aria = ' role="status" aria-live="polite" aria-busy="true"' if not overlay else ' role="status" aria-live="polite"'
+    return (
+        f'<div class="g-point-skeleton"{aria}>'
+        '<div class="g-point-skeleton-title">Direct solve</div>'
+        f'<div class="g-point-skeleton-loc" data-g-pending-loc>{html.escape(loc_text)}</div>'
+        f'<div class="g-point-skeleton-cells" aria-hidden="true">{cells}</div>'
+        '</div>'
+    )
+
+
 def _render_inspection_map_body(obj, data, params, identity, *,
                                 scheme_name=None, extra_items=None, cache_version=None):
     """Keep the heavy grid on screen while solving one selected coordinate."""
@@ -262,6 +281,17 @@ def _render_inspection_map_body(obj, data, params, identity, *,
         return
     x = selected["x"]
     y = selected["condition"]["value"]
+
+    def reading(spec, value):
+        unit = spec.get("unit", "")
+        suffix = f" {unit}" if unit and unit != "1" and np.isfinite(value) else ""
+        return display_number(value) + suffix
+
+    location = [spec["label"] + " " + reading(spec, value)
+                for spec, value in ((dataset["axis"], x), (dataset["varied"], y))]
+    panel_labels = [p["y_label"] for p in dataset["panels"]]
+    card_slot = card.empty()
+    card_slot.html(_point_skeleton_html(panel_labels, " · ".join(location)))
     try:
         if scheme_name is not None and extra_items is not None and cache_version is not None:
             x_key = 0.0 if x == 0.0 else float(x)
@@ -273,22 +303,17 @@ def _render_inspection_map_body(obj, data, params, identity, *,
             if not isinstance(point, dict):
                 raise TypeError("Inspection point must return a dict")
     except (ValueError, TypeError, FloatingPointError, np.linalg.LinAlgError) as error:
-        card.warning(f"Selected point unavailable. {error}")
+        card_slot.warning(f"Selected point unavailable. {error}")
         return
 
-    def reading(spec, value):
-        unit = spec.get("unit", "")
-        suffix = f" {unit}" if unit and unit != "1" and np.isfinite(value) else ""
-        return display_number(value) + suffix
-
     # Use only the direct solve here. Map colours interpolate a different grid.
-    location = [spec["label"] + " " + reading(spec, value)
-                for spec, value in ((dataset["axis"], x), (dataset["varied"], y))]
     values = [dict(label=p["y_label"], value=reading(p, point[p["key"]]))
               for p in dataset["panels"]]
-    card.markdown("**Direct solve**")
-    card.caption(" · ".join(location))
-    card.markdown(strip_html(values, [], []), unsafe_allow_html=True)
+    with card_slot.container():
+        st.markdown("**Direct solve**")
+        st.caption(" · ".join(location))
+        st.markdown(strip_html(values, [], []), unsafe_allow_html=True)
+        st.html(_point_skeleton_html(panel_labels, overlay=True))
 
 
 @st.fragment

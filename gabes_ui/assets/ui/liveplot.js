@@ -112,7 +112,10 @@ function mountScales(root, d, px, py) {
 }
 
 export default function(component) {
-  const {parentElement, data:d, setStateValue}=component;
+  const {parentElement, data:rawData, setStateValue}=component;
+  const d=(rawData instanceof Uint8Array || rawData instanceof ArrayBuffer)
+    ? JSON.parse(new TextDecoder().decode(rawData))
+    : rawData;
   const root=parentElement.querySelector('.lp');
   if(!root)return;
   const mountKey=component.key;

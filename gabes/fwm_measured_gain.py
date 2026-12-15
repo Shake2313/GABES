@@ -6,9 +6,9 @@ seed denominator is the pump-off detector output, not calibrated vapor input.
 """
 
 import copy
+from functools import lru_cache
 
 import numpy as np
-from scipy.interpolate import PchipInterpolator
 
 from . import constants
 
@@ -32,14 +32,21 @@ _OBSERVED_CONJUGATE_MV = (
     130., 150., 190., 242., 311., 397., 452., 551., 656., 772., 850., 890.,
     860., 760., 590., 400., 220., 100., 46., 18., 11.2, 8.2, 6.5)
 
-_PROBE_LOG_INTERPOLATOR = PchipInterpolator(
-    np.arange(3022., 3045.),
-    np.log(np.asarray(_OBSERVED_PROBE_MV[::-1])/REFERENCE_SEED_VOLTAGE_MV),
-    extrapolate=False)
-_CONJUGATE_LOG_INTERPOLATOR = PchipInterpolator(
-    np.arange(3022., 3045.),
-    np.log(np.asarray(_OBSERVED_CONJUGATE_MV[::-1])/REFERENCE_SEED_VOLTAGE_MV),
-    extrapolate=False)
+@lru_cache(maxsize=1)
+def _log_interpolators():
+    from scipy.interpolate import PchipInterpolator
+
+    eom_grid = np.arange(3022., 3045.)
+    return (
+        PchipInterpolator(
+            eom_grid,
+            np.log(np.asarray(_OBSERVED_PROBE_MV[::-1])/REFERENCE_SEED_VOLTAGE_MV),
+            extrapolate=False),
+        PchipInterpolator(
+            eom_grid,
+            np.log(np.asarray(_OBSERVED_CONJUGATE_MV[::-1])/REFERENCE_SEED_VOLTAGE_MV),
+            extrapolate=False),
+    )
 
 _NOMINAL_CONTEXT = {
     "D_GHz": 1.0,
@@ -165,8 +172,9 @@ def reference_curve(eom_mhz):
     finite = np.isfinite(frequency)
     supported = finite & (frequency >= EOM_SUPPORT_MHZ[0]) & (frequency <= EOM_SUPPORT_MHZ[1])
     bounded_frequency = np.where(supported, frequency, EOM_SUPPORT_MHZ[0])
-    probe = np.where(supported, np.exp(_PROBE_LOG_INTERPOLATOR(bounded_frequency)), np.nan)
-    conjugate = np.where(supported, np.exp(_CONJUGATE_LOG_INTERPOLATOR(bounded_frequency)), np.nan)
+    probe_interp, conjugate_interp = _log_interpolators()
+    probe = np.where(supported, np.exp(probe_interp(bounded_frequency)), np.nan)
+    conjugate = np.where(supported, np.exp(conjugate_interp(bounded_frequency)), np.nan)
     status = np.where(supported, "SAMPLED_EMPIRICAL_REFERENCE_INTERPOLATION",
                       "OUTSIDE_MEASURED_RF_SUPPORT")
     status = np.where(finite, status, "INVALID_RF_FREQUENCY")

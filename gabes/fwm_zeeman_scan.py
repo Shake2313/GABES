@@ -16,24 +16,13 @@ from . import fwm_zeeman_response as atom
 from .schemes import fwm
 from .schemes.fwm import readout
 from .schemes.fwm.common import (
-    MODE_SEEDED, MODE_SEEDED_LEGACY, SCAN_START_STRIDE, SEEDED_GAIN_ZEEMAN24,
+    MODE_SEEDED, MODE_SEEDED_LEGACY, SCAN_START_STRIDE, SEEDED_GAIN_ZEEMAN24, supports_map,
 )
 
 
 _DV = 2.0
 _CUTOFF = 6.0
 _CURVES = ("G_s", "G_c", "NF_dB")
-
-
-def supports_map(params):
-    """The separate map is always explicitly the Zeeman24 reference."""
-    return (params.get("mode", MODE_SEEDED) in (MODE_SEEDED, MODE_SEEDED_LEGACY)
-            and params.get("branch", -1) == -1
-            and params.get("squeezing_view", readout.SQUEEZING_INTENSITY_DIFFERENCE)
-            == readout.SQUEEZING_INTENSITY_DIFFERENCE
-            and not any(params.get(name, False) for name in (
-                "experimental_gain_calibration", "measured_gain_calibration",
-                "gain_closure_enabled", "legacy_gain_calibration_fixture", "legacy_coupling_fixture")))
 
 
 def supports_preview(params):
@@ -104,18 +93,28 @@ def _union(raw, opd, delta):
     sigma = constants.thermal_speed(temperature, constants.MASS_85RB)
     weights = np.where(abs(velocity) <= vmax + 1e-9, np.exp(-0.5 * (velocity / sigma)**2), 0.)
     weights /= weights.sum(axis=1, keepdims=True)
-    vel_chi = np.ascontiguousarray(response.velocity_chi_matrix[0].transpose(1, 0, 2, 3)).reshape(effective.size, -1)
-    averaged = (
-        weights @ np.ascontiguousarray(vel_chi.real)
-        + 1j * (weights @ np.ascontiguousarray(vel_chi.imag))
-    ).reshape(opd.size, delta.size, 2, 2)
+    # Contract only nonzero velocity slices and populated sectors[0] entries with
+    # np.einsum (no optimize=True) to match exact summation order at high gain.
+    vchi_t = np.ascontiguousarray(response.velocity_chi_matrix[0].transpose(1, 0, 2, 3)).reshape(effective.size, -1)
+    idx0 = np.asarray(prepared.model.sectors[0], dtype=np.intp)
+    pump_nz = np.ascontiguousarray(response.pump_state.reshape(effective.size, -1)[:, idx0])
+    averaged = np.empty((opd.size, vchi_t.shape[1]), dtype=np.complex128)
+    states_nz = np.empty((opd.size, idx0.size), dtype=np.complex128)
+    for row_idx in range(opd.size):
+        nz = np.flatnonzero(weights[row_idx] > 0.0)
+        if nz.size:
+            s = slice(int(nz[0]), int(nz[-1]) + 1)
+            w = weights[row_idx, s]
+            averaged[row_idx] = np.einsum("v,vk->k", w, vchi_t[s])
+            states_nz[row_idx] = np.einsum("v,vk->k", w, pump_nz[s])
+        else:
+            averaged[row_idx] = 0.0
+            states_nz[row_idx] = 0.0
     # Use the same conjugate-row convention as single-OPD calculations.
-    chi = replace(response, chi_matrix=averaged).positive_frequency_chi_matrix
-    pump_2d = response.pump_state.reshape(effective.size, -1)
-    states = (
-        weights @ np.ascontiguousarray(pump_2d.real)
-        + 1j * (weights @ np.ascontiguousarray(pump_2d.imag))
-    ).reshape(opd.size, 24, 24)
+    chi = replace(response, chi_matrix=averaged.reshape(opd.size, delta.size, 2, 2)).positive_frequency_chi_matrix
+    states_flat = np.zeros((opd.size, response.pump_state.shape[1] * response.pump_state.shape[2]), dtype=np.complex128)
+    states_flat[:, idx0] = states_nz
+    states = states_flat.reshape(opd.size, response.pump_state.shape[1], response.pump_state.shape[2])
     rows = [(x, state, response.diagnostics, response.provenance)
             for x, state in zip(chi, states)]
     return rows, dict(central_opd_ghz=center, shared_velocity_nodes=effective.size,

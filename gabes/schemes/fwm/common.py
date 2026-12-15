@@ -728,12 +728,24 @@ MODE_LABELS = {
     MODE_BIPHOTON: "Biphoton",
 }
 
+
+def supports_map(params):
+    """Whether params permit the separate Zeeman24 uncalibrated seeded intensity-difference map."""
+    return (params.get("mode", MODE_SEEDED) in (MODE_SEEDED, MODE_SEEDED_LEGACY)
+            and params.get("branch", -1) == -1
+            and params.get("squeezing_view", "Intensity difference") == "Intensity difference"
+            and not any(params.get(name, False) for name in (
+                "experimental_gain_calibration", "measured_gain_calibration",
+                "gain_closure_enabled", "legacy_gain_calibration_fixture", "legacy_coupling_fixture")))
+
 NOISE_CONSTANT = "constant"
 NOISE_GAIN_PROPORTIONAL = "gain_proportional"
 NOISE_MODE_LABELS = {
     NOISE_CONSTANT: "Constant Noise N",
     NOISE_GAIN_PROPORTIONAL: "Gain proportional Noise a",
 }
+SQUEEZING_INTENSITY_DIFFERENCE = "Intensity difference"
+SQUEEZING_QUADRATURE_PHASE = "Quadrature phase scan"
 
 # Historical stored model keys below are retained for compatibility. The reduced
 # coherent waveform uses Chen et al. PRR4,023132(2024), Kim et al. QST9,045006(2024)

@@ -10,7 +10,6 @@ from functools import lru_cache
 import math
 
 import numpy as np
-from scipy.optimize import brentq
 
 from . import constants, kernels
 from .jasperse import jasperse_distributed_noise, seed_noise_components
@@ -57,6 +56,8 @@ def _bounded_loss_approximation(gp, gc, *, probe_loss):
     Instead retain the distributed reservoir and solve its mixing strength;
     report the remaining gain mismatch as an approximation.
     """
+    from scipy.optimize import brentq
+
     target = gc if probe_loss else gp
     channel = 1 if probe_loss else 0
 
@@ -99,6 +100,8 @@ def _log_transfer(u, v, log_determinant):
 
 
 def _infer_point(probe_gain, conjugate_gain, common_transmission):
+    from scipy.optimize import brentq
+
     gp = max(float(probe_gain) / common_transmission, MIN_GAIN)
     gc = max(float(conjugate_gain) / common_transmission, 0.0)
     if gc == 0.0 and gp <= 1.0:
