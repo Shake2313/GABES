@@ -335,11 +335,13 @@ def test_map_row_change_keeps_plot_mounted_until_app_acknowledges(monkeypatch):
     monkeypatch.setattr(workspace, '_COMPONENT', lambda **kwargs: calls.append(kwargs['data']))
     monkeypatch.setattr(workspace.st, 'rerun', lambda scope: calls.append(scope))
     workspace._render_plot(data, 'power-2', scheme=scheme, params={'power': 2}, workspace='sweep')
-    assert calls[0]['mapAck'] is None and calls[1] == 'app'
+    first_payload = json.loads(calls[0].decode('utf-8')) if isinstance(calls[0], bytes) else calls[0]
+    assert first_payload['mapAck'] is None and calls[1] == 'app'
     assert session['demo__power'] == 4
     selected = workspace._render_plot(data, 'power-4', scheme=scheme, params={'power': 4}, workspace='sweep')
-    assert len(calls) == 3 and calls[-1]['mapAck'] == 17
-    assert calls[-1]['workspace'] == calls[0]['workspace'] == 'sweep'
-    assert calls[-1]['selection'] == selected
+    last_payload = json.loads(calls[-1].decode('utf-8')) if isinstance(calls[-1], bytes) else calls[-1]
+    assert len(calls) == 3 and last_payload['mapAck'] == 17
+    assert last_payload['workspace'] == first_payload['workspace'] == 'sweep'
+    assert last_payload['selection'] == selected
     assert selected['series_id'] == '4' and selected['x'] == 1 and selected['display_mode'] == 'map'
     assert 'mapEvent' not in selected

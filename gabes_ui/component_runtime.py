@@ -1,12 +1,31 @@
 """Recognize a missing v2 registry only in Streamlit's test runner."""
+import json
 import sys
 
+from .export import to_json_primitive
 from .paths import asset_text
+
+
+def encode_component_payload(payload):
+    """Normalize arbitrary Python/NumPy data to strict UTF-8 JSON bytes.
+
+    Passing UTF-8 bytes to ``st.components.v2.component`` hits Streamlit's
+    ``bidi_component_proto.bytes`` fast-path and avoids ``serialize_mixed_data``
+    (which otherwise probes dataframe types and imports pandas/pyarrow).
+    """
+    return json.dumps(
+        to_json_primitive(payload),
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
 
 
 def spectrum_component_js(asset_name):
     """Bundle common pointer handling with a Streamlit v2 inline ES module."""
     names = ["spectrum_gestures.js"]
+    if asset_name in {"liveplot.js", "spectral_compare.js"}:
+        names.append("component_payload.js")
     if asset_name in {"model_compare.js", "spectral_compare.js", "od_measurement_plot.js"}:
         names.append("spectrum_plot.js")
     if asset_name in {"model_compare.js", "od_measurement_plot.js"}:

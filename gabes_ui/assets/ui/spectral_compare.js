@@ -120,9 +120,10 @@ export function nextMapSelection(state, value) {
   return next;
 }
 
-export default function mountSpectral({parentElement,data,key,setStateValue}) {
+export default function mountSpectral({parentElement,data:rawData,key,setStateValue}) {
   const root=parentElement.querySelector('.sc');
   if(!root) return;
+  const data=decodeComponentData(rawData);
   const d=data.dataset, grid=data.grid, prior=spectralSessions.get(key);
   const inspectOnly=Boolean(d.display?.inspection_only);
   const delivery=mapDelivery(prior?.delivery,data);

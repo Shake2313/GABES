@@ -16,7 +16,7 @@ import streamlit as st
 import matplotlib as mpl
 from matplotlib.colors import to_hex
 
-from .component_runtime import missing_apptest_component, spectrum_component_js
+from .component_runtime import encode_component_payload, missing_apptest_component, spectrum_component_js
 from .plot_theme import screen_figure
 
 _COMPONENT = st.components.v2.component(
@@ -306,7 +306,7 @@ def render_live_plot(fig, scheme_name, comparison=None, *, canonical_noise=False
     data["ack"] = (acknowledgement.get("n", 0)
                    if acknowledgement.get("context") == context else 0)
     data["scheme"] = scheme_name
-    payload = json.dumps(data, allow_nan=False).encode("utf-8")
+    payload = encode_component_payload(data)
     try:
         _COMPONENT(key=component_key, data=payload, default={"gesture": None}, width="stretch",
                    on_gesture_change=lambda: _commit(component_key, scheme_name, context))

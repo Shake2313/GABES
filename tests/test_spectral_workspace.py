@@ -190,8 +190,11 @@ def test_remount_preserves_accepted_window_and_rejects_late_axis_gestures(compar
     session["spectral-test"]["selection"].update(x=-2., window=[-3., -1.])
     carried = workspace._render_plot(comparison, "power2")
     assert carried == dict(first, context="power2")
-    assert calls[-1]["data"]["selection"] == carried
-    assert calls[-1]["data"]["grid"] == workspace.navigation_grid(comparison)
+    raw = calls[-1]["data"]
+    assert isinstance(raw, bytes)
+    payload = json.loads(raw.decode("utf-8"))
+    assert payload["selection"] == carried
+    assert payload["grid"] == workspace.navigation_grid(comparison)
     comparison["axis"]["reference"] = "Different transition reference"
     reset = workspace._render_plot(comparison, "other-axis")
     assert reset == workspace.workspace_selection(comparison, None, "other-axis")
@@ -226,8 +229,11 @@ def test_component_serializes_nonfinite_failed_solve_diagnostics_as_null(compari
     calls = []
     monkeypatch.setattr(workspace, "_COMPONENT", lambda **kwargs: calls.append(kwargs))
     workspace._render_plot(comparison, "failed-solve")
-    json.dumps(calls[-1]["data"], allow_nan=False)
-    health = calls[-1]["data"]["dataset"]["series"][0]["scope"]["atomic_diagnostics"]["health"]
+    raw = calls[-1]["data"]
+    assert isinstance(raw, bytes)
+    payload = json.loads(raw.decode("utf-8"))
+    json.dumps(payload, allow_nan=False)
+    health = payload["dataset"]["series"][0]["scope"]["atomic_diagnostics"]["health"]
     assert health == dict.fromkeys(health)
     assert math.isnan(comparison["series"][0]["scope"]["atomic_diagnostics"]["health"]["virtual_excitation_bound"])
 

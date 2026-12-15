@@ -7,7 +7,7 @@ from threading import current_thread
 import streamlit as st
 
 from gabes.model_comparison import index_series
-from gabes_ui.component_runtime import missing_apptest_component, spectrum_component_js
+from gabes_ui.component_runtime import encode_component_payload, missing_apptest_component, spectrum_component_js
 from gabes_ui.conditions import render_comparison_controls, render_power_inputs
 from gabes_ui import export as ui_export, theme
 from gabes_ui.controls import skey
@@ -208,10 +208,18 @@ def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None):
     # Redraw canvas pixels on theme switches without invalidating the user's cursor or zoom.
     palette = _map_palette()
     revision = digest([[(r["id"], len(r["x"])) for r in dataset["series"]], dataset.get("sweep"), palette])
+    payload = encode_component_payload({
+        "dataset": dataset,
+        "context": context,
+        "selection": selection,
+        "workspace": workspace,
+        "mapAck": None if changes else event,
+        "grid": navigation_grid(dataset),
+        "revision": revision,
+        "mapPalette": palette,
+    })
     try:
-        _COMPONENT(key=key, data={"dataset": dataset, "context": context, "selection": selection,
-                                 "workspace": workspace, "mapAck": None if changes else event,
-                                 "grid": navigation_grid(dataset), "revision": revision, "mapPalette": palette},
+        _COMPONENT(key=key, data=payload,
                    default={"selection": None}, on_selection_change=lambda: None, width="stretch")
     except ValueError as error:
         if not missing_apptest_component(error, "gabes_spectral_compare"):
