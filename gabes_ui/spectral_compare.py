@@ -400,7 +400,6 @@ def _scan_controls(entry, scheme, params, resolve_raw):
                 entry["runner"].start(entry["identity"], requested, resolve,
                                       request=dict(low=low, high=high, uniform_samples=int(count),
                                                    anchor_value=params[key]))
-                st.rerun(scope="app")
         if entry.get("error"):
             st.error(entry["error"])
 
@@ -413,14 +412,6 @@ def _render_spectral_section(dataset, *, scheme, raw, params, view, readout_vers
         dataset = entry["dataset"]
         if polling and snapshot["status"] != "running":
             st.rerun(scope="app")
-    with st.container(key="gabes_spectrum_toolbar", horizontal=True,
-                      vertical_alignment="bottom", gap="small"):
-        specs = scheme.param_schema()
-        render_comparison_controls(scheme, specs)
-        current = render_power_inputs(scheme, specs)
-        if current != params:
-            st.rerun(scope="app")
-        _scan_controls(entry, scheme, params, resolve_raw)
     if snapshot:
         st.progress(snapshot["completed"]/max(1, snapshot["total"]),
                     text=f'{snapshot["completed"]}/{snapshot["total"]} conditions · {snapshot["status"]} · {snapshot["cached"]} cached')
@@ -445,6 +436,14 @@ def _render_spectral_section(dataset, *, scheme, raw, params, view, readout_vers
 def render_spectral_section(dataset, *, scheme, raw, params, view, readout_version, resolve_raw=None):
     entry = _workspace(dataset, scheme, params, readout_version,
                        resolve_raw=resolve_raw, raw=raw, view=view)
+    # Compare and power edits change the whole app. Keep their widgets mounted
+    # across plot reruns, and let Streamlit apply their callbacks in one pass.
+    with st.container(key="gabes_spectrum_toolbar", horizontal=True,
+                      vertical_alignment="bottom", gap="small"):
+        specs = scheme.param_schema()
+        render_comparison_controls(scheme, specs)
+        render_power_inputs(scheme, specs)
+        _scan_controls(entry, scheme, params, resolve_raw)
     snapshot = entry["runner"].snapshot()
     polling = snapshot is not None and snapshot["status"] == "running"
     fragment = st.fragment(run_every=.75 if polling else None)(_render_spectral_section)

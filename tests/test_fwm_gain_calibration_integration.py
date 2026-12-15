@@ -376,14 +376,14 @@ def test_generic_rail_model_selection_and_lab_preset_reset(literature_boundary):
     assert not app.exception
     assert app.selectbox(key="fwm__gain_calibration_model").value == calibration.MODEL_LAB_CURRENT
     assert app.session_state["view"]["experimental_gain_calibration"]["profile"]["model_id"] == lab.CURRENT_MODEL_ID
-    app.selectbox(key="fwm___named_default").select("builtin:0").run()
+    next(box for box in app.selectbox if box.label == "Defaults").select("builtin:0").run()
     assert not app.exception
     assert app.selectbox(key="fwm__gain_calibration_model").value == calibration.MODEL_LAB_CURRENT
     app.selectbox(key="fwm__gain_calibration_model").select(calibration.MODEL_LITERATURE).run()
     assert not app.exception
     assert app.session_state["view"]["experimental_gain_calibration"]["model_id"] == "test_literature"
-    app.selectbox(key="fwm___named_default").select("builtin:1").run()
-    app.selectbox(key="fwm___named_default").select("builtin:0").run()
+    next(box for box in app.selectbox if box.label == "Defaults").select("builtin:1").run()
+    next(box for box in app.selectbox if box.label == "Defaults").select("builtin:0").run()
     assert not app.exception
     assert app.selectbox(key="fwm__gain_calibration_model").value == calibration.MODEL_LAB_CURRENT
 

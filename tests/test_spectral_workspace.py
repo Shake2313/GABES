@@ -201,6 +201,29 @@ def test_remount_preserves_accepted_window_and_rejects_late_axis_gestures(compar
     assert reset["series_id"] == "wide" and reset["panel_key"] == "transmission"
 
 
+def test_plot_fragment_does_not_remount_comparison_controls(comparison, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    controls = []
+    entry = {"runner": SimpleNamespace(snapshot=lambda: None), "identity": "run"}
+    monkeypatch.setattr(workspace, "_workspace", lambda *a, **kw: entry)
+    monkeypatch.setattr(workspace.st, "container", lambda **kw: nullcontext())
+    monkeypatch.setattr(workspace.st, "fragment", lambda **kw: lambda fn: fn)
+    monkeypatch.setattr(workspace, "render_comparison_controls", lambda *a: controls.append("compare"))
+    monkeypatch.setattr(workspace, "render_power_inputs", lambda *a: controls.append("power") or {})
+    monkeypatch.setattr(workspace, "_scan_controls", lambda *a: controls.append("scan"))
+    monkeypatch.setattr(workspace, "_render_plot", lambda *a, **kw: None)
+    monkeypatch.setattr(workspace.st, "popover", lambda *a, **kw: None)
+    monkeypatch.setattr(workspace.ui_export, "render_export", lambda *a, **kw: None)
+    scheme = SimpleNamespace(param_schema=lambda: [], cache_version="v")
+    args = dict(scheme=scheme, raw={}, params={}, view={}, readout_version="r")
+
+    workspace.render_spectral_section(comparison, **args)
+    workspace._render_spectral_section(comparison, entry=entry, **args)
+    assert controls == ["compare", "power", "scan"]
+
+
 def test_component_module_loads_and_accepts_selection_in_apptest(comparison):
     from streamlit.testing.v1 import AppTest
 

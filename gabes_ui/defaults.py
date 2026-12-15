@@ -146,12 +146,16 @@ def render_defaults(container, scheme):
     if selected not in records or records[selected]["params"] != current:
         selected = next((ident for ident, record in records.items()
                          if record["params"] == current), None)
-    st.session_state[active_key] = selected
-    st.session_state[selector_key] = selected
+    # An edit can unselect a preset before the browser receives the new
+    # selection. A second input may still carry the old preset. Retire its
+    # widget just as for save/import, so it cannot replay the full snapshot.
+    refresh = selector_key in st.session_state and st.session_state[selector_key] != selected
+    _activate(scheme, selected, refresh=refresh)
+    selector_key = selector_state_key(scheme)
 
     def _selected():
         if selector_key != selector_state_key(scheme):
-            return  # A response from the selector replaced by save/import.
+            return  # A response from a replaced selector.
         record = records.get(st.session_state.get(selector_key))
         if record:
             _activate(scheme, st.session_state[selector_key])

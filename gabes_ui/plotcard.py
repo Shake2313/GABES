@@ -1165,13 +1165,13 @@ def _render_extra_view_body(obj, scheme, params, cache_version, readout_cache_ve
         st.caption(reason)
     stale_notice = bool(saved is not None and (saved[0] != identity or reason))
     if stale_notice:
-        st.caption("Conditions changed. Run again to see the reference for the current settings.")
+        # A runnable map already carries its notice in the reserved area.
+        if not inspection and not reason and not run_clicked:
+            st.caption("Conditions changed. Run again to see the reference for the current settings.")
         saved = None
     if inspection:
-        status_slot = st.empty()
         body_slot = st.empty()
         if run_clicked:
-            status_slot.caption("Calculating 37 × 61 Zeeman24 maps…")
             body_slot.html(_reserved_map_space_html(busy=True))
             try:
                 data = _cached_extra(scheme.name, obj.key, extra_items, cache_version,
@@ -1181,7 +1181,6 @@ def _render_extra_view_body(obj, scheme, params, cache_version, readout_cache_ve
             saved = (identity, data)
             if remember:
                 st.session_state[result_key] = saved
-            status_slot.empty()
             body_slot.empty()
         elif saved is None and not reason:
             body_slot.html(_reserved_map_space_html(busy=False, stale_notice=stale_notice))

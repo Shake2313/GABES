@@ -156,7 +156,17 @@ def test_real_dropdown_loads_before_mode_widgets_and_marks_edited_settings():
     assert app.checkbox(key="sample__flag").value is False
     app.number_input(key="sample__power").set_value(3.25).run()
     assert not app.exception
-    assert app.selectbox(key="sample___named_default").value is None
+    assert app.selectbox(key="sample___named_default:1").value is None
+    # A rapid follow-up change can still include the previous preset.
+    app.session_state["sample___named_default"] = "builtin:1"
+    app.checkbox(key="sample__flag").check().run()
+    assert app.number_input(key="sample__power").value == 3.25
+    assert app.checkbox(key="sample__flag").value is True
+    assert app.selectbox(key="sample___named_default:1").value is None
+    app.selectbox(key="sample___named_default:1").select("builtin:1").run()
+    assert app.number_input(key="sample__power").value == 2.
+    assert app.checkbox(key="sample__flag").value is False
+    assert not app.exception
 
 
 def test_browser_ack_selects_saved_name_when_values_match_a_builtin(monkeypatch):

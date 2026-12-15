@@ -357,10 +357,13 @@ def render_spectra():
         from gabes_ui.model_compare_section import comparison_context, render_comparison
 
         from gabes_ui.spectral_sweep import reusable_dataset
-        comparison = reusable_dataset(st.session_state.get("spectral-workspace-"+scheme.name),
-                                      scheme, params, READOUT_CACHE_VERSION)
+        from contextlib import nullcontext
+        previous = st.session_state.get("spectral-workspace-"+scheme.name)
+        comparison = reusable_dataset(previous, scheme, params, READOUT_CACHE_VERSION)
         if comparison is None:
-            with st.spinner("Preparing spectra…"):
+            # A transient spinner at this position replaces the live toolbar
+            # and closes its menu. Conditions already reports updates.
+            with st.spinner("Preparing spectra…") if previous is None else nullcontext():
                 comparison = _cached_model_comparison(scheme.name, param_items, cache_version,
                                                       READOUT_CACHE_VERSION, raw, view)
         if comparison["schema"] == SPECTRAL_SCHEMA:

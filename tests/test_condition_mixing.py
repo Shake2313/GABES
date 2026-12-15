@@ -140,7 +140,7 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
     readout.select(fwm.SQUEEZING_QUADRATURE_PHASE).run()
     inspect()
     assert app.session_state["fwm__squeezing_view"] == fwm.SQUEEZING_QUADRATURE_PHASE
-    app.selectbox(key="fwm___named_default").select("builtin:0").run()
+    next(box for box in app.selectbox if box.label == "Defaults").select("builtin:0").run()
     assert all(a != b for a, b in zip(original, inspect()))
     assert calibration().value
     assert not any(w.label == "Uncalibrated gain model" for w in app.selectbox)

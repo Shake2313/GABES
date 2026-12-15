@@ -13,7 +13,7 @@ export default function({parentElement, data}) {
   const app=document.querySelector('[data-testid="stApp"]');
   const state=root._updateState || (root._updateState={});
   state.cleanup?.();
-  if(state.scheme!==data.scheme) {state.localPhase='ready';state.plotPending=false;state.plotOwner=null;}
+  if(state.scheme!==data.scheme) {state.localPhase='ready';state.plotPending=false;state.plotOwner=null;state.runPending=false;}
   state.scheme=data.scheme;
   const paint=()=> {
     const running=app?.getAttribute('data-test-script-state')==='running';
@@ -37,6 +37,7 @@ export default function({parentElement, data}) {
   };
   const onInput=()=> {state.localMsg=null;state.localPhase='syncing';paint();};
   const clearPending=()=>{
+    state.runPending=false;
     for(const el of document.querySelectorAll('.st-key-gabes_more button[data-g-pill-pending]')) delete el.dataset.gPillPending;
     const more=document.querySelector('.st-key-gabes_more');
     more?.removeAttribute('aria-busy');
@@ -74,16 +75,23 @@ export default function({parentElement, data}) {
     }
     const runBtn=target?.closest?.('.st-key-gabes_morepanel button');
     if(runBtn && !runBtn.disabled && /Run$/.test(runBtn.textContent.trim())) {
-      const panel=document.querySelector('.st-key-gabes_morepanel');
-      if(panel?.dataset.gRunPending==='true') return 'block';
-      queueMicrotask(()=>{
-        if(panel) {
-          panel.dataset.gRunPending='true';
-          panel.setAttribute('aria-busy','true');
-        }
-        runBtn.dataset.gPressed='true';
-      });
-      const reserve=document.querySelector('.g-map-reserve');
+      // Map data can arrive before the point card. Keep the guard through
+      // the entire run, even if Streamlit replaces the panel in between.
+      if(state.runPending) return 'block';
+      state.runPending=true;
+      const panel=runBtn.closest('.st-key-gabes_morepanel');
+      panel.dataset.gRunPending='true';
+      panel.setAttribute('aria-busy','true');
+      runBtn.dataset.gPressed='true';
+      const head=runBtn.closest('.st-key-gabes_morepanel_head');
+      const reserve=panel.querySelector('.g-map-reserve');
+      // Reveal the first stacked map at activation, never on a later
+      // render that could interrupt scrolling or a point selection.
+      if(head && window.matchMedia('(max-width: 820px)').matches) {
+        const first=panel.querySelector('.g-map-skeleton-panel, .st-key-gabes_map_results');
+        if(first && first.getBoundingClientRect().top>=window.innerHeight)
+          head.scrollIntoView({block:'start',behavior:'instant'});
+      }
       if(reserve) {
         reserve.dataset.gBusy='true';
         reserve.setAttribute('aria-busy','true');
@@ -91,20 +99,13 @@ export default function({parentElement, data}) {
         if(msg) msg.textContent='Calculating 37 × 61 maps…';
       }
       state.localPhase='syncing';
-      state.localMsg='Calculating 37 × 61 maps…';
+      state.localMsg=head ? 'Calculating 37 × 61 maps…' : 'Running…';
       paint();
       return true;
     }
     return false;
   };
   const onCaptureClick=e=>{
-    if(handleAction(e.target)==='block') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }
-  };
-  const onCaptureKey=e=>{
-    if(e.key!=='Enter' && e.key!==' ') return;
     if(handleAction(e.target)==='block') {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -153,13 +154,6 @@ export default function({parentElement, data}) {
       const slot=document.querySelector('.g-more-pending-slot');
       if(slot) slot.hidden=true;
     }
-    if(document.querySelector('.st-key-gabes_map_results')) {
-      const panel=document.querySelector('.st-key-gabes_morepanel');
-      if(panel) {
-        delete panel.dataset.gRunPending;
-        panel.removeAttribute('aria-busy');
-      }
-    }
   };
   const observer=new MutationObserver((records)=> {
     reconcilePanel();
@@ -182,8 +176,9 @@ export default function({parentElement, data}) {
     wasRunning=running;
     paint();
   });
+  // Native buttons dispatch click for Enter and Space too. Marking a Run
+  // pending at keydown would block its own activation as a duplicate.
   document.addEventListener('click',onCaptureClick,true);
-  document.addEventListener('keydown',onCaptureKey,true);
   window.addEventListener('gabes-plot-status',onPlot);
   window.addEventListener('gabes-input-commit',onInput);
   window.addEventListener('gabes-map-point-pending',onMapPointPending);
@@ -193,7 +188,6 @@ export default function({parentElement, data}) {
   const cleanup=()=> {
     observer.disconnect();
     document.removeEventListener('click',onCaptureClick,true);
-    document.removeEventListener('keydown',onCaptureKey,true);
     window.removeEventListener('gabes-plot-status',onPlot);
     window.removeEventListener('gabes-input-commit',onInput);
     window.removeEventListener('gabes-map-point-pending',onMapPointPending);

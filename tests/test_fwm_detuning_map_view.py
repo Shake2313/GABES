@@ -146,10 +146,25 @@ _render_extra_view(scheme.extra_views()[-1], scheme, params, "test-detuning-map"
     app.session_state["edits"] = dict(qe_pct=25.)
     app.run()
     assert not app.exception and len(calls) == 3
-    assert any("Conditions changed" in caption.value for caption in app.caption)
+    def notices():
+        return sum(text.count("Conditions changed") for text in (
+            *(caption.value for caption in app.caption),
+            *(block.proto.body for block in app.get("html")),
+        ))
+
+    assert notices() == 1
+    assert any("select Run to update" in block.proto.body for block in app.get("html"))
+    assert not any("Direct solve" in block.value for block in app.markdown)
     app.session_state["edits"] = dict(experimental_gain_calibration=True)
     app.run()
     assert not app.exception and app.button[0].disabled and len(calls) == 3
+    assert notices() == 0
+    assert not any("select Run" in block.proto.body for block in app.get("html"))
+    app.session_state["edits"] = dict(qe_pct=25.)
+    app.run()
+    app.button[0].click().run()
+    assert not app.exception and notices() == 0
+    assert any("Direct solve" in block.value for block in app.markdown)
 
 
 def test_cached_inspect_point_hits_invalidates_and_skips_failures(monkeypatch):
