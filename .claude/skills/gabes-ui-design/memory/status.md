@@ -18,9 +18,11 @@ and one line under "Recent work". Open work itself is tracked in
 - ⟦AI⟧ D34–D36 put all six schemes on the same layout. Saved settings
   follow the workspace. Single-condition details open below the spectra
   where available. FWM uses shared Conditions, a side readout and three
-  linked Zeeman24 maps in one on-demand view.
+  linked Zeeman24 maps in one on-demand view. On phones, Run reveals
+  off-screen maps once. Compare stays mounted while spectra update.
 - ⟦AI⟧ D32 implements the D21 palette in both themes. About → Dark theme
-  and the SABES sidebar share the same URL preference.
+  and the SABES sidebar share the same URL preference. The app, sidebar,
+  popovers and native controls follow that preference.
 - SABES Part 2 uses the dated folded geometry through D1/D2. The Beam profiler
   shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
 
@@ -37,12 +39,11 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
-- 2026-12-15 · ⟦AI⟧ Browser responsiveness pass: isolated More panel in `_render_more_fragment`, added <100ms local ack and non-flashing `aria-busy` map/card placeholders without 1080p scroll, progressive 3-map -> `Direct solve` reveal, deduplicated `ResizeObserver` initial redraw, skipped empty `localStorage` load rerun, and bypassed `pandas` serialization in `liveplot`.
+- 2026-12-15 · ⟦AI⟧ Themed open expanders, empty selects, number inputs and unchecked boxes. Separated hover, keyboard focus and selection. Native controls now inherit the session colour scheme.
+- 2026-12-15 · ⟦AI⟧ Fixed duplicate map notices, keyboard Run and below-fold phone results. Kept Compare controls outside plot polling and retired stale Defaults selectors so quick edits survive.
+- 2026-12-15 · ⟦AI⟧ Browser responsiveness pass: isolated More panel in `_render_more_fragment`, added <100ms local ack and non-flashing `aria-busy` map/card placeholders without 1080p scroll, progressive 3-map -> `Direct solve` reveal, deduplicated `ResizeObserver` initial redraw, skipped empty `localStorage` load rerun, and bypassed `pandas` serialization in `liveplot`. D34–D36 remove the view switch and FWM sidebar, move the FWM inputs and link the three maps. The shared spectral component stays mounted through a condition change and coalesces rapid gestures.
 
-- 2026-12-15 · ⟦AI⟧ D34–D36 remove the view switch and FWM sidebar, move the FWM inputs and link the three maps. The shared spectral component stays mounted through a condition change and coalesces rapid gestures.
-
-- 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference.
-- 2026-12-14 · ⟦AI⟧ D32 shares five colours across the shell, screen figures, curves, maps and SABES. Light by default. Dark links survive reload.
+- 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference. D32 shares five colours across the shell, screen figures, curves, maps and SABES. Light by default. Dark links survive reload.
 - 2026-12-14 · ⟦AI⟧ D30 moves OD/SAS pump and probe power into their Beam popovers. The Doppler toolbar only selects the group. CSV preserves the hidden pump settings.
 - 2026-12-14 · ⟦AI⟧ D29 shows the Diamond idler as a computed value. Old files keep their explicit idler and expose a one-click conversion without overwriting the file.
 - 2026-12-14 · ⟦AI⟧ D28 groups beam inputs, active scan axes and derived values. Both OD inspectors use the shared numeric formatter. The browser audit opens Beam and Advanced on desktop and phone.

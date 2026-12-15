@@ -1,5 +1,6 @@
-/* Streamlit 1.54 widgets and their Base Web portals. The app chooses a
-   palette per session, including for popovers mounted outside .stApp. */
+/* Streamlit 1.54 pins its startup scheme on both containers. Inherit the
+   session scheme into native widgets and shadow roots as well as portals. */
+:root :is([data-testid="stApp"], [data-testid="stSidebar"]) { color-scheme: inherit; }
 body, .stApp, [data-testid="stAppViewContainer"] {
   color: var(--g-ink);
   background-color: var(--g-ground);
@@ -46,8 +47,8 @@ body, .stApp, [data-testid="stAppViewContainer"] {
   border-color: var(--g-accent);
   color: var(--g-ground);
 }
-:is([data-testid="stBaseButton-segmented_controlActive"],
-    [data-testid="stBaseButton-pillsActive"]) {
+button:is([data-testid="stBaseButton-segmented_controlActive"],
+          [data-testid="stBaseButton-pillsActive"]):enabled {
   color: var(--g-accent-ink);
   background-color: var(--g-accent-soft);
   border-color: var(--g-accent);
@@ -58,9 +59,9 @@ body, .stApp, [data-testid="stAppViewContainer"] {
   background-color: var(--g-accent-soft);
   border-color: var(--g-accent);
 }
-/* Hover must not turn a neighbouring option into a second selection. */
+/* Hover and keyboard focus should not suggest a second selection. */
 button:is([data-testid="stBaseButton-segmented_control"],
-          [data-testid="stBaseButton-pills"]):enabled:hover {
+          [data-testid="stBaseButton-pills"]):enabled:is(:hover, :focus-visible, :active) {
   background-color: var(--g-fill-soft);
   border-color: var(--g-line-strong);
   color: var(--g-ink);
@@ -79,6 +80,7 @@ button[data-testid]:disabled {
 :is([data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="textarea"],
     [data-baseweb="select"] > div, [data-testid="stFileUploaderDropzone"],
     [data-testid="stPopoverBody"], [data-baseweb="popover"] > div,
+    [data-baseweb="popover"], [data-testid="stSelectboxVirtualDropdown"],
     [data-baseweb="menu"], [role="listbox"], [role="dialog"],
     [data-testid="stExpander"] details, [data-testid="stFullScreenFrame"] > div:fullscreen) {
   background-color: var(--g-surface);
@@ -99,14 +101,45 @@ button[data-testid]:disabled {
   color: var(--g-muted);
   -webkit-text-fill-color: var(--g-muted);
 }
+/* The blank select placeholder is a sibling of the input wrapper. */
+[data-baseweb="select"] div:has(> input[role="combobox"]) + div {
+  color: var(--g-muted);
+}
 [role="option"], [data-baseweb="select"] [data-baseweb="tag"] {
   background-color: var(--g-surface);
   color: var(--g-ink);
 }
-:is([role="option"]:is(:hover, [aria-selected="true"]), [data-testid="stExpander"] summary:hover,
-    [data-testid="stNumberInput"] button:hover, [data-baseweb="select"] [data-baseweb="tag"]) {
+/* Base Web moves aria-selected with the active menu row, even before
+   committing a choice. Keep pointer and keyboard navigation neutral. */
+[role="option"]:is(:hover, [aria-selected="true"]) {
+  background-color: var(--g-fill-soft);
+  color: var(--g-ink);
+}
+[data-baseweb="select"] [data-baseweb="tag"] {
   background-color: var(--g-accent-soft);
   color: var(--g-accent-ink);
+}
+[data-testid="stExpander"] details[open] > summary {
+  background-color: var(--g-surface);
+}
+[data-testid="stExpander"] [data-testid="stExpanderDetails"] {
+  border-color: var(--g-line);
+}
+[data-testid="stExpander"] details > summary:hover {
+  background-color: var(--g-fill-soft);
+  color: var(--g-ink);
+}
+/* Number inputs draw the shared border outside the editor and steppers. */
+div[data-testid="stNumberInputContainer"] {
+  background-color: var(--g-surface);
+  border-color: var(--g-line-strong);
+}
+div[data-testid="stNumberInputContainer"]:focus-within {
+  border-color: var(--g-accent);
+}
+[data-testid="stNumberInputContainer"] button:enabled:is(:hover, :focus, :active) {
+  background-color: var(--g-fill-soft);
+  color: var(--g-ink);
 }
 [data-baseweb="tab-list"] button[role="tab"] { color: var(--g-muted); }
 [data-baseweb="tab-list"] button[aria-selected="true"] { color: var(--g-accent-ink); }
@@ -130,7 +163,12 @@ button[data-testid]:disabled {
   border-color: var(--g-line);
 }
 
-/* Base Web wraps the real input next to the visible track and thumb. */
+/* A square checkbox uses a span, a switch uses a div. Preserve the
+   built-in check glyph and its contrasting fill only when checked. */
+[data-baseweb="checkbox"]:not(:has(input:checked)) > span:first-child {
+  background-color: var(--g-surface);
+  border-color: var(--g-muted);
+}
 [data-baseweb="checkbox"] > div:first-child,
 [data-baseweb="radio"] > div:first-child {
   background-color: var(--g-line-strong);
@@ -144,7 +182,7 @@ button[data-testid]:disabled {
   background-color: var(--g-ground);
 }
 [data-baseweb="checkbox"] > div:first-child > svg { color: var(--g-ground); }
-:is([data-baseweb="checkbox"], [data-baseweb="radio"]):has(input:focus-visible) > div:first-child {
+:is([data-baseweb="checkbox"], [data-baseweb="radio"]):has(input:focus-visible) > :is(div, span):first-child {
   outline: 2px solid var(--g-accent);
   outline-offset: 2px;
 }
@@ -153,7 +191,7 @@ button[data-testid]:disabled {
   color: var(--g-muted);
   opacity: 1;
 }
-[data-testid="stTooltipContent"], [data-testid="stTooltipContent"] p {
+[data-baseweb="tooltip"] > div, [data-testid="stTooltipContent"], [data-testid="stTooltipContent"] p {
   color: var(--g-ink);
   background: var(--g-surface);
 }
