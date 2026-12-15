@@ -101,7 +101,11 @@ def test_seeded_keys_remove_only_inactive_biphoton_controls():
 
 def test_run_is_manual_and_physical_keys_do_not_follow_cursor(monkeypatch):
     from streamlit.testing.v1 import AppTest
+    from gabes_ui.plotcard import _cached_extra
+    from gabes_ui.spectral_compare import _cached_inspect_point
 
+    _cached_extra.clear()
+    _cached_inspect_point.clear()
     calls = []
     def evaluate(params, *, exact=False, **axes):
         calls.append((params, exact, axes))
@@ -146,3 +150,128 @@ _render_extra_view(scheme.extra_views()[-1], scheme, params, "test-detuning-map"
     app.session_state["edits"] = dict(experimental_gain_calibration=True)
     app.run()
     assert not app.exception and app.button[0].disabled and len(calls) == 3
+
+
+def test_cached_inspect_point_hits_invalidates_and_skips_failures(monkeypatch):
+    from gabes_ui.spectral_compare import _cached_inspect_point, _render_inspection_map_body
+    from streamlit.testing.v1 import AppTest
+
+    _cached_inspect_point.clear()
+    calls = []
+    mode = {"kind": "ok"}
+
+    def fake_map_scan(params, *, exact=False, **axes):
+        if exact:
+            opd = axes["opd_ghz"][0]
+            tpd = axes["delta_mhz"][0]
+            calls.append((params["temp_c"], tpd, opd, mode["kind"]))
+            if mode["kind"] == "value_error":
+                raise ValueError("outside domain")
+            return dict(
+                opd_ghz=np.array([opd]),
+                delta_mhz=np.array([tpd]),
+                G_s=np.array([[2.0]]),
+                G_c=np.array([[1.0]]),
+                NF_dB=np.array([[3.5]]),
+            )
+        return _sample_grid()
+
+    monkeypatch.setattr(scan, "map_scan", fake_map_scan)
+    scheme = fwm.FWMScheme()
+    extra_107 = (("temp_c", 107.0),)
+    extra_120 = (("temp_c", 120.0),)
+
+    first = _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", -8.0, 0.9)
+    second = _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", -8.0, 0.9)
+    assert first == second and len(calls) == 1
+
+    # Condition and cache_version changes invalidate the point entry.
+    _cached_inspect_point(scheme.name, MAP_KEY, extra_120, "v1", -8.0, 0.9)
+    _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v2", -8.0, 0.9)
+    assert len(calls) == 3
+
+    # Failures (ValueError and non-dict TypeError) are not cached.
+    mode["kind"] = "value_error"
+    with pytest.raises(ValueError, match="outside domain"):
+        _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", -5.0, 1.1)
+    with pytest.raises(ValueError, match="outside domain"):
+        _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", -5.0, 1.1)
+    assert len(calls) == 5
+
+    mode["kind"] = "ok"
+    ok_pt = _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", -5.0, 1.1)
+    assert ok_pt["G_s"] == 2.0 and len(calls) == 6
+
+    view = _map_view()
+    monkeypatch.setattr(view, "inspect_point", lambda p, x, y: "not-a-dict")
+    monkeypatch.setattr(fwm.FWMScheme, "extra_views", lambda self: [view])
+    with pytest.raises(TypeError, match="must return a dict"):
+        _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", -4.0, 1.2)
+    with pytest.raises(TypeError, match="must return a dict"):
+        _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", -4.0, 1.2)
+
+    # Signed zero normalization (-0.0 -> 0.0) hits the same cache key in _render_inspection_map_body,
+    # and standalone fallback (scheme_name=None) surfaces invalidation warnings without crashing.
+    from gabes_ui import spectral_compare
+
+    selected = {"x": -0.0, "condition": {"value": 0.9}}
+    monkeypatch.setattr(spectral_compare, "_render_plot", lambda dataset, context: selected)
+    direct_calls = []
+
+    class _MockView:
+        key = MAP_KEY
+
+        def render(self, data, params):
+            return view.render(data, params)
+
+        def inspect_point(self, params, x, y):
+            direct_calls.append((x, y))
+            if x < 0:
+                return "bad-type"
+            raise ValueError("standalone failed")
+
+    hits = []
+    monkeypatch.setattr(
+        view,
+        "inspect_point",
+        lambda p, x, y: (hits.append((x, y)), {"G_s": 4.0, "G_c": 3.0, "NF_dB": 2.0})[1],
+    )
+    app = AppTest.from_string("""
+import streamlit as st
+from gabes.schemes.fwm import FWMScheme
+from gabes_ui.spectral_compare import _render_inspection_map_body
+
+scheme = FWMScheme()
+params = dict(scheme.defaults())
+data = st.session_state["data"]
+if st.session_state["mode"] == "cached":
+    _render_inspection_map_body(
+        scheme.extra_views()[0], data, params, "id-1",
+        scheme_name=scheme.name, extra_items=(("temp_c", 107.0),), cache_version="v1",
+    )
+else:
+    _render_inspection_map_body(st.session_state["standalone"], data, params, "id-2")
+""", default_timeout=30)
+    app.session_state["data"] = _sample_grid()
+    app.session_state["standalone"] = _MockView()
+    app.session_state["mode"] = "cached"
+    app.run()
+    assert not app.exception
+    selected["x"] = 0.0
+    app.run()
+    assert not app.exception
+    assert _cached_inspect_point(scheme.name, MAP_KEY, extra_107, "v1", 0.0, 0.9)["G_s"] == 4.0
+    assert hits == [(0.0, 0.9)]
+
+    app.session_state["mode"] = "standalone"
+    app.run()
+    assert not app.exception
+    assert any("Selected point unavailable." in w.value for w in app.warning)
+    assert direct_calls == [(0.0, 0.9)]
+
+    selected["x"] = -1.0
+    app.run()
+    assert not app.exception
+    assert any("must return a dict" in w.value for w in app.warning)
+    assert direct_calls == [(0.0, 0.9), (-1.0, 0.9)]
+    _cached_inspect_point.clear()

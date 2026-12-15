@@ -7,12 +7,14 @@ the microscopic Grand Challenge noise calculation.
 """
 
 from functools import lru_cache
+import math
 
 import numpy as np
 from scipy.optimize import brentq
 
-from . import constants
+from . import constants, kernels
 from .jasperse import jasperse_distributed_noise, seed_noise_components
+from .kernels import njit
 
 
 # Sim et al. reference detector and post-cell optics, also used by the schema.
@@ -22,6 +24,7 @@ SEEDED_POST_CELL_LOSS_PCT = 5.5
 MODEL_ID = "effective_jasperse_common_plus_asymmetric_loss_v1"
 MIN_GAIN = 1e-24
 MAX_LOG_DETERMINANT = 300.0
+_EPS = float(np.finfo(float).eps)
 
 
 def _uniform_gains(squeeze, log_determinant, *, probe_loss):
@@ -129,9 +132,252 @@ def _infer_point(probe_gain, conjugate_gain, common_transmission):
             common_transmission * (1.0 if probe_loss else asymmetric), True)
 
 
-@lru_cache(maxsize=12)
+@njit(cache=True)
+def _uniform_gains_nb(squeeze, log_determinant, probe_loss):
+    half_loss = 0.5 * log_determinant
+    radius = math.hypot(squeeze, half_loss)
+    if radius == 0.0:
+        return 1.0, 0.0
+    positive = math.exp(-half_loss + radius)
+    negative = math.exp(-half_loss - radius)
+    large_weight = 0.5 * (1.0 + half_loss / radius)
+    small_weight = 0.5 * squeeze * squeeze / (radius * (radius + half_loss))
+    if probe_loss:
+        probe = positive * small_weight + negative * large_weight
+    else:
+        probe = positive * large_weight + negative * small_weight
+    conjugate = (positive - negative) * squeeze / (2.0 * radius)
+    return probe * probe, conjugate * conjugate
+
+
+@njit(cache=True)
+def _log_transfer_nb(u, v, log_determinant):
+    determinant = math.exp(-log_determinant)
+    w = (determinant + v * v) / u
+    radius = math.hypot(u - w, 2.0 * v)
+    if radius == 0.0:
+        return math.log(u), 0.0, math.log(w)
+    large = 0.5 * (u + w + radius)
+    log_large = math.log(large)
+    log_small = -log_determinant - log_large
+    if u >= w:
+        plus_probe = 0.5 * (1.0 + (u - w) / radius)
+        minus_probe = 2.0 * v * v / (radius * (radius + u - w))
+    else:
+        plus_probe = 2.0 * v * v / (radius * (radius + w - u))
+        minus_probe = 0.5 * (1.0 + (w - u) / radius)
+    diagonal_probe = plus_probe * log_large + minus_probe * log_small
+    diagonal_conjugate = minus_probe * log_large + plus_probe * log_small
+    mixing = (log_large - log_small) * v / radius
+    return diagonal_probe, mixing, diagonal_conjugate
+
+
+@njit(cache=True)
+def _lossless_diagonal_nb(u, v, q, probe_loss):
+    ap, _, ac = _log_transfer_nb(u, v, q)
+    return ac if probe_loss else ap
+
+
+@njit(cache=True)
+def _brent_q_nb(u, v, probe_loss, xa, xb, fa, fb, xtol):
+    xpre = xa
+    xcur = xb
+    fpre = fa
+    fcur = fb
+    if fpre == 0.0:
+        return xpre
+    if fcur == 0.0:
+        return xcur
+    xblk = xpre
+    fblk = fpre
+    spre = 0.0
+    scur = 0.0
+    rtol = 4.0 * _EPS
+    for _ in range(100):
+        if fpre != 0.0 and fcur != 0.0 and ((fpre < 0.0) != (fcur < 0.0)):
+            xblk = xpre
+            fblk = fpre
+            spre = xcur - xpre
+            scur = spre
+        if abs(fblk) < abs(fcur):
+            xpre = xcur
+            xcur = xblk
+            xblk = xpre
+            fpre = fcur
+            fcur = fblk
+            fblk = fpre
+        delta = (xtol + rtol * abs(xcur)) * 0.5
+        sbis = (xblk - xcur) * 0.5
+        if fcur == 0.0 or abs(sbis) <= delta:
+            return xcur
+        if abs(spre) > delta and abs(fcur) < abs(fpre):
+            if xpre == xblk:
+                stry = -fcur * (xcur - xpre) / (fcur - fpre)
+            else:
+                dpre = (fpre - fcur) / (xpre - xcur)
+                dblk = (fblk - fcur) / (xblk - xcur)
+                stry = -fcur * (fblk * dblk - fpre * dpre) / (dblk * dpre * (fblk - fpre))
+            if 2.0 * abs(stry) < min(abs(spre), 3.0 * abs(sbis) - delta):
+                spre = scur
+                scur = stry
+            else:
+                spre = sbis
+                scur = sbis
+        else:
+            spre = sbis
+            scur = sbis
+        xpre = xcur
+        fpre = fcur
+        if abs(scur) > delta:
+            xcur += scur
+        else:
+            xcur += delta if sbis > 0.0 else -delta
+        fcur = _lossless_diagonal_nb(u, v, xcur, probe_loss)
+    return xcur
+
+
+@njit(cache=True)
+def _brent_bounded_nb(target, probe_loss, xa, xb, fa, fb, xtol):
+    ch = 1 if probe_loss else 0
+    xpre = xa
+    xcur = xb
+    fpre = fa
+    fcur = fb
+    if fpre == 0.0:
+        return xpre
+    if fcur == 0.0:
+        return xcur
+    xblk = xpre
+    fblk = fpre
+    spre = 0.0
+    scur = 0.0
+    rtol = 4.0 * _EPS
+    for _ in range(100):
+        if fpre != 0.0 and fcur != 0.0 and ((fpre < 0.0) != (fcur < 0.0)):
+            xblk = xpre
+            fblk = fpre
+            spre = xcur - xpre
+            scur = spre
+        if abs(fblk) < abs(fcur):
+            xpre = xcur
+            xcur = xblk
+            xblk = xpre
+            fpre = fcur
+            fcur = fblk
+            fblk = fpre
+        delta = (xtol + rtol * abs(xcur)) * 0.5
+        sbis = (xblk - xcur) * 0.5
+        if fcur == 0.0 or abs(sbis) <= delta:
+            return xcur
+        if abs(spre) > delta and abs(fcur) < abs(fpre):
+            if xpre == xblk:
+                stry = -fcur * (xcur - xpre) / (fcur - fpre)
+            else:
+                dpre = (fpre - fcur) / (xpre - xcur)
+                dblk = (fblk - fcur) / (xblk - xcur)
+                stry = -fcur * (fblk * dblk - fpre * dpre) / (dblk * dpre * (fblk - fpre))
+            if 2.0 * abs(stry) < min(abs(spre), 3.0 * abs(sbis) - delta):
+                spre = scur
+                scur = stry
+            else:
+                spre = sbis
+                scur = sbis
+        else:
+            spre = sbis
+            scur = sbis
+        xpre = xcur
+        fpre = fcur
+        if abs(scur) > delta:
+            xcur += scur
+        else:
+            xcur += delta if sbis > 0.0 else -delta
+        g0, g1 = _uniform_gains_nb(xcur, MAX_LOG_DETERMINANT, probe_loss)
+        fcur = (g1 if ch == 1 else g0) - target
+    return xcur
+
+
+@njit(cache=True)
+def _infer_batch_nb(probe_values, conjugate_values, common):
+    n = len(probe_values)
+    out = np.empty((4, n), np.float64)
+    for idx in range(n):
+        gp = probe_values[idx] / common
+        if gp < MIN_GAIN:
+            gp = MIN_GAIN
+        gc = conjugate_values[idx] / common
+        if gc < 0.0:
+            gc = 0.0
+        if gc == 0.0 and gp <= 1.0:
+            out[0, idx] = 0.0
+            out[1, idx] = common * gp
+            out[2, idx] = common
+            out[3, idx] = 0.0
+            continue
+        mx_g = gp if gp > gc else gc
+        if mx_g < 1.0:
+            mx_g = 1.0
+        if abs(gp - gc - 1.0) <= 8.0 * _EPS * mx_g:
+            out[0, idx] = math.asinh(math.sqrt(gc))
+            out[1, idx] = common
+            out[2, idx] = common
+            out[3, idx] = 0.0
+            continue
+        probe_loss = gp - gc <= 1.0
+        u = math.sqrt(gp)
+        v = math.sqrt(gc if gc > MIN_GAIN else MIN_GAIN)
+        low = _lossless_diagonal_nb(u, v, 0.0, probe_loss)
+        high = _lossless_diagonal_nb(u, v, MAX_LOG_DETERMINANT, probe_loss)
+        if low >= 0.0 and high <= 0.0:
+            q = _brent_q_nb(u, v, probe_loss, 0.0, MAX_LOG_DETERMINANT, low, high, 1e-11)
+            _, squeeze, _ = _log_transfer_nb(u, v, q)
+            asymmetric = math.exp(-2.0 * q)
+            out[0, idx] = squeeze
+            out[1, idx] = common * (asymmetric if probe_loss else 1.0)
+            out[2, idx] = common * (1.0 if probe_loss else asymmetric)
+            out[3, idx] = 0.0
+            continue
+        target = gc if probe_loss else gp
+        ch = 1 if probe_loss else 0
+        upper = 1.0
+        s_gc = math.asinh(math.sqrt(gc))
+        if s_gc > upper:
+            upper = s_gc
+        s_gp = math.acosh(math.sqrt(gp if gp > 1.0 else 1.0))
+        if s_gp > upper:
+            upper = s_gp
+        g0, g1 = _uniform_gains_nb(0.0, MAX_LOG_DETERMINANT, probe_loss)
+        f_lo = (g1 if ch == 1 else g0) - target
+        g0, g1 = _uniform_gains_nb(upper, MAX_LOG_DETERMINANT, probe_loss)
+        f_hi = (g1 if ch == 1 else g0) - target
+        while f_hi < 0.0:
+            upper *= 2.0
+            g0, g1 = _uniform_gains_nb(upper, MAX_LOG_DETERMINANT, probe_loss)
+            f_hi = (g1 if ch == 1 else g0) - target
+            if not math.isfinite(f_hi):
+                out[0, idx] = math.nan
+                break
+        if not math.isfinite(f_hi):
+            return out, False
+        squeeze = _brent_bounded_nb(target, probe_loss, 0.0, upper, f_lo, f_hi, 1e-12)
+        asymmetric = math.exp(-2.0 * MAX_LOG_DETERMINANT)
+        out[0, idx] = squeeze
+        out[1, idx] = common * (asymmetric if probe_loss else 1.0)
+        out[2, idx] = common * (1.0 if probe_loss else asymmetric)
+        out[3, idx] = 1.0
+    return out, True
+
+
+@lru_cache(maxsize=64)
 def _cached_parameters(probe_values, conjugate_values, common_loss_pct):
     common = 1.0 - common_loss_pct / 100.0
+    if kernels.NUMBA_AVAILABLE and len(probe_values) >= 16:
+        out, ok = _infer_batch_nb(
+            np.asarray(probe_values, dtype=np.float64),
+            np.asarray(conjugate_values, dtype=np.float64),
+            common,
+        )
+        if ok:
+            return out
     rows = [_infer_point(gp, gc, common)
             for gp, gc in zip(probe_values, conjugate_values)]
     return np.asarray(rows, dtype=float).T

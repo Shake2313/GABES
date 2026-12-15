@@ -1075,7 +1075,27 @@ def render_on_demand(scheme, params, cache_version, readout_cache_version):
     render_more({}, scheme, params, cache_version, readout_cache_version, remember_extra=True)
 
 
+@st.fragment
+def _render_inspection_extra_view(obj, scheme, params, cache_version, readout_cache_version):
+    """Isolate manual inspection Run and subsequent map clicks from full-app reruns."""
+    _render_extra_view_body(
+        obj, scheme, params, cache_version, readout_cache_version,
+        remember=True, in_fragment=True,
+    )
+
+
 def _render_extra_view(obj, scheme, params, cache_version, readout_cache_version, *, remember):
+    inspection = getattr(obj, "inspect_point", None) is not None
+    if inspection and not remember:
+        _render_inspection_extra_view(obj, scheme, params, cache_version, readout_cache_version)
+        return
+    _render_extra_view_body(
+        obj, scheme, params, cache_version, readout_cache_version,
+        remember=remember, in_fragment=remember,
+    )
+
+
+def _render_extra_view_body(obj, scheme, params, cache_version, readout_cache_version, *, remember, in_fragment=False):
     st.caption(obj.description)
     inspection = getattr(obj, "inspect_point", None) is not None
     remember = remember or inspection
@@ -1122,8 +1142,17 @@ def _render_extra_view(obj, scheme, params, cache_version, readout_cache_version
     if inspection:
         # Approximate map tiles stay out of the figure and export pipelines.
         if not unresolved:
-            from gabes_ui.spectral_compare import render_inspection_map
-            render_inspection_map(obj, data, params, identity)
+            from gabes_ui.spectral_compare import _render_inspection_map_body, render_inspection_map
+            if in_fragment:
+                _render_inspection_map_body(
+                    obj, data, params, identity,
+                    scheme_name=scheme.name, extra_items=extra_items, cache_version=cache_version,
+                )
+            else:
+                render_inspection_map(
+                    obj, data, params, identity,
+                    scheme_name=scheme.name, extra_items=extra_items, cache_version=cache_version,
+                )
         return
 
     figure = None

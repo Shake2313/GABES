@@ -104,10 +104,18 @@ def _union(raw, opd, delta):
     sigma = constants.thermal_speed(temperature, constants.MASS_85RB)
     weights = np.where(abs(velocity) <= vmax + 1e-9, np.exp(-0.5 * (velocity / sigma)**2), 0.)
     weights /= weights.sum(axis=1, keepdims=True)
-    averaged = np.einsum("ov,dvij->odij", weights, response.velocity_chi_matrix[0])
+    vel_chi = np.ascontiguousarray(response.velocity_chi_matrix[0].transpose(1, 0, 2, 3)).reshape(effective.size, -1)
+    averaged = (
+        weights @ np.ascontiguousarray(vel_chi.real)
+        + 1j * (weights @ np.ascontiguousarray(vel_chi.imag))
+    ).reshape(opd.size, delta.size, 2, 2)
     # Use the same conjugate-row convention as single-OPD calculations.
     chi = replace(response, chi_matrix=averaged).positive_frequency_chi_matrix
-    states = np.einsum("ov,vij->oij", weights, response.pump_state)
+    pump_2d = response.pump_state.reshape(effective.size, -1)
+    states = (
+        weights @ np.ascontiguousarray(pump_2d.real)
+        + 1j * (weights @ np.ascontiguousarray(pump_2d.imag))
+    ).reshape(opd.size, 24, 24)
     rows = [(x, state, response.diagnostics, response.provenance)
             for x, state in zip(chi, states)]
     return rows, dict(central_opd_ghz=center, shared_velocity_nodes=effective.size,
@@ -132,6 +140,20 @@ def map_scan(params, *, opd_ghz=None, delta_mhz=None, exact=False):
     opd = _axis(np.arange(20, 201, 5) / 100 if opd_ghz is None else opd_ghz, "OPD")
     delta = _axis(np.arange(-150., 151., 5.) if delta_mhz is None else delta_mhz, "delta")
     contexts = [_context(dict(params, opd=d)) for d in opd]
+    if len(contexts) > 1 and not exact:
+        raw0 = contexts[0]
+        segment_profile = fwm._gaussian_overlap_profile(
+            fwm.ULTRA_PROPAGATION_SEGMENTS, raw0["cell_length_m"],
+            raw0["w_pump_m"], raw0["w_probe_m"], raw0["pump_probe_angle_deg"],
+        )
+        area_ratio = float(raw0.get("w_conjugate_m", raw0["w_probe_m"]) / raw0["w_probe_m"]) ** 2
+        shared_snapshot = dict(
+            segment_profile=segment_profile,
+            dynamic_depletion=True,
+            conjugate_power_ratio=area_ratio,
+        )
+        for raw in contexts:
+            raw.setdefault("propagation_snapshot", shared_snapshot)
     if exact or opd.size == 1:
         responses, info = [None] * len(opd), dict(approximation=None)
     else:

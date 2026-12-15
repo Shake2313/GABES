@@ -228,8 +228,24 @@ def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None):
     return selection
 
 
-@st.fragment
-def render_inspection_map(obj, data, params, identity):
+@st.cache_data(show_spinner=False, max_entries=64)
+def _cached_inspect_point(scheme_name, view_key, extra_items, cache_version, x, y):
+    """Cache exact cursor/initial point solves without touching the map cache key."""
+    from gabes import schemes
+    from gabes.core import blas_single_thread
+
+    scheme = schemes.get(scheme_name)
+    view = next(v for v in scheme.extra_views() if v.key == view_key)
+    point_params = dict(scheme.defaults(), **dict(extra_items))
+    with blas_single_thread():
+        point = view.inspect_point(point_params, x, y)
+    if not isinstance(point, dict):
+        raise TypeError("Inspection point must return a dict")
+    return point
+
+
+def _render_inspection_map_body(obj, data, params, identity, *,
+                                scheme_name=None, extra_items=None, cache_version=None):
     """Keep the heavy grid on screen while solving one selected coordinate."""
     import numpy as np
     from gabes.core import blas_single_thread
@@ -247,9 +263,16 @@ def render_inspection_map(obj, data, params, identity):
     x = selected["x"]
     y = selected["condition"]["value"]
     try:
-        with blas_single_thread():
-            point = obj.inspect_point(params, x, y)
-    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+        if scheme_name is not None and extra_items is not None and cache_version is not None:
+            x_key = 0.0 if x == 0.0 else float(x)
+            y_key = 0.0 if y == 0.0 else float(y)
+            point = _cached_inspect_point(scheme_name, obj.key, extra_items, cache_version, x_key, y_key)
+        else:
+            with blas_single_thread():
+                point = obj.inspect_point(params, x, y)
+            if not isinstance(point, dict):
+                raise TypeError("Inspection point must return a dict")
+    except (ValueError, TypeError, FloatingPointError, np.linalg.LinAlgError) as error:
         card.warning(f"Selected point unavailable. {error}")
         return
 
@@ -266,6 +289,16 @@ def render_inspection_map(obj, data, params, identity):
     card.markdown("**Direct solve**")
     card.caption(" · ".join(location))
     card.markdown(strip_html(values, [], []), unsafe_allow_html=True)
+
+
+@st.fragment
+def render_inspection_map(obj, data, params, identity, *,
+                          scheme_name=None, extra_items=None, cache_version=None):
+    """Fragment wrapper for standalone inspection map callers."""
+    _render_inspection_map_body(
+        obj, data, params, identity,
+        scheme_name=scheme_name, extra_items=extra_items, cache_version=cache_version,
+    )
 
 
 def _workspace(dataset, scheme, params, readout_version, *, resolve_raw=None, raw=None, view=None):
