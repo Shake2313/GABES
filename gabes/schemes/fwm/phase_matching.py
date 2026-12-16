@@ -179,21 +179,50 @@ def phase_mismatch_vector_grid(fields, signal_axis_deg, idler_axis_deg,
     return np.hypot(delta_k_z_relative, delta_k_x)
 
 
+def _angle_axis(center_deg, span_deg, points, *, include_center=False):
+    """Build non-negative collection-angle grid, optionally snapping center inside clamps."""
+    center = float(center_deg)
+    span_deg = max(float(span_deg), 0.0)
+    points = max(int(points), 2)
+    lo = max(center - span_deg, 0.0)
+    hi = center + span_deg
+    axis = np.linspace(lo, hi, points)
+    if include_center and axis.size >= 3 and lo < center < hi:
+        nearest = int(np.argmin(np.abs(axis - center)))
+        if nearest == 0:
+            nearest = 1
+        elif nearest == axis.size - 1:
+            nearest = axis.size - 2
+        if axis[nearest] != center:
+            axis[nearest] = center
+    return axis
+
+
+def axis_cell_edges(axis, *, min_bound=0.0):
+    """Compute outer/interior cell boundaries matching potentially nonuniform 1D coordinates."""
+    coords = np.asarray(axis, dtype=float)
+    if coords.ndim != 1 or coords.size < 2:
+        raise ValueError("axis must be a 1D vector with at least 2 points")
+    interior = 0.5 * (coords[:-1] + coords[1:])
+    left = max(float(min_bound), coords[0] - 0.5 * (coords[1] - coords[0]))
+    right = coords[-1] + 0.5 * (coords[-1] - coords[-2])
+    return np.concatenate(([left], interior, [right]))
+
+
 def biphoton_phase_matching_map(fields, L, *, signal_angle_deg,
                                  idler_angle_deg, reference_delta_k=0.0,
-                                 span_deg=3.0, points=121):
+                                 span_deg=3.0, points=121,
+                                 include_center=False):
     """Build the optional 2-D signal/idler collection-acceptance map.
 
     The map is a presentation diagnostic, not an input to the biphoton solve.
     Keeping it in a standalone helper lets headless and batch callers skip the
     2-D allocation while the figure path can request exactly the same map.
     """
-    span_deg = max(float(span_deg), 0.0)
-    points = max(int(points), 2)
-    signal_axis = np.linspace(max(float(signal_angle_deg) - span_deg, 0.0),
-                              float(signal_angle_deg) + span_deg, points)
-    idler_axis = np.linspace(max(float(idler_angle_deg) - span_deg, 0.0),
-                             float(idler_angle_deg) + span_deg, points)
+    signal_axis = _angle_axis(
+        signal_angle_deg, span_deg, points, include_center=include_center)
+    idler_axis = _angle_axis(
+        idler_angle_deg, span_deg, points, include_center=include_center)
     delta_k = phase_mismatch_vector_grid(
         fields, signal_axis, idler_axis,
         reference_delta_k=reference_delta_k)

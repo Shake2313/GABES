@@ -1019,3 +1019,142 @@ def test_responsivity_tracks_quantum_efficiency():
     # Display-only conversion R = QE·λ/hc; the legacy caption showed 0.59 A/W.
     assert abs(fwm.responsivity_AW(0.92) - 0.59) < 5e-3
     assert abs(fwm.responsivity_AW(0.9045) - 0.58) < 5e-3
+
+
+@pytest.mark.parametrize("overrides", [
+    {"topology": fwm.TOPOLOGY_RB87_TELECOM},
+    {"topology": fwm.TOPOLOGY_CS_BTW, "cs_channel": fwm.CS_CHANNEL_917},
+    {"topology": fwm.TOPOLOGY_CS_BTW, "cs_channel": fwm.CS_CHANNEL_795},
+    {"topology": fwm.TOPOLOGY_DIAMOND, "diamond_idler_nm": None},
+    {"topology": fwm.TOPOLOGY_DIAMOND, "diamond_idler_nm": 761.702},
+])
+def test_biphoton_2d_map_fine_includes_global_and_selected_inset_across_topologies(overrides):
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import PathCollection, QuadMesh
+    from gabes.schemes.fwm import phase_matching as pm_mod
+
+    scheme = fwm.FWMScheme()
+    preset = scheme.recommended_defaults(overrides)[fwm.MODE_BIPHOTON]
+    params = {**scheme.defaults(), **preset, **overrides, "phase_detail": "Fine"}
+    raw = scheme.compute(params)
+    headless = scheme.headless_observables(raw, params)
+    assert headless["figures"] == []
+
+    view = scheme.observables(raw, params)
+    fig_map = dict(view["figures"])["2D phase matching"]
+    try:
+        assert len(fig_map.axes) == 3  # global, inset, dedicated colorbar
+        ax_g, ax_z, _ = fig_map.axes
+        sig = float(next(f.angle_deg for f in raw["fields"] if f.role == "signal"))
+        ide = float(next(f.angle_deg for f in raw["fields"] if f.role == "idler"))
+
+        # Both panels use QuadMesh with exact cell edges, distinct titles, and crimson marker.
+        for ax, expected_n in ((ax_g, 121), (ax_z, 241)):
+            meshes = [c for c in ax.collections if isinstance(c, QuadMesh)]
+            markers = [c for c in ax.collections if isinstance(c, PathCollection)]
+            assert len(meshes) == 1 and len(markers) == 1
+            assert meshes[0].get_array().shape == (expected_n, expected_n)
+            coords = meshes[0].get_coordinates()
+            assert coords.shape == (expected_n + 1, expected_n + 1, 2)
+            assert np.all(coords[..., 0] >= 0.0) and np.all(coords[..., 1] >= 0.0)
+            xy = markers[0].get_offsets()[0]
+            assert xy[0] == pytest.approx(sig, abs=1e-12)
+            assert xy[1] == pytest.approx(ide, abs=1e-12)
+            assert ax.get_title().isascii()
+
+        assert "grid max" in ax_g.get_title()
+        assert "sel " in ax_z.get_title() and "max " in ax_z.get_title()
+
+        # Global 121^2 stays backward-compatible; inset includes exact selected point.
+        s_g, i_g, pm_g = pm_mod.biphoton_phase_matching_map(
+            raw["fields"], raw["cell_length_m"],
+            signal_angle_deg=sig, idler_angle_deg=ide,
+            reference_delta_k=raw["topology"].reference_delta_k,
+        )
+        s_z, i_z, pm_z = pm_mod.biphoton_phase_matching_map(
+            raw["fields"], raw["cell_length_m"],
+            signal_angle_deg=sig, idler_angle_deg=ide,
+            reference_delta_k=raw["topology"].reference_delta_k,
+            span_deg=0.05, points=241, include_center=True,
+        )
+        assert np.min(np.abs(s_z - sig)) <= 1e-12
+        assert np.min(np.abs(i_z - ide)) <= 1e-12
+        assert np.max(pm_z) >= np.max(pm_g) - 1e-12
+        # Verify transpose X=signal, Y=idler on QuadMesh array (ny, nx)
+        np.testing.assert_allclose(ax_z.collections[0].get_array(), pm_z.T, rtol=0, atol=0)
+        assert float(s_g[0]) >= 0.0 and float(i_g[0]) >= 0.0
+    finally:
+        plt.close(view["figure"])
+        for _, fig in view["figures"]:
+            plt.close(fig)
+
+
+def test_biphoton_2d_map_near_zero_sides_precise_norm_and_length_scaling():
+    from gabes.schemes.fwm import biphoton as bp, phase_matching as pm_mod
+
+    scheme = fwm.FWMScheme()
+    base = dict(scheme.defaults(), **scheme.recommended_defaults({})[fwm.MODE_BIPHOTON])
+    topo = bp.topology_from_params(base)
+    fields = bp.GenericFWMSolver(topo)._fields_from_params(base)
+    L = base["cell_mm"] * 1e-3
+
+    # 1. Near-0 deg boundary clamps: no negative values, monotone, exact center included
+    for sig_val in (0.0, 0.02, 0.05):
+        ide_val = float(sig_val) * 0.51
+        sx, ix, pm2d = pm_mod.biphoton_phase_matching_map(
+            fields, L, signal_angle_deg=sig_val, idler_angle_deg=ide_val,
+            reference_delta_k=topo.reference_delta_k,
+            span_deg=0.05, points=241, include_center=True,
+        )
+        assert np.all(sx >= 0.0) and np.all(ix >= 0.0)
+        assert np.all(np.diff(sx) > 0.0) and np.all(np.diff(ix) > 0.0)
+        assert np.min(np.abs(sx - sig_val)) <= 1e-12
+        assert np.min(np.abs(ix - ide_val)) <= 1e-12
+        e_x = pm_mod.axis_cell_edges(sx)
+        assert len(e_x) == sx.size + 1 and e_x[0] >= 0.0 and np.all(np.diff(e_x) > 0.0)
+        assert pm2d.shape == (241, 241)
+
+    # 2. Asymmetric peak orientation (pm.T[pj, pi] == pm[pi, pj]) + opposite side signs
+    sig0, ide0 = float(base["signal_angle_deg"]), float(base["idler_angle_deg"])
+    assert sig0 != pytest.approx(ide0, abs=1e-3)
+    sx, ix, pm_same = pm_mod.biphoton_phase_matching_map(
+        fields, L, signal_angle_deg=sig0, idler_angle_deg=ide0,
+        reference_delta_k=topo.reference_delta_k,
+        span_deg=0.05, points=241, include_center=True,
+    )
+    pi, pj = np.unravel_index(np.argmax(pm_same), pm_same.shape)
+    assert sx[pi] == pytest.approx(sig0, abs=1e-12)
+    assert ix[pj] == pytest.approx(ide0, abs=1e-12)
+    assert pm_same.T[pj, pi] == pm_same[pi, pj] == pytest.approx(1.0, abs=1e-12)
+
+    from dataclasses import replace as _dc_replace
+    opp_fields = [_dc_replace(f, side_sign=-1.0 if f.role == "signal" else f.side_sign) for f in fields]
+    opp_w = float(pm_mod.phase_matching_weight(
+        pm_mod.phase_mismatch_vector_grid(
+            opp_fields, [sig0], [ide0],
+            reference_delta_k=topo.reference_delta_k, precise_norm=True)[0, 0], L))
+    assert opp_w < 1e-3  # opposite transverse side destroys cancellation
+
+    # 3. Deep-zero parity: precise_norm=True matches scalar math.hypot
+    dk_vec = pm_mod.phase_mismatch_vector_grid(
+        fields, [sig0, sig0 + 0.02], [ide0, ide0 + 0.01],
+        reference_delta_k=topo.reference_delta_k, precise_norm=True,
+    )
+    for ii, s_val in enumerate((sig0, sig0 + 0.02)):
+        for jj, i_val in enumerate((ide0, ide0 + 0.01)):
+            scalar = pm_mod.phase_mismatch_vector(
+                fields, signal_angle_deg=s_val, idler_angle_deg=i_val,
+                reference_delta_k=topo.reference_delta_k,
+            )["delta_k_vector"]
+            assert dk_vec[ii, jj] == pytest.approx(scalar, rel=1e-14, abs=1e-14)
+
+    # 4. Cell-length L inverse width scaling (doubling L halves idler FWHM)
+    dense_ide = np.linspace(ide0 - 0.01, ide0 + 0.01, 2001)
+    dk_1d = pm_mod.phase_mismatch_vector_grid(
+        fields, [sig0], dense_ide, reference_delta_k=topo.reference_delta_k,
+    )[0]
+    def _fwhm(length_m):
+        w = pm_mod.phase_matching_weight(dk_1d, length_m)
+        above = dense_ide[w >= 0.5]
+        return float(above[-1] - above[0])
+    assert _fwhm(2.0 * L) == pytest.approx(0.5 * _fwhm(L), rel=0.03)

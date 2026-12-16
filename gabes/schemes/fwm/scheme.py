@@ -31,6 +31,55 @@ def _figure_subplots(*args, **kwargs):
     return fig, axes
 
 
+def _biphoton_map_view(raw):
+    """Draw and export the same two acceptance grids in [idler, signal] order."""
+    from .. import fwm
+    from .phase_matching import axis_cell_edges
+
+    fields = raw["fields"]
+    angles = {field.role: float(field.angle_deg) for field in fields}
+    signal, idler = angles["signal"], angles["idler"]
+    selected = float(raw["phase_match_weight"])
+    data = dict(
+        x="signal_angle_deg", y="idler_angle_deg", array_order="yx",
+        quantity="phase_matching_weight", unit="1", dtype="float64",
+        selected=dict(signal_angle_deg=signal, idler_angle_deg=idler, weight=selected),
+    )
+    fig, axes = _figure_subplots(1, 2, figsize=(6.5, 3.65))
+    fig.subplots_adjust(left=.11, bottom=.17, right=.835, top=.77, wspace=.35)
+    cax = fig.add_axes([.86, .17, .024, .60])
+    for ax, name, span, points in (
+        (axes[0], "global", 3., 121),
+        (axes[1], "inset", .05, 241),
+    ):
+        x, y, weights = fwm.biphoton_phase_matching_map(
+            fields, raw["cell_length_m"], signal_angle_deg=signal, idler_angle_deg=idler,
+            reference_delta_k=raw["topology"].reference_delta_k,
+            span_deg=span, points=points, include_center=name == "inset")
+        z = weights.T
+        x_edges, y_edges = axis_cell_edges(x), axis_cell_edges(y)
+        data[name] = dict(signal_angle_deg=x, idler_angle_deg=y,
+                          signal_edges_deg=x_edges, idler_edges_deg=y_edges,
+                          weight=z, valid=np.isfinite(z))
+        image = ax.pcolormesh(x_edges, y_edges, z, shading="flat",
+                              cmap="viridis", vmin=0., vmax=1., rasterized=True)
+        ax.scatter([signal], [idler], color="crimson", s=22, zorder=5, clip_on=False)
+        ax.locator_params(axis="both", nbins=4)
+        ax.set_xlabel("Signal [deg]", fontsize=11)
+        peak = float(np.nanmax(z))
+        if name == "global":
+            ax.set_ylabel("Idler [deg]", fontsize=11)
+            title = f"Global\ngrid max {peak:.3g}"
+        else:
+            values = f"sel {selected:.3g}, max {peak:.3g}"
+            if len(values) > 23:
+                values = values.replace(", ", "\n")
+            title = f"Zoom +/-{span:g} deg\n{values}"
+        ax.set_title(title, fontsize=10.5)
+    fig.colorbar(image, cax=cax, label=r"$\mathrm{sinc}^2(|\Delta\mathbf{k}| L / 2)$")
+    return fig, data
+
+
 def _uses_zeeman24_gain(params):
     return (params.get("seeded_gain_model", SEEDED_GAIN_LUMPED) == SEEDED_GAIN_ZEEMAN24
             and not params.get("legacy_gain_calibration_fixture", False)
@@ -1366,7 +1415,6 @@ class FWMScheme(Scheme):
         }
 
     def _biphoton_observables(self, raw, params, include_figures=True):
-        from .. import fwm
         from ... import observables
         from ...biphoton_evidence import biphoton_output_evidence
         from .phase_matching import _side_label, phase_matching_weight, phase_mismatch_vector_grid
@@ -1467,29 +1515,8 @@ class FWMScheme(Scheme):
 
             extra_figures = [("Velocity-class coherent source", figV)]
             if phase_detail == "Fine":
-                signal_axis, idler_axis, pm2d = fwm.biphoton_phase_matching_map(
-                    raw["fields"], raw["cell_length_m"],
-                    signal_angle_deg=params["signal_angle_deg"],
-                    idler_angle_deg=params["idler_angle_deg"],
-                    reference_delta_k=topo.reference_delta_k)
-                figPM2, ax2 = _figure_subplots(1, 1, figsize=(7.2, 5.2))
-                im = ax2.imshow(
-                    pm2d.T, origin="lower", aspect="auto",
-                    extent=[
-                        signal_axis[0], signal_axis[-1],
-                        idler_axis[0], idler_axis[-1],
-                    ],
-                    cmap="viridis", vmin=0.0, vmax=1.0)
-                ax2.scatter([params["signal_angle_deg"]], [params["idler_angle_deg"]],
-                            color="crimson", s=28, zorder=5)
-                ax2.set_xlabel("Signal angle [deg]")
-                ax2.set_ylabel("Idler angle [deg]")
-                ax2.set_title("2D phase-matching acceptance")
-                figPM2.colorbar(
-                    im, ax=ax2,
-                    label=r"$\mathrm{sinc}^2(|\Delta\mathbf{k}| L / 2)$")
-                figPM2.tight_layout()
-                extra_figures.append(("2D phase matching", figPM2))
+                map_figure, stats["phase_matching_map"] = _biphoton_map_view(raw)
+                extra_figures.append(("2D phase matching", map_figure))
 
         if predictive:
             g2_help = ("Peak signal-idler cross-correlation from the computed "
