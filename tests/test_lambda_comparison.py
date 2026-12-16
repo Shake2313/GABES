@@ -190,3 +190,58 @@ def test_primary_resolution_verdict_propagates_to_comparison_incremental_and_sca
     assert cpt_saved["view"]["lambda_readout"]["window"]["status"] == "under_resolved"
     assert cpt_saved["view"]["lambda_readout"]["window"]["reason"] == cpt_win["reason"]
     assert cpt_saved["view"]["lambda_readout"]["experimental_visibility"] == "not assessed"
+
+
+def _refined(mode, **changes):
+    from gabes.model_comparison import refined_maps
+    with refined_maps():
+        return compare(mode, **changes)
+
+
+def test_refined_eit_map_adds_four_native_coupling_rows_only():
+    from gabes.model_comparison import numeric_series_id
+    changes = dict(cell_mm=1.0, temp_c=27., coupling_power_mw=1.0)
+    scheme, params, plain, _, _ = compare("EIT", **changes)
+    _, _, refined, resolved, raws = _refined("EIT", **changes)
+    assert "map_series" not in plain
+    extra = refined.pop("map_series")
+    # Every original series, panel, summary, display and varied value is bit-identical.
+    assert json.dumps(refined, sort_keys=True) == json.dumps(plain, sort_keys=True)
+    original = refined["varied"]["values"]
+    assert len(original) == 9 and len(extra) == 4
+    values = [row["parameter"]["value"] for row in extra]
+    assert values == sorted(values) and not set(values) & set(original)
+    assert all(original[0] < v < original[-1] for v in values)
+    assert len(resolved) == 8 + 4
+    template = refined["series"][0]
+    for row, value in zip(extra, values):
+        assert row["id"] == numeric_series_id("map", value)
+        assert set(row) == set(template)
+        assert row["parameter"]["key"] == "coupling_power_mw"
+        condition = {**params, "coupling_power_mw": value}
+        source = scheme.headless_observables(scheme.compute(condition), condition)["lambda_readout"]
+        np.testing.assert_array_equal(row["x"], source["x_mhz"])
+        np.testing.assert_array_equal(row["observables"]["transmission"], source["transmission"])
+        np.testing.assert_array_equal(row["observables"]["dispersion"], source["dispersion"])
+        assert row["readouts"][0]["value"] == source["coupling_rabi_mhz"]
+    ids = [r["id"] for r in refined["series"] + extra]
+    assert len(set(ids)) == len(ids)
+    json.dumps(extra, allow_nan=False)
+
+
+@pytest.mark.parametrize("mode", ["AT", "CPT"])
+def test_refined_maps_leave_other_lambda_views_unchanged(mode):
+    changes = dict(cell_mm=1.0, temp_c=27., coupling_power_mw=1.0)
+    _, _, plain, _, _ = compare(mode, **changes)
+    _, _, refined, _, _ = _refined(mode, **changes)
+    assert "map_series" not in refined
+    assert json.dumps(refined, sort_keys=True) == json.dumps(plain, sort_keys=True)
+
+
+def test_explicit_comparison_values_disable_map_rows():
+    from gabes.model_comparison import comparison_values, refined_maps
+    changes = dict(cell_mm=1.0, temp_c=27., coupling_power_mw=1.0)
+    with refined_maps(), comparison_values("coupling_power_mw", [.5, 1.0, 2.0]):
+        _, _, dataset, _, _ = compare("EIT", **changes)
+    assert "map_series" not in dataset
+    assert dataset["varied"]["values"] == [.5, 1.0, 2.0]

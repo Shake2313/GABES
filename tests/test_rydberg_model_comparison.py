@@ -143,3 +143,71 @@ def test_shifted_maxwell_eit_export_keeps_peak_and_bare_resonance(model):
     finally:
         plt.close(figure)
     json.dumps(result, allow_nan=False)
+
+
+def _comparison(scheme, resolve, params, refined):
+    from contextlib import nullcontext
+    from gabes.model_comparison import refined_maps
+    raw = resolve(params)
+    with blas_single_thread(), (refined_maps() if refined else nullcontext()):
+        view = scheme.headless_observables(raw, params)
+        return scheme.model_comparison(params, resolve_raw=resolve, current_raw=raw, current_view=view)
+
+
+@pytest.mark.parametrize("choice,key,base,added", [("Coupling power", "coupling_power_mw", 5, 4),
+                                                   ("Probe power", "probe_power_uw", 7, 6),
+                                                   ("Temperature", "temp_c", 10, 5)])
+def test_refined_eit_maps_add_native_rows_per_axis_only(model, choice, key, base, added):
+    from gabes.model_comparison import numeric_series_id
+    scheme, resolve, _ = model
+    params = {**scheme.defaults(), "view": "EIT", "eit_compare": choice}
+    assert params["doppler"] == "off" and params["temperature_model"] == "Linked"
+    plain = _comparison(scheme, resolve, params, False)
+    refined = _comparison(scheme, resolve, params, True)
+    assert "map_series" not in plain
+    extra = refined.pop("map_series")
+    assert json.dumps(refined, sort_keys=True) == json.dumps(plain, sort_keys=True)
+    original = refined["varied"]["values"]
+    assert refined["varied"]["key"] == key and len(original) == base and len(extra) == added
+    values = [row["parameter"]["value"] for row in extra]
+    assert values == sorted(values) and not set(values) & set(original)
+    assert all(original[0] < v < original[-1] for v in values)
+    template = refined["series"][0]
+    for row, value in zip(extra, values):
+        assert row["id"] == numeric_series_id("map", value) and set(row) == set(template)
+        condition = {**params, key: value}
+        solve = {k: condition[k] for k in scheme.recompute_keys()}
+        with blas_single_thread():
+            native_raw = scheme.compute(solve)
+            native = scheme.headless_observables(native_raw, condition)["rydberg_spectrum"]
+        np.testing.assert_array_equal(row["x"], native["x"])
+        np.testing.assert_array_equal(row["observables"]["transmission"], native["transmission"])
+        assert row["rf_rabi_mhz"] == float(native_raw["lo_rabi_mhz"])
+    ids = [r["id"] for r in refined["series"] + extra]
+    assert len(set(ids)) == len(ids)
+    json.dumps(extra, allow_nan=False)
+
+
+@pytest.mark.parametrize("changes", [dict(eit_compare="Residual width"),
+                                     dict(eit_compare="Residual width", residual_zeeman_mhz=0.),
+                                     dict(view="AT electrometry"),
+                                     dict(eit_compare="Coupling power", doppler="on")])
+def test_refined_maps_skip_residual_at_and_doppler_on(model, changes):
+    scheme, resolve, _ = model
+    params = {**scheme.defaults(), "view": "EIT", **changes}
+    plain = _comparison(scheme, resolve, params, False)
+    refined = _comparison(scheme, resolve, params, True)
+    assert "map_series" not in refined
+    assert json.dumps(refined, sort_keys=True) == json.dumps(plain, sort_keys=True)
+    if params.get("residual_zeeman_mhz") == 0. and params["view"] == "EIT":
+        assert [s["parameter"]["value"] for s in refined["series"]] == [0.]
+
+
+def test_explicit_rydberg_values_disable_map_rows(model):
+    from gabes.model_comparison import comparison_values, refined_maps
+    scheme, resolve, _ = model
+    params = {**scheme.defaults(), "view": "EIT", "eit_compare": "Coupling power"}
+    raw = resolve(params)
+    with blas_single_thread(), refined_maps(), comparison_values("coupling_power_mw", [params["coupling_power_mw"]]):
+        result = scheme.model_comparison(params, resolve_raw=resolve, current_raw=raw)
+    assert "map_series" not in result and len(result["series"]) == 1

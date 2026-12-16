@@ -2,13 +2,17 @@
 import numpy as np
 
 from .. import __version__
-from ..model_comparison import SPECTRAL_SCHEMA, condition_views, sample_values
+from ..model_comparison import (SPECTRAL_SCHEMA, condition_views, maps_refined, numeric_series_id,
+                                sample_values, supplementary_values)
 from ..lineshape import MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM, level_crossing
 
 # Ground relaxation is derived from the coupling beam (2026-12-08), so it is no
 # longer a comparison control.
 _COMPARE_KEYS = {"Coupling power": "coupling_power_mw",
                  "Beam angle": "beam_angle_mrad", "Detuning map": "coupling_detuning_mhz"}
+
+# Supplementary coupling-power rows for the EIT map only (9 -> 13 rows).
+MAP_EXTRA_ROWS = 4
 
 
 def comparison_key(params):
@@ -171,10 +175,8 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
     axis = dict(label="Two-photon detuning Δp − Δc" if unit == "kHz" else "Probe detuning Δp",
                 unit=unit, reference="Two-photon resonance" if unit == "kHz" else "Bare probe transition")
     spec, values = _conditions(scheme, params, key)
-    curves = []
-    for i, (condition, raw, view) in enumerate(condition_views(
-            scheme, params, key, values, resolve_raw=resolve_raw,
-            current_raw=current_raw, current_view=current_view)):
+
+    def build(condition, raw, view, series_id):
         if "lambda_readout" not in view:
             view = scheme.headless_observables(raw, condition)
         readout = view["lambda_readout"]
@@ -189,7 +191,7 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
             markers += [dict(x=float(position), label=f"Absorption peak {j+1}")
                         for j, position in enumerate(metrics["AT splitting"].get("sample_positions", []))]
         markers.sort(key=lambda marker: marker["x"])
-        curve = dict(id=f"condition-{i}", label=label,
+        curve = dict(id=series_id, label=label,
                            parameter=dict(key=key, label=spec.label, value=value, unit=spec.unit),
                            coordinates=dict(coupling_rabi=rabi), markers=markers,
                            x=sample_values(shown_x),
@@ -203,7 +205,11 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
             curve["joint_doppler"] = readout["joint_doppler"]
         if "doppler_fallback" in readout:
             curve["doppler_fallback"] = readout["doppler_fallback"]
-        curves.append(curve)
+        return curve
+
+    curves = [build(condition, raw, view, f"condition-{i}") for i, (condition, raw, view) in enumerate(condition_views(
+        scheme, params, key, values, resolve_raw=resolve_raw,
+        current_raw=current_raw, current_view=current_view))]
     panels = [dict(key="transmission", title="Transmission", y_label="Transmission T", unit="1", cut_group="intensity"),
               dict(key="optical_depth", title="Optical depth", y_label="Optical depth OD", unit="1", cut_group="intensity"),
               dict(key="dispersion", title="Dispersion from the same solve", y_label="Re χ", unit="1", reference=0)]
@@ -256,6 +262,16 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
                                     dict(key="coupling_rabi", label="Effective Ωc/2π", unit="MHz",
                                          transform=dict(exponent=.5, factor=unit_rabi))]
         display["condition_axis"] = "coupling_rabi" if mode == "at" else "parameter"
+    if maps_refined() and mode == "eit" and key == "coupling_power_mw":
+        # Map-only native rows between existing conditions; curves, panels and
+        # the summary keep the original conditions.
+        extra = supplementary_values(curves, MAP_EXTRA_ROWS, window=display.get("window"))
+    else:
+        extra = []
+    if extra:
+        result["map_series"] = [build(condition, raw, view, numeric_series_id("map", condition[key]))
+                                for condition, raw, view in condition_views(
+                                    scheme, params, key, extra, resolve_raw=resolve_raw)]
     if detuning_map:
         result["map_guides"] = [dict(label="Two-photon resonance Δp = Δc", x_per_y=1., x_offset=0.)]
         result["notes"].append("Δp × Δc: diagonal δ = 0. Rows retain shifted native optical grids; uncovered regions stay blank.")

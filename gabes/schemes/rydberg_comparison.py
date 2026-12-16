@@ -2,10 +2,15 @@
 import numpy as np
 
 from .. import __version__, rydberg_opacity as opacity
-from ..model_comparison import SPECTRAL_SCHEMA as SCHEMA, condition_views, sample_values
+from ..model_comparison import (SPECTRAL_SCHEMA as SCHEMA, condition_views, maps_refined, numeric_series_id,
+                                sample_values, supplementary_values)
 _KEYS = {"Probe power":"probe_power_uw", "Coupling power":"coupling_power_mw",
          "RF Rabi":"lo_rabi_mhz", "RF detuning":"mw_detuning_mhz",
          "IF frequency":"if_khz", "Residual width":"residual_zeeman_mhz"}
+# Supplementary native rows for each EIT map only (no cross product):
+# coupling 5 -> 9, probe 7 -> 13, linked temperature 10 -> 15. Doppler-off only;
+# Doppler-on keeps three costly conditions and is not refined.
+MAP_EXTRA_ROWS = {"coupling_power_mw":4, "probe_power_uw":6, "temp_c":5}
 
 
 def comparison_key(params):
@@ -96,7 +101,7 @@ def _analysis(scheme,raw,params,superhet):
                 response=(_number(superhet["current_responsivity_a_per_v_m"]) if superhet else None))
 
 
-def _native_row(scheme,condition,raw,view,key,index):
+def _native_row(scheme,condition,raw,view,key,index,series_id=None):
     native=view["rydberg_spectrum"]
     x=np.asarray(native["x"]); t=np.asarray(native["transmission"]); sh=native["finite_if"]
     value=float(condition[key]); spec=next(sp for sp in scheme.param_schema() if sp.name==key)
@@ -156,7 +161,7 @@ def _native_row(scheme,condition,raw,view,key,index):
     markers += [dict(x=p,label=f"Transmission peak {i+1}") for i,p in enumerate(native["at_peak_positions_mhz"])]
     if optimum: markers.append(dict(x=optimum["x"],label="Best sampled sensitivity",profiles=["sensitivity"]))
     _,uncomp,_=scheme._transmission(raw["chi_bar_uncomp"],raw,condition)
-    row=dict(id=f"condition-{index}",label=label,parameter=dict(key=key,label=spec.label,value=value,unit=spec.unit),
+    row=dict(id=series_id or f"condition-{index}",label=label,parameter=dict(key=key,label=spec.label,value=value,unit=spec.unit),
              x=sample_values(x),observables=observations,observable_x=grids,readouts=rows,
              unavailable_observables=({name:_if_status(view["rydberg_readout"]["finite_if"]["status"])
                                        for name in grids} if at and sh is None else {}),
@@ -294,6 +299,16 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
               notes=["Scalar ⁸⁵Rb four-level cascade. Conditional model predictions; opacity/dipole/angular factors remain explicit.",
                      "Every condition and observable retains its own solved optical coordinates. Missing or unsolved IF points are blank.",
                      "Heater setpoint, effective vapor temperature and cold spot keep their declared meanings."])
+    extra=(supplementary_values(rows,MAP_EXTRA_ROWS[key],window=data["display"]["window"])
+           if maps_refined() and not at and key in MAP_EXTRA_ROWS and str(params["doppler"])!="on" else [])
+    if extra:
+        # Map-only rows from the same native builder; series, panels and summary keep the original conditions.
+        data["map_series"]=[]
+        for p,raw,view in condition_views(scheme,params,key,extra,resolve_raw=resolve_raw):
+            if "rydberg_spectrum" not in view: view=scheme.headless_observables(raw,p)
+            row=_native_row(scheme,p,raw,view,key,None,series_id=numeric_series_id("map",p[key]))
+            row["rf_rabi_mhz"]=float(raw["lo_rabi_mhz"])
+            data["map_series"].append(row)
     if key!="residual_zeeman_mhz":
         data["optional_overlays"]=[dict(key="opacity",label="Show assumed opacity scenarios",default=False,**(dict(profiles=["sensitivity"]) if at else {}))]
         if not at and float(params["residual_zeeman_mhz"])>0: data["optional_overlays"].insert(0,dict(key="residual",label="Show residual-width comparison",default=False))
