@@ -117,7 +117,7 @@ def _cached_observables(scheme_name, raw, param_items, cache_version):
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _cached_model_comparison(scheme_name, param_items, cache_version, readout_version,
-                             _current_raw, _current_view):
+                             _current_raw, _current_view, sampling_version):
     """Cache small sweeps by committed inputs; reuse the active single-condition solve."""
     active_scheme = schemes.get(scheme_name)
 
@@ -125,8 +125,11 @@ def _cached_model_comparison(scheme_name, param_items, cache_version, readout_ve
         items = solve_items(active_scheme, condition)
         return active_scheme.materialize_raw(_cached_compute(scheme_name, items, cache_version), condition)
 
-    return active_scheme.model_comparison(dict(param_items), resolve_raw=resolve_raw,
-                                          current_raw=_current_raw, current_view=_current_view)
+    from gabes.model_comparison import refined_maps
+
+    with refined_maps():
+        return active_scheme.model_comparison(dict(param_items), resolve_raw=resolve_raw,
+                                              current_raw=_current_raw, current_view=_current_view)
 
 
 # ----------------------------------------------------------------------
@@ -356,7 +359,7 @@ def render_spectra():
 
         from gabes_ui.model_compare_section import comparison_context, render_comparison
 
-        from gabes_ui.spectral_sweep import reusable_dataset
+        from gabes_ui.spectral_sweep import MAP_SAMPLING_VERSION, reusable_dataset
         from contextlib import nullcontext
         previous = st.session_state.get("spectral-workspace-"+scheme.name)
         comparison = reusable_dataset(previous, scheme, params, READOUT_CACHE_VERSION)
@@ -365,7 +368,7 @@ def render_spectra():
             # and closes its menu. Conditions already reports updates.
             with st.spinner("Preparing spectra…") if previous is None else nullcontext():
                 comparison = _cached_model_comparison(scheme.name, param_items, cache_version,
-                                                      READOUT_CACHE_VERSION, raw, view)
+                                                      READOUT_CACHE_VERSION, raw, view, MAP_SAMPLING_VERSION)
         if comparison["schema"] == SPECTRAL_SCHEMA:
             from gabes_ui.spectral_compare import render_spectral_section
             def resolve_condition(condition):

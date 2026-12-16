@@ -379,3 +379,35 @@ def test_r5_rydberg_separates_cell_constants_and_normalizes_zero_reference():
         for key, item in readouts.items():
             if key not in ref_keys:
                 assert item.get("group") != "reference"
+
+
+def test_map_only_row_survives_acknowledgement_without_extending_exports(comparison, monkeypatch):
+    from types import SimpleNamespace
+
+    scheme = SimpleNamespace(name="test", param_schema=lambda: [
+        SimpleNamespace(name="power", choices=None, vmin=0., vmax=2.)])
+    for curve in comparison["summary"]["series"]:
+        curve["x"] = [1., 2.]
+        curve["observables"]["field"] = curve["observables"]["field"][:2]
+    native = deepcopy(comparison["series"][0])
+    native["id"] = "map-1.125"
+    native["parameter"]["value"] = 1.125
+    original = workspace.comparison_plots(comparison)
+    comparison["map_series"] = [native]
+    session = {"spectral-test": {"selection": dict(
+        series_id=native["id"], context="initial", display_mode="map", x=1., mapEvent=9)}}
+    calls = []
+    monkeypatch.setattr(workspace.st, "session_state", session)
+    monkeypatch.setattr(workspace, "_COMPONENT", lambda **kw: calls.append(json.loads(kw["data"])))
+    reruns = []
+    monkeypatch.setattr(workspace.st, "rerun", lambda scope: reruns.append(scope))
+    workspace._render_plot(comparison, "initial", scheme=scheme, params={"power": 1.})
+    assert reruns == ["app"] and session["test__power"] == 1.125 and calls[-1]["mapAck"] is None
+    result = workspace._render_plot(comparison, "next", scheme=scheme, params={"power": 1.125})
+    assert calls[-1]["mapAck"] == 9 and result["series_id"] == native["id"]
+    assert calls[-1]["dataset"]["map_series"] == [native]
+    assert workspace.comparison_plots(comparison) == original
+    assert calls[-1]["dataset"]["summary"]["series"][0]["condition_ids"] == ["wide", "narrow"]
+    comparison.pop("map_series")
+    workspace._render_plot(comparison, "new-grid")
+    assert calls[-1]["revision"] != calls[-2]["revision"]

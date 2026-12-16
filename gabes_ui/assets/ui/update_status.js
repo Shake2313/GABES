@@ -18,13 +18,13 @@ export default function({parentElement, data}) {
   const paint=()=> {
     const running=app?.getAttribute('data-test-script-state')==='running';
     const failed=!!document.querySelector('[data-testid="stException"]');
-    if(state.localMsg && (running || state.localPhase==='syncing') && !failed) {
-      if(root.textContent!==state.localMsg) root.textContent=state.localMsg;
-      root.dataset.phase='syncing';
-      return;
-    }
-    const message=updateMessage(running,state.localPhase,failed);
-    if(root.textContent!==message.text) root.textContent=message.text;
+    const local=state.localMsg && (running || state.localPhase==='syncing') && !failed;
+    const message=local ? {phase:'syncing',text:state.localMsg} : updateMessage(running,state.localPhase,failed);
+    const compact=window.matchMedia?.('(max-width: 640px)').matches;
+    const shortText={syncing:'Updating results…',preview:'Preview · last values shown'};
+    const text=compact && !local ? shortText[message.phase] || message.text : message.text;
+    if(root.textContent!==text) root.textContent=text;
+    root.title=root.ariaLabel=message.text;
     root.dataset.phase=message.phase;
   };
   const onPlot=e=> {
@@ -96,10 +96,10 @@ export default function({parentElement, data}) {
         reserve.dataset.gBusy='true';
         reserve.setAttribute('aria-busy','true');
         const msg=reserve.querySelector('.g-map-reserve-msg');
-        if(msg) msg.textContent='Calculating 37 × 61 maps…';
+        if(msg) msg.textContent='Calculating maps…';
       }
       state.localPhase='syncing';
-      state.localMsg=head ? 'Calculating 37 × 61 maps…' : 'Running…';
+      state.localMsg=head ? 'Calculating maps…' : 'Running…';
       paint();
       return true;
     }

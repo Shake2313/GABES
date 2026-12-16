@@ -345,3 +345,51 @@ def test_map_row_change_keeps_plot_mounted_until_app_acknowledges(monkeypatch):
     assert last_payload['selection'] == selected
     assert selected['series_id'] == '4' and selected['x'] == 1 and selected['display_mode'] == 'map'
     assert 'mapEvent' not in selected
+
+
+def test_extra_native_map_rows_do_not_enter_the_comparison_curves(module_url):
+    _node(module_url, r"""
+const {withMapSamples,panelCurves,conditionNavigationGrid}=await import('MODULE');
+const row=(id,p,x)=>({id,label:id,parameter:{value:p},x,observables:{T:[.4,.8]},readouts:[]});
+const base={series:[row('a',1,[0,1]),row('b',2,[0,1])],
+ panels:[{key:'transmission',curves:['a','b'].map(series_id=>({series_id,observable:'T'}))}]};
+assert.equal(withMapSamples(base),base);
+const raw={...base,map_series:[row('mid',1.25,[.137,.88]),row('extra',1.5,[.7,1])]};
+const before=JSON.stringify(raw),block=withMapSamples(raw),panel=block.panels[0];
+const rows=conditionMapRows(block,panel).rows;
+assert.deepEqual(rows.map(r=>r.id),['a','mid','extra','b']);
+assert.equal(conditionMapSample(rows,.14,1.25).point.x,.137);
+assert.deepEqual(conditionNavigationGrid(block,'mid',[]),[.137,.88]);
+const ids=mode=>panelCurves(block,panel,[],'mid',mode).map(c=>c.condition_id);
+assert.deepEqual(ids('all'),['a','b','mid','extra']);
+assert.deepEqual(ids('selected'),['a','b','mid']);
+assert.deepEqual(ids(undefined),['a','b']);
+assert.equal(JSON.stringify(raw),before);
+""".replace('MODULE',module_url))
+
+
+def test_map_only_selection_returns_to_base_legend_without_an_orphan_overlay(module_url):
+    _node(module_url, r"""
+const {withMapSamples,panelCurves,comparisonLegend}=await import('MODULE');
+const row=value=>({id:String(value),label:String(value),parameter:{value},x:[0,1],
+  observables:{T:[.1,.5]},overlays:{residual:{panel:'T',label:'Residual',x:[0,1],y:[.2,.6]}}});
+const series=Array.from({length:9},(_,i)=>row(i+1)),extra=row(1.25);
+const dataset=withMapSamples({series,map_series:[extra],
+  panels:[{key:'T',curves:series.map(r=>({series_id:r.id,observable:'T'}))}]});
+const panel=dataset.panels[0],selected={series_id:extra.id,display_mode:'map',overlays:['residual']};
+const before=JSON.stringify(dataset);
+const inMap=comparisonLegend(dataset,panel,selected);
+assert.equal(inMap.caption,'10 of 10 conditions available');
+assert.deepEqual(inMap.items.map(c=>c.label),['1.25','Residual']);
+selected.display_mode='curves';
+const inCurves=comparisonLegend(dataset,panel,selected);
+assert.equal(inCurves.caption,'9 of 9 conditions available · Selected condition on map only');
+const baseIds=series.map(r=>r.id);
+assert.deepEqual(inCurves.items.map(c=>c.condition_id),baseIds);
+assert.deepEqual(panelCurves(dataset,panel,selected.overlays,selected.series_id).map(c=>c.condition_id),baseIds);
+assert.deepEqual(comparisonLegend(dataset,panel,{...selected,series_id:'1'}).items.map(c=>c.label),['1','Residual']);
+selected.display_mode='map';
+assert.deepEqual(comparisonLegend(dataset,panel,selected),inMap);
+assert.equal(selected.series_id,extra.id);
+assert.equal(JSON.stringify(dataset),before);
+""".replace('MODULE',module_url))

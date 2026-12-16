@@ -85,6 +85,7 @@ for(const [phone,top,inspection,reveals] of [
   await Promise.resolve();
   listeners.get('click')(evt);
   assert.equal(blocked,0);
+  assert.equal(root.textContent,inspection?'Calculating maps…':'Running…');
   await Promise.resolve();
   listeners.get('click')(evt);
   assert.equal(blocked,1);
@@ -94,6 +95,9 @@ for(const [phone,top,inspection,reveals] of [
   running=false;observe();
   assert.equal(panel.dataset.gRunPending,undefined);
   assert.equal(scrolls,reveals);
+  listeners.get('gabes-input-commit')();
+  assert.equal(root.textContent,phone?'Updating results…':root.ariaLabel);
+  assert.ok(root.ariaLabel.includes('previous values'));
   cleanup();
   assert.equal(listeners.size,0);
 }

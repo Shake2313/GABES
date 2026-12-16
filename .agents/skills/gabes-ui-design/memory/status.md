@@ -4,7 +4,7 @@ Memory for agents. Update it after every UI change: the state, the open work
 and one line under "Recent work". Open work itself is tracked in
 `docs/checklist.json`; this file only points to it.
 
-## Where it stands (2026-12-15)
+## Where it stands (2026-12-16)
 
 - Shell, ScrubField and portrait desktop done (P0-P3, P4.5).
 - The three-view plan is done: shared map and selection (stage 1), Lambda view
@@ -20,6 +20,9 @@ and one line under "Recent work". Open work itself is tracked in
   where available. FWM uses shared Conditions, a side readout and three
   linked Zeeman24 maps in one on-demand view. On phones, Run reveals
   off-screen maps once. Compare stays mounted while spectra update.
+- ⟦AI⟧ D37 adds automatic map sampling to Λ EIT coupling power, Doppler-off
+  Rydberg EIT coupling power, probe power and temperature, and the shared
+  FWM grid (73 × 61). FWM still needs Run. Explicit scans set their own rows.
 - ⟦AI⟧ D32 implements the D21 palette in both themes. About → Dark theme
   and the SABES sidebar share the same URL preference. The app, sidebar,
   popovers and native controls follow that preference.
@@ -39,8 +42,8 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
-- 2026-12-15 · ⟦AI⟧ Themed open expanders, empty selects, number inputs and unchecked boxes. Separated hover, keyboard focus and selection. Native controls now inherit the session colour scheme.
-- 2026-12-15 · ⟦AI⟧ Fixed duplicate map notices, keyboard Run and below-fold phone results. Kept Compare controls outside plot polling and retired stale Defaults selectors so quick edits survive.
+- 2026-12-16 · ⟦AI⟧ D37 keeps extra samples selectable on maps and separate from comparison curves and CSV. The mobile update notice stays on one line during repeated taps.
+- 2026-12-15 · ⟦AI⟧ Themed open expanders, empty selects, number inputs and unchecked boxes. Separated hover, keyboard focus and selection. Native controls now inherit the session colour scheme. Fixed duplicate map notices, keyboard Run and below-fold phone results. Kept Compare controls outside plot polling and retired stale Defaults selectors so quick edits survive.
 - 2026-12-15 · ⟦AI⟧ Browser responsiveness pass: isolated More panel in `_render_more_fragment`, added <100ms local ack and non-flashing `aria-busy` map/card placeholders without 1080p scroll, progressive 3-map -> `Direct solve` reveal, deduplicated `ResizeObserver` initial redraw, skipped empty `localStorage` load rerun, and bypassed `pandas` serialization in `liveplot`. D34–D36 remove the view switch and FWM sidebar, move the FWM inputs and link the three maps. The shared spectral component stays mounted through a condition change and coalesces rapid gestures.
 
 - 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference. D32 shares five colours across the shell, screen figures, curves, maps and SABES. Light by default. Dark links survive reload.

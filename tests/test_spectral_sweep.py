@@ -296,3 +296,81 @@ def test_solve_and_context_cache_keys_preserve_input_scope_and_serialization():
     assert comparison_context(scheme, params, "schema") == digest(payload) == expected
     with pytest.raises(ValueError):
         digest({"invalid": float("nan")})
+
+
+def test_map_only_row_keeps_native_cursor_without_growing_curves_or_manual_scan(monkeypatch):
+    from gabes_ui import spectral_sweep as sweep
+    from gabes_ui.spectral_compare import navigation_grid
+
+    data = sample_data()
+    original = deepcopy(data)
+    value = 1.234567890123
+    extra = dict(id="map-1.234567890123", label="Added", x=[-.1, .137, .3],
+                 parameter=dict(key="power", value=value), observables=dict(T=[.1, .7, .3]))
+    data["map_series"] = [extra]
+    scheme = SimpleNamespace(name="test", cache_version="v1",
+                             param_schema=lambda: [ParamSpec("power", "Power", "Test", 1., 0., 10.)])
+    params = dict(power=1., temperature=20.)
+    key = workspace_key(scheme, params, "power", "r1")
+    entry = dict(identity=key, dataset=data, runner=RowSweep())
+    selected = workspace_selection(data, dict(series_id=extra["id"], x=.137, context="c",
+                                              display_mode="map"), "c")
+    assert selected["x"] == .137 and .137 in navigation_grid(data)
+    assert selected["window"] == [-2., 2.]
+    assert selected_parameter_change(scheme, data, selected, params) == {"power": value}
+    current = dict(params, power=value)
+    assert reusable_dataset(entry, scheme, current, "r1") is data
+    assert workspace_selection(data, None, "new", current)["series_id"] == extra["id"]
+    assert comparison_plots(data) == comparison_plots(original)
+    for rows in ([], [(1., extract_row(data, 0))]):
+        manual = assemble_dataset(data, dict(rows=rows, requested_values=[1., value], status="running"))
+        assert "map_series" not in manual
+    assert data["map_series"] == [extra] and data["series"] == original["series"]
+    monkeypatch.setattr(sweep, "MAP_SAMPLING_VERSION", "different-policy")
+    assert reusable_dataset(entry, scheme, current, "r1") is None
+
+
+def test_map_only_duplicate_id_invalidates_saved_workspace():
+    data = sample_data()
+    data["map_series"] = [dict(data["series"][0], parameter=dict(key="power", value=1.3))]
+    scheme = SimpleNamespace(name="test", cache_version="v1")
+    params = dict(power=1.3)
+    entry = dict(identity=workspace_key(scheme, params, "power", "r1"), dataset=data, runner=RowSweep())
+    assert reusable_dataset(entry, scheme, params, "r1") is None
+
+
+def test_manual_scan_from_extra_row_retains_its_own_summary(monkeypatch):
+    from contextlib import nullcontext
+    from gabes_ui import spectral_compare as workspace
+
+    template = sample_data()
+    anchor = 1.375
+    extra = dict(template["series"][0], id="map-1.375", parameter=dict(key="power", value=anchor))
+    template["map_series"] = [extra]
+    spec = ParamSpec("power", "Power", "Test", 1., 0., 10.)
+    scheme = SimpleNamespace(name="test", param_schema=lambda: [spec])
+    runner = RowSweep()
+    runner.seed("grid", [(float(i+1), extract_row(template, i)) for i in range(2)])
+    entry = dict(template=template, dataset=template, identity="grid", runner=runner,
+                 revision=1, dirty=True)
+    calls = []
+
+    def resolve(scheme, params, key, value, resolve_raw):
+        calls.append((key, value))
+        data = sample_data()
+        data["series"][0] = extra
+        data["panels"][0]["curves"][0]["series_id"] = extra["id"]
+        data["summary"]["series"][0]["x"][0] = value
+        return extract_row(data, 0)
+
+    monkeypatch.setattr(workspace, "resolve_row", resolve)
+    monkeypatch.setattr(workspace.st, "popover", lambda *a, **kw: nullcontext())
+    monkeypatch.setattr(workspace.st, "number_input", lambda *a, **kw: kw["value"])
+    monkeypatch.setattr(workspace.st, "caption", lambda *a: None)
+    workspace._scan_controls(entry, scheme, dict(power=anchor), resolve_raw=lambda p: p)
+    snapshot = runner.snapshot()
+    assert snapshot["status"] == "complete" and calls == [("power", anchor)]
+    scan = assemble_dataset(template, snapshot)
+    assert "map_series" not in scan
+    assert scan["varied"]["values"] == [1., anchor, 2.]
+    assert scan["summary"]["series"][0]["x"] == [1., anchor, 2.]

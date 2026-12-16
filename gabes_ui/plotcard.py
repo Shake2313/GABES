@@ -1074,7 +1074,7 @@ def _extra_export_metadata(key, data, compute_params, figure):
 def _reserved_map_space_html(*, busy=False, stale_notice=False):
     import html
     busy_str = "true" if busy else "false"
-    msg = ("Calculating 37 × 61 maps…" if busy else
+    msg = ("Calculating maps…" if busy else
            "Conditions changed · select Run to update." if stale_notice else
            "Ready · select Run to compute maps and Direct solve.")
     panels = "".join(
@@ -1148,7 +1148,10 @@ def _render_extra_view_body(obj, scheme, params, cache_version, readout_cache_ve
         solve_keys = scheme.recompute_keys()
     extra_keys = set(solve_keys) | set(obj.param_keys)
     extra_items = tuple(sorted((key, params[key]) for key in extra_keys if key in params))
-    identity = (cache_version, extra_items)
+    # A revised grid invalidates the inspection result, not the direct point solve.
+    sampling = getattr(obj, "sampling_version", "")
+    grid_version = (cache_version, sampling) if inspection and sampling else cache_version
+    identity = (grid_version, extra_items)
     button_key = f"run__{scheme.name}__{obj.key}"
     result_key = f"{button_key}__result"
     saved = st.session_state.get(result_key) if remember else None
@@ -1174,7 +1177,7 @@ def _render_extra_view_body(obj, scheme, params, cache_version, readout_cache_ve
         if run_clicked:
             body_slot.html(_reserved_map_space_html(busy=True))
             try:
-                data = _cached_extra(scheme.name, obj.key, extra_items, cache_version,
+                data = _cached_extra(scheme.name, obj.key, extra_items, grid_version,
                                      retry_unresolved=remember)
             except _UnresolvedExtraView as exc:
                 data = exc.data

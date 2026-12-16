@@ -11,7 +11,7 @@ _COMPONENT = st.components.v2.component(
     .update-status{min-height:1.4rem;font:400 .78rem/1.4 var(--g-font-sans,sans-serif);
       color:var(--g-muted);font-variant-numeric:tabular-nums;}
     .update-status[data-phase="syncing"],.update-status[data-phase="preview"]{
-      color:var(--g-accent-ink)}
+      color:var(--g-accent-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .update-status[data-phase="error"]{color:var(--g-danger-ink)}
     """,
     js=asset_text("ui/update_status.js"),

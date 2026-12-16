@@ -1,4 +1,10 @@
 {
+  "_map_refinement_2026_12_16": {
+    "decision_date": "2026-12-16",
+    "provenance": "User in the Codex chat, 2026-12-16 KST. “한번 DAG 계획대로 진행해주세요. 각 배정된 작업은 에이전트 허브 통해 전달해주세요.” J decision “통과한 다섯 맵 모두 자동 세분화”",
+    "decision": "Automatically refine all five maps that pass validation, without a user setting. FWM remains on demand.",
+    "scope": "⟦AI⟧ Add map-only samples to Λ EIT coupling power and to Doppler-off Rydberg EIT coupling power, probe power and temperature. Request 73 OPD × 61 TPD samples for the three linked Zeeman24 displays. Preserve the operating condition, the solver API defaults, base curves, CSV, explicit scans and direct point solves. The biphoton inset remains an independent experiment."
+  },
   "_streamlit_file_watching_2026_12_15": {
     "decision_date": "2026-12-15",
     "provenance": "User in the Codex chat, 2026-12-15 KST. “그럼 파일 감시는 기본적으로 꺼놓고 개발자가 필요할 때만 켜는 방식으로 바꿔주세요.”",

@@ -9,6 +9,21 @@ const conditionColors = [
 ];
 const conditionDashes = ['', '7 4', '2 4', '8 3 2 3', '4 2', '10 3', '1 3', '6 2 1 2'];
 
+// Expand only the browser's working copy. The original curve list and
+// summary indices remain authoritative for comparison plots and exports.
+export function withMapSamples(dataset) {
+  const extra=dataset.map_series;
+  if(!extra?.length)return dataset;
+  const panels=dataset.panels.map(panel=>{
+    const observable=panel.curves[0]?.observable;
+    const added=extra.filter(row=>row.observables[observable]).map(row=>({
+      series_id:row.id, observable, map_only:true
+    }));
+    return {...panel,curves:panel.curves.concat(added)};
+  });
+  return {...dataset,series:dataset.series.concat(extra),panels};
+}
+
 export function conditionNavigationGrid(dataset, id, fallback) {
   const native=dataset.series.find(row=>row.id===id)?.x.filter(Number.isFinite);
   return native?.length ? native : fallback;
@@ -30,12 +45,14 @@ function plottedCurves(block, panel) {
   });
 }
 
-export function panelCurves(block,panel,enabled=[],selectedId=null) {
-  const filtered={...panel,curves:panel.curves.filter(c=>(c.optional_overlays || []).every(key=>enabled.includes(key)))};
+export function panelCurves(block,panel,enabled=[],selectedId=null,extraRows='none') {
+  const filtered={...panel,curves:panel.curves.filter(c=>
+    (!c.map_only || extraRows==='all' || (extraRows==='selected' && c.series_id===selectedId)) &&
+    (c.optional_overlays || []).every(key=>enabled.includes(key)))};
   const curves=plottedCurves(block,filtered),row=block.series.find(row=>row.id===selectedId);
   for(const key of enabled){const overlay=row?.overlays?.[key];if(overlay?.panel===panel.key){
     const base=curves.find(c=>c.condition_id===selectedId);
-    curves.push({x:overlay.x,y:overlay.y,label:overlay.label,color:base?.color || conditionColors[0],dash:'5 4',condition_id:selectedId});
+    if(base)curves.push({x:overlay.x,y:overlay.y,label:overlay.label,color:base.color,dash:'5 4',condition_id:selectedId});
   }}
   return curves;
 }
@@ -50,6 +67,22 @@ export function comparisonHeading(dataset,panel){
 // A gap at one frequency does not make its condition unsupported.
 export function hasPlottableSamples(curve,panel){
   return !curve.unavailable_reason && curve.y.some(y=>Number.isFinite(y) && (panel.scale!=='log' || y>0));
+}
+
+export function comparisonLegend(block,panel,selection) {
+  const map=selection.display_mode==='map',id=selection.series_id;
+  const curves=panelCurves(block,panel,selection.overlays || [],id,map?'all':'none');
+  const available=curves.filter(c=>hasPlottableSamples(c,panel));
+  const total=new Set(curves.map(c=>c.condition_id)).size;
+  const count=new Set(available.map(c=>c.condition_id)).size;
+  // Switching to Curves preserves the physical selection even if only the
+  // map contains it. Show the original legend without implying a new trace.
+  const mapOnly=!map && block.map_series?.some(row=>row.id===id);
+  const compact=map || (available.length>8 && !mapOnly);
+  const labels=[];
+  if(total>1)labels.push(count+' of '+total+' conditions available');
+  if(mapOnly)labels.push('Selected condition on map only');
+  return {caption:labels.join(' · '),items:compact?available.filter(c=>c.condition_id===id):available};
 }
 
 function spectralRange(curves, window, reference, logarithmic=false) {
@@ -124,7 +157,7 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
   const root=parentElement.querySelector('.sc');
   if(!root) return;
   const data=decodeComponentData(rawData);
-  const d=data.dataset, grid=data.grid, prior=spectralSessions.get(key);
+  const d=withMapSamples(data.dataset), grid=data.grid, prior=spectralSessions.get(key);
   const inspectOnly=Boolean(d.display?.inspection_only);
   const delivery=mapDelivery(prior?.delivery,data);
   const sendQueued=value=>{
@@ -211,7 +244,8 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
     if(panelChoice.dataset.panels!==signature){panelChoice.replaceChildren();for(const panel of panels){const option=element('option',panel.y_label+(panel.unit && panel.unit!=='1'?' ['+panel.unit+']':''));option.value=panel.key;panelChoice.append(option);}panelChoice.dataset.panels=signature;}
     if(!panels.some(panel=>panel.key===selection.panel_key))selection.panel_key=profile()?.default_panel || panels[0].key;
   }
-  for(const row of d.series){const option=element('option',row.label);option.value=row.id;conditionChoice.append(option);}
+  const choices=d.map_series?.length ? [...d.series].sort((a,b)=>a.parameter.value-b.parameter.value) : d.series;
+  for(const row of choices){const option=element('option',row.label);option.value=row.id;conditionChoice.append(option);}
   panelChoice.onchange=()=>{selection.panel_key=panelChoice.value;refresh();if(!inspectOnly)publish();};
   conditionChoice.onchange=()=>{selectCondition(conditionChoice.value,selection.x);refresh();publish();};
   for(const button of q('.sc-display-switch').querySelectorAll('button'))button.onclick=()=>{selection.display_mode=button.dataset.view;refresh();publish();};
@@ -245,13 +279,9 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
     legend.replaceChildren();
     const panel=activePanel();
     q('.sc-heading h3').textContent=comparisonHeading(d,panel);
-    const curves=panelCurves(d,panel,selection.overlays || [],selection.series_id);
-    const available=curves.filter(c=>hasPlottableSamples(c,panel));
-    const total=new Set(curves.map(c=>c.condition_id)).size;
-    const count=new Set(available.map(c=>c.condition_id)).size;
-    const compact=selection.display_mode==='map' || available.length>8;
-    legendCurves=compact?available.filter(c=>c.condition_id===selection.series_id):available;
-    if(total>1)legend.append(element('span',count+' of '+total+' conditions available','sc-available'));
+    const {caption,items}=comparisonLegend(d,panel,selection);
+    legendCurves=items;
+    if(caption)legend.append(element('span',caption,'sc-available'));
     legendCurves.forEach(c=>legend.append(curveLegendItem(c)));
   }
   const notes=q('.sc-notes');
@@ -338,8 +368,9 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
     selection.window=[...result.window];choose(result.cursor);
   }
   function shape(block,panel,host,window,overview=false,summary=false) {
-    let curves=panelCurves(block,panel,selection.overlays || [],summary?null:selection.series_id);
-    if(!overview && !summary && selection.display_mode==='map')curves=curves.filter(curve=>curve.condition_id===selection.series_id);
+    const cut=!overview && !summary && selection.display_mode==='map';
+    let curves=panelCurves(block,panel,selection.overlays || [],summary?null:selection.series_id,cut?'selected':'none');
+    if(cut)curves=curves.filter(curve=>curve.condition_id===selection.series_id);
     if(summary){
       const selected=[];
       for(const curve of curves){const i=curve.condition_ids?.indexOf(selection.series_id);if(i>=0 && Number.isFinite(curve.y[i]))selected.push({...curve,x:[curve.x[i]],y:[curve.y[i]],label:'Selected condition · '+curve.label,markers:true,point_kind:'selected',legend:false});}
@@ -348,13 +379,15 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
         if(valid.length){const best=valid.reduce((a,b)=>(panel.goal==='min'?b.y<a.y:b.y>a.y)?b:a);const bestStep=gridMinStep([objective.x]);selected.push({...objective,x:[best.x],y:[best.y],label:'Best sampled condition · '+formatCoord(best.x,bestStep)+unitSuffix(block.axis.unit),markers:true,point_kind:'optimum'});}}
       curves=[...curves,...selected];
     }
+    const selectedRow=curves.some(c=>c.condition_id===selection.series_id)
+      ? d.series.find(row=>row.id===selection.series_id) : null;
     const stacking=!overview && panel.stackable && separate ? stackedCurves(curves,window) : null;
     if(stacking)curves=stacking.series;
     const referenceGrid=summary ? [...new Set(block.series.flatMap(s=>s.x))].sort((a,b)=>a-b) : grid;
     const spec={title:panel.title,grid:referenceGrid,index:nearestSample(referenceGrid,summary?(d.series.find(row=>row.id===selection.series_id)?.parameter?.value ?? selection.x):selection.x),
       unit:block.axis.unit,divisor:1,xLabel:block.axis.label,xlim:window,
       xScale:block.axis.scale,tickLabels:block.axis.tick_labels,discrete:Boolean(block.axis.tick_labels),
-      marks:summary?[]:[...(d.markers||[]),...(d.series.find(row=>row.id===selection.series_id)?.markers || [])].filter(m=>!m.profiles || m.profiles.includes(profile()?.key)).map(m=>({...m,label:m.display_label || m.label})),cursor:!summary,
+      marks:summary?[]:[...(d.markers||[]),...(selectedRow?.markers || [])].filter(m=>!m.profiles || m.profiles.includes(profile()?.key)).map(m=>({...m,label:m.display_label || m.label})),cursor:!summary,
       ylim:stacking?.ylim || spectralRange(curves,window,panel.reference,panel.scale==='log'),series:curves,
       yScale:panel.scale,yUnit:panel.unit,stacked:stacking?{scaleStep:stacking.scaleStep,scaleUnit:panel.stack_scale_unit,label:panel.stack_label}:null,
       height:stacking?Math.max(250,curves.length*34+65):undefined,
@@ -452,7 +485,8 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
     const body=q('.sc-samples tbody');body.replaceChildren();
     const reasons=new Set();
     const rawRows=[];
-    for(const panel of visiblePanels().filter(panel=>q('.sc-all-values input').checked || panel.key===selection.panel_key))for(const curve of panelCurves(d,panel,selection.overlays || [],selection.series_id)){
+    // Keep the table compact. Only the active extra sample needs a readout.
+    for(const panel of visiblePanels().filter(panel=>q('.sc-all-values input').checked || panel.key===selection.panel_key))for(const curve of panelCurves(d,panel,selection.overlays || [],selection.series_id,'selected')){
       const point=curveSample(curve,grid,selection.x);
       rawRows.push({curve,panel,point});
     }
@@ -535,7 +569,7 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
   q('.sc-next').onclick=()=>stepSample(1);
   q('.sc-full').onclick=()=>{apply({window:domain,cursor:selection.x});refresh();publish();};
   if(!inspectOnly)q('.mc-export').onclick=()=>{
-    const blob=new Blob([JSON.stringify({...d,selection:{...selection,window:[...selection.window]}},null,2)],{type:'application/json'});
+    const blob=new Blob([JSON.stringify({...data.dataset,selection:{...selection,window:[...selection.window]}},null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=d.scheme+'-comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   const graphs=q('.mc-graphs');

@@ -550,6 +550,10 @@ streamlit run streamlit_app.py</pre>
     맵의 사선 무늬는 계산값이 없는 칸을 뜻합니다.
     Magneto에서 관측량을 바꾸면 표시 가능한 조건 수가 갱신됩니다. 제외된 조건을 펼쳐 이유를 확인하세요.
     Rydberg의 잔여 선폭과 광학 두께 비교는 <b>Overlays</b>에서 켜고 끕니다.</p>
+  <p>Λ EIT의 커플링 출력 맵과 Doppler를 끈 Rydberg EIT의 커플링 출력·프로브 출력·온도 맵은
+    투과율 변화가 큰 구간에 계산점을 자동으로 더합니다. 추가한 행을 고른 뒤 <b>Curves</b>로 전환하면
+    <b>Selected condition on map only</b>가 표시됩니다. <b>Map</b>으로 돌아가면 선택한 행이 유지됩니다.
+    비교 곡선과 CSV에는 기존 조건만 들어갑니다. 수동 스캔에서는 직접 지정한 격자를 사용합니다.</p>
   <p>OD/SAS의 <b>Custom</b> 동위원소 구성에서는 <b>⁸⁵Rb fraction (Natural 0.7217)</b>이 나타납니다.
     Doppler 온도를 분리하거나 Rydberg의 온도 모형을 바꾸면 그 조건에 맞는 온도 입력이 Atom 안에 나타납니다.
     <b>Pump Beam</b>과 <b>Probe Beam</b>에서 각 빔의 출력과 반경을 함께 입력합니다.
@@ -1073,7 +1077,8 @@ streamlit run streamlit_app.py</pre>
   <h3>FWM의 TPD × OPD 맵</h3>
   <p>FWM의 <b>Squeezing → Readout → Intensity difference</b>에서 이득 보정을 끄고
   <b>More → TPD × OPD map → Run</b>을 누릅니다. 강도차 잡음, 시드 이득, 컨저게이트 이득 맵을
-  나란히 표시합니다. 좁은 화면에서는 세로로 배치합니다. 가로축은 실험실 TPD(−δ), 세로축은 OPD입니다.</p>
+  나란히 표시합니다. 좁은 화면에서는 세로로 배치합니다. 가로축은 실험실 TPD(−δ), 세로축은 OPD입니다.
+  세 맵 모두 TPD는 5 MHz 간격으로 61점, OPD는 25 MHz 간격으로 73점을 계산합니다.</p>
   <p>색은 비보정 Zeeman24 이득과 유효 Jasperse 잡음의 추정치입니다. 어느 맵에서든 한 점을 고르면
   세 맵의 표시가 함께 움직이고 <b>Direct solve</b>에 그 좌표를 직접 계산한 값이 나타납니다.
   위의 1차원 그래프와 동작점은 바뀌지 않습니다. 1차원 그래프에서 Lumped를 선택한 경우에도 맵은 Zeeman24를 사용합니다.</p>

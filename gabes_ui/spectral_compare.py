@@ -14,7 +14,7 @@ from gabes_ui.controls import skey
 from gabes_ui.paths import asset_text
 from gabes_ui.spectral_sweep import (
     SCAN_COUNT_RANGE, RowSweep, assemble_dataset, digest, extract_row, resolve_row, row_value,
-    scan_values, workspace_key,
+    scan_values, selectable_rows, workspace_key,
 )
 
 _COMPONENT = st.components.v2.component(
@@ -26,7 +26,7 @@ _COMPONENT = st.components.v2.component(
 
 
 def navigation_grid(dataset):
-    return sorted({float(x) for curve in dataset["series"] for x in curve["x"]
+    return sorted({float(x) for curve in selectable_rows(dataset) for x in curve["x"]
                    if isinstance(x, (int, float)) and math.isfinite(x)})
 
 
@@ -101,7 +101,7 @@ def workspace_selection(dataset, entry, context, params=None):
     if selection is None:
         return None
     saved = entry if isinstance(entry, dict) and entry.get("context") == context else {}
-    rows = dataset["series"]
+    rows = selectable_rows(dataset)
     display = dataset.get("display", {})
     picked = index_series(rows).get(saved.get("series_id"))
     # Legacy rounded IDs could refer to another condition in the same grid.
@@ -145,7 +145,7 @@ def workspace_selection(dataset, entry, context, params=None):
 
 def selected_parameter_change(scheme, dataset, selection, params):
     key = dataset.get("varied", {}).get("key")
-    row = next((r for r in dataset["series"] if r["id"] == selection["series_id"]), None)
+    row = next((r for r in selectable_rows(dataset) if r["id"] == selection["series_id"]), None)
     spec = next((s for s in scheme.param_schema() if s.name == key), None)
     if row is None or spec is None or row.get("parameter", {}).get("key") != key:
         return {}
@@ -190,7 +190,7 @@ def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None):
         incoming = dict(prior, context=context) if prior.get("axis_key") == identity else None
         if incoming is not None and params is not None:
             key_name = dataset.get("varied", {}).get("key")
-            current = next((r for r in dataset["series"] if row_value(r) == params.get(key_name)), None)
+            current = next((r for r in selectable_rows(dataset) if row_value(r) == params.get(key_name)), None)
             if current is not None:
                 incoming.update(series_id=current["id"], condition=current.get("parameter"))
     selection = workspace_selection(dataset, incoming, context, params)
@@ -207,7 +207,8 @@ def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None):
                 row["condition_ids"] = [r["id"] for r in dataset["series"]]
     # Redraw canvas pixels on theme switches without invalidating the user's cursor or zoom.
     palette = _map_palette()
-    revision = digest([[(r["id"], len(r["x"])) for r in dataset["series"]], dataset.get("sweep"), palette])
+    revision = digest([[(r["id"], len(r["x"])) for r in selectable_rows(dataset)],
+                       dataset.get("sweep"), palette])
     payload = encode_component_payload({
         "dataset": dataset,
         "context": context,
@@ -396,6 +397,11 @@ def _scan_controls(entry, scheme, params, resolve_raw):
                     if ctx is not None:
                         add_script_run_ctx(current_thread(), ctx)
                     return resolve_row(scheme, committed, key, value, resolve_raw)
+                # The scan includes the exact current condition, even when it came
+                # from a map-only row with no index in the comparison summary.
+                anchor = committed[key]
+                if any(row_value(r) == anchor for r in data.get("map_series", ())):
+                    entry["runner"].seed(entry["identity"], [(anchor, resolve(anchor))])
                 entry.pop("error", None)
                 entry["runner"].start(entry["identity"], requested, resolve,
                                       request=dict(low=low, high=high, uniform_samples=int(count),

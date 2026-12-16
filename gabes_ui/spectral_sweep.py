@@ -16,6 +16,7 @@ from gabes.model_comparison import SPECTRAL_SCHEMA, comparison_values, index_ser
 from gabes_ui.parameters import integer_input
 
 SCAN_COUNT_RANGE = (2, 41)
+MAP_SAMPLING_VERSION = "native-v1"
 
 _EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gabes-spectrum")
 
@@ -25,12 +26,19 @@ def digest(value):
 
 
 def workspace_key(scheme, params, varied_key, readout_version):
-    return digest([scheme.name, scheme.cache_version, readout_version, varied_key,
+    return digest([scheme.name, scheme.cache_version, readout_version, MAP_SAMPLING_VERSION, varied_key,
                    {k: v for k, v in params.items() if k != varied_key}])
 
 
 def row_value(row):
     return row.get("parameter", {}).get("value")
+
+
+def selectable_rows(dataset):
+    """Extra native rows are selectable but do not extend the comparison curves."""
+    base = dataset["series"]
+    extra = dataset.get("map_series")
+    return base + extra if extra else base
 
 
 def reusable_dataset(entry, scheme, params, readout_version):
@@ -44,11 +52,12 @@ def reusable_dataset(entry, scheme, params, readout_version):
     if entry["identity"] != workspace_key(scheme, params, key, readout_version):
         entry["runner"].cancel()
         return None
-    if any(row_value(row) == params[key] for row in data["series"]):
+    rows = selectable_rows(data)
+    if any(row_value(row) == params[key] for row in rows):
         # A live session can retain a pre-upgrade grid with rounded, duplicate
         # IDs. Rebuild the grid while preserving the exact selected condition.
         try:
-            index_series(data["series"])
+            index_series(rows)
         except ValueError:
             entry["runner"].cancel()
             return None
@@ -144,7 +153,8 @@ def scan_values(low, high, count, current, spec):
 
 
 def assemble_dataset(template, snapshot):
-    data = deepcopy(template)
+    # A manual scan owns its complete grid, including its first partial result.
+    data = deepcopy({k: v for k, v in template.items() if k != "map_series"})
     rows = snapshot["rows"]
     data["sweep"] = {k: deepcopy(v) for k, v in snapshot.items() if k != "rows"}
     if not rows:

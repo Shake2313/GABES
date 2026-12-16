@@ -903,6 +903,11 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   margin: 0;
 }
 .st-key-gabes_conditions { gap: .42rem; }
+/* A transient progress message must not move map rows under a pointer. */
+.st-key-gabes_conditions_heading > .st-key-gabes-update-status {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
 .st-key-gabes_conditions_options { flex-wrap: wrap; gap: .4rem .45rem; }
 .st-key-gabes_conditions_options [data-testid="stPopoverButton"] {
   background: var(--g-surface);
