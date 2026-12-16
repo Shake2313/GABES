@@ -490,7 +490,8 @@
       "Whether the Streamlit Community Cloud app URL survives re-linking to the new repository.",
       "Exact packed size of the filtered main (estimate: about 21 MB zlib of blobs).",
       "Old fwm-squeezing-app URLs (Rydberg brief v3 clone URL, older User Guide/README copies) will redirect to a private archive and be unreachable for outside readers."
-    ]
+    ],
+    "verification_copies_cleanup_2026_12_16": "⟦AI⟧ User decision (User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch).): GABES-archive tmp/ (git-ignored) moves to GABES-archive/runs/_trash/2026-12-16/ under standing approval #6; the user empties it. GABES-archive output/ (about 95 MB, not git-ignored) stays until its contents are reviewed."
   },
   "_psr_staged_model_2026_11_05": {
     "provenance": "⟦AI⟧ Implementation record for explicit user requests S0/S1, S2, S3 and S4.",
@@ -959,12 +960,7 @@
         "⟦AI⟧ gabes_lab에서 UI 없이 프리뷰를 부를 수 있고, 결과에 tier 표지가 남는다."
       ],
       "user_decision_precision_start_2026_12_14": "사용자, 2026-12-14 KST, Claude 채팅(D-a, 허브 20261214-2030 설계안)에서 'Auto after idle'/'Button only' 중 선택: 'Auto after idle'. 프리뷰 뒤 입력이 멈추면 정밀 계산을 자동 시작하고 다음 입력에서 취소한다. ⟦AI⟧ 유휴 시간 값(제안 1.0 s)은 미결정, 구현 보류(Codex 20261214-1855).",
-      "decision_needed": [
-        "⟦AI⟧ Idle delay before Auto after idle starts precision (proposal 1.0 s; user_decision_precision_start_2026_12_14 left the value open).",
-        "⟦AI⟧ D-b (hub 20261214-2030): during preview, hide numeric readouts ('precision pending', recommended) or show them greyed with a preview badge.",
-        "⟦AI⟧ D-c: visual thresholds for preview default (<=1 px full view, <=2 px zoom, feature matching, identical gaps) or others.",
-        "⟦AI⟧ D-d: timing gate for default preview (first paint <=1.0 s warm and <=3 s cold, or precision >=2x slower than preview; otherwise show precision only)."
-      ],
+      "decision_needed": [],
       "gemini_review_2026_12_12": [
         "⟦AI⟧ Gemini 2026-12-12 검토(Claude 미검증, 출처 runs/agent_hub/20261212-0353_gemini-to-claude_feedback-preview-and-3d-map-speedup.md). 우선순위 제안: (1) recompute-knob-separation-audit — fwm_zeeman_gain.py에서 cell_mm·seeded_angle_deg·probe_uw·line_strength/penalty·검출 손실·QE는 build_response 이후 약 5 ms인 2×2 전파에만 들어간다고 보고; (2) preview-adaptive-scan-visual-tolerance — 24준위 2D 곡선(현재 401점 전수 2.7–3.1 s)을 25–45개 적응 노드의 선형 χ(δ) cubic_spline 보간 후 401점 2×2 전파(G_s·S를 직접 보간하지 않음); (3) preview-numba-free-lazy-load + NUMBA_CACHE_DIR·ctypes 캐시 장애 제거.",
         "⟦AI⟧ Gemini 조정 의견: preview-velocity-average-analytic-no-guard의 극점-잔류(Faddeeva) 가속은 4준위 lumped·Magneto(pole_doppler)에만 해당하고 Zeeman24에는 아님(132×132 고유분해가 optical_elimination보다 느림) → Zeeman24 프리뷰는 Δ_eff 합집합 격자 + 적응 TPD χ 보간. postprocess-browser-offload는 노브 분리 후 Python 후처리가 10–30 ms면 불필요할 수 있어 그 측정 뒤로 연기. preview-complex64-conditioned-solve는 조기 종료 후보. parameter-hash-result-cache의 프리뷰 양자화는 TPD ≤ 0.5 MHz, OPD ≤ 5 MHz로 제한하고 fwm_zeeman_gain.py의 _prepared(maxsize=4)·_atomic_response(maxsize=8) 확대 또는 Δ_eff 표 캐시로 대체 검토."
@@ -990,6 +986,13 @@
         "tier_name": "⟦AI⟧ Resolved by user_goal_d31_2026_12_14: preview is the default first display, not a selectable tier; Fast/Balanced/Ultra stay the precision fidelity tiers. No separate naming decision.",
         "browser_offload": "⟦AI⟧ Resolved by user_scope_2026_12_14 (\"브라우저 물리 연산은 보류\"): no exception to the front-end-knows-no-physics rule; postprocess-browser-offload stays deferred.",
         "provenance": "User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\""
+      },
+      "user_decision_2026_12_16": {
+        "provenance": "User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch).",
+        "idle_delay": "Auto after idle starts precision 1.0 s after the last input.",
+        "D-b": "During preview, numeric readouts are hidden and show 'precision pending'; readouts stay precision-only.",
+        "D-c": "Visual thresholds as proposed in hub 20261214-2030 section 5: <=1 px full view, <=2 px zoom, matching features, identical gaps.",
+        "D-d": "Preview becomes the default first display only if first paint <=1.0 s warm and <=3 s cold on the reference host, or precision is at least 2x slower than preview; otherwise show precision only."
       }
     },
     {
@@ -1518,7 +1521,7 @@
       "step": "BP0",
       "priority": "P2",
       "effort": "small",
-      "status": "ready",
+      "status": "parked",
       "depends_on": [],
       "acceptance_criteria": [
         "⟦AI⟧ 기존 기록 재생 시안을 광학 테이블 클릭 → 관측면 표식 → 프로파일 패널 흐름으로 보완. 독립 시뮬레이터가 기본 진입점이 되지 않게 구성. blue/red 전용 비교는 제외.",
@@ -1528,7 +1531,9 @@
         "⟦AI⟧ 표시 계약에 source/branch/segment/plane, native field·axes, metrics·정의, validation scope, display state 포함. Gaussian M²>1의 포락선은 고유한 위상을 정하지 않으므로 복소장·위상 미제공 또는 명시적 가정으로 구분. 여러 주파수 성분의 파워 합에서 위상 생성 금지.",
         "⟦AI⟧ 총세기는 기존 공통 Gaussian 포락선과 시간평균 파워 합 가정을 표시. 서로 다른 주파수 성분의 위상은 선택한 한 성분에만 정의하며, independent nonlinear 응답 합산은 하지 않음."
       ],
-      "last_reviewed_at": "2026-11-17"
+      "last_reviewed_at": "2026-11-17",
+      "user_decision_2026_12_16": "Parked until the SABES screen work resumes; the user picks a mockup then. User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch).",
+      "activation_trigger": "⟦AI⟧ SABES optical-table or profiler screen work resumes, or the user asks to review the profiler mockups."
     },
     {
       "id": "sabes-profiler-route-plane-contract",
@@ -3676,7 +3681,8 @@
             "review_note"
           ]
         }
-      ]
+      ],
+      "user_decision_2026_12_16": "Keep in_progress (FWM lane F, GC-linked; one week since the last record). User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "fwm-floquet-convergence-gate",
@@ -4352,7 +4358,8 @@
             "review_note"
           ]
         }
-      ]
+      ],
+      "user_decision_2026_12_16": "Keep in_progress (FWM lane F, GC-linked; one week since the last record). User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "fwm-quantum-langevin-microscopic-core",
@@ -5840,7 +5847,8 @@
         "docs/daily_report/2026-10-04_scheme-5_fwm.md",
         "docs/daily_report/2026-10-09_scheme-5_fwm.md",
         "docs/daily_report/2026-10-14_scheme-5_fwm.md"
-      ]
+      ],
+      "user_decision_2026_12_16": "Keep in_progress (FWM lane F, GC-linked; one week since the last record). User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "fwm-fast-detector-independent-sampling",
@@ -8453,7 +8461,8 @@
           "runs/agent_hub/20261201-0235_codex-to-all_wing-84-step-discard-od-agreement.md",
           "runs/agent_hub/20261201-1330_claude-to-all_wing-discard-confirmed-and-stage3-ok.md"
         ]
-      }
+      },
+      "user_decision_2026_12_16": "Go: implement the analytic A_dark^-1 and bipartite D/O Schur reduction on the Codex OD lane. Condition: default results stay bit-identical (or within the recorded ~1e-14 relative parity where the path is new), with the Strang split remaining rejected. User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "floquet-conjugate-symmetry-and-longitudinal-poles",
@@ -8955,7 +8964,8 @@
         "fwm-zeeman-resolved-reference-mode",
         "fwm-lumped-fast-approximation-of-zeeman24",
         "fwm-pump-index-phase-mismatch-2026-12-08"
-      ]
+      ],
+      "user_decision_2026_12_16": "Keep in_progress (FWM lane F, GC-linked; one week since the last record). User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "fwm-lumped-fast-approximation-of-zeeman24",
@@ -8978,7 +8988,8 @@
       ],
       "depends_on": [
         "fwm-zeeman24-b0-default-reference"
-      ]
+      ],
+      "user_decision_2026_12_16": "Keep in_progress (FWM lane F, GC-linked; one week since the last record). User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "fwm-noise-path-on-zeeman24-response",
@@ -9045,19 +9056,66 @@
       ],
       "related": [
         "fwm-zeeman24-b0-default-reference"
-      ]
+      ],
+      "user_decision_2026_12_16": "Keep in_progress (FWM lane F, GC-linked; one week since the last record). User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "fwm-zeeman24-overgain-residual",
       "replay_2026_12_14": "⟦AI⟧ 보정 해제, 기존 27좌표의 양팔 이득을 재현했다. 107 °C Sim 내부 δ=+8 MHz에서 18.17/17.43 대 13.875/13.625. Liu 2개 팔과 Kim 2점은 3배 범위 밖. 실험실 23점의 로그 잔차를 먼저 평균하면 8개 기준점 평균 +0.918 > ln 2. 측정 기준면 일치 전 참고 비교이며 원인 확정이나 보정 계수 변경 근거로 쓰지 않는다.",
-      "lab_receiver_and_geometry_2026_12_09": {"user_statement": "User in the Claude chat, 2026-12-09 KST (paraphrase): detection path as in the user's setup diagram (exit PBS removes the pump, D1/D2 split probe and conjugate, each focused by f75/f100 onto one BPD input). Beam profiles are in 박수인 랩미팅 20261204.pptx. The earlier negative-OPD measurements were not taken with such distorted beams: lenses were adjusted to gather each beam and reject the pump, and seed-blocked pump-only checks showed no pump signal at the receiver, so pump leakage was not counted as gain. The setup is now being adjusted for strong beam spreading at negative OPD, so other measurements are hard.", "receiver_reading": "⟦AI⟧ The lab receiver collects the whole probe and conjugate power (lens onto photodiode, pump removed by polarization), so the 'whole' receiver is the lab comparator, not a mode projection. With 'whole', the 10-23 negative-OPD point is over-predicted (614/940 vs 33.8/30.4, about 18-31x), unlike Kim's under-prediction.", "geometry_2026_12_03": "From the 12-04 deck (current red-detuned alignment, about 101 C): crossing angle about 0.30 deg; beams cross about 31 mm before the cell rear face (outside a 12.5 mm cell); probe 1/e2 diameter 0.44 mm at -3 inch (focused near the cell), seed about 30% smaller than designed at the telescope; conjugate at 11 inch sits +1.1 mm from the pump vs +1.66 mm symmetric. Sim 2024-04-19 7.8 dB condition: +0.9 GHz, 121 C, 580 mW, probe 110 uW, gain 15. These describe the 12-03 state, not the 10-13 or 10-23 measurements."},
-      "same_setup_discriminating_test_2026_12_09": {"status": "parked: user cannot run it now (setup rebuilt for negative OPD; reaching OPD 0.9 GHz needs etalon-filter changes), 2026-12-09", "test": "Lab apparatus at Sim controls (600 mW, OPD 0.9 GHz, 530/330 um, 0.32 deg), T = 105, 109, 113 C (below 110 C sensor and OD agree), G_s/G_c vs TPD.", "model_prediction": "Peak G_s whole/projection: 105 C 11.2/9.6, 109 C 19.7/17.9, 113 C 41.1/36.7 (peak near lab TPD -4 MHz at 113 C). Gemini, GABES-archive/tmp/gemini-uncertainty-2026-12-09/sim_temp_and_lab_pred.json.", "sim_temperature_scan": "Sim +8 enters ln 3 only for vapor T <= 113.2-114.8 C; model G_int equals Jasperse 16.0 at 107.6-109.9 C; at 115-116 C still 3.4-5x over.", "reading": "⟦AI⟧ Measured near the model -> Sim temperature label explains the residual; measured well below or a flatter T rise -> high-temperature coupling excess is a model defect."},
-      "sim_temperature_definition_2026_12_09": {"user_statement": "User in the Claude chat, 2026-12-09 KST (paraphrase): Sim's definition is somewhat ambiguous; same controller model and circuit but a different board. Sim's setup manual (스퀴징 셋업 매뉴얼_심기성.pptx, slide 10) tabulates sensor voltage against OD-fitted cell temperature, then reads the controller sensor; OD fitting there is somewhat doubtful. It is not the heater set point. The user's current board stalls at 113 C above a 120 C set point (board problem); below 110 C set point, sensor and OD agree; on 10-16 the sensor also read 113 C, so the sensor is fine and Sim's sensor-to-cell difference was probably small.", "manual_slide_10": "Sensor voltage / cell temperature (Voigt OD fit): 2.338 V = 111 C, 2.346 V = 114 C, 2.354 V = 117 C, 2.362 V = 120 C (3 C per 8 mV); set-to-sensor offset about 0.006 V.", "analysis": "⟦AI⟧ Sim's 121 C is an OD-calibrated sensor reading, not a set point, so the 'heater set point' explanation is withdrawn. Remaining uncertainty: the manual slope is 0.375 C/mV, while the user's current board table is about 0.19 C/mV (115 C at 2.237 V, 120 C at 2.262 V). If the sensor circuits match, Sim's OD fits stretch temperature differences about 2x; anchored at 111 C, 2.362 V would then read about 115-116 C instead of 120 C. Sim temperature is treated as uncertain within about 113-121 C, not as a known offset."},
-      "sim_temperature_od_trusted_2026_12_11": {"decision": "User in the Claude chat, 2026-12-11 KST: \"오케이. 그럼 OD 판독값을 더 신뢰하기로 합시다.\" (after the board-slope constrained refit rejected k=1).", "board_identity": "User, 2026-12-11: Sim's heater board is the same board as Notion '회로도_Heater Controller' (from photos of that time, not asked in person). Later photo (years after, may differ): R17 '103' (10 kOhm), R15 '103' (10 kOhm), R14 unmarked. The board maker told the user that the user's own board has gain 4.33 (matches 115 C = 2.237 V, 120 C = 2.262 V). Sim read TP1 with a multimeter between TP1 and GND.", "video_statements": "User, 2026-12-11, from Sim's video of that time: the multimeter on TP1-GND showed about 2.38 V; Sim said '2.390 정도 되면 130도쯤, 2.366 이게 121도 즈음 된다'; Sim also said the sensor reads somewhat higher than the set temperature.", "analysis": "⟦AI⟧ TP1 = A_v * 4.096 V * R_Pt/(R17 + R_Pt). With R17 = 10 kOhm, V/(dV/dT) is about 430 C for any A_v, so 2.338 -> 2.362 V moves the sensor 4.2-4.8 C, while both OD fits give 8.6-9 C. Schematic A_v 3.004 makes 2.38 V about 380 C (excluded); a 100-200 C cell needs A_v 3.885-4.776 (R14 2.65-3.47 kOhm). The video numbers equal Sim's 2023 OD table extrapolated (121.5 / 130.5 C). Sensor above set point = proportional-control droop (U3A DC gain 10, no integrator; +0.006 V gives GPOS about 2.30 V, in the AD603 range with GNEG about +2.5 V).", "constrained_refit": "⟦AI⟧ Gemini, GABES-archive tmp/gemini-sim-od-board-slope-2026-12-11/ (summary.json sha256 72b5945c...): board slope k = 1 rejected in all three OD models (RMS 1.73-3.20x unconstrained); preferred k = 1.97 (history 3 uW), 2.16 (weak, axis-quad), 2.37 (weak, axis fixed). History model, k free: 2.366 V -> 107.2 C, 2.390 V -> 116.7 C.", "setup_history": "⟦AI⟧ Subagent scan of Sim's 38 lab-meeting decks: 85Rb cell replaced on 231222 (pure, AR, T about 97% vs 95%; length not stated) after the 230728 calibration and before the 2024 data; no recalibration after 230728; no mention of heater board, sensor or TP1 changes.", "consequence": "⟦AI⟧ GABES uses the OD-based temperature: Sim Gold '121 C' = TP1 2.366 V = about 107 C on the GABES vapor scale (axis systematic about +/-5 C; cell swap adds an unquantified term). This lies next to the 107.6-109.9 C where the model gain equals the Jasperse 16.0. The Notion page 20261210 (4326cba1...) gets these updates through Codex.", "sim_gold_working_temperature_2026_12_12": "User, Claude chat 2026-12-12: \"Sim Gold의 온도는 당분간 OD 기반 온도 ~107도로 상정하겠습니다.\" Applied to Grand Challenge: GABES-archive 56a762e adds reference_operating_point.working_temperature_2026_12_12 (107 C, +/-5 C, cell-swap term unquantified) and route notes on L2-C01, L4-C01, L4-C15; sealed 121 C GC results stay as the reported-reading contrast. App preset: user, 2026-12-12 \"네, 107로 변경\": FWM temp_c default, Sim Gold Reference preset and SABES cell_temp_c default changed 121.0 -> 107.0 (value change; scenario/replay scripts with explicit 121 C are unchanged)."},
-      "sim_tpd_sign_2026_12_09": {"user_decision": "User in the Claude chat, 2026-12-09 KST, asked whether Sim 2025's TPD -8 MHz uses the lab convention TPD = f_EOM - nu_HF: \"랩과 같은 규약\".", "consequence": "Sim Gold anchor uses delta_GABES = +8 MHz (delta_GABES = -TPD, same as the lab fixture). The archive cohort entered -8 verbatim (sim_2025_scirep.json records tpd_gabes = null). Earlier Sim residuals at -8 are superseded for the residual gate; sealed archive records stay as recorded, with an erratum.", "effect": "⟦AI⟧ Gemini, frozen C1 own_ray_phase: Sim G_s 375 -> 181 (whole), 224 -> 126 (projection); signed ln residual +3.30/+2.78 -> +2.57/+2.21 (probe). Still 9-13x over. Consistent with Sim p.4: TPD deliberately set so the probe is partly absorbed (gain-balanced IDS point, not the gain peak).", "same_setup_constraint": "⟦AI⟧ Measured peaks lab 24.9 (113 C, 295 mW) and Sim ~16 (121 C, 600 mW, Fig. 2) are comparable; the model peaks 5.5 vs 375 on the same apparatus. Leading hypothesis: a high-density suppression missing above ~115 C (cold-spot density cap, radiation trapping, stronger collisional decoherence)."},
-      "angle_optimum_check_2026_12_09": {"source": "Gemini, archive tmp/gemini-uncertainty-2026-12-09/angle_optimum.json (read-only, frozen C1 own_ray_phase tables, 0.01 deg steps)", "lab": "⟦AI⟧ Refuted: the model's gain-maximizing angle is 0.53-0.60+ deg, not 0.38-0.41; it moves the model peak to +8.7..+13.7 MHz and over-predicts the blue wing (measured G 0.025-0.13 there). 0.37-0.39 deg fits the profile shape best (G_c rms 0.86, 16-18/23 nodes within ln 3) but under-predicts the peak (8.5-11.7 vs 24.86). Angle alone cannot fit both peak height and blue-wing suppression.", "kim": "⟦AI⟧ Free angle 0-0.8 deg gives at most G_s 1.13 (probe) / 1.21 (conjugate) against measured 5.6 / 3.8; improvement <= 0.06 in ln G. The model shows almost no gain at Kim's negative OPD."},
-      "negative_opd_hypothesis_2026_12_09": {"user_statement": "User in the Claude chat, 2026-12-09 KST: \"Kim은 이득을 작게 예측한다는 이야기가 꽤 합리적인데, 제가 알기로 레퍼런스들 중 유일한 마이너스 OPD 위치이기 때문입니다. 단지 셀프 포커싱/디포커싱이 아니더라도 모종의 우리가 모델에 넣지 못한 원리가 존재할 가능성이 적지 않습니다.\"", "fact": "⟦AI⟧ Confirmed in the literature cohort: Kim 2018 is the only negative-OPD case (-1.049/-1.133 GHz); all others are +0.57 to +1.2 GHz. Kim reports -687 MHz, converted to the GABES F=2->F'=3 basis by subtracting 361.58 MHz.", "hypothesis": "⟦AI⟧ The model may miss a mechanism whose sign depends on the pump detuning side. The Kim under-prediction (factor 3-5) and the positive-OPD over-prediction (Sim/Liu) could then share a sign-odd cause rather than two separate ones.", "checks": ["⟦AI⟧ First rule out conversion errors at the only negative-OPD anchor: OPD reference transition (F'=2 vs F'=3 vs line centre), TPD sign convention, gain definition and plane.", "⟦AI⟧ Then list detuning-sign-odd mechanisms absent from the 24-level B=0 reference, each with its expected sign at positive and negative OPD and a cheap test.", "⟦AI⟧ Decisive data: the user's own setup measured at a negative OPD would separate a model miss from a literature-input error."]},
-      "lab_crossing_angle_provenance_2026_12_09": {"user_statement": "User in the Claude chat, 2026-12-09 KST: \"셀 이전 2인치, 이후 18인치 위치에서 빔 프로파일러를 이용해 삼각형을 그려서 각도를 역산했습니다. 다만 저거 측정할 당시는 빔 프로파일러 쓰기 좀 귀찮아서 빔카드로 진행했고, gain이 제일 잘 뜨는 위치로 각도를 미세조정했기 때문에 각도가 정확히 0.32도일 확률은 상당히 낮습니다.\"", "uncertainty_estimate": "⟦AI⟧ Beam-card spot centres read to 0.5-1.0 mm at two planes 508 mm apart give an angle 1-sigma of about 0.11-0.23 deg; the later fine tuning for maximum gain means the operating angle is not the measured one. 0.32 deg is a nominal, not a measured, crossing angle.", "kim_lab_uncertainty_2026_12_09": "⟦AI⟧ Gemini (archive tmp/gemini-uncertainty-2026-12-09): Kim misses at both OPDs beyond 2 sigma and beyond ln 3 (no single input closes within 2 sigma). Lab is dominated by angle sensitivity; at 0.38-0.41 deg the probe/conjugate means, the gain-peak position (+0.7..+1.7 MHz vs measured +1.7..+2.7) and 16-18/23 nodes fall inside ln 3.", "next": "⟦AI⟧ Test whether the model's gain-maximizing angle at the lab context lies near 0.38-0.41 deg (the experimenter tuned for maximum gain). No anchor input is changed without a user decision."},
+      "lab_receiver_and_geometry_2026_12_09": {
+        "user_statement": "User in the Claude chat, 2026-12-09 KST (paraphrase): detection path as in the user's setup diagram (exit PBS removes the pump, D1/D2 split probe and conjugate, each focused by f75/f100 onto one BPD input). Beam profiles are in 박수인 랩미팅 20261204.pptx. The earlier negative-OPD measurements were not taken with such distorted beams: lenses were adjusted to gather each beam and reject the pump, and seed-blocked pump-only checks showed no pump signal at the receiver, so pump leakage was not counted as gain. The setup is now being adjusted for strong beam spreading at negative OPD, so other measurements are hard.",
+        "receiver_reading": "⟦AI⟧ The lab receiver collects the whole probe and conjugate power (lens onto photodiode, pump removed by polarization), so the 'whole' receiver is the lab comparator, not a mode projection. With 'whole', the 10-23 negative-OPD point is over-predicted (614/940 vs 33.8/30.4, about 18-31x), unlike Kim's under-prediction.",
+        "geometry_2026_12_03": "From the 12-04 deck (current red-detuned alignment, about 101 C): crossing angle about 0.30 deg; beams cross about 31 mm before the cell rear face (outside a 12.5 mm cell); probe 1/e2 diameter 0.44 mm at -3 inch (focused near the cell), seed about 30% smaller than designed at the telescope; conjugate at 11 inch sits +1.1 mm from the pump vs +1.66 mm symmetric. Sim 2024-04-19 7.8 dB condition: +0.9 GHz, 121 C, 580 mW, probe 110 uW, gain 15. These describe the 12-03 state, not the 10-13 or 10-23 measurements."
+      },
+      "same_setup_discriminating_test_2026_12_09": {
+        "status": "parked: user cannot run it now (setup rebuilt for negative OPD; reaching OPD 0.9 GHz needs etalon-filter changes), 2026-12-09",
+        "test": "Lab apparatus at Sim controls (600 mW, OPD 0.9 GHz, 530/330 um, 0.32 deg), T = 105, 109, 113 C (below 110 C sensor and OD agree), G_s/G_c vs TPD.",
+        "model_prediction": "Peak G_s whole/projection: 105 C 11.2/9.6, 109 C 19.7/17.9, 113 C 41.1/36.7 (peak near lab TPD -4 MHz at 113 C). Gemini, GABES-archive/tmp/gemini-uncertainty-2026-12-09/sim_temp_and_lab_pred.json.",
+        "sim_temperature_scan": "Sim +8 enters ln 3 only for vapor T <= 113.2-114.8 C; model G_int equals Jasperse 16.0 at 107.6-109.9 C; at 115-116 C still 3.4-5x over.",
+        "reading": "⟦AI⟧ Measured near the model -> Sim temperature label explains the residual; measured well below or a flatter T rise -> high-temperature coupling excess is a model defect."
+      },
+      "sim_temperature_definition_2026_12_09": {
+        "user_statement": "User in the Claude chat, 2026-12-09 KST (paraphrase): Sim's definition is somewhat ambiguous; same controller model and circuit but a different board. Sim's setup manual (스퀴징 셋업 매뉴얼_심기성.pptx, slide 10) tabulates sensor voltage against OD-fitted cell temperature, then reads the controller sensor; OD fitting there is somewhat doubtful. It is not the heater set point. The user's current board stalls at 113 C above a 120 C set point (board problem); below 110 C set point, sensor and OD agree; on 10-16 the sensor also read 113 C, so the sensor is fine and Sim's sensor-to-cell difference was probably small.",
+        "manual_slide_10": "Sensor voltage / cell temperature (Voigt OD fit): 2.338 V = 111 C, 2.346 V = 114 C, 2.354 V = 117 C, 2.362 V = 120 C (3 C per 8 mV); set-to-sensor offset about 0.006 V.",
+        "analysis": "⟦AI⟧ Sim's 121 C is an OD-calibrated sensor reading, not a set point, so the 'heater set point' explanation is withdrawn. Remaining uncertainty: the manual slope is 0.375 C/mV, while the user's current board table is about 0.19 C/mV (115 C at 2.237 V, 120 C at 2.262 V). If the sensor circuits match, Sim's OD fits stretch temperature differences about 2x; anchored at 111 C, 2.362 V would then read about 115-116 C instead of 120 C. Sim temperature is treated as uncertain within about 113-121 C, not as a known offset."
+      },
+      "sim_temperature_od_trusted_2026_12_11": {
+        "decision": "User in the Claude chat, 2026-12-11 KST: \"오케이. 그럼 OD 판독값을 더 신뢰하기로 합시다.\" (after the board-slope constrained refit rejected k=1).",
+        "board_identity": "User, 2026-12-11: Sim's heater board is the same board as Notion '회로도_Heater Controller' (from photos of that time, not asked in person). Later photo (years after, may differ): R17 '103' (10 kOhm), R15 '103' (10 kOhm), R14 unmarked. The board maker told the user that the user's own board has gain 4.33 (matches 115 C = 2.237 V, 120 C = 2.262 V). Sim read TP1 with a multimeter between TP1 and GND.",
+        "video_statements": "User, 2026-12-11, from Sim's video of that time: the multimeter on TP1-GND showed about 2.38 V; Sim said '2.390 정도 되면 130도쯤, 2.366 이게 121도 즈음 된다'; Sim also said the sensor reads somewhat higher than the set temperature.",
+        "analysis": "⟦AI⟧ TP1 = A_v * 4.096 V * R_Pt/(R17 + R_Pt). With R17 = 10 kOhm, V/(dV/dT) is about 430 C for any A_v, so 2.338 -> 2.362 V moves the sensor 4.2-4.8 C, while both OD fits give 8.6-9 C. Schematic A_v 3.004 makes 2.38 V about 380 C (excluded); a 100-200 C cell needs A_v 3.885-4.776 (R14 2.65-3.47 kOhm). The video numbers equal Sim's 2023 OD table extrapolated (121.5 / 130.5 C). Sensor above set point = proportional-control droop (U3A DC gain 10, no integrator; +0.006 V gives GPOS about 2.30 V, in the AD603 range with GNEG about +2.5 V).",
+        "constrained_refit": "⟦AI⟧ Gemini, GABES-archive tmp/gemini-sim-od-board-slope-2026-12-11/ (summary.json sha256 72b5945c...): board slope k = 1 rejected in all three OD models (RMS 1.73-3.20x unconstrained); preferred k = 1.97 (history 3 uW), 2.16 (weak, axis-quad), 2.37 (weak, axis fixed). History model, k free: 2.366 V -> 107.2 C, 2.390 V -> 116.7 C.",
+        "setup_history": "⟦AI⟧ Subagent scan of Sim's 38 lab-meeting decks: 85Rb cell replaced on 231222 (pure, AR, T about 97% vs 95%; length not stated) after the 230728 calibration and before the 2024 data; no recalibration after 230728; no mention of heater board, sensor or TP1 changes.",
+        "consequence": "⟦AI⟧ GABES uses the OD-based temperature: Sim Gold '121 C' = TP1 2.366 V = about 107 C on the GABES vapor scale (axis systematic about +/-5 C; cell swap adds an unquantified term). This lies next to the 107.6-109.9 C where the model gain equals the Jasperse 16.0. The Notion page 20261210 (4326cba1...) gets these updates through Codex.",
+        "sim_gold_working_temperature_2026_12_12": "User, Claude chat 2026-12-12: \"Sim Gold의 온도는 당분간 OD 기반 온도 ~107도로 상정하겠습니다.\" Applied to Grand Challenge: GABES-archive 56a762e adds reference_operating_point.working_temperature_2026_12_12 (107 C, +/-5 C, cell-swap term unquantified) and route notes on L2-C01, L4-C01, L4-C15; sealed 121 C GC results stay as the reported-reading contrast. App preset: user, 2026-12-12 \"네, 107로 변경\": FWM temp_c default, Sim Gold Reference preset and SABES cell_temp_c default changed 121.0 -> 107.0 (value change; scenario/replay scripts with explicit 121 C are unchanged)."
+      },
+      "sim_tpd_sign_2026_12_09": {
+        "user_decision": "User in the Claude chat, 2026-12-09 KST, asked whether Sim 2025's TPD -8 MHz uses the lab convention TPD = f_EOM - nu_HF: \"랩과 같은 규약\".",
+        "consequence": "Sim Gold anchor uses delta_GABES = +8 MHz (delta_GABES = -TPD, same as the lab fixture). The archive cohort entered -8 verbatim (sim_2025_scirep.json records tpd_gabes = null). Earlier Sim residuals at -8 are superseded for the residual gate; sealed archive records stay as recorded, with an erratum.",
+        "effect": "⟦AI⟧ Gemini, frozen C1 own_ray_phase: Sim G_s 375 -> 181 (whole), 224 -> 126 (projection); signed ln residual +3.30/+2.78 -> +2.57/+2.21 (probe). Still 9-13x over. Consistent with Sim p.4: TPD deliberately set so the probe is partly absorbed (gain-balanced IDS point, not the gain peak).",
+        "same_setup_constraint": "⟦AI⟧ Measured peaks lab 24.9 (113 C, 295 mW) and Sim ~16 (121 C, 600 mW, Fig. 2) are comparable; the model peaks 5.5 vs 375 on the same apparatus. Leading hypothesis: a high-density suppression missing above ~115 C (cold-spot density cap, radiation trapping, stronger collisional decoherence)."
+      },
+      "angle_optimum_check_2026_12_09": {
+        "source": "Gemini, archive tmp/gemini-uncertainty-2026-12-09/angle_optimum.json (read-only, frozen C1 own_ray_phase tables, 0.01 deg steps)",
+        "lab": "⟦AI⟧ Refuted: the model's gain-maximizing angle is 0.53-0.60+ deg, not 0.38-0.41; it moves the model peak to +8.7..+13.7 MHz and over-predicts the blue wing (measured G 0.025-0.13 there). 0.37-0.39 deg fits the profile shape best (G_c rms 0.86, 16-18/23 nodes within ln 3) but under-predicts the peak (8.5-11.7 vs 24.86). Angle alone cannot fit both peak height and blue-wing suppression.",
+        "kim": "⟦AI⟧ Free angle 0-0.8 deg gives at most G_s 1.13 (probe) / 1.21 (conjugate) against measured 5.6 / 3.8; improvement <= 0.06 in ln G. The model shows almost no gain at Kim's negative OPD."
+      },
+      "negative_opd_hypothesis_2026_12_09": {
+        "user_statement": "User in the Claude chat, 2026-12-09 KST: \"Kim은 이득을 작게 예측한다는 이야기가 꽤 합리적인데, 제가 알기로 레퍼런스들 중 유일한 마이너스 OPD 위치이기 때문입니다. 단지 셀프 포커싱/디포커싱이 아니더라도 모종의 우리가 모델에 넣지 못한 원리가 존재할 가능성이 적지 않습니다.\"",
+        "fact": "⟦AI⟧ Confirmed in the literature cohort: Kim 2018 is the only negative-OPD case (-1.049/-1.133 GHz); all others are +0.57 to +1.2 GHz. Kim reports -687 MHz, converted to the GABES F=2->F'=3 basis by subtracting 361.58 MHz.",
+        "hypothesis": "⟦AI⟧ The model may miss a mechanism whose sign depends on the pump detuning side. The Kim under-prediction (factor 3-5) and the positive-OPD over-prediction (Sim/Liu) could then share a sign-odd cause rather than two separate ones.",
+        "checks": [
+          "⟦AI⟧ First rule out conversion errors at the only negative-OPD anchor: OPD reference transition (F'=2 vs F'=3 vs line centre), TPD sign convention, gain definition and plane.",
+          "⟦AI⟧ Then list detuning-sign-odd mechanisms absent from the 24-level B=0 reference, each with its expected sign at positive and negative OPD and a cheap test.",
+          "⟦AI⟧ Decisive data: the user's own setup measured at a negative OPD would separate a model miss from a literature-input error."
+        ]
+      },
+      "lab_crossing_angle_provenance_2026_12_09": {
+        "user_statement": "User in the Claude chat, 2026-12-09 KST: \"셀 이전 2인치, 이후 18인치 위치에서 빔 프로파일러를 이용해 삼각형을 그려서 각도를 역산했습니다. 다만 저거 측정할 당시는 빔 프로파일러 쓰기 좀 귀찮아서 빔카드로 진행했고, gain이 제일 잘 뜨는 위치로 각도를 미세조정했기 때문에 각도가 정확히 0.32도일 확률은 상당히 낮습니다.\"",
+        "uncertainty_estimate": "⟦AI⟧ Beam-card spot centres read to 0.5-1.0 mm at two planes 508 mm apart give an angle 1-sigma of about 0.11-0.23 deg; the later fine tuning for maximum gain means the operating angle is not the measured one. 0.32 deg is a nominal, not a measured, crossing angle.",
+        "kim_lab_uncertainty_2026_12_09": "⟦AI⟧ Gemini (archive tmp/gemini-uncertainty-2026-12-09): Kim misses at both OPDs beyond 2 sigma and beyond ln 3 (no single input closes within 2 sigma). Lab is dominated by angle sensitivity; at 0.38-0.41 deg the probe/conjugate means, the gain-peak position (+0.7..+1.7 MHz vs measured +1.7..+2.7) and 16-18/23 nodes fall inside ln 3.",
+        "next": "⟦AI⟧ Test whether the model's gain-maximizing angle at the lab context lies near 0.38-0.41 deg (the experimenter tuned for maximum gain). No anchor input is changed without a user decision."
+      },
       "area": "GABES-archive analysis/fwm_lane_f_parallel_2026_12_09/ + gabes/fwm_zeeman_gain.py (read-only until a value decision)",
       "title": "FWM: identify why the 24-level reference over-predicts gain at Sim, Liu and SABES",
       "origin": "ai_execution_of_human_request",
@@ -9086,7 +9144,8 @@
         "fwm-tpd-gain-physical-replacement",
         "fwm-option-a-and-loss-ledger",
         "fwm-pump-transverse-profile-and-self-focusing"
-      ]
+      ],
+      "user_decision_2026_12_16": "Keep in_progress (FWM lane F, GC-linked; one week since the last record). User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "magneto-budker-regime-proposals",
@@ -9095,8 +9154,8 @@
       "origin": "ai_execution_of_human_request",
       "priority": "P2",
       "effort": "medium",
-      "status": "parked",
-      "decision_needed": "User: adopt, defer or reject proposals 1-3; each adopted one is its own change.",
+      "status": "ready",
+      "decision_needed": "",
       "proposals": [
         "⟦AI⟧ Pair excited_fraction_max with virtual_excitation_bound and document the low-intensity/far-detuned linear-Faraday limit (open D1: OBE excited fraction <= 0.0011 at 15 mW/cm^2 while the virtual bound reads 1.67; far detuned slope error 82 %).",
         "⟦AI⟧ Opt-in multi-slice Schur-coupled shared-dark longitudinal propagation for OD > 0.1 (rotation slope -12.5 % at OD 0.10 to -97 % at OD 1.5).",
@@ -9109,7 +9168,15 @@
       "related": [
         "magneto-budker-quantitative-regime"
       ],
-      "proposal_4_no_decision_2026_12_16": "⟦AI⟧ Proposal 4 (keep static PSN labelled as a photon-shot-noise floor) matches the current product and needs no adoption. Proposals 1-3 remain for the user. User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\""
+      "proposal_4_no_decision_2026_12_16": "⟦AI⟧ Proposal 4 (keep static PSN labelled as a photon-shot-noise floor) matches the current product and needs no adoption. Proposals 1-3 remain for the user. User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\"",
+      "user_decision_2026_12_16": {
+        "provenance": "User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch).",
+        "proposal_1": "Adopted: pair excited_fraction_max with virtual_excitation_bound and document the low-intensity / far-detuned linear-Faraday limit.",
+        "proposal_2": "Deferred: opt-in multi-slice longitudinal propagation for OD > 0.1 stays parked; a later default change would need its own decision.",
+        "proposal_3": "Adopted: expose abs_peak_delta_mhz and improvement_over_abs_peak next to the centroid reference for Budker Figs. 4-6.",
+        "proposal_4": "No decision needed (matches the product)."
+      },
+      "scope_2026_12_16": "⟦AI⟧ Active scope: proposals 1 and 3, each its own change, readout and documentation only with values unchanged. Proposal 2 activation_trigger: the user asks for Budker OD > 0.1 propagation, or a validation case needs it."
     },
     {
       "id": "archive-engine-pin-bump-2026-12-09",
@@ -9280,12 +9347,10 @@
       "area": "gabes/schemes/magneto*.py + gabes_ui readout/export",
       "title": "⟦AI⟧ Name the detection channel on Magneto optical sensitivity cards, comparison and export",
       "origin": "daily_review",
-      "status": "needs_decision",
+      "status": "ready",
       "priority": "P3",
       "effort": "small",
-      "decision_required": [
-        "⟦AI⟧ Adopt or reject this AI proposal; D18 automatic primary readout stays as decided."
-      ],
+      "decision_required": [],
       "problem": "⟦AI⟧ Daily-review finding review-2026-11-12-magneto-optical-psn-channel (reconfirmed through 2026-12-06): the optical sensitivity card, comparison and export do not state which detection channel (transmission or rotation) a value belongs to, and the minimum-sample / unavailable reasons under rotation-supported conditions are not shown.",
       "acceptance_criteria": [
         "⟦AI⟧ Card, comparison rows and CSV/JSON export carry the detection channel; rotation-supported conditions show the minimum sample or an unavailable reason; transmission stays primary (D18); values unchanged."
@@ -9294,19 +9359,18 @@
         "GABES-archive/docs/daily_report/2026-12-03_scheme-4_hanle-eia-nmor_evidence.json",
         "GABES-archive/docs/daily_report/2026-12-06_weekly/finding_ledger.json"
       ],
-      "registered": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
+      "registered": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+      "user_decision_2026_12_16": "Adopted. User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     },
     {
       "id": "lambda-legacy-settings-replay-disclosure",
       "area": "gabes/schemes/lambda*.py + saved-settings import",
       "title": "⟦AI⟧ Disclose applied Ωc/2π, γgg/2π and replay scope when importing old Λ v1 settings",
       "origin": "daily_review",
-      "status": "needs_decision",
+      "status": "ready",
       "priority": "P3",
       "effort": "small",
-      "decision_required": [
-        "⟦AI⟧ Adopt or reject this AI proposal."
-      ],
+      "decision_required": [],
       "problem": "⟦AI⟧ Daily-review finding review-2026-12-15-lambda-legacy-default-replay (new 2026-12-15): importing a 2026-11-07 v1 Λ settings file does not state which Ωc/2π and γgg/2π are applied or that exact historical numbers need the original engine revision and sampler.",
       "acceptance_criteria": [
         "⟦AI⟧ The import shows the applied Ωc/2π and γgg/2π and the replay scope (inputs only vs. pinned engine and grid); exact replay is claimed only with the original revision and sampler; no default change."
@@ -9317,7 +9381,8 @@
       "source_reports": [
         "GABES-archive/docs/daily_report/2026-12-15_scheme-2_lambda-coherence_evidence.json"
       ],
-      "registered": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
+      "registered": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+      "user_decision_2026_12_16": "Adopted. User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
     }
   ],
   "_daily_report_sync_history": [
