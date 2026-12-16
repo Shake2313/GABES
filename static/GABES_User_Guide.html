@@ -776,12 +776,17 @@ streamlit run streamlit_app.py</pre>
       드래그 중에는 미리보기를 보여 주고 놓을 때 선택을 확정합니다. Escape는 진행 중 조작을 취소합니다.
       마우스를 올리면 각 곡선의 가장 가까운 <b>실제 계산 표본</b>과 값을 보여 줍니다.
       조건별 격자가 다르면 표시된 주파수도 조금 다를 수 있으며, 툴팁은 곡선 사이를 보간하지 않습니다.</p>
-    <p><b>공통 조건 지도</b>　Λ·리드버그·Magneto의 모델 비교에서 <b>Map</b>을 누르면
+    <p><b>공통 조건 지도</b>　Λ·리드버그·Magneto·PSR의 모델 비교에서 <b>Map</b>을 누르면
       현재 계산된 조건을 지도로 읽습니다. <b>Quantity</b>는 표시할 물리량,
       <b>Selected condition</b>은 정밀 단면과 대표 지표를 보여줄 조건입니다.
       지도에서 클릭하거나 끌어 선택하면 해당 조건의 숫자 입력·단면·판독표가 함께 바뀝니다.
       위·아래 방향키는 계산된 조건, 좌·우 방향키는 실제 표본을 선택합니다.
       빈 칸은 결측·계산 범위 밖·아직 계산하지 않은 조건이며 수치 0과 다릅니다.</p>
+    <p>지원하는 지도는 원래 표본을 먼저 그립니다. <b>refining map…</b>이 보이는 동안에도 조건을 고를 수 있습니다.
+      <b>direct map</b>에서는 현재 표시 범위 안의 셀 중심에서 값을 다시 계산합니다.
+      <b>native frequencies</b>에서는 계산한 주파수 열을 유지하고 세로축만 세분화합니다.
+      마우스를 올리면 해당 셀의 좌표와 값이 보입니다. 클릭과 방향키는 원래 스캔에서 가장 가까운 표본을 선택합니다.
+      확대해도 단면 곡선, 선폭, 최적점과 CSV의 표본 수는 그대로입니다. 수동 스캔에는 지정한 조건만 표시합니다.</p>
     <p><b>Condition scan</b>에서 비교 변수의 <b>From</b>·<b>To</b>와
       <b>Uniform samples</b>(2–41개)를 입력하면 확정 후 자동으로 조건별 계산을 진행합니다.
       지정한 균일 격자에 스캔 시작 시점의 정확한 조건을 함께 보존하므로 실제 조건 수가 하나 더 많을 수 있습니다.
@@ -841,7 +846,10 @@ streamlit run streamlit_app.py</pre>
         RF장 진폭의 <b>RMS / Peak</b> 규약은 <b>Advanced → RF calibration</b>에서 선택합니다.
         선택은 즉시, 숫자는 Enter 또는 포커스 이동으로 반영됩니다.</li>
       <li><b>EIT</b>의 기본 지도는 광학 이조 × <b>Probe power</b>입니다.
-        <b>Compare</b>에서 Coupling power·Temperature·Residual width로 바꿀 수 있습니다.
+        <b>Compare</b>에서 Coupling power·Temperature·Residual width 또는 <b>Optical detuning</b>을 고릅니다.
+        Optical detuning은 탐침광과 결합광의 이조를 함께 바꾸며 투과율을 보여 줍니다.
+        <b>Scan</b>에서 가로축을 고르면 다른 빔의 이조가 세로축이 됩니다.
+        점선은 두 이조의 합이 0인 위치입니다. 도플러 평균을 적용하면 투과율 피크가 점선에서 벗어날 수 있습니다.
         출력에 따른 <b>대비·FWHM·투과 특징 진폭</b>을 같은 제어 축으로 읽습니다.
         대비는 EIT 피크와 주변 ±5 MHz 안의 최솟값 차이이고, 진폭은 <b>입사 Probe power × 대비</b>(µW)입니다.
         고정 레이저에 이조가 있으면 Doppler 평균에서 EIT 피크가 맨 2광자 공명 위치와 달라질 수 있습니다.
@@ -997,7 +1005,9 @@ streamlit run streamlit_app.py</pre>
       수렴이나 독립 실험 검증을 뜻하지 않습니다. Cauchy–Schwarz 비교는 모델에 없는 양팔
       auto-correlation을 각각 2로 가정하므로, nonclassicality의 관측값으로 쓰지 않습니다.
       씨앗형 FWM 검증은 이 자발 짝광자원 검증과 별개입니다. 1D/1D+2D 위상정합 보기는 플롯 바로
-      위에서 바꿉니다.</p>
+      위에서 바꿉니다. <b>1D + 2D</b>의 <b>2D phase matching</b>에서 전역도(121 × 121)와
+      선택한 수집각 주변 ±0.05°의 확대도(241 × 241)를 함께 확인하세요.
+      결과 JSON의 <code>biphoton_readout.phase_matching_map</code>에 두 각도축과 위상정합 가중치가 저장됩니다.</p>
   </div>
 
   <div class="callout warn">
@@ -1031,6 +1041,10 @@ streamlit run streamlit_app.py</pre>
     <p class="out"><b>Rb87 D1 propagated RF squeezing</b>은 셀을 따라 펌프의 세기와 편광이 변하는 과정을 계산합니다.
       <b>Velocity distribution</b>의 기본값은 <b>Maxwell thermal</b>입니다. 한 축방향 속도로 계산하려면
       <b>Single velocity</b>를 선택하세요.</p>
+    <p class="out">RF 계산에서 <b>Readout → Scan axis → RF × phase</b>를 선택하면
+      각 분석 주파수에서 출력 반송파를 기준으로 검출 위상 0–180°에 따른 잡음을 읽을 수 있습니다.
+      <b>Quantity</b>로 두 직교 성분을 전환하고, 클릭하면 15° 간격으로 계산한 단면 중 하나를 선택합니다.
+      주파수 방향의 확대는 새 주파수를 계산하지 않습니다.</p>
     <p class="out"><b>Pump beam waist (1/e²)</b>는 자동 통과 교체율에 쓰는 세기 반경입니다.
       기본 0.05 mm는 문헌의 무완충 ⁸⁷Rb 빔 초점 반경이며, 계산은 셀 길이에 걸쳐 같은 입력 반경을 사용합니다.</p>
     <ol>

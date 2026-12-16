@@ -1,4 +1,17 @@
 {
+  "_direct_map_plan_2026_12_16": {
+    "request": "User in the Codex chat, 2026-12-16 KST. “이대로 또 작업 분담표와 DAG 만들고, 체크리스트 업데이트 해주실 수 있나요?”",
+    "baseline": "8fda7b3",
+    "registry_base": "f5512de",
+    "proposal_status": "approved",
+    "scope": "⟦AI⟧ 2026-12-16 D38 직접 계산 구현. 사용자가 계획 실행과 신규 화면 도입 판단을 위임했다. 아래 세부 채택 범위와 보류 사유는 허브 판단이다.",
+    "stages": "⟦AI⟧ done은 검증한 적용 범위 또는 기준 계산 완료. ready는 후속 착수 가능, in_progress는 별도 검증 중, parked는 범위 확대 조건 미충족. 사용자의 추가 결정을 기다리는 신규 맵은 없다.",
+    "execution": "⟦AI⟧ A에서 화면·좌표·검증 기준을 고정한다. B·C·D·E·F와 M·Z 기준 계산은 병렬로 열고 같은 담당자의 작업은 분담표 순서로 배치한다. V1~V4는 각자의 선행 작업이 끝나면 개별 검증한다. 후속 12건은 1차 도입을 막지 않는다.",
+    "ownership": "⟦AI⟧ Codex가 공통 코드·PSR·Magneto·SAS·검증과 R3 화면·V4 저장을 맡았다. Claude가 Λ·리드버그 계산과 R3 양방향 대조를 맡았다. Gemini가 광자쌍 확대와 Zeeman24 가속을 맡는다.",
+    "preservation": "⟦AI⟧ 기존 화면 기본값, 모델, 속도 적분 측도, 수동 스캔과 기본 비교 곡선 유지. 두 선택형 맵만 신규 채택. FWM Zeeman24는 수동 Run과 직접 카드를 유지한다.",
+    "execution_request": "User in Codex chat 2026-12-16 KST: “사용자 판단 필요한 사안: 네. 신규 맵 필요하다면 만들면 좋을 것 같습니다. 일단 저는 승인했으니 에이전트 허브 자체 판단으로 넣을지 말지 결정해주세요.” “네. 계획대로 구현 착수해주세요.”",
+    "validation": "⟦AI⟧ 화면용 직접 계산과 선택 표본 분리. 499 × 220 셀, 확대와 배율 2, 데스크톱과 390 px 모바일 확인. 화면층은 float64, 499 × 220당 878,240바이트. 수치 기준은 동일 모델의 독립 계산에 대해 정규화 차이 10⁻¹² 이내, 유효 마스크 일치. 속도는 환경에 따라 달라진다."
+  },
   "_checklist_review_2026_12_16": {
     "date": "2026-12-16",
     "origin": "⟦AI⟧",
@@ -9383,6 +9396,616 @@
       ],
       "registered": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
       "user_decision_2026_12_16": "Adopted. User in the Claude chat, 2026-12-16 KST: \"전부 권장안대로\" (all seven recommendations in the head-manager decision batch)."
+    },
+    {
+      "id": "map-viewport-contract",
+      "area": "공통",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "medium",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 표시 좌표와 검증 기준",
+      "map_task": "A",
+      "map_stage": "delivery",
+      "depends_on": [],
+      "related_items": [
+        "lambda-comparison-json-resolution-contract",
+        "fwm-tpd-opd-map-view"
+      ],
+      "problem": "⟦AI⟧ D37의 실제 좌표·마스크·선택·내보내기를 고정하고 화면의 물리 좌표, 배율, 확대 범위, 단위와 미계산 상태의 예시 데이터를 공유한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 499 × 220 기준과 배율 2, 비균일·역방향·이산 축, 결측을 검증한다. 행별 X와 픽셀 중심의 왕복 변환을 확인하고 맵별 오차·시간·전송량 기준을 계측 전에 기록한다."
+      ],
+      "implementation": "⟦AI⟧ 실제 표시 좌표와 물리 입력을 구분한다. 셀 중심, 비선형 세로축 역변환, 원래 주파수 열, 화면 밖 결측, 연속·표본 전용 구분을 고정했다."
+    },
+    {
+      "id": "map-viewport-transport",
+      "area": "공통",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 공통 화면과 데이터 전송",
+      "map_task": "B",
+      "map_stage": "delivery",
+      "depends_on": [
+        "map-viewport-contract"
+      ],
+      "related_items": [
+        "ui-anti-ai-slop-information-hierarchy",
+        "ui-p4-readout-contract"
+      ],
+      "problem": "⟦AI⟧ 필요한 물리량과 유효 마스크를 별도 배열로 보내고 기존 곡선, 요약, 수동 스캔과 분리한다. 창·배율·조건·버전별 캐시를 사용하고 오래된 응답을 폐기한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 확대·복귀·조건 변경·연타 중 마지막 선택과 좌표가 일치한다. 선택만으로 전체 격자를 다시 풀지 않는다. 기존 JSON과 CSV, 수동 2~41점, FWM Run과 직접 카드 동작을 유지한다."
+      ],
+      "implementation": "⟦AI⟧ 브라우저에 원래 단면을 먼저 표시한다. 확대 범위와 물리량별 직접 계산은 백그라운드에서 수행하며 마지막 요청만 반영한다. 완료된 한 화면을 재사용한다. 2배 배율까지, 최대 1440 × 440. 수동 스캔, CSV, 선택 조건과 원래 단면을 분리했다."
+    },
+    {
+      "id": "lambda-map-direct-viewport",
+      "area": "Λ",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Λ 출력과 이조",
+      "map_task": "C",
+      "map_stage": "delivery",
+      "depends_on": [
+        "map-viewport-contract"
+      ],
+      "related_items": [
+        "lambda-joint-maxwell-default",
+        "lambda-spectrum-validity",
+        "lambda-comparison-json-resolution-contract"
+      ],
+      "problem": "⟦AI⟧ 유한 탐침 3준위 모델로 EIT의 출력·Δc 두 맵을 먼저 직접 계산한다. AT·CPT의 기존 유효 좌표는 같은 방식으로 확장한다. 기존 공선 적분과 비공선 수렴 표시를 유지한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ D37 원래 행과 픽셀 중심의 독립 해를 대조한다. T·OD·Re χ, Δp = Δc 근방의 공명선 위치·폭, CPT 단위와 미수렴 셀을 확인한다. 2극 근사 대체는 제외한다."
+      ],
+      "implementation": "⟦AI⟧ Λ 유한 탐침의 기존 정상상태·공선 또는 스칼라 열평균을 사용한다. 출력·이조·허용 각도, T·OD·Re χ. 비공선 Joint Maxwell 적분은 원래 격자를 유지한다."
+    },
+    {
+      "id": "rydberg-map-direct-viewport",
+      "area": "Rydberg",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 리드버그 투과율과 감도",
+      "map_task": "D",
+      "map_stage": "delivery",
+      "depends_on": [
+        "map-viewport-contract"
+      ],
+      "related_items": [
+        "rydberg-layered-sweep-cache",
+        "rydberg-readout-validity-guardrails",
+        "rydberg-finite-if-affine-postprocess"
+      ],
+      "problem": "⟦AI⟧ 기존 잔류 폭 합성곱과 EIT·AT 정적 투과율을 우선한다. Doppler 끔에서만 유한 IF 감도 면을 추가한다. 원래 계산 묶음과 표시용 점을 분리한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 광학 스캔 방향, 행별 X, 연결·분리 온도 경계, 폭 0, 위상 감기 및 로그 감도를 직접 해와 대조한다. 기존 최적점과 Doppler 켬의 표본 전용 상태를 보존한다."
+      ],
+      "implementation": "⟦AI⟧ 리드버그 EIT·AT 정적 T, 잔류 폭의 원래 이산 커널, 도플러 끔에서의 IF 응답·위상·감도. 도플러 켬 IF는 실제로 구한 표본만 표시한다. 미계산·무효 좌표는 색으로 채우지 않는다."
+    },
+    {
+      "id": "psr-map-covariance-projection",
+      "area": "PSR",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "medium",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ PSR 조건부 잡음",
+      "map_task": "E",
+      "map_stage": "delivery",
+      "depends_on": [
+        "map-viewport-contract"
+      ],
+      "related_items": [
+        "ui-retirement-coverage-ne-psr"
+      ],
+      "problem": "⟦AI⟧ 위상·광학 이조와 OD당 초과 잡음 축에서 V(e) = V(0) + 2ηeY₀를 이용한다. 분산과 고유값을 구한 뒤 dB로 바꾼다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 기본 81개 이조, 361개 위상, 초과 잡음 0·0.37·1·2와 검출 효율 경계에서 기존 계산을 대조한다. 양자 채널 검사와 불능 상태, 16개 이산 준위를 보존한다."
+      ],
+      "implementation": "⟦AI⟧ PSR 조건부 위상과 이조의 두 잡음량을 기존 공분산으로 평가한다. 이조는 실제 계산 주파수만 사용한다. 근사 범위 경고·미검출 상태와 16개 이산 준위를 유지했다."
+    },
+    {
+      "id": "biphoton-map-direct-viewport",
+      "area": "FWM",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "medium",
+      "owner": "Gemini",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 광자쌍 위상정합",
+      "map_task": "F",
+      "map_stage": "delivery",
+      "depends_on": [
+        "map-viewport-contract"
+      ],
+      "related_items": [
+        "biphoton-angle-trace-vectorization",
+        "biphoton-diamond-derived-idler-decision"
+      ],
+      "problem": "⟦AI⟧ 기존 벡터 위상 불일치와 sinc²를 직접 계산한다. Fine의 121² 전역 맵을 유지하며 선택점 ±0.05°의 241² 확대도를 따로 평가한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 세 토폴로지에서 각도 0°·선택점·축 전치·반치폭·영점을 확인한다. 그림 렌더링 비용을 포함한다. 격자 최댓값과 선택점 값을 구분하고 기존 Diamond 파일을 재현한다."
+      ],
+      "implementation": "⟦AI⟧ 광자쌍 1D + 2D의 전역 121 × 121과 선택각 ±0.05° 241 × 241을 병기한다. 0° 경계와 선택점 재현 확인. 1D와 headless는 별도 2D 계산을 건너뛴다."
+    },
+    {
+      "id": "magneto-qwp-map-reference",
+      "area": "Magneto",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Magneto 기준 계산",
+      "map_task": "M",
+      "map_stage": "reference",
+      "depends_on": [
+        "map-viewport-contract"
+      ],
+      "related_items": [
+        "magneto-observable-convergence-and-trust",
+        "magneto-paraffin-exchange-dephasing-contract"
+      ],
+      "problem": "⟦AI⟧ QWP 각도 × 자기장·광학 이조의 독립 직접 해를 확보한다. D1·D2는 범주로 유지한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 스캔의 바이어스와 선형성 검사점을 포함해 회전·투과·광자 한계·속도 수렴 상태를 보관한다. 광학 단계와 저장소 풀이 비용을 분리한다."
+      ],
+      "implementation": "⟦AI⟧ QWP 기준 891개 표시점의 마스크 일치, 독립 검산 90점의 차이 0. 회전 유효 행이 하나인 조건과 D1/D2는 기존 표본을 유지한다. 암영역 관련 연산은 측정한 두 경로의 23–29%다."
+    },
+    {
+      "id": "zeeman24-map-exact-reference",
+      "area": "FWM",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Gemini",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Zeeman24 기준 계산",
+      "map_task": "Z",
+      "map_stage": "reference",
+      "depends_on": [
+        "map-viewport-contract"
+      ],
+      "related_items": [
+        "fwm-tpd-opd-map-view",
+        "fwm-zeeman24-b0-default-reference"
+      ],
+      "problem": "⟦AI⟧ 현재 2 m/s 이산 평균과 exact=True로 독립 OPD 행을 검산한다. 같은 D37 격자에서 잡음과 두 이득을 비교해 후속 가속 기준을 정한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 73 × 61 전체와 OPD 1.675 GHz, Lab TPD −30 MHz의 최대 차이 좌표를 포함한다. 펌프 0, QE 0과 고이득에서 유효성·직접 카드를 기록한다. API 기본 37 × 61 및 수동 Run은 유지한다."
+      ],
+      "implementation": "⟦AI⟧ 73 × 61 독립 4,453점과 기존 공유 격자의 유효 마스크 일치. NF 최대 차이는 OPD 1.675 GHz, Lab TPD −30 MHz에서 0.122293 dB. 직접 카드는 독립 해와 일치했다. Run과 기존 계산은 유지한다."
+    },
+    {
+      "id": "lambda-map-viewport-verification",
+      "area": "Λ",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "medium",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Λ 통합 검증",
+      "map_task": "V1",
+      "map_stage": "verification",
+      "depends_on": [
+        "map-viewport-transport",
+        "lambda-map-direct-viewport"
+      ],
+      "related_items": [
+        "lambda-spectrum-validity"
+      ],
+      "problem": "⟦AI⟧ 출력과 이조를 각각 검증하고 먼저 통과한 맵부터 도입 판단에 올린다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 단차가 큰 이조 공명과 확대 구간의 최대 오차를 확인한다. EIT·AT·CPT별 유효 범위를 구분한다.",
+        "⟦AI⟧ 물리 좌표와 유효 마스크, 선택·저장·기존 내보내기를 대조한다. 브라우저에서 확대·연타·취소·모바일을 확인한다. 단독으로 첫 표시와 예열 5회 중앙값, 전송량을 측정해 A에서 정한 기준과 비교한다. 미통과 범위는 D37 동작을 유지한다."
+      ],
+      "implementation": "⟦AI⟧ Λ 출력·이조 각 109,780셀을 선행 독립 해와 대조했다. T 최대 절대차 3.1 × 10⁻¹⁴ 이하, 공명 위치·폭의 표본 차이 0. 확대·복귀·배율 2·축 변경·선택 확인. 고배율에서 축을 연속 전환한 사례의 추가 대기 13.14 s는 남은 비용이다."
+    },
+    {
+      "id": "rydberg-map-viewport-verification",
+      "area": "Rydberg",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "medium",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 리드버그 통합 검증",
+      "map_task": "V2",
+      "map_stage": "verification",
+      "depends_on": [
+        "map-viewport-transport",
+        "rydberg-map-direct-viewport"
+      ],
+      "related_items": [
+        "rydberg-finite-if-electrometry-chain"
+      ],
+      "problem": "⟦AI⟧ 투과율과 Doppler 끔 IF 화면을 분리해 검증한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 빠른 클릭과 화면 전환에서 스크롤·선택·기존 감도 최적점이 유지되고 Doppler 켬에서 미계산 IF 영역이 칠해지지 않는다.",
+        "⟦AI⟧ 물리 좌표와 유효 마스크, 선택·저장·기존 내보내기를 대조한다. 브라우저에서 확대·연타·취소·모바일을 확인한다. 단독으로 첫 표시와 예열 5회 중앙값, 전송량을 측정해 A에서 정한 기준과 비교한다. 미통과 범위는 D37 동작을 유지한다."
+      ],
+      "implementation": "⟦AI⟧ 리드버그 원래 행과 양방향 이조, 확대 및 배율 2의 독립 검산 단면이 일치한다. 빠른 입력 뒤 선택·스크롤·내보내기 유지. IF 표본과 최적점은 원래 스캔을 따른다."
+    },
+    {
+      "id": "psr-map-viewport-verification",
+      "area": "PSR",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "medium",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ PSR 통합 검증",
+      "map_task": "V3",
+      "map_stage": "verification",
+      "depends_on": [
+        "map-viewport-transport",
+        "psr-map-covariance-projection"
+      ],
+      "related_items": [
+        "ui-retirement-coverage-ne-psr"
+      ],
+      "problem": "⟦AI⟧ 공분산 투영과 원자 계산, 내보내기 및 화면 표시 시간을 따로 기록한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 잡음과 최적 위상, 무효 상태, 검출 효율 및 위상 경계가 기존 판독값과 맞고 RF 모드는 그대로다.",
+        "⟦AI⟧ 물리 좌표와 유효 마스크, 선택·저장·기존 내보내기를 대조한다. 브라우저에서 확대·연타·취소·모바일을 확인한다. 단독으로 첫 표시와 예열 5회 중앙값, 전송량을 측정해 A에서 정한 기준과 비교한다. 미통과 범위는 D37 동작을 유지한다."
+      ],
+      "implementation": "⟦AI⟧ PSR 검산점 정규화 최대 차이 1.93 × 10⁻¹⁵ 이하. 원래 81열, 위상 361점과 잡음 가정·검출 효율 경계의 수치·유효 상태를 대조했다. 신규 RF 맵은 단일 속도 브라우저 검수와 열평균 불능 상태 테스트를 분리했다."
+    },
+    {
+      "id": "biphoton-map-viewport-verification",
+      "area": "FWM",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "medium",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 광자쌍 통합 검증",
+      "map_task": "V4",
+      "map_stage": "verification",
+      "depends_on": [
+        "biphoton-map-direct-viewport"
+      ],
+      "related_items": [
+        "biphoton-source-trust-boundary"
+      ],
+      "problem": "⟦AI⟧ 기존 Matplotlib 경로에서 전역 그림과 확대도를 검증한다. 공통 캔버스 완성을 기다릴 필요가 없다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 작은 화면과 경계각에서도 전치·마커·색 범위를 검증한다. 전역 그림·확대도·저장 그림과 headless 호출을 대조한다.",
+        "⟦AI⟧ 물리 좌표와 유효 마스크, 선택·저장·기존 내보내기를 대조한다. 브라우저에서 확대·연타·취소·모바일을 확인한다. 단독으로 첫 표시와 예열 5회 중앙값, 전송량을 측정해 A에서 정한 기준과 비교한다. 미통과 범위는 D37 동작을 유지한다."
+      ],
+      "implementation": "⟦AI⟧ Edge 데스크톱·모바일과 0°·0.02°에서 2D 표시 및 복귀를 확인했다. 두 맵의 각도축·마스크·가중치를 결과 JSON에 저장한다. 직접 해와 최대 차이 0. CSV 6개 바이트 일치. 2D 다운로드 예시 1.72 → 5.91 MB."
+    },
+    {
+      "id": "lambda-joint-map-convergence",
+      "area": "Λ",
+      "status": "parked",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 비공선 전 영역의 수렴 판정",
+      "map_task": "L1",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "lambda-map-direct-viewport"
+      ],
+      "related_items": [
+        "lambda-joint-maxwell-default",
+        "affine-doppler-rejected-row-grid"
+      ],
+      "blocked_on": "⟦AI⟧ 종방향 해석 적분과 횡방향 수치 적분의 수렴을 분리하고, 미수렴 셀 상태를 맵에 전달해야 한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ CPT 5 mrad와 각도 경계에서 독립 속도 적분과 χ, 도함수, 군지수, 선폭 상태를 대조한다. 실패한 표본은 빈칸으로 보존한다."
+      ],
+      "activation_trigger": "⟦AI⟧ C 완료 후 기존 Joint Maxwell에서 수렴하지 않는 각도까지 계산 범위를 넓힐 때 착수한다."
+    },
+    {
+      "id": "lambda-map-four-pole-guard",
+      "area": "Λ",
+      "status": "parked",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 유한 탐침 4극 해석식의 수치 안정성",
+      "map_task": "L2",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "lambda-map-direct-viewport"
+      ],
+      "related_items": [
+        "lambda-pole-residue-doppler"
+      ],
+      "blocked_on": "⟦AI⟧ 0에 가까운 계수, 차수 하락, 중근과 상쇄를 판정하는 기준과 기존 직접 해로 복귀하는 경로가 필요하다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ EIT·AT·CPT의 도플러, 완충기체 및 구동 양 끝에서 복소 응답과 화면값, 불능 판정을 대조한다. 2극 약탐침 식은 별도 모델 결정 전 제외한다."
+      ],
+      "activation_trigger": "⟦AI⟧ C 완료 후 기존 유한 탐침 직접 해에서 열평균이 병목이고 4극 대체를 검증할 때 착수한다."
+    },
+    {
+      "id": "lambda-map-detuning-invariant",
+      "area": "Λ",
+      "status": "parked",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 이조 맵에서 극점을 공유하는 좌표",
+      "map_task": "L3",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "lambda-map-direct-viewport"
+      ],
+      "related_items": [
+        "lambda-pole-residue-doppler",
+        "lambda-comparison-json-resolution-contract"
+      ],
+      "blocked_on": "⟦AI⟧ 파장 차이를 포함한 불변량 I = Δp−Δc−rΔp를 지키는 점 배치와 기존 직교축의 합성 규칙이 필요하다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 상수 δ 반례를 회귀 사례에 포함하고 비정합점은 직접 풀어 같은 (Δp, Δc)에서 기준과 대조한다."
+      ],
+      "activation_trigger": "⟦AI⟧ C 완료 후 이조 맵 계산에서 동일 극점을 여러 좌표에 재사용할 때 착수한다."
+    },
+    {
+      "id": "rydberg-map-finite-if-sampling",
+      "area": "Rydberg",
+      "status": "parked",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Doppler 켬의 유한 IF 감도 면",
+      "map_task": "R1",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "map-viewport-transport",
+        "rydberg-map-direct-viewport"
+      ],
+      "related_items": [
+        "rydberg-finite-if-electrometry-chain",
+        "rydberg-finite-if-affine-postprocess"
+      ],
+      "blocked_on": "⟦AI⟧ 기존 거친 표본과 국소 재탐색 묶음은 보존하면서 새 가로 좌표, 유효 범위와 계산 출처를 별도로 전달해야 한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 광학축과 여섯 비교축에서 저 IF·RF off·경계 최적점·수렴 실패·위상 래핑·로그 감도 및 원래 최적점 보존을 검사한다."
+      ],
+      "activation_trigger": "⟦AI⟧ B·D 완료 후 Doppler 켬의 유한 IF 표본을 연속적인 감도 면으로 확대할 때 착수한다."
+    },
+    {
+      "id": "rydberg-if-discrete-pole-guard",
+      "area": "Rydberg",
+      "status": "parked",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 유한 IF 복소 응답의 극점 공유",
+      "map_task": "R2",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "rydberg-map-direct-viewport"
+      ],
+      "related_items": [
+        "rydberg-doppler-on-pole-residue",
+        "rydberg-finite-if-electrometry-chain"
+      ],
+      "blocked_on": "⟦AI⟧ 동일한 속도점과 가중치를 사용하는 실수 블록 해, 저주파 근접 극점의 잔차 판정, 실패 시 복소 직접 적분 복귀가 필요하다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 40 kHz 표본을 포함해 온도·출력·축 양 끝에서 복소 응답과 감도 차이를 검증한다. 연속 Maxwell로의 변경은 별도 결정으로 남긴다."
+      ],
+      "activation_trigger": "⟦AI⟧ D 완료 후 유한 IF 직접 계산의 속도 적분을 가속할 때 착수한다."
+    },
+    {
+      "id": "rydberg-dual-optical-detuning-axis",
+      "area": "Rydberg",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Claude",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Δp × Δc 신규 맵",
+      "map_task": "R3",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "map-viewport-transport",
+        "rydberg-map-direct-viewport"
+      ],
+      "related_items": [
+        "rydberg-readout-validity-guardrails"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ I = Δc + (kc/kp)Δp를 지키는 정합 격자와 비정합 위치의 직접 해를 두 스캔 방향에서 대조한다. 행별 축과 내보내기 좌표를 보존한다."
+      ],
+      "decision_scope": "⟦AI⟧ 기존 두 가로축 선택을 보존하면서 두 광학 이조를 함께 스캔하는 화면을 추가할지 결정한다.",
+      "initial_constraint": "⟦AI⟧ 현재 선택은 두 X축 중 하나다. 두 번째 광학축의 스캔 중심과 이동 범위, 반대 진행의 부호와 저장 좌표를 정해야 한다.",
+      "implementation": "⟦AI⟧ 위임에 따라 EIT → Compare → Optical detuning 채택. 두 레이저 중 고정 이조를 세로축으로 쓰고 현재값 ±5 MHz를 입력 한도에서 자른다. 도플러 끔 7행·켬 3행 기준. 두 스캔 방향의 직접 T와 행별 X, 기준선 Δp + Δc = 0, 수동 스캔·선택·저장 검증."
+    },
+    {
+      "id": "zeeman24-map-beat-invariant",
+      "area": "FWM",
+      "status": "in_progress",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Gemini",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Zeeman24의 정확한 beat Doppler와 슬라이스",
+      "map_task": "Z1",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "zeeman24-map-exact-reference"
+      ],
+      "related_items": [
+        "fwm-zeeman-mirror-symmetry-and-sector-assembly"
+      ],
+      "blocked_on": "⟦AI⟧ 고정 Lab TPD에서 약한 장 극점이 고정되지 않는다. 광주파수 대비 beat 주파수의 비가 같은 위치와 정합되지 않는 위치를 분리해야 한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 44 + 80 + 80 진단 블록을 기존 두 열의 직접 해에 대조한다. Lab TPD = −δ, OPD 양 끝, 주파수 의존 파수와 직접 카드 좌표를 지킨다."
+      ],
+      "activation_trigger": "⟦AI⟧ Z 완료 후 독립 행과 같은 값을 목표로 OPD 방향의 극점을 공유할 때 착수한다.",
+      "progress": "⟦AI⟧ Gemini가 OPD별 beat 비율을 고정하면 NF 오차가 집중된다는 점을 확인했다. 실제 비율에 대한 2·3점 평가를 검산했다. 동일 값 재사용과 보간 근사는 구분한다."
+    },
+    {
+      "id": "zeeman24-map-discrete-measure",
+      "area": "FWM",
+      "status": "in_progress",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Gemini",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ Zeeman24 속도 평균과 극점 안전장치",
+      "map_task": "Z2",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "zeeman24-map-exact-reference"
+      ],
+      "related_items": [
+        "fwm-zeeman24-b0-default-reference"
+      ],
+      "blocked_on": "⟦AI⟧ 2 m/s, ±6σ를 감싸는 이산 격자를 보존한다. 근접·중복 극점의 안정한 평가, 조건수 및 기존 잔차 검사와 실패 시 같은 측도의 직접 해가 필요하다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 복소 χ와 펌프를 각 속도 및 정규화 평균에서 대조한다. 연속 Faddeeva와 유한 측도를 구분한다. 미통과 좌표는 동일 모델의 독립 계산으로 복귀한다."
+      ],
+      "activation_trigger": "⟦AI⟧ Z 완료 후 독립 행의 동일 이산 속도 측도에서 극점 평균을 검증할 때 착수한다.",
+      "progress": "⟦AI⟧ 기존 이산 2 m/s·±6σ 측도를 유지한 44 + 80 + 80 극점 후보와 조건수·통과율 경계의 직접 복귀 경로를 오프라인 검증했다. 정확도 기준과 자원 측정은 추가 확인한다."
+    },
+    {
+      "id": "zeeman24-map-propagation-parity",
+      "area": "FWM",
+      "status": "in_progress",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Gemini",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 최종 64구간 전파와 화면 판독 대조",
+      "map_task": "Z3",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "zeeman24-map-beat-invariant",
+        "zeeman24-map-discrete-measure"
+      ],
+      "related_items": [
+        "fwm-pump-index-phase-mismatch-2026-12-08",
+        "fwm-jasperse-nf-seed-noise-efficiencies"
+      ],
+      "blocked_on": "⟦AI⟧ 원자 단계 일치만으로 잡음과 이득을 보증할 수 없다. 기존 비선형 전파와 검출 계산을 각 좌표에 적용해야 한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 기본 4453점과 최대 차이 좌표 (1.675 GHz, −30 MHz), 펌프 0, QE 0, 고이득 및 경계에서 G_s·G_c·NF_dB·마스크·직접 카드를 독립 해와 대조한다.",
+        "⟦AI⟧ 자동 실행과 Fast 전환은 이 작업으로 승인되지 않는다. 변경 전후의 같은 좌표를 비교하고 수치 변경은 따로 결정한다."
+      ],
+      "activation_trigger": "⟦AI⟧ Z1·Z2 완료 후 두 원자 응답 검증을 통과한 가속 후보를 전체 전파에 연결할 때 착수한다.",
+      "progress": "⟦AI⟧ 독립 4,453점에 대해 64구간 전파를 대조했다. 3점 후보의 NF 최대 절대차 1.28 × 10⁻⁷ dB, 유효 마스크 차이 0. 기존 경로의 0.122293 dB보다 작지만 동일 해 기준은 충족하지 못했다. 제품 교체와 자동 실행은 보류한다."
+    },
+    {
+      "id": "sas-map-axis-and-axial",
+      "area": "OD/SAS",
+      "status": "parked",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 펌프 출력 2차원 맵 신규 도입",
+      "map_task": "S1",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "map-viewport-transport"
+      ],
+      "related_items": [
+        "od-sas-segmented-cell-propagation",
+        "od-sas-exact-maxwell-remaining-cell-regimes"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 0 mW와 입력값, 비균일 온도·자기장, 고갈 켬/끔, 약탐침 제한, 미수렴 상태와 축 고정·CSV를 검증한다. 원래 비교 곡선을 유지한다."
+      ],
+      "decision_scope": "⟦AI⟧ 기존 펌프 켬·꺼짐 비교에 연속 출력 맵을 추가할지와 축방향 고갈 포함 범위를 결정한다.",
+      "initial_constraint": "⟦AI⟧ 기존 펌프 꺼짐 기준의 모델·속도 측도 및 통과 시간 규칙을 유지하는 새 맵 계약이 필요하다. 축방향 고갈에는 현재 출력표 보간과 분할 오차가 있다.",
+      "decision": "⟦AI⟧ 허브 보류. 빔 허리 0.2/1 mm 사례에서 0 mW와 미소 양의 출력 사이에 자동 통과율이 5배 차이 난다. 확대 구간만 계산할 때 원래 펌프 표와 T 최대 차이 7.8 × 10⁻¹¹. OD/SAS 기존 펌프 꺼짐 기준을 유지한다.",
+      "activation_trigger": "⟦AI⟧ 0 mW 기준과 양의 출력축을 분리하고 원래 전체 주파수 범위에서 같은 펌프 상태표를 고정한 뒤 균일 셀부터 검증한다. 고갈과 분할 셀은 별도 검증한다."
+    },
+    {
+      "id": "magneto-map-shared-reservoir",
+      "area": "Magneto",
+      "status": "ready",
+      "proposal_status": "conditional",
+      "priority": "P2",
+      "effort": "research",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ 속도 재분포를 유지하는 QWP 가속",
+      "map_task": "M1",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "magneto-qwp-map-reference"
+      ],
+      "related_items": [
+        "magneto-paraffin-exchange-dephasing-contract",
+        "magneto-multilevel-bz-axis-pole-reduction"
+      ],
+      "blocked_on": "⟦AI⟧ 코팅 셀의 공통 암영역과 편광별 연산자를 유지하면서 광학 계수·선형계 재사용 범위를 입증해야 한다. 현재 직접 계산은 가능하다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 혼합 complete·none, 도플러, 두 스캔 축과 바이어스에서 현재 회전·투과·도함수·광자 한계·유효 판정을 재현한다. D1/D2 보간은 제외한다."
+      ],
+      "activation_trigger": "⟦AI⟧ M 완료 후 QWP 직접 계산에서 공통 암영역 풀이가 병목으로 확인될 때 착수한다.",
+      "progress": "⟦AI⟧ M에서 가속 검토 조건 충족. 공통 암영역 비용만 없애도 실시간 계산에 부족하다. 광학·전파 비용을 함께 측정하고 유효 마스크를 고정한다."
+    },
+    {
+      "id": "psr-rf-map-axis",
+      "area": "PSR",
+      "status": "done",
+      "proposal_status": "approved",
+      "priority": "P2",
+      "effort": "large",
+      "owner": "Codex",
+      "origin": "⟦AI⟧ 2026-12-16 직접 계산 DAG. 사용자 실행 승인 및 새 맵 위임은 _direct_map_plan_2026_12_16.execution_request 참조.",
+      "title": "⟦AI⟧ RF 분석 주파수와 위상의 신규 2축 표현",
+      "map_task": "P1",
+      "map_stage": "prerequisite",
+      "depends_on": [
+        "map-viewport-transport",
+        "psr-map-covariance-projection"
+      ],
+      "related_items": [
+        "ui-retirement-coverage-ne-psr"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 선택한 RF의 위상 단면과 기존 최소·최대·최적 위상이 일치한다. 미계산 주파수의 위상을 주변 값으로 채우지 않는다."
+      ],
+      "decision_scope": "⟦AI⟧ 기존 RF 곡선에 주파수 × 위상 맵을 추가할지와 지원할 열평균·전파 범위를 결정한다.",
+      "initial_constraint": "⟦AI⟧ 현재 RF는 한 조건이다. 전체 주파수별 검출 공분산 보존, 위상 기준과 열평균·전파 수렴 상태를 정의해야 한다.",
+      "implementation": "⟦AI⟧ 위임에 따라 PSR RF → Readout → RF × phase 채택. 검출 공분산이 유효한 25개 실제 주파수에서 위상 0–180°의 두 성분을 계산한다. 선택 단면은 15° 간격 13개다. 미계산 주파수 보간과 기존 두 RF 화면의 기본값 변경을 하지 않는다."
     }
   ],
   "_daily_report_sync_history": [

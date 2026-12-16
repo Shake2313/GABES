@@ -23,6 +23,8 @@ and one line under "Recent work". Open work itself is tracked in
 - ⟦AI⟧ D37 adds automatic map sampling to Λ EIT coupling power, Doppler-off
   Rydberg EIT coupling power, probe power and temperature, and the shared
   FWM grid (73 × 61). FWM still needs Run. Explicit scans set their own rows.
+- ⟦AI⟧ D38 adds direct display planes to eligible Λ, Rydberg and PSR maps.
+  Selection and curves keep the native samples. Manual scans stay explicit.
 - ⟦AI⟧ D32 implements the D21 palette in both themes. About → Dark theme
   and the SABES sidebar share the same URL preference. The app, sidebar,
   popovers and native controls follow that preference.
@@ -42,6 +44,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-16 · ⟦AI⟧ D38 adds optional Rydberg EIT Optical detuning and PSR RF × phase views. Biphoton 1D + 2D pairs the full and selected-angle maps. Continuous SAS pump comparison remains parked.
 - 2026-12-16 · ⟦AI⟧ D37 keeps extra samples selectable on maps and separate from comparison curves and CSV. The mobile update notice stays on one line during repeated taps.
 - 2026-12-15 · ⟦AI⟧ Themed open expanders, empty selects, number inputs and unchecked boxes. Separated hover, keyboard focus and selection. Native controls now inherit the session colour scheme. Fixed duplicate map notices, keyboard Run and below-fold phone results. Kept Compare controls outside plot polling and retired stale Defaults selectors so quick edits survive.
 - 2026-12-15 · ⟦AI⟧ Browser responsiveness pass: isolated More panel in `_render_more_fragment`, added <100ms local ack and non-flashing `aria-busy` map/card placeholders without 1080p scroll, progressive 3-map -> `Direct solve` reveal, deduplicated `ResizeObserver` initial redraw, skipped empty `localStorage` load rerun, and bypassed `pandas` serialization in `liveplot`. D34–D36 remove the view switch and FWM sidebar, move the FWM inputs and link the three maps. The shared spectral component stays mounted through a condition change and coalesces rapid gestures.
@@ -52,4 +55,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-14 · ⟦AI⟧ D28 groups beam inputs, active scan axes and derived values. Both OD inspectors use the shared numeric formatter. The browser audit opens Beam and Advanced on desktop and phone.
 - 2026-12-14 · ⟦AI⟧ About offers opt-in graph preview, Run precision restores readings and exports. FWM has a separate on-demand Zeeman24 detuning map with direct point inspection. Spectral rows use exact numeric IDs and share cache and input rules. OD measurement shares measured depths, retaining pump-off and hyperfine selection. Magneto keeps the secondary rotation sample in status details and counts only the declared heroes.
 - 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.
-- 2026-12-09 · Rydberg distinguishes EIT peaks from bare resonance and flags finite-IF scan-edge results.
