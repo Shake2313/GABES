@@ -253,7 +253,7 @@ class RydbergEITScheme(Scheme):
         r = self._REF
         return [
             ParamSpec("eit_compare", "Compare", "Comparison", "Probe power",
-                      choices=("Probe power", "Coupling power", "Temperature", "Residual width"),
+                      choices=("Probe power", "Coupling power", "Temperature", "Residual width", "Optical detuning"),
                       recompute=False, visible_if={"view": "EIT"}),
             ParamSpec("at_compare", "Compare", "Comparison", "RF Rabi",
                       choices=("RF Rabi", "RF detuning", "Probe power", "Coupling power", "Temperature", "IF frequency"),
@@ -548,6 +548,15 @@ class RydbergEITScheme(Scheme):
             vals["lo_rabi_mhz"] = 0.0
         return vals
 
+    def map_quantities(self, params, varied_key):
+        from .rydberg_comparison import map_quantities
+        return map_quantities(self, params, varied_key)
+
+    def map_plane(self, params, *, varied_key, observable, x, y, current_raw=None):
+        from .rydberg_comparison import map_plane
+        return map_plane(self, params, varied_key=varied_key, observable=observable,
+                         x=x, y=y, current_raw=current_raw)
+
     def model_comparison(self, params, *, resolve_raw, current_raw=None, current_view=None):
         from .rydberg_comparison import spectral_comparison
 
@@ -794,6 +803,16 @@ class RydbergEITScheme(Scheme):
                        numpy_only=True)
 
     def compute(self, params):
+        return self._solve(params)
+
+    def _solve(self, params, scan=None):
+        """Native solve; an explicit optical `scan` [rad/s] replaces the default grid.
+
+        Every scan point is solved independently (stationary class or the
+        guarded per-row Maxwell mean). A supplied grid bypasses the sweep cache
+        and has no residual-width convolution, which is defined on the uniform
+        native grid only (chi_bar_uncomp is None).
+        """
         line = _probe_line()
         k_vec = line["k_vec"]
         dipole = line["dipole"]
@@ -838,7 +857,9 @@ class RydbergEITScheme(Scheme):
         def h_of(s):
             return self._hamiltonian_at_scan_detuning(h_fields, params, s)
 
-        scan = self._scan(params)
+        supplied = scan is not None
+        if not supplied:
+            scan = self._scan(params)
         # Doppler off (default): single static class (kv = 0) — the suppressed-
         # residual, transit-limited regime. Doppler on: Maxwell-average the
         # residual two-photon shift carried by atom.S_v (per-level k ratios).
@@ -854,11 +875,15 @@ class RydbergEITScheme(Scheme):
                                  fallback_rows=fallback_rows)
             return self._cache_array(chi), fallback_rows
 
-        # Raw callers can modify their own arrays without poisoning later sweeps.
-        cached_chi, fallback_rows = self._cached_sweep_value(
-            "_static_atomic_cache", STATIC_ATOMIC_CACHE_SIZE, key, solve)
-        chi = cached_chi.copy()
-        chi_uncomp = self._inhomogeneous(chi, scan, zeeman)
+        if supplied:
+            chi, fallback_rows = solve()
+            chi, chi_uncomp = chi.copy(), None
+        else:
+            # Raw callers can modify their own arrays without poisoning later sweeps.
+            cached_chi, fallback_rows = self._cached_sweep_value(
+                "_static_atomic_cache", STATIC_ATOMIC_CACHE_SIZE, key, solve)
+            chi = cached_chi.copy()
+            chi_uncomp = self._inhomogeneous(chi, scan, zeeman)
 
         return dict(
             scan=scan,
@@ -1402,7 +1427,7 @@ class RydbergEITScheme(Scheme):
 
     def _scaled_superheterodyne_readout(
             self, raw, params, x, transmission, atomic_response, *,
-            fallback_rows=None, response_reused=False):
+            fallback_rows=None, response_reused=False, balance_transmission=None):
         """Apply optical propagation, RF conversion and detector noise at sampled points."""
         indices, absorption_phasors, optimization_scope = atomic_response[:3]
         adaptive = optimization_scope == FINITE_IF_ADAPTIVE_SCOPE
@@ -1448,7 +1473,8 @@ class RydbergEITScheme(Scheme):
             self._REF["detector_reference_power_ratio"]))
         reference_weight = 1.0 / reference_ratio if reference_ratio > 0.0 else 0.0
         balance_detuning = self._resonance_scan_mhz(params)
-        balance_transmission = float(np.interp(balance_detuning, x, transmission))
+        if balance_transmission is None:
+            balance_transmission = float(np.interp(balance_detuning, x, transmission))
         reference_channel = (
             electrometry.PhotodiodeChannel(
                 incident_power_w * path_efficiency * balance_transmission * reference_ratio,

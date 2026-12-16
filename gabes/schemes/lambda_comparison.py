@@ -1,8 +1,8 @@
 """Lambda view declarations over existing native solves and readouts."""
 import numpy as np
 
-from .. import __version__
-from ..model_comparison import (SPECTRAL_SCHEMA, condition_views, maps_refined, numeric_series_id,
+from .. import __version__, observables
+from ..model_comparison import (SPECTRAL_SCHEMA, condition_views, map_axis, maps_refined, numeric_series_id,
                                 sample_values, supplementary_values)
 from ..lineshape import MIN_SUBDOPPLER_EDGE_CLEARANCE_FWHM, level_crossing
 
@@ -276,3 +276,72 @@ def coupling_comparison(scheme, params, *, resolve_raw, current_raw=None, curren
         result["map_guides"] = [dict(label="Two-photon resonance Δp = Δc", x_per_y=1., x_offset=0.)]
         result["notes"].append("Δp × Δc: diagonal δ = 0. Rows retain shifted native optical grids; uncovered regions stay blank.")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Direct map planes (runs/ui_audit/direct_maps_20261216/GATE.md). Each pixel
+# centre is a native solve of the same finite-probe model; nothing is
+# interpolated. Points outside a row's own native scan stay NaN, as in the
+# original map, and Joint Maxwell rows stay on the original path.
+MAP_OBSERVABLES = ("transmission", "optical_depth", "dispersion")
+_MAP_KEYS = ("coupling_power_mw", "coupling_detuning_mhz", "beam_angle_mrad")
+
+
+def _joint_integrated(scheme, params, key):
+    if params.get("doppler", "off") != "on":
+        return False
+    if key == "beam_angle_mrad":
+        # Some angle on the axis would need the Joint Maxwell refinement.
+        return params.get("angled_doppler_model", "Automatic") in ("Automatic", "Joint Maxwell (reference)")
+    return scheme._joint_selected(params) and float(params.get("beam_angle_mrad", 0.0)) != 0.0
+
+
+def map_quantities(scheme, params, varied_key):
+    if varied_key not in _MAP_KEYS or _joint_integrated(scheme, params, varied_key):
+        return ()
+    return MAP_OBSERVABLES
+
+
+def map_plane(scheme, params, *, varied_key, observable, x, y, current_raw=None):
+    """Observable at display x (columns) for each varied value y (rows)."""
+    if observable not in map_quantities(scheme, params, varied_key):
+        raise ValueError(f"No direct map for {observable!r} along {varied_key!r} in this regime.")
+    x, y = map_axis(x, "x"), map_axis(y, "y")
+    spec = next(sp for sp in scheme.param_schema() if sp.name == varied_key)
+    if y[0] < spec.vmin or y[-1] > spec.vmax:
+        raise ValueError(f"Map y lies outside the {spec.label} control range.")
+    mode = scheme._mode(params)
+    kilohertz = mode == "cpt" and varied_key != "coupling_detuning_mhz"
+    out = np.full((y.size, x.size), np.nan)
+    for row, value in enumerate(y):
+        condition = {**params, varied_key: float(value)}
+        native_scan = scheme._scan(condition)
+        native = native_scan / (2 * np.pi) / 1e6
+        shown = native
+        if kilohertz:
+            from .absorption import MHZ, _medium_from_params, _mkey
+            gamma_mhz = _medium_from_params(condition)["gamma_mhz"]
+            # Same expressions as the readout's center_mhz and shown_x.
+            center = _mkey(condition, "coupling_detuning_mhz", "coupling_detuning", gamma_mhz, 0.0) * MHZ / (2 * np.pi) / 1e6
+            shown = (native - center) * 1000
+        inside = (x >= shown[0]) & (x <= shown[-1])
+        if not inside.any():
+            continue
+        scan = (x / 1000 + center if kilohertz else x) * 2 * np.pi * 1e6
+        # A display coordinate equal to a native sample solves that sample's own
+        # detuning, so original points reproduce bit for bit (no ulp round trip).
+        index = np.clip(np.searchsorted(shown, x), 0, shown.size - 1)
+        exact = shown[index] == x
+        scan[exact] = native_scan[index[exact]]
+        raw = scheme._solve(condition, scan=scan[inside])
+        alpha, chi = observables.absorption_coefficient(
+            raw["chi_bar"], raw["k_vec"], raw["N"], dipole=raw["dipole"],
+            line_strength=float(condition.get("line_strength", 1.0)))
+        if observable == "transmission":
+            plane_row = observables.transmission(alpha, float(condition["cell_mm"]) * 1e-3)
+        elif observable == "optical_depth":
+            plane_row = np.asarray(alpha) * float(condition["cell_mm"]) * 1e-3
+        else:
+            plane_row = np.real(chi)
+        out[row, inside] = plane_row
+    return out

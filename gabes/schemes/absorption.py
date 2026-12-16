@@ -691,7 +691,24 @@ class LambdaScheme(Scheme):
         from ..preview import Profile, transmission
         return Profile(transmission("lambda_readout", "x_mhz", "MHz"), numpy_only=True)
 
+    @staticmethod
+    def _joint_selected(params):
+        model = params.get("angled_doppler_model", LAMBDA_AUTO_DOPPLER)
+        return model == LAMBDA_JOINT_MAXWELL or (
+            model == LAMBDA_AUTO_DOPPLER and params.get("doppler", "off") == "on"
+            and float(params.get("beam_angle_mrad", 0.0)) != 0.0)
+
     def compute(self, params):
+        return self._solve(params)
+
+    def _solve(self, params, scan=None):
+        """Native solve; an explicit probe `scan` [rad/s] replaces the default grid.
+
+        Each scan point is solved independently (stationary or the guarded
+        per-row Maxwell mean), so a supplied grid evaluates the same model at
+        those detunings. Joint Maxwell convergence is judged over the whole
+        grid and is not available for supplied grids.
+        """
         medium = _medium_from_params(params)
         gamma = medium["gamma"]
         gamma_mhz = medium["gamma_mhz"]
@@ -702,9 +719,7 @@ class LambdaScheme(Scheme):
         gg_khz = self._ground_relax_khz(params, medium, mode)
         angle_mrad = float(params.get("beam_angle_mrad", 0.0))
         doppler_on = params.get("doppler", "off") == "on"
-        model = params.get("angled_doppler_model", LAMBDA_AUTO_DOPPLER)
-        joint_selected = model == LAMBDA_JOINT_MAXWELL or (
-            model == LAMBDA_AUTO_DOPPLER and doppler_on and angle_mrad != 0.0)
+        joint_selected = self._joint_selected(params)
         if joint_selected and doppler_on and not 0.0 <= angle_mrad <= LAMBDA_MAX_ANGLE_MRAD:
             raise ValueError(f"Joint Maxwell beam angle must be in [0, {LAMBDA_MAX_ANGLE_MRAD:g}] mrad.")
         two_photon_k_ratio = self._two_photon_k_ratio(params, medium)
@@ -732,9 +747,12 @@ class LambdaScheme(Scheme):
             H[1, 2] = H[2, 1] = Oc / 2
             return H
 
-        scan = self._scan(
-            params, medium=medium, mode=mode, Oc_mhz=Oc_mhz,
-            Dc_mhz=Dc_mhz, gg_khz=gg_khz)
+        if scan is None:
+            scan = self._scan(
+                params, medium=medium, mode=mode, Oc_mhz=Oc_mhz,
+                Dc_mhz=Dc_mhz, gg_khz=gg_khz)
+        elif joint_selected and doppler_on and angle_mrad != 0.0:
+            raise ValueError("Joint Maxwell averaging is judged over the native scan only.")
         scan_shift = core.comm_super(np.diag([0.0, 0.0, 1.0]))
         fallback = []
         affine = affine_doppler.AffineScan(atom, build_H0, (2, 0), probe, scan_shift)
@@ -806,6 +824,15 @@ class LambdaScheme(Scheme):
             probe_k_rad_m=k_probe, coupling_k_rad_m=k_coupling,
             longitudinal_raman_k_rad_m=longitudinal, transverse_raman_k_rad_m=transverse)
         return mean, evidence
+
+    def map_quantities(self, params, varied_key):
+        from .lambda_comparison import map_quantities
+        return map_quantities(self, params, varied_key)
+
+    def map_plane(self, params, *, varied_key, observable, x, y, current_raw=None):
+        from .lambda_comparison import map_plane
+        return map_plane(self, params, varied_key=varied_key, observable=observable,
+                         x=x, y=y, current_raw=current_raw)
 
     def model_comparison(self, params, *, resolve_raw, current_raw=None, current_view=None):
         from .lambda_comparison import coupling_comparison

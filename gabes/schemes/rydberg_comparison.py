@@ -2,7 +2,7 @@
 import numpy as np
 
 from .. import __version__, rydberg_opacity as opacity
-from ..model_comparison import (SPECTRAL_SCHEMA as SCHEMA, condition_views, maps_refined, numeric_series_id,
+from ..model_comparison import (SPECTRAL_SCHEMA as SCHEMA, condition_views, map_axis, maps_refined, numeric_series_id,
                                 sample_values, supplementary_values)
 _KEYS = {"Probe power":"probe_power_uw", "Coupling power":"coupling_power_mw",
          "RF Rabi":"lo_rabi_mhz", "RF detuning":"mw_detuning_mhz",
@@ -15,6 +15,8 @@ MAP_EXTRA_ROWS = {"coupling_power_mw":4, "probe_power_uw":6, "temp_c":5}
 
 def comparison_key(params):
     choice=params.get("eit_compare","Probe power") if params.get("view","EIT")=="EIT" else params.get("at_compare","RF Rabi")
+    if choice=="Optical detuning":
+        return _fixed_detuning_key(params)
     if choice=="Temperature":
         if params.get("temperature_model","Linked")=="Linked":
             return "temp_c"
@@ -47,6 +49,10 @@ def _values(params,key,spec):
     elif key=="coupling_power_mw": values=[current/4,current/2,current,current*2,current*4]
     elif key=="lo_rabi_mhz": values=[0.,1.,3.7,7.4]
     elif key=="mw_detuning_mhz": values=np.linspace(current-5.,current+5.,7).tolist()
+    elif key==_fixed_detuning_key(params):
+        # Add offsets to keep the exact selected value in the middle, including
+        # for controls not exactly representable as a decimal step.
+        values = current + np.linspace(-5., 5., 7)
     elif key=="if_khz": values=[1.,10.,40.,100.,200.,500.]
     elif key=="residual_zeeman_mhz": values=[0.,current]
     else: values=[20.,30.,35.,40.,42.,45.,47.,50.,53.,55.]
@@ -299,6 +305,21 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
               notes=["Scalar ⁸⁵Rb four-level cascade. Conditional model predictions; opacity/dipole/angular factors remain explicit.",
                      "Every condition and observable retains its own solved optical coordinates. Missing or unsolved IF points are blank.",
                      "Heater setpoint, effective vapor temperature and cold spot keep their declared meanings."])
+    if not at and key == _fixed_detuning_key(params):
+        # Keep the comparison reference independent of the selected row. Each
+        # row has its own physical fixed detuning, optical samples and markers.
+        data["axis"]["reference"] = "Bare two-photon resonance at Δp + Δc = 0"
+        data["map_guides"] = [dict(label="Bare resonance Δp + Δc = 0", x_per_y=-1., x_offset=0.)]
+        data["notes"].append("Each row holds one laser fixed. The diagonal marks the bare two-photon resonance. "
+                             "Doppler averaging can shift the transmission peak. Unscanned regions stay blank.")
+        centers = []
+        for row in rows:
+            condition = {**params, key: row["parameter"]["value"]}
+            centers.extend((scheme._resonance_scan_mhz(condition), scheme._feature_scan_reference_mhz(condition)))
+        data["display"]["window"] = [max(min(r["x"][0] for r in rows), min(centers)-half),
+                                     min(max(r["x"][-1] for r in rows), max(centers)+half)]
+    if not at and key == "residual_zeeman_mhz":
+        data["display"]["map_batch"] = "all_rows"
     extra=(supplementary_values(rows,MAP_EXTRA_ROWS[key],window=data["display"]["window"])
            if maps_refined() and not at and key in MAP_EXTRA_ROWS and str(params["doppler"])!="on" else [])
     if extra:
@@ -327,3 +348,140 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
                           "Doppler-on sensitivity searches across the scan and refines the best region. Only evaluated samples are displayed.",
                           "Peak = √2 × RMS for sinusoidal fields. Optical peak spacing can differ from input ΩRF through detuning and line pulling."]
     return data
+
+
+# ---------------------------------------------------------------------------
+# Direct map planes (runs/ui_audit/direct_maps_20261216/GATE.md). Pixel centres
+# are native solves of the same model at the requested optical coordinate;
+# nothing is interpolated. Outside a row's own native scan the plane is NaN.
+from .rydberg import MHZ as _MHZ     # scan [rad/s] = display [MHz] * MHZ
+_IF_OBSERVABLES=("if_response","if_phase","total_sensitivity","psn_sensitivity")
+_MAP_KEYS=(*_KEYS.values(),"temp_c","effective_temp_c","cold_spot_temp_c")
+
+
+def map_quantities(scheme,params,varied_key):
+    params={**scheme.defaults(),**params}
+    at=params["view"]!="EIT"
+    if varied_key==_fixed_detuning_key(params):
+        # The physical fixed laser defines the rows. Only static transmission
+        # has a comparison view along both optical detunings.
+        return ("transmission",)
+    if varied_key not in _MAP_KEYS or (varied_key=="residual_zeeman_mhz" and at):
+        return ()
+    if not at:
+        return ("transmission",)
+    # Finite-IF planes only where every optical point is an independent solve:
+    # the Doppler-on response uses a batch-shared velocity grid and local refinement.
+    return ("transmission",)+(_IF_OBSERVABLES if str(params["doppler"])!="on" else ())
+
+
+def _fixed_detuning_key(params):
+    return ("coupling_detuning_mhz" if params.get("scan_axis","Probe detuning")=="Probe detuning"
+            else "probe_detuning_mhz")
+
+
+def _display_scan(scheme,condition,x):
+    """Native scan of this row, the inside mask and solve coordinates for x [MHz]."""
+    native_scan=scheme._scan(condition); native=native_scan/_MHZ
+    inside=(x>=native[0])&(x<=native[-1])
+    scan=x*_MHZ
+    # A display coordinate equal to a native sample uses that sample's own detuning.
+    index=np.clip(np.searchsorted(native,x),0,native.size-1)
+    exact=native[index]==x
+    scan[exact]=native_scan[index[exact]]
+    return native_scan,inside,scan
+
+
+def _temperature_valid(condition):
+    return not (condition.get("temperature_model")=="Separated" and
+                float(condition["effective_temp_c"])<float(condition["cold_spot_temp_c"]))
+
+
+def _residual_plane(scheme,params,x,y):
+    """Existing discrete residual-width model evaluated at display x.
+
+    The native row is chi_bar convolved with a normalized Gaussian sampled at the
+    native step d (±4σ, np.convolve 'same', so taps beyond the scan edges are
+    omitted). At x the same taps are chi(x + j d) for in-range j; native x reuse
+    the native convolution itself.
+    """
+    raw=scheme._solve(params)
+    native_scan=raw["scan"]; native=native_scan/_MHZ; chi=raw["chi_bar"]
+    step=(native_scan[1]-native_scan[0])/_MHZ
+    inside=(x>=native[0])&(x<=native[-1])
+    index=np.clip(np.searchsorted(native,x),0,native.size-1)
+    exact=inside&(native[index]==x)
+    loose=inside&~exact
+    sigmas=[w/(2*np.sqrt(2*np.log(2))) for w in y]
+    halves=[int(np.ceil(4*s/step)) if w>1e-6 else 0 for w,s in zip(y,sigmas)]
+    top=max(halves)
+    taps=np.arange(-top,top+1)
+    position=(x[loose]-native[0])/step
+    points=x[loose][:,None]+taps[None,:]*step
+    used=((position[:,None]+taps[None,:])>=0)&((position[:,None]+taps[None,:])<=native.size-1)
+    values=np.full(points.shape,complex(np.nan,np.nan))
+    # Bound the number of simultaneous Liouvillians regardless of width.
+    # Share all solved taps across the full set of requested widths.
+    indices = np.flatnonzero(used)
+    for start in range(0, indices.size, 4096):
+        batch = indices[start:start+4096]
+        values.flat[batch] = scheme._solve(params, scan=points.flat[batch]*_MHZ)["chi_bar"]
+    out=np.full((y.size,x.size),np.nan)
+    for row,(width,half) in enumerate(zip(y,halves)):
+        if width<=1e-6:
+            native_chi=chi
+            centre=values[:,top] if loose.any() else values[:,0]
+        else:
+            native_chi=scheme._inhomogeneous(chi,native_scan,width)
+            offs=np.arange(-half,half+1)*step
+            g=np.exp(-0.5*(offs/sigmas[row])**2); g/=g.sum()
+            band=slice(top-half,top+half+1)
+            centre=np.where(used[:,band],values[:,band],0).dot(g) if loose.any() else values[:,0]
+        chi_row=np.full(x.size,complex(np.nan,np.nan))
+        chi_row[exact]=native_chi[index[exact]]
+        if loose.any(): chi_row[loose]=centre
+        _,t,_=scheme._transmission(chi_row,{**raw,"scan":x*_MHZ},params)
+        out[row]=np.where(inside,t,np.nan)
+    return out
+
+
+def map_plane(scheme,params,*,varied_key,observable,x,y,current_raw=None):
+    """Observable at display optical coordinate x (columns) for each y (rows)."""
+    params={**scheme.defaults(),**params}
+    if observable not in map_quantities(scheme,params,varied_key):
+        raise ValueError(f"No direct map for {observable!r} along {varied_key!r} in this regime.")
+    x,y=map_axis(x,"x"),map_axis(y,"y")
+    spec=next(sp for sp in scheme.param_schema() if sp.name==varied_key)
+    if y[0]<spec.vmin or y[-1]>spec.vmax:
+        raise ValueError(f"Map y lies outside the {spec.label} control range.")
+    if varied_key=="residual_zeeman_mhz":
+        return _residual_plane(scheme,params,x,y)
+    out=np.full((y.size,x.size),np.nan)
+    for row,value in enumerate(y):
+        condition={**params,varied_key:float(value)}
+        if not _temperature_valid(condition):
+            continue
+        _,inside,scan=_display_scan(scheme,condition,x)
+        if not inside.any():
+            continue
+        raw=scheme._solve(condition,scan=scan[inside])
+        xs,t,_=scheme._transmission(raw["chi_bar"],raw,condition)
+        if observable=="transmission":
+            out[row,inside]=t
+            continue
+        if raw["lo_rabi_mhz"]<=0.0 or scheme._opacity_scale(raw,condition)==0.0:
+            continue      # RF off or zero opacity: unavailable, as in the native row
+        native=scheme._solve(condition)
+        nx,nt,_=scheme._transmission(native["chi_bar"],native,condition)
+        balance=float(np.interp(scheme._resonance_scan_mhz(condition),nx,nt))
+        atomic=scheme._superheterodyne_atomic_phasors(raw,condition,xs,t)
+        sh=scheme._scaled_superheterodyne_readout(raw,condition,xs,t,atomic,balance_transmission=balance)
+        if sh is None:
+            continue
+        current=np.asarray(sh["current_phasors_a_per_v_m"])
+        values={"if_response":np.abs(sh["transmission_phasor_per_angular_rabi"])*2*np.pi*1e3,
+                "if_phase":np.where(np.abs(current)>0,np.angle(current,deg=True),np.nan),
+                "total_sensitivity":sh["total_field_asd_v_m_per_sqrt_hz"]*1e7,
+                "psn_sensitivity":sh["psn_field_asd_v_m_per_sqrt_hz"]*1e7}[observable]
+        out[row,inside]=np.where(np.isfinite(values),values,np.nan)
+    return out
