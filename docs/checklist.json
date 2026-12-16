@@ -960,8 +960,10 @@
       ],
       "user_decision_precision_start_2026_12_14": "사용자, 2026-12-14 KST, Claude 채팅(D-a, 허브 20261214-2030 설계안)에서 'Auto after idle'/'Button only' 중 선택: 'Auto after idle'. 프리뷰 뒤 입력이 멈추면 정밀 계산을 자동 시작하고 다음 입력에서 취소한다. ⟦AI⟧ 유휴 시간 값(제안 1.0 s)은 미결정, 구현 보류(Codex 20261214-1855).",
       "decision_needed": [
-        "⟦AI⟧ 프리뷰 등급 이름과 기존 Fast/Balanced/Ultra와의 관계.",
-        "⟦AI⟧ postprocess-browser-offload는 '프론트엔드는 물리를 모른다' 규칙의 예외가 필요한지(아래 항목)."
+        "⟦AI⟧ Idle delay before Auto after idle starts precision (proposal 1.0 s; user_decision_precision_start_2026_12_14 left the value open).",
+        "⟦AI⟧ D-b (hub 20261214-2030): during preview, hide numeric readouts ('precision pending', recommended) or show them greyed with a preview badge.",
+        "⟦AI⟧ D-c: visual thresholds for preview default (<=1 px full view, <=2 px zoom, feature matching, identical gaps) or others.",
+        "⟦AI⟧ D-d: timing gate for default preview (first paint <=1.0 s warm and <=3 s cold, or precision >=2x slower than preview; otherwise show precision only)."
       ],
       "gemini_review_2026_12_12": [
         "⟦AI⟧ Gemini 2026-12-12 검토(Claude 미검증, 출처 runs/agent_hub/20261212-0353_gemini-to-claude_feedback-preview-and-3d-map-speedup.md). 우선순위 제안: (1) recompute-knob-separation-audit — fwm_zeeman_gain.py에서 cell_mm·seeded_angle_deg·probe_uw·line_strength/penalty·검출 손실·QE는 build_response 이후 약 5 ms인 2×2 전파에만 들어간다고 보고; (2) preview-adaptive-scan-visual-tolerance — 24준위 2D 곡선(현재 401점 전수 2.7–3.1 s)을 25–45개 적응 노드의 선형 χ(δ) cubic_spline 보간 후 401점 2×2 전파(G_s·S를 직접 보간하지 않음); (3) preview-numba-free-lazy-load + NUMBA_CACHE_DIR·ctypes 캐시 장애 제거.",
@@ -979,7 +981,16 @@
         ],
         "scope": "⟦AI⟧ D27의 선택형 프리뷰는 과도기 동작이다. 현재 기본값은 정밀 계산이다. 기존 적응 분할 목표 1%는 시각적 일치의 통과 기준으로 확정되지 않았다. Claude에게 공통 렌더링, 확대 시 피크·딥 보존, 정밀 경로 복귀와 단계별 전환 기준 설계를 요청했다."
       },
-      "implementation_2026_12_14": "⟦AI⟧ 기본은 기존 정밀 계산. About → Preview while editing으로 선택. Run precision에서 원래 판독·비교·내보내기를 제공. 6개 스킴의 지원 범위와 미지원 분기는 docs/preview.md 참조. 표시용 결과는 GC·피팅·기준선에 쓰지 않음. 정밀 기본값 6종과 Sim Gold Zeeman24 스냅샷 총 3,223개 항목 바이트 일치. Zeeman24 11조건의 곡선별 표시 범위 대비 최대 오차 0.840%. 로컬 8스레드에서 5회 중앙값 4.39초로 1초 목표 미달. OD/SAS·Magneto·FWM lumped의 온도 변경도 로컬 1스레드 중앙값 1초 초과. 이 조건들의 추가 최적화와 배포 환경 최초 실행 측정은 별도 추적."
+      "implementation_2026_12_14": "⟦AI⟧ 기본은 기존 정밀 계산. About → Preview while editing으로 선택. Run precision에서 원래 판독·비교·내보내기를 제공. 6개 스킴의 지원 범위와 미지원 분기는 docs/preview.md 참조. 표시용 결과는 GC·피팅·기준선에 쓰지 않음. 정밀 기본값 6종과 Sim Gold Zeeman24 스냅샷 총 3,223개 항목 바이트 일치. Zeeman24 11조건의 곡선별 표시 범위 대비 최대 오차 0.840%. 로컬 8스레드에서 5회 중앙값 4.39초로 1초 목표 미달. OD/SAS·Magneto·FWM lumped의 온도 변경도 로컬 1스레드 중앙값 1초 초과. 이 조건들의 추가 최적화와 배포 환경 최초 실행 측정은 별도 추적.",
+      "decision_needed_resolved_2026_12_16": {
+        "was": [
+          "⟦AI⟧ 프리뷰 등급 이름과 기존 Fast/Balanced/Ultra와의 관계.",
+          "⟦AI⟧ postprocess-browser-offload는 '프론트엔드는 물리를 모른다' 규칙의 예외가 필요한지(아래 항목)."
+        ],
+        "tier_name": "⟦AI⟧ Resolved by user_goal_d31_2026_12_14: preview is the default first display, not a selectable tier; Fast/Balanced/Ultra stay the precision fidelity tiers. No separate naming decision.",
+        "browser_offload": "⟦AI⟧ Resolved by user_scope_2026_12_14 (\"브라우저 물리 연산은 보류\"): no exception to the front-end-knows-no-physics rule; postprocess-browser-offload stays deferred.",
+        "provenance": "User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\""
+      }
     },
     {
       "id": "preview-numba-free-lazy-load",
@@ -5154,9 +5165,7 @@
       "effort": "medium",
       "status": "parked",
       "user_decision": "User decision 2026-11-06: Na and K will be added later. For now prepare the data only, keep them out of the front end, and mark them in comments as planned, not yet supported (향후 추가 예정, 아직 아님). ⟦AI⟧ Prepared: species.NA23, K39, K40, K41 in PLANNED_ISOTOPES (Steck Sodium D Line Data rev. 2.3.4; Tiecke Properties of Potassium v1.0; K D1 Γ/2π 5.956 MHz from Hanley et al. arXiv:1506.06651), PLANNED_VAPOR_PRESSURE, and a number_density guard; tests/test_planned_species.py checks them against the sources. Before offering an element: wire the vapor pressure into number_density, source self-broadening and collisional coefficients, add the species menu and isotope weights, and validate a pump-off OD spectrum.",
-      "decision_required": [
-        "Which additional elements, if any, belong in GABES scope; each new element needs sourced hyperfine constants, line data, a vapor-pressure fit with a validity range, and saturation and collisional entries."
-      ],
+      "decision_required": [],
       "depends_on": [
         "species-line-rabi-and-saturation-provenance",
         "collisional-coefficient-provenance-and-pressure-shift"
@@ -5212,7 +5221,15 @@
             "Fitted isotope fractions, if ever allowed, are constrained to sum to one and carry the identifiability statement required by od-sas-experimental-spectrum-fitting."
           ]
         }
-      ]
+      ],
+      "decision_required_resolved_2026_12_16": {
+        "was": [
+          "Which additional elements, if any, belong in GABES scope; each new element needs sourced hyperfine constants, line data, a vapor-pressure fit with a validity range, and saturation and collisional entries."
+        ],
+        "resolved_by": "user_decision (2026-11-06): Na and K later; data prepared, kept out of the front end.",
+        "note": "⟦AI⟧ No open user decision; the remaining work starts when the user asks to offer Na or K. User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\""
+      },
+      "activation_trigger": "⟦AI⟧ The user asks to offer Na or K in the front end (per user_decision 2026-11-06)."
     },
     {
       "id": "od-sas-weak-probe-magneto-optical-reference-mode",
@@ -9079,7 +9096,7 @@
       "priority": "P2",
       "effort": "medium",
       "status": "parked",
-      "decision_needed": "User: adopt, defer or reject each proposal; each adopted one is its own change.",
+      "decision_needed": "User: adopt, defer or reject proposals 1-3; each adopted one is its own change.",
       "proposals": [
         "⟦AI⟧ Pair excited_fraction_max with virtual_excitation_bound and document the low-intensity/far-detuned linear-Faraday limit (open D1: OBE excited fraction <= 0.0011 at 15 mW/cm^2 while the virtual bound reads 1.67; far detuned slope error 82 %).",
         "⟦AI⟧ Opt-in multi-slice Schur-coupled shared-dark longitudinal propagation for OD > 0.1 (rotation slope -12.5 % at OD 0.10 to -97 % at OD 1.5).",
@@ -9091,7 +9108,8 @@
       ],
       "related": [
         "magneto-budker-quantitative-regime"
-      ]
+      ],
+      "proposal_4_no_decision_2026_12_16": "⟦AI⟧ Proposal 4 (keep static PSN labelled as a photon-shot-noise floor) matches the current product and needs no adoption. Proposals 1-3 remain for the user. User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\""
     },
     {
       "id": "archive-engine-pin-bump-2026-12-09",
@@ -9241,7 +9259,7 @@
     {
       "id": "ui-retirement-coverage-ne-psr",
       "area": "Conditions / model coverage",
-      "status": "needs_decision",
+      "status": "ready",
       "priority": "P2",
       "origin": "⟦AI⟧ D28 검토 제안, 2026-12-14. 미채택.",
       "title": "⟦AI⟧ Ne 계수와 PSR 모형의 대체 가능 범위 확인",
@@ -9250,11 +9268,12 @@
         "⟦AI⟧ Ne 온도 적용 범위·분할 셀 호환성과 저장 설정 재현을 검증한 뒤 기본 계수 변경을 별도 결정한다.",
         "⟦AI⟧ PSR 전이 범위, 광학 이조 스캔, 가정한 과잉 잡음과 단일 속도 진단의 대응을 검증한 뒤 선택지별로 판단한다."
       ],
-      "decision_required": [
+      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per acceptance_criteria: both end in a separate user decision. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+      "status_change_2026_12_16b": "⟦AI⟧ needs_decision -> ready: both questions are explicitly 'after the checks', so the verification is the next step and the user decides on its evidence. User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\"",
+      "decision_after_evidence": [
         "⟦AI⟧ Whether to change the default Ne broadening/shift coefficients after the temperature-range and split-cell checks.",
         "⟦AI⟧ For each PSR option, whether to keep, retire or restrict it after the transition-range and excess-noise checks."
-      ],
-      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per acceptance_criteria: both end in a separate user decision. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
+      ]
     },
     {
       "id": "magneto-optical-detection-channel-labels",
@@ -9413,7 +9432,8 @@
     "visual_policy_item": "gabes-ui-cards-gradients-after-csv",
     "navigation": "⟦AI⟧ 6개 스킴은 메인 Atom 진입점을 공유한다. D17·D18에 따라 남은 레일·고급 조건은 해당 스킴의 다음 화면 개편에서 통합한다.",
     "compatibility": "⟦AI⟧ Streamlit 변경 시 기존 streamlit-compatibility-guards-on-upgrade와 함께 메인·사이드바·팝오버의 선택, 포커스, 좁은 화면, 그래프를 실제 브라우저에서 확인한다.",
-    "architecture": "⟦AI⟧ FastAPI와 정적 웹, WASM, Rust 네이티브 앱, AutoOD 상시 Tk Canvas 렌더러와 Rust/C 약한 프로브 엔진은 선택지다. 배포 환경의 병목과 유지 비용을 확인한 뒤 사용자가 결정한다. 첨부의 예상 시간·비율은 목표나 측정값으로 채택하지 않았다."
+    "architecture": "⟦AI⟧ FastAPI와 정적 웹, WASM, Rust 네이티브 앱, AutoOD 상시 Tk Canvas 렌더러와 Rust/C 약한 프로브 엔진은 선택지다. 배포 환경의 병목과 유지 비용을 확인한 뒤 사용자가 결정한다. 첨부의 예상 시간·비율은 목표나 측정값으로 채택하지 않았다.",
+    "design_p0_resolution_2026_12_16": "⟦AI⟧ 'Design P0 details await the user' is answered by D32 (2026-12-14, user), which resolves the D21 colour direction (see gabes-ui-design references/decisions.md and visual-system.md); gabes-ui-cards-gradients-after-csv is done. No open user decision here. User in the Claude chat, 2026-12-16 KST: \"사용자 결정 필요한 걸로 판단되어 있지만 사실 이전 결정안을 기반으로 하면 승인이 필요하지 않게 되는 게 있다면, 그건 승인 없어도 되니까 교체해주세요.\""
   },
   "_gemini_maintenance_review_2026_11_20": {
     "source": "2026-11-20 사용자가 전달한 Gemini 독립 코드 리뷰",
