@@ -43,6 +43,10 @@ export function conditionMapSample(rows, x, coordinate, tolerance=0) {
 
 export function mapColorLimits(rows, logarithmic=false) {
   const values=rows.flatMap(row=>row.curve.y).filter(v=>Number.isFinite(v) && (!logarithmic || v>0));
+  return mapLimits(values,logarithmic);
+}
+
+function mapLimits(values, logarithmic) {
   if(!values.length)return logarithmic?[1,10]:[0,1];
   let low=Infinity,high=-Infinity;for(const value of values){low=Math.min(low,value);high=Math.max(high,value);}
   if(low===high){const pad=Math.abs(low)*.05 || 1;low=logarithmic?low/2:low-pad;high=logarithmic?high*2:high+pad;}
@@ -55,13 +59,18 @@ function mapRamp(stops, [low,high], logarithmic, diverging, period) {
   const colors=stops.map(hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)));
   const extent=Math.max(Math.abs(low),Math.abs(high));
   const start=logarithmic?Math.log(low):low, span=(logarithmic?Math.log(high):high)-start;
-  return value=>{
+  return (value,pixels,offset)=>{
     let fraction;
     if(period)fraction=((value+period/2)%period+period)%period/period;
     else if(diverging)fraction=.5+.5*value/extent;
     else fraction=((logarithmic?Math.log(value):value)-start)/span;
     const pos=Math.max(0,Math.min(1,fraction))*(colors.length-1);
     const i=Math.min(colors.length-2,Math.floor(pos)), t=pos-i;
+    if(pixels){
+      for(let k=0;k<3;k++)pixels[offset+k]=Math.round(colors[i][k]+(colors[i+1][k]-colors[i][k])*t);
+      pixels[offset+3]=255;
+      return;
+    }
     return 'rgb('+colors[i].map((v,k)=>Math.round(v+(colors[i+1][k]-v)*t)).join(',')+')';
   };
 }
@@ -85,7 +94,87 @@ function mapBackground(ctx, palette, left, top, right, bottom, pointsOnly) {
   ctx.restore();
 }
 
-function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeyboardSelect}) {
+// Only ready planes have a binary tail. Retain the native dataset verbatim.
+export function decodeSpectralData(raw) {
+  const bytes=ArrayBuffer.isView(raw)?new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength):
+    Object.prototype.toString.call(raw)==='[object ArrayBuffer]'?new Uint8Array(raw):null;
+  if(!bytes || bytes.length<8 || bytes[0]!==71 || bytes[1]!==68 || bytes[2]!==77 || bytes[3]!==49)
+    return decodeComponentData(raw);
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const offset=8+view.getUint32(4,true);
+  const data=decodeComponentData(bytes.subarray(8,offset)), plane=data.plane;
+  const count=plane.nx*plane.ny;
+  if(bytes.length!==offset+8*count){plane.state='unavailable';return data;}
+  plane.values=new Float64Array(count);
+  for(let i=0;i<count;i++)plane.values[i]=view.getFloat64(offset+8*i,true);
+  return data;
+}
+
+export function sameViewport(plane, selection) {
+  return plane && selection.display_mode==='map' && plane.panel===selection.panel_key &&
+    plane.axis===(selection.condition_axis || 'parameter') &&
+    plane.window.every((x,i)=>x===selection.window[i]);
+}
+
+function planeColumn(plane, fraction, frequency) {
+  const grid=plane.nativeX;
+  if(grid)return frequency<grid[0] || frequency>grid.at(-1)?-1:nearestSample(grid,frequency);
+  return Math.min(plane.nx-1,Math.floor(fraction*plane.nx));
+}
+
+// Native-X planes use the same nearest-frequency rule as the selectable cut.
+// The array starts at low Y. Canvas rows start at the top.
+function paintPlane(ctx,plane,color,logarithmic,sx,left,top,right,bottom,dpr) {
+  const x0=Math.round(left*dpr), y0=Math.round(top*dpr);
+  const w=Math.round(right*dpr)-x0,h=Math.round(bottom*dpr)-y0;
+  if(plane.image?.width===w && plane.image.height===h){
+    ctx.putImageData(plane.image,x0,y0);
+    return plane.gaps;
+  }
+  const image=ctx.getImageData(x0,y0,w,h);
+  const columns=Array.from({length:w},(_,i)=>{
+    const f=(i+.5)/w;
+    return planeColumn(plane,f,sx.inverse(left+(right-left)*f));
+  });
+  let gaps=false;
+  for(let j=0;j<h;j++){
+    const row=Math.floor((h-j-.5)*plane.ny/h)*plane.nx;
+    for(let i=0;i<w;i++){
+      const k=columns[i],value=plane.values[row+k];
+      if(k<0 || !Number.isFinite(value) || (logarithmic && value<=0)){gaps=true;continue;}
+      color(value,image.data,4*(j*w+i));
+    }
+  }
+  ctx.putImageData(image,x0,y0);
+  plane.image=image;
+  plane.gaps=gaps;
+  return gaps;
+}
+
+function planeSample(plane,axis,sx,sy,p,left,top,right,bottom,rows) {
+  const i=planeColumn(plane,(p.x-left)/(right-left),sx.inverse(p.x));
+  const j=Math.min(plane.ny-1,Math.floor((bottom-p.y)*plane.ny/(bottom-top)));
+  const x=plane.nativeX?plane.nativeX[i]:sx.inverse(left+(i+.5)*(right-left)/plane.nx);
+  const coordinate=sy.inverse(bottom-(j+.5)*(bottom-top)/plane.ny);
+  const value=i<0?NaN:plane.values[j*plane.nx+i];
+  const label=axis.label+' '+format(coordinate,6)+unitSuffix(axis.unit==='1'?'':axis.unit);
+  const scope={status:'Unavailable',reasons:[]};
+  if(Number.isFinite(value)){
+    scope.status='Click to select the nearest scan sample';
+    // Preserve model warnings only when they apply across the condition
+    // axis. Never borrow a validity claim from the nearest scan row.
+    if(rows.every(row=>row.curve.sample_status)){
+      const [first,...others]=rows.map(row=>sampleScope(row.curve,[],x));
+      if(first.status && first.status!=='available' && others.every(s=>s.status===first.status)){
+        scope.status=first.status;
+        scope.reasons=first.reasons.filter(reason=>others.every(s=>s.reasons.includes(reason)));
+      }
+    }
+  }
+  return {row:{label},point:{x:Number.isFinite(value)?x:null,y:value},scope};
+}
+
+function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeyboardSelect,plane}) {
   const fig=element('figure',undefined,'mc-figure sc-map-figure');
   const grouped=dataset.display?.all_map_panels;
   const quantity=panel.y_label+(panel.unit && panel.unit!=='1'?' ['+panel.unit+']':'')+(panel.scale==='log'?' · log':'');
@@ -101,20 +190,36 @@ function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeybo
   const sx=spectrumScale(range[0],range[1],left,right,dataset.axis.scale==='log' && range[0]>0);
   const ylo=numeric?rows[0].coordinate:-.5,yhi=numeric?rows.at(-1).coordinate:rows.length-.5;
   const sy=spectrumScale(ylo,yhi,bottom,top);
-  const logarithmic=panel.scale==='log',period=panel.cyclic_period,limits=period?[-period/2,period/2]:mapColorLimits(rows,logarithmic),diverging=panel.reference===0 && !logarithmic && !period;
-  const hasValues=rows.some(row=>row.curve.y.some(y=>Number.isFinite(y) && (!logarithmic || y>0)));
   const dpr=Math.min(2,window.devicePixelRatio || 1);
+  const pageWidth=Math.round((right-left)*dpr),pageHeight=Math.round((bottom-top)*dpr);
+  const direct=numeric && !panel.sampled_only && !dataset.sweep && !grouped &&
+    sameViewport(plane,selection) && plane.state==='ready' && plane.width===Math.min(pageWidth,plane.maxWidth) && plane.height===Math.min(pageHeight,plane.maxHeight);
+  canvas.dataset.sampling=direct?'direct':'native';
+  if(!direct && sameViewport(plane,selection) && plane.state!=='unavailable'){
+    title.textContent=panel.title+' · refining map…';
+  }
+  if(direct){
+    canvas.dataset.nx=plane.nx;canvas.dataset.ny=plane.ny;
+    title.textContent=panel.title+(plane.nativeX?' · native frequencies':' · direct map');
+  }
+  const logarithmic=panel.scale==='log',period=panel.cyclic_period;
+  const valid=y=>Number.isFinite(y) && (!logarithmic || y>0);
+  const values=direct?(plane.visible ??= plane.values.filter(valid)):null;
+  const limits=period?[-period/2,period/2]:direct?mapLimits(values,logarithmic):mapColorLimits(rows,logarithmic);
+  const diverging=panel.reference===0 && !logarithmic && !period;
+  const hasValues=direct?values.length:rows.some(row=>row.curve.y.some(valid));
   canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
   const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
   const stops=period?palette.cyclic:diverging?palette.diverging:palette.sequential;
   const color=mapRamp(stops,limits,logarithmic,diverging,period);
   mapBackground(ctx,palette,left,top,right,bottom,panel.sampled_only);
   const sampledPoints=[];
-  let hasGaps=false;
+  let hasGaps=direct?paintPlane(ctx,plane,color,logarithmic,sx,left,top,right,bottom,dpr):false;
   for(let i=0;i<rows.length;i++){
     const row=rows[i],a=numeric?(i?(rows[i-1].coordinate+row.coordinate)/2:ylo):i-.5;
     const b=numeric?(i+1<rows.length?(row.coordinate+rows[i+1].coordinate)/2:yhi):i+.5;
     row.bounds=[a,b];
+    if(direct)continue;
     if(!row.curve.x.length || row.curve.x[0]>range[0] || row.curve.x.at(-1)<range[1])hasGaps=true;
     if(panel.sampled_only || row.curve.x.length===1){
       row.curve.x.forEach((x,j)=>{const y=row.curve.y[j];if(x>=range[0] && x<=range[1] && Number.isFinite(y) && (!logarithmic || y>0))sampledPoints.push({x:sx.forward(x),y:sy.forward(row.coordinate),fill:color(y)});});
@@ -161,7 +266,7 @@ function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeybo
     const label=numeric?format(row.displayValue,5):String(row.value ?? row.label);
     add('text',{x:left-5,y:sy.forward(row.coordinate)+3,'text-anchor':'end'},label);
   });
-  add('text',{x:4,y:12,'font-weight':600},(axis?.label || 'Condition')+(axis?.unit?' ['+axis.unit+']':''));
+  add('text',{x:4,y:12,'font-weight':600},(axis?.label || 'Condition')+(axis?.unit && axis.unit!=='1'?' ['+axis.unit+']':''));
   add('text',{x:right,y:h-2,'text-anchor':'end'},dataset.axis.label+' ['+dataset.axis.unit+']');
   for(const guide of dataset.map_guides || []){
     // Declared physical-coordinate guide, clipped without changing native samples.
@@ -183,11 +288,14 @@ function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeybo
     const row=rows.find(r=>r.id===current.series_id);
     for(const band of bands){
       band.setAttribute('visibility',row?'visible':'hidden');
-      if(row){band.setAttribute('y',sy.forward(row.bounds[1]));band.setAttribute('height',sy.forward(row.bounds[0])-sy.forward(row.bounds[1]));}
+      if(row){
+        band.setAttribute('y',direct?sy.forward(row.coordinate)-.5:sy.forward(row.bounds[1]));
+        band.setAttribute('height',direct?1:sy.forward(row.bounds[0])-sy.forward(row.bounds[1]));
+      }
     }
     for(const tab of tabs){
       tab.setAttribute('visibility',row?'visible':'hidden');
-      if(row)tab.setAttribute('y',(sy.forward(row.bounds[0])+sy.forward(row.bounds[1]))/2-4.5);
+      if(row)tab.setAttribute('y',(direct?sy.forward(row.coordinate):(sy.forward(row.bounds[0])+sy.forward(row.bounds[1]))/2)-4.5);
     }
     const px=sx.forward(current.x);
     for(const ruler of rulers){
@@ -217,7 +325,8 @@ function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeybo
     if(event.buttons){tip.hidden=true;return;}
     const p=spectrumPointer(svg,event,w,h);
     if(p.x<left||p.x>right||p.y<top||p.y>bottom){tip.hidden=true;return;}
-    const sample=conditionMapSample(rows,sx.inverse(p.x),sy.inverse(p.y),Math.abs(sx.inverse(p.x+5)-sx.inverse(p.x-5))/2);
+    const sample=direct?planeSample(plane,axis,sx,sy,p,left,top,right,bottom,rows):
+      conditionMapSample(rows,sx.inverse(p.x),sy.inverse(p.y),Math.abs(sx.inverse(p.x+5)-sx.inverse(p.x-5))/2);
     tip.replaceChildren(element('strong',sample.row.label),element('div',sample.point.x==null?sample.scope.status:
       format(sample.point.x,7)+' '+dataset.axis.unit+' · '+panel.y_label+' '+readable(sample.point.y,panel.unit==='1'?'':panel.unit)));
     if(sample.point.x!=null && sample.scope.status && sample.scope.status!=='available')tip.append(element('small',sample.scope.status));
@@ -243,7 +352,7 @@ function spectrumMap(host, {dataset,panel,palette,window:range,selection,onKeybo
     if(event.key==='Home')index=0;if(event.key==='End')index=visible.length-1;
     onKeyboardSelect(row.id,visible[index]);
   });
-  svg._navigation={kind:'condition-map',rows,w,h,left,right,top,bottom,toFrequency:sx.inverse,toCondition:sy.inverse,mark};
+  svg._navigation={kind:'condition-map',rows,w,h,left,right,top,bottom,pageWidth,pageHeight,toFrequency:sx.inverse,toCondition:sy.inverse,mark};
   // A stack can fill the entire phone. A vertical swipe scrolls it while
   // taps and horizontal drags still select a point.
   svg.style.touchAction=grouped?'pan-y':'none';

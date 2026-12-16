@@ -51,6 +51,14 @@ def _real(value):
             and np.isfinite(value))
 
 
+def map_axis(values, name):
+    """Validate physical coordinates at the direct map adapter boundary."""
+    array = np.asarray(values, dtype=float)
+    if array.ndim != 1 or array.size < 2 or not np.isfinite(array).all() or not np.all(np.diff(array) > 0):
+        raise ValueError(f"Map {name} must be a finite ascending 1-D array with at least two values.")
+    return array
+
+
 def _interval_contrast(left, right, window, positions):
     """Mean |ΔT| between neighbouring rows on the overlap of their own grids.
 

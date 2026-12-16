@@ -156,7 +156,7 @@ export function nextMapSelection(state, value) {
 export default function mountSpectral({parentElement,data:rawData,key,setStateValue}) {
   const root=parentElement.querySelector('.sc');
   if(!root) return;
-  const data=decodeComponentData(rawData);
+  const data=decodeSpectralData(rawData);
   const d=withMapSamples(data.dataset), grid=data.grid, prior=spectralSessions.get(key);
   const inspectOnly=Boolean(d.display?.inspection_only);
   const delivery=mapDelivery(prior?.delivery,data);
@@ -170,6 +170,7 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
     prior.context=data.context;
     prior.selection.context=data.context;
     sendQueued();
+    prior.acceptPlane(data.plane);
     if(inspectOnly && !delivery.inflight && !delivery.queued){
       window.dispatchEvent(new CustomEvent('gabes-map-point-pending',{detail:{pending:false}}));
     }
@@ -241,7 +242,16 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
   for(const axis of d.condition_axes || []){const option=element('option',axis.label+' ['+axis.unit+']');option.value=axis.key;axisChoice.append(option);}
   axisChoice.onchange=()=>{selection.condition_axis=axisChoice.value;refresh();publish();};
   function quantityOptions(){const panels=visiblePanels(),signature=panels.map(p=>p.key).join('|');
-    if(panelChoice.dataset.panels!==signature){panelChoice.replaceChildren();for(const panel of panels){const option=element('option',panel.y_label+(panel.unit && panel.unit!=='1'?' ['+panel.unit+']':''));option.value=panel.key;panelChoice.append(option);}panelChoice.dataset.panels=signature;}
+    if(panelChoice.dataset.panels!==signature){
+      panelChoice.replaceChildren();
+      for(const panel of panels){
+        const duplicate=panels.some(p=>p!==panel && p.y_label===panel.y_label && p.unit===panel.unit);
+        const label=duplicate?panel.title:panel.y_label;
+        const option=element('option',label+(panel.unit && panel.unit!=='1'?' ['+panel.unit+']':''));
+        option.value=panel.key;panelChoice.append(option);
+      }
+      panelChoice.dataset.panels=signature;
+    }
     if(!panels.some(panel=>panel.key===selection.panel_key))selection.panel_key=profile()?.default_panel || panels[0].key;
   }
   const choices=d.map_series?.length ? [...d.series].sort((a,b)=>a.parameter.value-b.parameter.value) : d.series;
@@ -437,7 +447,42 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
       shape(d.summary,panel,host,[a-pad,b+pad],false,true);
     }
   }
-  let maps=[], focusMap=null;
+  let maps=[], focusMap=null, plane=data.plane, poll, retry=0;
+  // Resize and worker completion use the plot fragment, never a physical
+  // selection event. Do not interrupt an active gesture or a queued row.
+  function scheduleViewport() {
+    clearTimeout(poll);
+    const view=maps[0]?._navigation;
+    if(!view || !sameViewport(plane,selection))return;
+    const width=Math.min(view.pageWidth,plane.maxWidth),height=Math.min(view.pageHeight,plane.maxHeight);
+    const resized=width!==plane.width || height!==plane.height;
+    if(!resized && plane.state!=='pending')return;
+    poll=setTimeout(()=>{
+      if(!root.isConnected || !sameViewport(plane,selection))return;
+      if(pointer.drag || delivery.inflight || delivery.queued){scheduleViewport();return;}
+      setStateValue('viewport',{width,height,request:performance.now()});
+    },resized?80:Math.min(600,150+retry*100));
+  }
+  function acceptPlane(next){
+    if(!sameViewport(next,selection))return;
+    const changed=next.token!==plane?.token || next.state!==plane?.state;
+    retry=changed?0:retry+1;
+    if(changed)plane=next;
+    if(changed && !pointer.drag && !delivery.inflight && !delivery.queued){
+      if(maps[0]===document.activeElement)focusMap=0;
+      drawMap(activePanel());
+    }else scheduleViewport();
+  }
+  function drawMap(panel){
+    const host=q('.sc-map');host.replaceChildren();host.hidden=selection.display_mode!=='map';
+    maps=host.hidden?[]:drawConditionMaps(host,{dataset:d,palette:data.mapPalette,panel,window:selection.window,selection,plane,
+      onKeyboardSelect:(id,x,index)=>{focusMap=index;selectCondition(id,x);refresh();publish();}});
+    if(focusMap!=null){
+      maps[focusMap]?.focus({preventScroll:true});
+      focusMap=null;
+    }
+    scheduleViewport();
+  }
   function draw() {
     for(const stop of listeners.splice(0))stop();
     q('.sc-panel-notes')?.replaceChildren();
@@ -445,14 +490,8 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
     overview.hidden=selection.display_mode==='map';
     const panel=activePanel();
     if(!overview.hidden)shape(d,{...panel,title:'Full range · '+panel.title},overview,domain,true);
-    const host=q('.sc-map');host.replaceChildren();host.hidden=selection.display_mode!=='map';
-    maps=host.hidden?[]:drawConditionMaps(host,{dataset:d,palette:data.mapPalette,panel,window:selection.window,selection,
-      onKeyboardSelect:(id,x,index)=>{focusMap=index;selectCondition(id,x);refresh();publish();}});
+    drawMap(panel);
     if(!inspectOnly){drawCuts();drawSummary();}
-    if(focusMap!=null){
-      maps[focusMap]?.focus({preventScroll:true});
-      focusMap=null;
-    }
   }
   function refresh(preview=false) {
     if(!d.display?.all_map_panels)quantityOptions();
@@ -618,8 +657,8 @@ export default function mountSpectral({parentElement,data:rawData,key,setStateVa
     if(Math.abs(next-width)<.5 && nextDpr===dpr)return;
     width=next;dpr=nextDpr;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>refresh());
   });
-  const entry={root,context:data.context,selection,separate,delivery,
-    cleanup:()=>{observer.disconnect();stop();cancelAnimationFrame(frame);}};
+  const entry={root,context:data.context,selection,separate,delivery,acceptPlane,
+    cleanup:()=>{clearTimeout(poll);observer.disconnect();stop();cancelAnimationFrame(frame);}};
   spectralSessions.set(key,entry);
   refresh();observer.observe(root);sendQueued();
   if(inspectOnly && !delivery.inflight && !delivery.queued){

@@ -58,6 +58,7 @@
 .sc .sc-map-missing::before{content:"";width:1.5rem;height:.65rem;border:1px solid var(--mc-edge);background:repeating-linear-gradient(135deg,var(--g-line-strong) 0 1px,var(--g-fill-soft) 1px 6.36px)}
 .sc .sc-map-key i{display:block;width:8rem;height:.6rem;border:1px solid var(--mc-edge)}
 .sc .sc-map-figure .mc-tooltip{max-width:min(260px,90%)}
+.sc .sc-map-figure .mc-tooltip small{display:block}
 .sc .sc-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:.7rem;margin-top:.7rem}
 .sc .sc-summary-grid .sc-panel-note{font-size:.75rem}
 .sc .sc-options{display:flex;flex-wrap:wrap;gap:.6rem;font-size:.8rem;margin:.45rem 0}

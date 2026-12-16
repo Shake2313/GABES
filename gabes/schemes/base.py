@@ -208,6 +208,23 @@ class Scheme(ABC):
     def extra_views(self) -> list:
         return []
 
+    def map_quantities(self, params, varied_key):
+        """Observable keys with a direct display calculation for this scan."""
+        return ()
+
+    def map_native_x(self, params, *, varied_key, observable, current_raw=None):
+        """Return supported display X samples, or None for arbitrary X."""
+        return None
+
+    def map_plane(self, params, *, varied_key, observable, x, y, current_raw=None):
+        """Evaluate a display plane without changing the comparison or its rows.
+
+        Inputs are increasing 1-D arrays in display X and physical parameter Y
+        units. Return a real (len(y), len(x)) array with NaN for missing cells.
+        Called in a worker with read-only inputs. No plotting or session state.
+        """
+        raise NotImplementedError
+
     def model_comparison(self, params, *, resolve_raw, current_raw=None, current_view=None):
         """Optional model-condition comparison, separate from experimental CSV alignment.
 

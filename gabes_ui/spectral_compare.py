@@ -12,6 +12,7 @@ from gabes_ui.conditions import render_comparison_controls, render_power_inputs
 from gabes_ui import export as ui_export, theme
 from gabes_ui.controls import skey
 from gabes_ui.paths import asset_text
+from gabes_ui.map_viewport import cancel_viewport, frame_payload, viewport
 from gabes_ui.spectral_sweep import (
     SCAN_COUNT_RANGE, RowSweep, assemble_dataset, digest, extract_row, resolve_row, row_value,
     scan_values, selectable_rows, workspace_key,
@@ -171,10 +172,14 @@ def _map_palette(theme_base=None):
     }
 
 
-def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None):
+def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None, entry=None, raw=None):
     # Caught native solve failures may leave nonfinite diagnostics even though
     # the spectrum already contains null gaps. The browser requires strict JSON.
-    dataset = ui_export.to_json_primitive(dataset)
+    # Reuse the immutable native grid on viewport polls. A manual sweep
+    # replaces its dataset as each row arrives and bypasses this cache.
+    cacheable = entry is not None and "sweep" not in dataset and dataset is entry["template"]
+    cached = entry.get("plot_data") if cacheable else None
+    dataset = cached[0] if cached else ui_export.to_json_primitive(dataset)
     key = "spectral-" + dataset["scheme"]
     widget = st.session_state.get(key, {})
     incoming = widget.get("selection") if hasattr(widget, "get") else None
@@ -209,19 +214,32 @@ def _render_plot(dataset, context, *, scheme=None, params=None, workspace=None):
     palette = _map_palette()
     revision = digest([[(r["id"], len(r["x"])) for r in selectable_rows(dataset)],
                        dataset.get("sweep"), palette])
-    payload = encode_component_payload({
-        "dataset": dataset,
+    plane, pixels = None, None
+    if entry is not None:
+        size = widget.get("viewport") if hasattr(widget, "get") else None
+        plane, pixels = viewport(entry, scheme, params, raw, dataset, selection, size)
+    if cached:
+        native_payload = cached[1]
+    else:
+        native_payload = encode_component_payload({"dataset": dataset, "grid": navigation_grid(dataset)})
+        if cacheable:
+            entry["plot_data"] = dataset, native_payload
+    controls = encode_component_payload({
+        "plane": plane,
         "context": context,
         "selection": selection,
         "workspace": workspace,
         "mapAck": None if changes else event,
-        "grid": navigation_grid(dataset),
         "revision": revision,
         "mapPalette": palette,
     })
+    # Both parts are strict JSON objects. Avoid walking all numeric rows
+    # again when only the small cursor or plane metadata changed.
+    payload = native_payload[:-1] + b"," + controls[1:]
     try:
-        _COMPONENT(key=key, data=payload,
-                   default={"selection": None}, on_selection_change=lambda: None, width="stretch")
+        _COMPONENT(key=key, data=frame_payload(payload, pixels),
+                   default={"selection": None, "viewport": None},
+                   on_selection_change=lambda: None, on_viewport_change=lambda: None, width="stretch")
     except ValueError as error:
         if not missing_apptest_component(error, "gabes_spectral_compare"):
             raise
@@ -343,6 +361,7 @@ def _workspace(dataset, scheme, params, readout_version, *, resolve_raw=None, ra
     if entry is None or entry["identity"] != identity or entry["dataset"] is not dataset:
         if entry is not None:
             entry["runner"].cancel()
+            cancel_viewport(entry)
         runner = RowSweep()
         rows = []
         for i, row in enumerate(dataset["series"]):
@@ -430,7 +449,8 @@ def _render_spectral_section(dataset, *, scheme, raw, params, view, readout_vers
         if snapshot["error"]:
             st.error("Condition scan stopped: " + snapshot["error"])
     context = digest([scheme.cache_version, readout_version, params])
-    selection = _render_plot(dataset, context, scheme=scheme, params=params, workspace=entry["identity"])
+    selection = _render_plot(dataset, context, scheme=scheme, params=params, workspace=entry["identity"],
+                             entry=entry, raw=raw)
     export_box = st.popover("Export", icon=":material/download:", type="tertiary")
     ui_export.render_export(
         export_box, scheme=scheme, raw=raw, params=params, view=view,
