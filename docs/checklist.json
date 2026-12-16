@@ -1,4 +1,40 @@
 {
+  "_checklist_review_2026_12_16": {
+    "date": "2026-12-16",
+    "origin": "⟦AI⟧",
+    "provenance": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+    "scope": "Status vocabulary, stale ready/superseded items, and December daily-review findings (GABES-archive/docs/daily_report/2026-12-*_evidence.json) against this registry.",
+    "status_changes": {
+      "archive-engine-pin-bump-2026-12-09": "ready -> done",
+      "model-transition-registry-interim": "pending -> in_progress",
+      "rust-native-kernel-evaluation": "pending -> parked",
+      "lab-fwm-blind-angle-gain-remeasurement": "pending -> blocked_external",
+      "ui-retirement-coverage-ne-psr": "pending -> needs_decision",
+      "fwm-finite-field-whole-beam-transport": "todo -> ready"
+    },
+    "retired": [
+      "sas-default-startup-snapshot",
+      "fwm-zeeman-resolved-reference-mode"
+    ],
+    "registered": [
+      "magneto-optical-detection-channel-labels",
+      "lambda-legacy-settings-replay-disclosure"
+    ],
+    "linked": {
+      "review-2026-11-07-ux-comparison-first-screen": "ui-p5-polish-mobile-a11y-guide"
+    },
+    "review_candidates_closed": {
+      "review-2026-10-31-ux-mobile-plot-tools-clipped": "⟦AI⟧ Resolution candidate since 2026-10-31, reconfirmed 2026-12-12 (tools visible, focus reaches Resonance zoom at 390×844). Close in the review ledger; reopen if the toolbar or focus order changes.",
+      "od-cache-revision": "⟦AI⟧ Resolution candidate since 2026-09-10, last observed 2026-11-22. Close in the review ledger; reopen on failed raw/comparison cache invalidation.",
+      "review-2026-11-25-rydberg-affine-test-cache-isolation": "⟦AI⟧ Linked to rydberg-affine-test-cache-isolation (done); reconfirmed 2026-12-16 (187 passed). Close in the review ledger."
+    },
+    "review_ledger_note": "⟦AI⟧ Daily reviews keep re-reporting items that are done here (e.g. rb-d2-self-broadening-default-value, fwm-lab-gain-calibration-refit, lambda-spectrum-validity). The next weekly review should close them in its finding ledger unless a regression is observed. Archive review files were not edited.",
+    "open_for_user": [
+      "⟦AI⟧ in_progress items without a record since 2026-12-09 (e.g. fwm-option-a-and-loss-ledger, fwm-coupling-normalization-audit, field-ballistic-analytic-bipartite-sdirk): keep active or park.",
+      "⟦AI⟧ sabes-profiler-design-contract (ready since 2026-11-17) waits for the user's choice of mockup.",
+      "⟦AI⟧ rydberg-readout-validity-guardrails remainder (2026-12-16 review): pass reference-plane equilibrium/power, per-observable validity and fallback reasons into comparison, incremental and comparison JSON."
+    ]
+  },
   "_map_refinement_2026_12_16": {
     "decision_date": "2026-12-16",
     "provenance": "User in the Codex chat, 2026-12-16 KST. “한번 DAG 계획대로 진행해주세요. 각 배정된 작업은 에이전트 허브 통해 전달해주세요.” J decision “통과한 다섯 맵 모두 자동 세분화”",
@@ -512,8 +548,8 @@
     "historical_sync_records": "Earlier source links below document their original review scope; resolve current publications through current_manifest. No scientific milestone is completed by a publication refresh."
   },
   "_daily_report_sync": "⟦AI⟧ 2026-10-20 반영 완료: 이전 cutoff2026-08-07 이후55보고서(08-08~10-18)를 1회 재검수·통합. 기존 P1/P2/P3로 반영; 기각/해결/후속 범위는 reconciliation_2026-10-19 처분표 참조.",
-  "_last_reviewed_at": "2026-10-23",
-  "_last_reviewed_scope": "⟦AI⟧ FWM/SABES current implementation and practical/GC policy reconciled; Rydberg effective opacity closed after exact default parity, independent recheck and frozen full baseline plus affected-source revalidation.",
+  "_last_reviewed_at": "2026-12-16",
+  "_last_reviewed_scope": "⟦AI⟧ Head-manager checklist housekeeping and December daily-review reconciliation (2026-12-01..2026-12-16 evidence files); see _checklist_review_2026_12_16.",
   "_ultra_performance_review": {
     "reviewed_on": "2026-09-11",
     "source": "https://claude.ai/code/artifact/bf263a2e-0d04-4705-90b6-a9d14eca192a",
@@ -700,6 +736,89 @@
         "sabes-calibration-campaign"
       ],
       "reason": "The stale 25-of-42 count hid two different tasks: code-level provenance/dependency tracking and acquisition of missing lab measurements."
+    },
+    {
+      "id": "sas-default-startup-snapshot",
+      "disposition": "superseded",
+      "superseded_by": [],
+      "reason": "⟦AI⟧ Closed 2026-11-26 by user decision (\"닫기\"): fast vectorized Exact Voigt (b992d53, e6c16e3) and lazy scheme loading (307dff8) replaced the startup snapshot.",
+      "retired_2026_12_16": "⟦AI⟧ Moved from items (status 'superseded' is not in _status_policy). User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+      "item": {
+        "area": "GABES 기본 OD/SAS 이론 화면과 모델 비교",
+        "title": "⟦AI⟧ 기본 스펙트럼의 검증된 시작 스냅샷 평가",
+        "origin": "ai_review_of_external_feedback",
+        "status": "superseded",
+        "priority": "P3",
+        "effort": "medium",
+        "activation_trigger": "⟦AI⟧ OD 모델·프리셋 변경이 착지한 뒤 실제 배포 환경의 첫 그래프 측정에서 기본 계산이 주요 지연으로 남을 때 진행한다.",
+        "acceptance_criteria": [
+          "⟦AI⟧ 기본 모델·데이터·격자·코드·의존성·판독 버전을 키로 사용하고 누락·손상·불일치 시 실시간으로 재계산한다.",
+          "⟦AI⟧ 원시 배열·표시·내보내기 일치와 첫 그래프 시간을 검사한다. 실험 파일과 사용자 입력은 영속 캐시에 넣지 않는다."
+        ],
+        "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: likely superseded, awaiting user confirmation (do not close). Default weak-probe OD now uses fast vectorized Exact Voigt (b992d53, e6c16e3) with lazy scheme loading (307dff8); keep parked unless deployed cold-start profiling still triggers it.",
+        "user_decision_2026_11_26": "User decision 2026-11-26 (Claude chat, re: 20261126-1923): \"닫기\" (close sas-default-startup-snapshot as superseded).",
+        "closure_note_2026_11_26": "⟦AI⟧ Closed as superseded on 2026-11-26 per user decision: default weak-probe OD now uses fast vectorized Exact Voigt (b992d53, e6c16e3) with lazy scheme loading (307dff8)."
+      }
+    },
+    {
+      "id": "fwm-zeeman-resolved-reference-mode",
+      "disposition": "superseded",
+      "superseded_by": [
+        "fwm-zeeman24-b0-default-reference"
+      ],
+      "reason": "⟦AI⟧ Overtaken by the 2026-12-09 user decision _fwm_reference_model_direction_2026_12_09: the 24-level B=0 response becomes the default reference.",
+      "retired_2026_12_16": "⟦AI⟧ Moved from items (status 'superseded' is not in _status_policy). User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+      "item": {
+        "user_decision_2026_12_09": "⟦AI⟧ Overtaken by the 2026-12-09 user decision (_fwm_reference_model_direction_2026_12_09): the 24-level B=0 response becomes the default reference (fwm-zeeman24-b0-default-reference); the 'remains opt-in' criterion below no longer applies.",
+        "area": "gabes/zeeman.py + gabes/schemes/fwm.py",
+        "title": "Add a held-out, Zeeman-resolved seeded-FWM reference only when it is identifiable",
+        "problem": "The current 24-level object is CG-sum diagnostic bookkeeping, not a full Floquet solve. Promoting it before the four-level propagation, normalization, Floquet, and geometry gates are closed would add large runtime and polarization/field freedom without showing that the missing manifold is the dominant error.",
+        "source_documents": [
+          "docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v2.tex"
+        ],
+        "priority": "P2",
+        "effort": "research",
+        "status": "superseded",
+        "depends_on": [
+          "fwm-option-a-and-loss-ledger",
+          "fwm-floquet-convergence-gate",
+          "fwm-angular-doppler-reference",
+          "fwm-pump-state-linear-response-reference",
+          "fwm-coupling-normalization-audit"
+        ],
+        "activation_trigger": "First close the reduced-model trust gates, then provide polarization-, magnetic-field-, and detuning-resolved mean-field transfer or gain data with uncertainties and predeclared fit/holdout points that exhibit a residual the compact model cannot explain. Noise-spectrum validation remains outside this item until the microscopic covariance path exists.",
+        "acceptance_criteria": [
+          "Energies, dipoles, CG coefficients, polarization basis, magnetic-field convention, branching, and relaxation channels have source provenance and uncertainty.",
+          "Explicit CG paths replace rather than multiply the averaged line-strength and Zeeman-penalty factors; the one-use normalization ledger remains valid.",
+          "Controlled degeneracy and polarization averaging recover the compact four-level response and line-strength sums.",
+          "Trace, Hermiticity, positivity, Floquet order, velocity grid, and sparse-solver residuals converge independently.",
+          "The reference improves predeclared held-out polarization or field observables by more than their uncertainty and remains opt-in unless runtime and validation justify a default change."
+        ],
+        "supersedes": [
+          "fwm-full-zeeman-floquet-solve"
+        ],
+        "daily_review_2026_10_19": {
+          "origin": "ai_recheck",
+          "status": "triaged",
+          "findings": [
+            "FWM-20"
+          ],
+          "evidence": [
+            "docs/daily_report/reconciliation_2026-10-19/scheme_5.json#FWM-20"
+          ]
+        },
+        "source_reports": [
+          "docs/daily_report/2026-08-24_scheme-5_fwm.md",
+          "docs/daily_report/2026-08-29_scheme-5_fwm.md",
+          "docs/daily_report/2026-09-09_scheme-5_fwm.md",
+          "docs/daily_report/2026-09-14_scheme-5_fwm.md",
+          "docs/daily_report/2026-09-19_scheme-5_fwm.md",
+          "docs/daily_report/2026-09-24_scheme-5_fwm.md",
+          "docs/daily_report/2026-10-04_scheme-5_fwm.md",
+          "docs/daily_report/2026-10-09_scheme-5_fwm.md",
+          "docs/daily_report/2026-10-14_scheme-5_fwm.md"
+        ]
+      }
     }
   ],
   "items": [
@@ -708,7 +827,7 @@
       "area": "엔진 공용 · 모델 퇴역 과도기",
       "title": "⟦AI⟧ 퇴역 후보 모델의 과도기 기록(gabes/model_transition.py) 확장",
       "origin": "⟦AI⟧ 사용자 요청(2026-12-14, Codex 경유: 선행 패치가 필요한 퇴역 후보의 과도 단계 얼개)에 대한 Claude 제안. 미채택.",
-      "status": "pending",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "medium",
       "user_request": "사용자, 2026-12-14 (Codex 허브 20261214-1814 인용): 'FWM lumped를 포함한 선행 패치가 필요한 퇴역 후보는 먼저 대략적으로 엉성한 얼개를 클로드한테 짜 달라고 해주세요. 그러니까, 지금보다는 보다 낫지만, 완벽하게 대체안이 도입하는 건 조금 거리가 먼 과도 단계에서 쓸 수 있고, 향후 패치를 통해 완전히 잘 도입할 때 부드럽게 패치가 들어갈 수 있도록 해주는 구조를 잘 구축해달라고 해 주세요.'",
@@ -726,7 +845,8 @@
       "related": [
         "fwm-zeeman24-b0-default-reference",
         "fwm-lumped-fast-approximation-of-zeeman24"
-      ]
+      ],
+      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per current_state: stage 1 of the registry is implemented. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
     },
     {
       "id": "fwm-tpd-opd-map-view",
@@ -785,7 +905,7 @@
       "area": "엔진 성능·배포",
       "title": "⟦AI⟧ Rust(PyO3) 네이티브 커널 도입 여부 평가",
       "origin": "user_request_2026_12_12",
-      "status": "pending",
+      "status": "parked",
       "priority": "P3",
       "effort": "large",
       "user_request": "사용자, 2026-12-12: Rust 도입의 유용성 확인과 체크리스트 보강 요청. 도입 결정은 아님.",
@@ -804,7 +924,8 @@
         "⟦AI⟧ numba 대비 실행 시간이 같거나 빠르고, 배포 빌드가 사전 빌드 wheel로 재현돼야 채택한다. 아니면 numba AOT·캐시 개선(cache 디렉터리 고정, 시작 시 예열)을 먼저 택한다."
       ],
       "cheaper_alternative": "⟦AI⟧ Rust 전에: 배포 시작 시 백그라운드 예열 호출, NUMBA_CACHE_DIR 고정, ctypes 의존 커널의 캐시 가능 형태로 정리. 이것으로 콜드 스타트 문제 대부분을 먼저 확인할 수 있다.",
-      "placement_fix_2026_12_12": "⟦AI⟧ 50a6a80이 이 항목을 _fwm_reference_model_direction_2026_12_09.items(id 문자열 목록) 안에 잘못 넣었다. 최상위 items로 옮김. 내용 변경 없음."
+      "placement_fix_2026_12_12": "⟦AI⟧ 50a6a80이 이 항목을 _fwm_reference_model_direction_2026_12_09.items(id 문자열 목록) 안에 잘못 넣었다. 최상위 items로 옮김. 내용 변경 없음.",
+      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per its existing activation_trigger. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
     },
     {
       "id": "preview-precision-dual-tier",
@@ -1007,23 +1128,6 @@
         "⟦AI⟧ 앱 세션 기록에서 캐시 적중률 측정."
       ],
       "implementation_2026_12_14": "⟦AI⟧ 미반올림 입력·버전·모델을 포함한 세션별 프리뷰 캐시 4건과 마지막 재사용 응답. 정밀 경로와 별도 유지. 취소된 작업과 미완성 데이터 저장 방지. 실험 파일·파라미터 영속화와 양자화는 생략."
-    },
-    {
-      "id": "sas-default-startup-snapshot",
-      "area": "GABES 기본 OD/SAS 이론 화면과 모델 비교",
-      "title": "⟦AI⟧ 기본 스펙트럼의 검증된 시작 스냅샷 평가",
-      "origin": "ai_review_of_external_feedback",
-      "status": "superseded",
-      "priority": "P3",
-      "effort": "medium",
-      "activation_trigger": "⟦AI⟧ OD 모델·프리셋 변경이 착지한 뒤 실제 배포 환경의 첫 그래프 측정에서 기본 계산이 주요 지연으로 남을 때 진행한다.",
-      "acceptance_criteria": [
-        "⟦AI⟧ 기본 모델·데이터·격자·코드·의존성·판독 버전을 키로 사용하고 누락·손상·불일치 시 실시간으로 재계산한다.",
-        "⟦AI⟧ 원시 배열·표시·내보내기 일치와 첫 그래프 시간을 검사한다. 실험 파일과 사용자 입력은 영속 캐시에 넣지 않는다."
-      ],
-      "overlap_note_2026_11_26": "⟦AI⟧ 2026-11-26 audit: likely superseded, awaiting user confirmation (do not close). Default weak-probe OD now uses fast vectorized Exact Voigt (b992d53, e6c16e3) with lazy scheme loading (307dff8); keep parked unless deployed cold-start profiling still triggers it.",
-      "user_decision_2026_11_26": "User decision 2026-11-26 (Claude chat, re: 20261126-1923): \"닫기\" (close sas-default-startup-snapshot as superseded).",
-      "closure_note_2026_11_26": "⟦AI⟧ Closed as superseded on 2026-11-26 per user decision: default weak-probe OD now uses fast vectorized Exact Voigt (b992d53, e6c16e3) with lazy scheme loading (307dff8)."
     },
     {
       "id": "pole-doppler-pool-initialization",
@@ -4287,58 +4391,6 @@
         ],
         "evidence": [
           "docs/daily_report/reconciliation_2026-10-19/scheme_5.json#FWM-19"
-        ]
-      },
-      "source_reports": [
-        "docs/daily_report/2026-08-24_scheme-5_fwm.md",
-        "docs/daily_report/2026-08-29_scheme-5_fwm.md",
-        "docs/daily_report/2026-09-09_scheme-5_fwm.md",
-        "docs/daily_report/2026-09-14_scheme-5_fwm.md",
-        "docs/daily_report/2026-09-19_scheme-5_fwm.md",
-        "docs/daily_report/2026-09-24_scheme-5_fwm.md",
-        "docs/daily_report/2026-10-04_scheme-5_fwm.md",
-        "docs/daily_report/2026-10-09_scheme-5_fwm.md",
-        "docs/daily_report/2026-10-14_scheme-5_fwm.md"
-      ]
-    },
-    {
-      "id": "fwm-zeeman-resolved-reference-mode",
-      "user_decision_2026_12_09": "⟦AI⟧ Overtaken by the 2026-12-09 user decision (_fwm_reference_model_direction_2026_12_09): the 24-level B=0 response becomes the default reference (fwm-zeeman24-b0-default-reference); the 'remains opt-in' criterion below no longer applies.",
-      "area": "gabes/zeeman.py + gabes/schemes/fwm.py",
-      "title": "Add a held-out, Zeeman-resolved seeded-FWM reference only when it is identifiable",
-      "problem": "The current 24-level object is CG-sum diagnostic bookkeeping, not a full Floquet solve. Promoting it before the four-level propagation, normalization, Floquet, and geometry gates are closed would add large runtime and polarization/field freedom without showing that the missing manifold is the dominant error.",
-      "source_documents": [
-        "docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v2.tex"
-      ],
-      "priority": "P2",
-      "effort": "research",
-      "status": "superseded",
-      "depends_on": [
-        "fwm-option-a-and-loss-ledger",
-        "fwm-floquet-convergence-gate",
-        "fwm-angular-doppler-reference",
-        "fwm-pump-state-linear-response-reference",
-        "fwm-coupling-normalization-audit"
-      ],
-      "activation_trigger": "First close the reduced-model trust gates, then provide polarization-, magnetic-field-, and detuning-resolved mean-field transfer or gain data with uncertainties and predeclared fit/holdout points that exhibit a residual the compact model cannot explain. Noise-spectrum validation remains outside this item until the microscopic covariance path exists.",
-      "acceptance_criteria": [
-        "Energies, dipoles, CG coefficients, polarization basis, magnetic-field convention, branching, and relaxation channels have source provenance and uncertainty.",
-        "Explicit CG paths replace rather than multiply the averaged line-strength and Zeeman-penalty factors; the one-use normalization ledger remains valid.",
-        "Controlled degeneracy and polarization averaging recover the compact four-level response and line-strength sums.",
-        "Trace, Hermiticity, positivity, Floquet order, velocity grid, and sparse-solver residuals converge independently.",
-        "The reference improves predeclared held-out polarization or field observables by more than their uncertainty and remains opt-in unless runtime and validation justify a default change."
-      ],
-      "supersedes": [
-        "fwm-full-zeeman-floquet-solve"
-      ],
-      "daily_review_2026_10_19": {
-        "origin": "ai_recheck",
-        "status": "triaged",
-        "findings": [
-          "FWM-20"
-        ],
-        "evidence": [
-          "docs/daily_report/reconciliation_2026-10-19/scheme_5.json#FWM-20"
         ]
       },
       "source_reports": [
@@ -8752,10 +8804,17 @@
         "GABES-archive:docs/ui_redesign/plan.md#L138-L144"
       ],
       "acceptance_criteria": [
+        "⟦AI⟧ Phone 390×844: first plot top <= 360 px in every scheme (recheck Λ, Rydberg and Magneto after D34–D36), 2-column secondary metrics, compact Export row, 44 px touch targets.",
+        "⟦AI⟧ WCAG AA accessibility audit and ux-copy cleanup (single-curve Export label 'primary: line N', long extra view names).",
+        "⟦AI⟧ Recapture 9 User Guide screenshots via docs/Userguide/build_static_guide.py and record the final ui_audit.py comparison."
+      ],
+      "acceptance_criteria_before_2026_12_16": [
         "⟦AI⟧ Phone 390px: plot top <= 360px, 2-column secondary metrics, compact Export row, 44px touch targets.",
         "⟦AI⟧ WCAG AA accessibility audit and ux-copy cleanup (single-curve Export label 'primary: line N', long extra view names); user-selected dark theme with shared widget and chart colours.",
         "⟦AI⟧ Recapture 9 User Guide screenshots via docs/Userguide/build_static_guide.py and record final ui_audit.py comparison (note: SABES token alignment from L142 is already done via sabes-ui-shared-components)."
-      ]
+      ],
+      "scope_trim_2026_12_16": "⟦AI⟧ Dark theme is done (D32; dark-input fix 6d2e85e) and removed from the criteria; the 390 px first-plot target from D28 stays until all schemes pass. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+      "daily_review_link_2026_12_16": "⟦AI⟧ Daily-review finding review-2026-11-07-ux-comparison-first-screen (P2 usability, first seen 2026-11-07, last 2026-12-12): at 390×844 the first comparison plot starts at 820 px (Λ), 906 px (Rydberg), 1078 px (Magneto). Tracked here under the first criterion; GABES-archive/docs/daily_report/2026-12-12_ux-review_evidence.json."
     },
     {
       "id": "sabes-optical-table-open-questions-and-pump-noise",
@@ -9042,12 +9101,13 @@
       "user_decision": "User approved the head-manager briefing plan in the Claude chat, 2026-12-09 KST: \"그대로 진행\".",
       "priority": "P1",
       "effort": "medium",
-      "status": "ready",
+      "status": "done",
       "owner": "Codex archive chat",
       "problem": "⟦AI⟧ The archive pins 58c1696 while main carries the rebased transit unification, OD Gaussian default, Rydberg readout fixes, the FWM Zeeman24 selector (4fe590a), Lambda/SABES contracts and the pump skeleton. Engine paths GC uses changed (transit, FWM seeded readout).",
       "acceptance_criteria": [
         "⟦AI⟧ Bump to a pushed main SHA in its own archive commit; run the archive's affected GC checks; report any GC metric movement with the responsible main commit."
-      ]
+      ],
+      "completion_2026_12_16": "⟦AI⟧ GABES-archive 7058b2d pins the engine at main 6d2e85e (pushed e4757f2..7058b2d; earlier bumps 2628d46 and 14a6e2e on 2026-12-15). Archive suite at the new pin: 9 failed / 1471 passed / 34 skipped, the same 9 as at 14a6e2e (6 pre-existing + 3 audit_harness that pass, 39/39, once the gitlink is committed). No GC metric movement observed by these checks; GC-used engine changes since the old pin are the v4 Zeeman24 first-solve batching with 366a554 parity 0.0."
     },
     {
       "id": "agent-commit-in-own-worktree-rule",
@@ -9080,11 +9140,16 @@
       "origin": "ai_proposal",
       "priority": "P2",
       "effort": "medium",
-      "status": "pending",
+      "status": "blocked_external",
       "user_statement_2026_12_11": "User in the Claude chat, 2026-12-11 KST: \"그때 정확히 어떻게 진행했는지 그 뒤로 각도를 많이 건드려서 복원 불가능합니다. 차라리 새로 측정하는 게 더 유리할 것 같습니다.\"",
       "problem": "⟦AI⟧ In the Lab +1 GHz/113 C diagnostic (archive tmp/gc-work/gc-overnight-2026-12-09/14-lab-pump-angle), angle alone moves the model gain peak from -7.0 MHz at 0.32 deg to +2.2/+2.5 MHz at 0.41 deg, inside the measured window, and cuts the anchor gain residual from about 5x to 1.7x. The Oct 13 angle came from a beam card and cannot be reconstructed, so the hypothesis cannot be tested on the old data.",
       "proposal": "⟦AI⟧ New measurement on one day:\n(1) the crossing angle from pump/probe profiler centroids at three or more planes spanning 0.5 m or more, with the in-cell crossing position (model peak moves about 1 MHz per 0.01 deg near 0.4 deg, so 0.02 deg or better is needed);\n(2) pump and probe waists at the cell;\n(3) pump power at the cell and seed power;\n(4) the OPD from an absolute reference;\n(5) the same-day sensor voltage plus a low-power OD scan;\n(6) pump-off probe transmission and per-arm power-to-detector transfer;\n(7) G_s/G_c against TPD at 0.5 MHz steps or finer across the peak.\nBefore the run, freeze the model prediction (peak TPD and gain) from the recorded launch inputs. Compare afterwards without fitting.",
-      "status_note": "Pending: the user schedules the apparatus time."
+      "status_note": "Pending: the user schedules the apparatus time.",
+      "blocked_on": [
+        "⟦AI⟧ Apparatus time scheduled by the user, and a profiler-measured crossing angle with the full launch record."
+      ],
+      "unblock_condition": "⟦AI⟧ The user reports a scheduled or completed Lab FWM gain measurement with the profiler-measured angle and launch record.",
+      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per status_note: the user schedules the apparatus time. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
     },
     {
       "id": "fwm-sim-gold-tpd-sign-zeeman24-label-and-noise-2026-12-11",
@@ -9111,7 +9176,7 @@
       "user_decision": "User in the Claude chat, 2026-12-09 KST: \"gabes/ 공용 모듈로.\" (build the whole-beam finite-field propagation as a shared gabes/ module, not an archive-only diagnostic).",
       "priority": "P1",
       "effort": "large",
-      "status": "todo",
+      "status": "ready",
       "owner": "Codex (implementation); Claude/Gemini review",
       "problem": "⟦AI⟧ Lane F (2026-12-09) found that the negative-OPD lab gain comes from a ~12 um off-axis ring where the weak-field response violates local pump conservation by several units; adding diffraction and conjugate walk-off lowers the design gain 8-9x, and an exact finite-field ring ray is seed-dependent (0.38/0.18 of weak). Straight-ray or weak-field whole gains are therefore upper bounds. The same mechanism may drive the Sim/Liu high-temperature over-gain.",
       "proposal": "⟦AI⟧ One shared module: split-step paraxial propagation (diffraction, walk-off) of the three fields, local 24-level response evaluated at the local pump and seed intensities (finite field, pump depletion), whole-power receiver at a stated plane. Reuse existing tables, quadrature and the BP1 route/plane contract; no scheme-local copies.",
@@ -9119,7 +9184,8 @@
       "related": [
         "fwm-zeeman24-overgain-residual",
         "sabes-sim-gold-physical-layout"
-      ]
+      ],
+      "status_change_2026_12_16": "⟦AI⟧ todo is not in _status_policy; set per _status_policy: acceptance is testable and nothing external blocks it. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
     },
     {
       "id": "literature-db-psr-rydberg-manifest-before-consolidation",
@@ -9175,7 +9241,7 @@
     {
       "id": "ui-retirement-coverage-ne-psr",
       "area": "Conditions / model coverage",
-      "status": "pending",
+      "status": "needs_decision",
       "priority": "P2",
       "origin": "⟦AI⟧ D28 검토 제안, 2026-12-14. 미채택.",
       "title": "⟦AI⟧ Ne 계수와 PSR 모형의 대체 가능 범위 확인",
@@ -9183,7 +9249,56 @@
       "acceptance_criteria": [
         "⟦AI⟧ Ne 온도 적용 범위·분할 셀 호환성과 저장 설정 재현을 검증한 뒤 기본 계수 변경을 별도 결정한다.",
         "⟦AI⟧ PSR 전이 범위, 광학 이조 스캔, 가정한 과잉 잡음과 단일 속도 진단의 대응을 검증한 뒤 선택지별로 판단한다."
-      ]
+      ],
+      "decision_required": [
+        "⟦AI⟧ Whether to change the default Ne broadening/shift coefficients after the temperature-range and split-cell checks.",
+        "⟦AI⟧ For each PSR option, whether to keep, retire or restrict it after the transition-range and excess-noise checks."
+      ],
+      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per acceptance_criteria: both end in a separate user decision. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
+    },
+    {
+      "id": "magneto-optical-detection-channel-labels",
+      "area": "gabes/schemes/magneto*.py + gabes_ui readout/export",
+      "title": "⟦AI⟧ Name the detection channel on Magneto optical sensitivity cards, comparison and export",
+      "origin": "daily_review",
+      "status": "needs_decision",
+      "priority": "P3",
+      "effort": "small",
+      "decision_required": [
+        "⟦AI⟧ Adopt or reject this AI proposal; D18 automatic primary readout stays as decided."
+      ],
+      "problem": "⟦AI⟧ Daily-review finding review-2026-11-12-magneto-optical-psn-channel (reconfirmed through 2026-12-06): the optical sensitivity card, comparison and export do not state which detection channel (transmission or rotation) a value belongs to, and the minimum-sample / unavailable reasons under rotation-supported conditions are not shown.",
+      "acceptance_criteria": [
+        "⟦AI⟧ Card, comparison rows and CSV/JSON export carry the detection channel; rotation-supported conditions show the minimum sample or an unavailable reason; transmission stays primary (D18); values unchanged."
+      ],
+      "source_reports": [
+        "GABES-archive/docs/daily_report/2026-12-03_scheme-4_hanle-eia-nmor_evidence.json",
+        "GABES-archive/docs/daily_report/2026-12-06_weekly/finding_ledger.json"
+      ],
+      "registered": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
+    },
+    {
+      "id": "lambda-legacy-settings-replay-disclosure",
+      "area": "gabes/schemes/lambda*.py + saved-settings import",
+      "title": "⟦AI⟧ Disclose applied Ωc/2π, γgg/2π and replay scope when importing old Λ v1 settings",
+      "origin": "daily_review",
+      "status": "needs_decision",
+      "priority": "P3",
+      "effort": "small",
+      "decision_required": [
+        "⟦AI⟧ Adopt or reject this AI proposal."
+      ],
+      "problem": "⟦AI⟧ Daily-review finding review-2026-12-15-lambda-legacy-default-replay (new 2026-12-15): importing a 2026-11-07 v1 Λ settings file does not state which Ωc/2π and γgg/2π are applied or that exact historical numbers need the original engine revision and sampler.",
+      "acceptance_criteria": [
+        "⟦AI⟧ The import shows the applied Ωc/2π and γgg/2π and the replay scope (inputs only vs. pinned engine and grid); exact replay is claimed only with the original revision and sampler; no default change."
+      ],
+      "related": [
+        "app-result-export-and-provenance"
+      ],
+      "source_reports": [
+        "GABES-archive/docs/daily_report/2026-12-15_scheme-2_lambda-coherence_evidence.json"
+      ],
+      "registered": "User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
     }
   ],
   "_daily_report_sync_history": [
