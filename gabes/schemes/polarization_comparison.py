@@ -208,7 +208,7 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
 
 def psr_comparison(scheme, params, *, resolve_raw, current_raw=None, current_view=None):
     from .psr import CONDITIONAL, FULL_OBE
-    from .psr_rf import RF_MODELS
+    from .psr_rf import MAP_VIEW, RF_MODELS
 
     mode = params["calculation"]
     if mode == CONDITIONAL:
@@ -219,7 +219,9 @@ def psr_comparison(scheme, params, *, resolve_raw, current_raw=None, current_vie
                         current_raw=current_raw, current_view=current_view)
     if mode in RF_MODELS:
         raw = current_raw if current_raw is not None else resolve_raw(params)
-        view = current_view if current_view is not None else scheme.headless_observables(raw, params)
+        view = current_view
+        if view is None or (params["rf_view"] == MAP_VIEW and "rf_phase_map" not in view["psr_readout"]):
+            view = scheme.headless_observables(raw, params)
         return _rf_psr(scheme, params, raw, view)
     raise ValueError(f"Unknown PSR calculation {mode!r}")
 
@@ -345,12 +347,36 @@ def _full_psr(scheme, params, *, resolve_raw, current_raw=None, current_view=Non
     )
 
 
+def _rf_phase_rows(readout, x, scope):
+    """Keep 13 selectable cuts from the native half-degree scan."""
+    surface = readout["rf_phase_map"]
+    angles = np.linspace(0., 180., 13)
+    if surface is not None:
+        native = readout["phase_scan"]["phase_degrees"]
+        indices = np.searchsorted(native, angles)
+        same_grid(native[indices], angles)
+    series = []
+    for i, phase in enumerate(angles):
+        values = {key: (sample_values(surface[key][indices[i]]) if surface is not None else [None]*len(x))
+                  for key in ("noise_a_db", "noise_b_db")}
+        series.append(dict(
+            id=numeric_series_id("phase", phase), label=f"{phase:g}°", x=sample_values(x),
+            parameter=dict(key="phase_degrees", label="Homodyne phase", value=float(phase), unit="°"),
+            observables=values, scope=scope, readouts=[]))
+    panels = [_panel(key, title, "Noise / shot noise", "dB", series, key+"_db", reference=0)
+              for key, title in (("noise_a", "Stokes A"), ("noise_b", "Orthogonal Stokes B"))]
+    return series, panels, dict(key="phase_degrees", label="Homodyne phase", unit="°", values=angles.tolist())
+
+
 def _rf_psr(scheme, params, raw, view):
-    from .psr_rf import PHASE_VIEW
+    from .psr_rf import MAP_VIEW, PHASE_VIEW, rf_axis_mhz
     readout=view["psr_readout"]
     point,phase,spectrum=readout["selected_point"],readout["phase_scan"],readout["spectrum"]
     is_phase=params["rf_view"]==PHASE_VIEW
-    if is_phase:
+    is_map=params["rf_view"]==MAP_VIEW
+    if is_map:
+        x = rf_axis_mhz(raw)
+    elif is_phase:
         x=np.asarray(phase["phase_degrees"] if phase is not None else np.linspace(0.,180.,361),float)
         values={key:sample_values(phase[key] if phase is not None else np.full(x.shape,np.nan))
                 for key in ("noise_a_db","noise_b_db")}
@@ -358,19 +384,24 @@ def _rf_psr(scheme, params, raw, view):
         x=np.asarray(spectrum["frequencies_hz"],float)/1e6 if spectrum is not None else raw["center_hz"]/1e6*np.logspace(-1,1,25)
         values={key:sample_values(spectrum[key] if spectrum is not None else np.full(x.shape,np.nan))
                 for key in ("minimum_db","maximum_db","min_angle_deg")}
-    series=[dict(id="rf",label="Current optical conditions",x=sample_values(x),observables=values,
-                 parameter=dict(key="rf_frequency_mhz",label="Selected RF",value=params["rf_frequency_mhz"],unit="MHz"),
-                 readouts=[_reading("minimum_noise","Minimum RF noise",point["minimum_db"],"dB",
-                                    status="available" if point["available"] else "unavailable",reason=point["reason"]),
-                           _reading("maximum_noise","Maximum RF noise",point["maximum_db"],"dB"),
-                           _reading("minimum_phase","Minimum-noise phase",point["min_angle_deg"],"°")],
-                 scope=dict(model=readout["model_id"],available=point["available"],reason=point["reason"],
-                            conditions=_atomic_conditions(raw.get("conditions")),measurement_conventions=readout["measurement_conventions"]))]
+    scope = dict(model=readout["model_id"], available=point["available"], reason=point["reason"],
+                 conditions=_atomic_conditions(raw.get("conditions")), measurement_conventions=readout["measurement_conventions"])
+    if is_map:
+        series, panels, varied = _rf_phase_rows(readout, x, scope)
+    else:
+        varied = dict(key=None, label="Existing RF readout", values=[])
+        series=[dict(id="rf",label="Current optical conditions",x=sample_values(x),observables=values,
+                     parameter=dict(key="rf_frequency_mhz",label="Selected RF",value=params["rf_frequency_mhz"],unit="MHz"),
+                     readouts=[_reading("minimum_noise","Minimum RF noise",point["minimum_db"],"dB",
+                                        status="available" if point["available"] else "unavailable",reason=point["reason"]),
+                               _reading("maximum_noise","Maximum RF noise",point["maximum_db"],"dB"),
+                               _reading("minimum_phase","Minimum-noise phase",point["min_angle_deg"],"°")],
+                     scope=scope)]
     if is_phase:
         panels=[dict(key="noise",title="Polarization noise at selected RF",y_label="Noise / shot noise",unit="dB",reference=0,reference_label="0 dB · shot noise",
                      curves=[dict(series_id="rf",observable=k,label=label) for k,label in
                              (("noise_a_db","Stokes A"),("noise_b_db","Orthogonal Stokes B"))])]
-    else:
+    elif not is_map:
         panels=[dict(key="noise",title="RF polarization noise",y_label="Noise / shot noise",unit="dB",reference=0,reference_label="0 dB · shot noise",
                      curves=[dict(series_id="rf",observable=k,label=label) for k,label in
                              (("minimum_db","Minimum"),("maximum_db","Maximum"))]),
@@ -380,7 +411,8 @@ def _rf_psr(scheme, params, raw, view):
         axis=dict(label="Homodyne phase" if is_phase else "Analysis frequency",unit="°" if is_phase else "MHz",
                   reference="Relative to mean output carrier" if is_phase else "Positive RF sideband frequency",
                   scale="linear" if is_phase else "log"),
-        series=series,panels=panels,fixed=dict(params),varied=dict(key=None,label="Existing RF readout",values=[]),
+        series=series,panels=panels,fixed=dict(params),varied=varied,
+        **({"display": dict(default_mode="map")} if is_map else {}),
         source=_source(scheme,"native PSR RF headless readout",selected_frequency_hz=raw["center_hz"],
                        optical_scope=("Longitudinal pump intensity and Jones evolution with local stationary atoms"
                                       if raw.get("propagation_convergence") is not None else
@@ -392,6 +424,7 @@ def _rf_psr(scheme, params, raw, view):
                        propagation_velocity_convergence=raw.get("propagation_velocity_convergence"),
                        unavailable_reason=point["reason"]),
         notes=["RF analysis frequency differs from optical detuning; the atomic and propagation models remain the existing PSR RF implementation.",
-               "The optimum phase is plotted separately from noise because degrees and dB have different units.",
+               ("Phase is relative to the mean output carrier. Frequencies are the sampled positive RF sidebands."
+                if is_map else "The optimum phase is plotted separately from noise because degrees and dB have different units."),
                "Atomic/propagation or homodyne checks can make a result unavailable. Such samples have no numerical noise curve."],
     )

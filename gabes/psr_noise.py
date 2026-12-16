@@ -50,6 +50,48 @@ def _distributed_channel(shear, optical_depth, excess_noise_per_od):
         "uniform PSR shear plus vacuum absorption and assumed isotropic excess diffusion")
 
 
+def _principal_axes(covariance):
+    eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+    if not np.all(np.isfinite(eigenvalues)) or np.any(eigenvalues <= 0):
+        raise ValueError("PSR readout has nonpositive or unrepresentable variance; no repair applied")
+    return eigenvalues, eigenvectors
+
+
+def _phase_noise(covariance, phase, *, orthogonal):
+    theta = np.deg2rad(phase)
+    c, s = np.cos(theta), np.sin(theta)
+    rows = np.column_stack((-s, c) if orthogonal else (c, s))
+    return np.einsum("ni,...ij,nj->...n", rows, covariance, rows)
+
+
+def psr_excess_noise_plane(shear, optical_depth, *, excess_noise_per_od,
+                           detection_efficiency, phase_degrees=None, second=False):
+    """Rows vary the same conditional diffusion as psr_gaussian_readout.
+
+    Return A/B phase noise at a single atom or min/max noise across atoms
+    when phase_degrees is absent. The second panel selects B or maximum.
+    """
+    excess = np.asarray(excess_noise_per_od, dtype=float)
+    if excess.ndim != 1 or not np.all(np.isfinite(excess)) or np.any(excess < 0):
+        raise ValueError("finite nonnegative excess-noise vector required")
+    # Audit the zero-excess channel once per atom. Each extra term is a
+    # nonnegative multiple of its integrated source diffusion (PSD), so
+    # neither complete positivity nor uncertainty can decrease. Source Y
+    # uses vacuum I/2, detected covariance SQL=I. Apply detector loss once.
+    seed = psr_gaussian_readout(shear, optical_depth,
+                                detection_efficiency=detection_efficiency, phase_degrees=[0.])
+    slope = 2 * seed["detection_efficiency"][..., None, None] * seed["source_added_covariance"]
+    covariance = seed["covariance"] + excess.reshape((-1,) + (1,)*slope.ndim) * slope
+    eigenvalues, _ = _principal_axes(covariance)
+    if phase_degrees is None:
+        variance = eigenvalues[..., int(second)]
+    else:
+        variance = _phase_noise(covariance, phase_degrees, orthogonal=second)
+        if not np.isfinite(variance).all() or np.any(variance <= 0):
+            raise ValueError("PSR phase projection has unrepresentable variance")
+    return 10*np.log10(variance)
+
+
 def psr_gaussian_readout(
         shear, optical_depth, *, excess_noise_per_od=0.0,
         detection_efficiency=1.0, phase_degrees=None):
@@ -113,16 +155,11 @@ def psr_gaussian_readout(
         uncertainty_minimum[index] = covariance_uncertainty_minimum(detected_v)
         audit_passed[index] = audit.passed
 
-    eigenvalues, eigenvectors = np.linalg.eigh(covariance)
-    if not np.all(np.isfinite(eigenvalues)) or np.any(eigenvalues <= 0):
-        raise ValueError("PSR readout has nonpositive or unrepresentable variance; no repair applied")
+    eigenvalues, eigenvectors = _principal_axes(covariance)
     minimum, maximum = eigenvalues[..., 0], eigenvalues[..., 1]
     min_angle = np.degrees(np.arctan2(eigenvectors[..., 1, 0], eigenvectors[..., 0, 0])) % 180
-    theta = np.deg2rad(phase)
-    rows_a = np.column_stack((np.cos(theta), np.sin(theta)))
-    rows_b = np.column_stack((-np.sin(theta), np.cos(theta)))
-    noise_a = np.einsum("ni,...ij,nj->...n", rows_a, covariance, rows_a)
-    noise_b = np.einsum("ni,...ij,nj->...n", rows_b, covariance, rows_b)
+    noise_a = _phase_noise(covariance, phase, orthogonal=False)
+    noise_b = _phase_noise(covariance, phase, orthogonal=True)
     crossing = (minimum+maximum)/2
     return {
         "model_id": _MODEL_ID,

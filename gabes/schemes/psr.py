@@ -5,10 +5,11 @@ from functools import lru_cache
 import numpy as np
 
 from .. import species, transit
+from ..model_comparison import map_axis
 from ..psr import at_cell_length, compute_psr_response
 from ..psr_conventions import jones_from_angles, measurement_conventions
 from ..psr_full_obe import solve_psr_pump
-from ..psr_noise import psr_gaussian_readout
+from ..psr_noise import psr_excess_noise_plane, psr_gaussian_readout
 from ..report import derived_table
 from .base import ParamSpec, Scheme, beam_conditions, detection_conditions
 from . import psr_rf
@@ -19,6 +20,7 @@ DETUNING_VIEW = "Optical detuning"
 CONDITIONAL = "Conditional squeezing"
 FULL_OBE = "Rb87 D1 steady state"
 SCAN_LIMIT_MHZ = 1500.0
+_NOISE_PLANES = ("noise_a_db", "noise_b_db")
 # Zhang et al., Phys. Rev. A 96, 013835 (2017), Sec. II: 100 um 1/e^2 diameter.
 PUMP_WAIST_MM = 0.05
 _ATOMIC_INPUTS = (
@@ -57,6 +59,39 @@ def _selected_response(raw, selected, indices):
     point = deepcopy(_cached_selected_response(selected, inputs))
     return (at_cell_length(point, raw["conditions"]["cell_length_m"]), 0,
             "direct atomic solve at selected detuning; cached independently of detection")
+
+
+def _spectrum_available(raw, carrier):
+    return (np.asarray(raw["passive_noise_valid"], dtype=bool)
+            & np.asarray(raw["numerical_valid"], dtype=bool)
+            & (np.asarray(raw["optical_depth"]) >= 0)
+            & (np.asarray(raw["transmission"]) > 0) & carrier)
+
+
+def _selected_inputs(raw, index, carrier):
+    """Direct-point inputs and validity shared by native and map readouts."""
+    values = dict(shear=None, optical_depth=None, transmission=None, available=False)
+    if not raw["numerical_valid"][index]:
+        return values
+    for key in ("shear", "optical_depth"):
+        value = float(raw[key][index])
+        values[key] = value if np.isfinite(value) else None
+    if values["optical_depth"] is not None:
+        with np.errstate(over="ignore"):
+            transmission = float(np.exp(-values["optical_depth"]))
+        values["transmission"] = transmission if np.isfinite(transmission) else None
+    values["available"] = bool(carrier and raw["passive_noise_valid"][index]
+                               and values["shear"] is not None and values["optical_depth"] is not None
+                               and values["optical_depth"] >= 0 and values["transmission"] is not None
+                               and values["transmission"] > 0)
+    return values
+
+
+def _native_columns(axis, x):
+    indices = np.searchsorted(axis, x)
+    if np.any(indices >= len(axis)) or not np.array_equal(axis[indices], x):
+        raise ValueError("PSR frequency columns must be native samples")
+    return indices
 
 
 class PSRScheme(Scheme):
@@ -178,7 +213,7 @@ class PSRScheme(Scheme):
             ParamSpec("view", "Scan axis", "Readout", PHASE_VIEW,
                       choices=(PHASE_VIEW, DETUNING_VIEW), control="required_segmented", recompute=False, visible_if=weak),
             ParamSpec("rf_view", "Scan axis", "Readout", psr_rf.RF_VIEW,
-                      choices=(psr_rf.RF_VIEW, psr_rf.PHASE_VIEW), control="required_segmented",
+                      choices=(psr_rf.RF_VIEW, psr_rf.PHASE_VIEW, psr_rf.MAP_VIEW), control="required_segmented",
                       recompute=False, visible_if=rf),
             ParamSpec("rf_frequency_mhz", "Analysis frequency", "Readout", 1.2, .001, 10., .001,
                       unit="MHz", visible_if=rf,
@@ -315,6 +350,68 @@ include the atomic noise needed for a microscopic prediction.
         return psr_comparison(self, params, resolve_raw=resolve_raw,
                               current_raw=current_raw, current_view=current_view)
 
+    def map_quantities(self, params, varied_key):
+        model = params.get("calculation", CONDITIONAL)
+        if model == CONDITIONAL and varied_key == "excess_noise_per_od":
+            if params.get("view", PHASE_VIEW) in (PHASE_VIEW, DETUNING_VIEW):
+                return _NOISE_PLANES
+        if model in psr_rf.RF_MODELS and params.get("rf_view") == psr_rf.MAP_VIEW and varied_key == "phase_degrees":
+            return _NOISE_PLANES
+        return ()
+
+    def map_native_x(self, params, *, varied_key, observable, current_raw=None):
+        if observable not in self.map_quantities(params, varied_key):
+            raise ValueError("Unsupported PSR map")
+        if varied_key == "excess_noise_per_od" and params.get("view", PHASE_VIEW) == PHASE_VIEW:
+            return None
+        if current_raw is None:
+            raise ValueError("PSR frequency maps require a solved scan")
+        if varied_key == "phase_degrees":
+            return psr_rf.rf_axis_mhz(current_raw)
+        return np.array(current_raw["detunings_mhz"], dtype=float, copy=True)
+
+    def map_plane(self, params, *, varied_key, observable, x, y, current_raw=None):
+        """Evaluate the readout only, retaining the solved optical and RF grids."""
+        p = dict(self.defaults(), **params)
+        native = self.map_native_x(p, varied_key=varied_key, observable=observable, current_raw=current_raw)
+        x, y = map_axis(x, "x"), map_axis(y, "y")
+        if varied_key == "phase_degrees":
+            if y[0] < 0 or y[-1] > 180:
+                raise ValueError("RF homodyne phase outside the native scan")
+            columns = _native_columns(native, x)
+            return psr_rf.rf_phase_plane(current_raw, p, observable, y)[:, columns]
+
+        spec = next(s for s in self.param_schema() if s.name == varied_key)
+        if y[0] < spec.vmin or y[-1] > spec.vmax:
+            raise ValueError("PSR excess noise outside the control range")
+        plane = np.full((y.size, x.size), np.nan)
+        selected = float(p["detuning_mhz"])
+        if current_raw is None:
+            if not -SCAN_LIMIT_MHZ <= selected <= SCAN_LIMIT_MHZ:
+                return plane
+            current_raw = self._phase_response(p)
+        raw = self.materialize_raw(current_raw, p)
+        eta = p["after_cell_eff_pct"]*p["qe_pct"]/10000.
+        carrier = raw["conditions"]["intensity_mw_cm2"] > 0 and eta > 0
+        options = dict(excess_noise_per_od=y, detection_efficiency=eta, second=observable == "noise_b_db")
+        if native is None:
+            inside = (x >= 0) & (x <= 180)
+            indices = _bracket(raw["detunings_mhz"], selected)
+            if indices and inside.any():
+                sample, index, _ = _selected_response(raw, selected, indices)
+                point = _selected_inputs(sample, index, carrier)
+                if point["available"]:
+                    plane[:, inside] = psr_excess_noise_plane(
+                        point["shear"], point["optical_depth"], phase_degrees=x[inside], **options)
+        else:
+            columns = _native_columns(native, x)
+            valid = _spectrum_available(raw, carrier)[columns]
+            if valid.any():
+                idx = columns[valid]
+                plane[:, valid] = psr_excess_noise_plane(
+                    raw["shear"][idx], raw["optical_depth"][idx], **options)
+        return plane
+
     def preview_profile(self, params):
         from ..preview import Profile, psr_curves
         if params.get("calculation", CONDITIONAL) != CONDITIONAL:
@@ -425,10 +522,7 @@ include the atomic noise needed for a microscopic prediction.
         eta = p["after_cell_eff_pct"]*p["qe_pct"]/10000.
         excess = float(p["excess_noise_per_od"])
         carrier = raw["conditions"]["intensity_mw_cm2"] > 0 and eta > 0
-        available = (np.asarray(raw["passive_noise_valid"], dtype=bool)
-                     & np.asarray(raw["numerical_valid"], dtype=bool)
-                     & (np.asarray(raw["optical_depth"]) >= 0)
-                     & (np.asarray(raw["transmission"]) > 0) & carrier)
+        available = _spectrum_available(raw, carrier)
         spectrum = dict(detunings_mhz=axis.copy(), minimum_db=np.full(axis.shape, np.nan),
                         maximum_db=np.full(axis.shape, np.nan), available=available.copy(),
                         approximation_valid=np.asarray(raw["approximation_valid"]).copy())
@@ -469,27 +563,15 @@ include the atomic noise needed for a microscopic prediction.
                 ellipticity_drift_length=float(selected_raw["ellipticity_drift_length"][selected_index]),
                 velocity_class_count=int(selected_raw["velocity_quadrature"]["class_counts"][selected_index]),
             )
-            if numerical_valid:
-                for key in ("shear", "optical_depth"):
-                    value = float(selected_raw[key][selected_index])
-                    point[key] = value if np.isfinite(value) else None
-                if point["optical_depth"] is not None:
-                    with np.errstate(over="ignore"):
-                        transmission = float(np.exp(-point["optical_depth"]))
-                    point["transmission"] = transmission if np.isfinite(transmission) else None
+            point.update(_selected_inputs(selected_raw, selected_index, carrier))
             if not carrier or point["transmission"] == 0:
                 reasons.append("no detected bright carrier for Stokes normalization")
             if point["optical_depth"] is not None and point["optical_depth"] < 0:
                 reasons.append("negative absorption unsupported by passive-loss noise model")
-            selected_available = (numerical_valid and point["atomic_diagnostics"]["passive_noise_valid"]
-                                  and point["shear"] is not None and point["optical_depth"] is not None
-                                  and point["optical_depth"] >= 0 and point["transmission"] is not None
-                                  and point["transmission"] > 0 and carrier)
-            if selected_available:
+            if point["available"]:
                 phase = psr_gaussian_readout(point["shear"], point["optical_depth"],
                     excess_noise_per_od=excess, detection_efficiency=eta)
-                point.update(available=True,
-                    **{key: float(phase[key]) for key in ("minimum_db", "maximum_db", "min_angle_deg")})
+                point.update({key: float(phase[key]) for key in ("minimum_db", "maximum_db", "min_angle_deg")})
                 point["status"] = ("Conditional estimate · within approximation screens" if point["approximation_valid"]
                                    else "Conditional estimate · outside approximation screens")
             else:

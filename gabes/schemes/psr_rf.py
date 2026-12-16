@@ -20,6 +20,7 @@ PROPAGATED_RF_MODEL = "Rb87 D1 propagated RF squeezing"
 RF_MODELS = (RF_MODEL, THERMAL_RF_MODEL, PROPAGATED_RF_MODEL)
 RF_VIEW = "Analysis frequency"
 PHASE_VIEW = "Quadrature phase"
+MAP_VIEW = "RF × phase"
 MODEL_ID = "psr_rb87_d1_single_velocity_langevin_rf_v1"
 # Two decades around the selected, exactly evaluated analysis frequency.
 _RF_RATIOS = np.logspace(-1, 1, 25)
@@ -133,7 +134,15 @@ def compute_rf(params):
     return raw
 
 
-def rf_view(raw, params, include_figures):
+def rf_axis_mhz(raw):
+    """Keep the solver's actual positive sidebands, including roundoff."""
+    if "omega_rad_s" not in raw:
+        return raw["center_hz"]/1e6 * _RF_RATIOS
+    omega = np.asarray(raw["omega_rad_s"])
+    return omega[omega > 0]/(2*np.pi)/1e6
+
+
+def _homodyne(raw, params, *, phase_degrees=None):
     eta = float(params["after_cell_eff_pct"] * params["qe_pct"] / 10000.)
     reason = raw["unavailable_reason"]
     if not 0 <= eta <= 1:
@@ -147,11 +156,26 @@ def rf_view(raw, params, include_figures):
                                  raw["signs"], raw["mode_labels"], raw["transfer"],
                                  raw["added_greater"], raw["added_lesser"])
         try:
-            noise = (psr_output_homodyne_readout(transfer, raw["output_jones_xy"], detection_efficiency=eta)
-                     if propagated else psr_homodyne_readout(transfer, detection_efficiency=eta))
+            options = dict(detection_efficiency=eta, phase_degrees=phase_degrees)
+            noise = (psr_output_homodyne_readout(transfer, raw["output_jones_xy"], **options)
+                     if propagated else psr_homodyne_readout(transfer, **options))
         except (FloatingPointError, np.linalg.LinAlgError, ValueError) as error:
             reason = f"RF sweep unavailable. Homodyne sideband check failed. {error}"
 
+    return noise, reason, eta
+
+
+def rf_phase_plane(raw, params, observable, phase_degrees):
+    """Use the identical sideband, detector and output-carrier checks as rf_view."""
+    noise, _, _ = _homodyne(raw, params, phase_degrees=phase_degrees)
+    if noise is None:
+        return np.full((len(phase_degrees), len(rf_axis_mhz(raw))), np.nan)
+    return noise[observable].T
+
+
+def rf_view(raw, params, include_figures):
+    noise, reason, eta = _homodyne(raw, params)
+    propagated = raw.get("propagation_convergence") is not None
     point = dict(frequency_hz=raw["center_hz"], available=noise is not None, reason=reason,
                  minimum_db=None, maximum_db=None, min_angle_deg=None)
     phase, spectrum = None, None
@@ -180,6 +204,10 @@ def rf_view(raw, params, include_figures):
                    propagation_convergence=deepcopy(raw.get("propagation_convergence")),
                    propagation_velocity_convergence=deepcopy(raw.get("propagation_velocity_convergence")),
                    pump_profile=pump_profile, output_polarization=polarization_readout)
+    if params["rf_view"] == MAP_VIEW:
+        # Retain both native quadrature surfaces only for this opt-in view.
+        readout["rf_phase_map"] = (None if noise is None else
+                                   {key: noise[key].T for key in ("noise_a_db", "noise_b_db")})
     metrics = [dict(label=label, value=(f"{point[key]:.5g} dB" if point[key] is not None else "unavailable"),
                     tier="hero", help="Orthogonal polarization noise at the selected RF, relative to shot noise.")
                for label, key in (("Minimum RF noise", "minimum_db"), ("Maximum RF noise", "maximum_db"))]
@@ -225,7 +253,8 @@ def rf_view(raw, params, include_figures):
                    f"(uniform-intensity screen ≤ {raw['uniform_pump_od_limit']:g} in magnitude) |\n")
     if reason:
         detail += f"| Status | {reason} |\n"
-    figure = _figure(spectrum, phase, point, params["rf_view"]) if include_figures else None
+    figure = (_figure(spectrum, phase, point, params["rf_view"], readout.get("rf_phase_map"))
+              if include_figures else None)
     figure_views = []
     if include_figures and pump_profile is not None:
         from .psr_propagated import profile_figure
@@ -238,7 +267,7 @@ def rf_view(raw, params, include_figures):
                 figure=figure, figure_views=figure_views)
 
 
-def _figure(spectrum, phase, point, view):
+def _figure(spectrum, phase, point, view, phase_map=None):
     import matplotlib.pyplot as plt
     from ..plot_style import PALETTE
 
@@ -246,6 +275,24 @@ def _figure(spectrum, phase, point, view):
         fig, ax = plt.subplots(figsize=(8, 3.6))
         ax.set_axis_off()
         ax.text(.5, .5, point["reason"], transform=ax.transAxes, ha="center", va="center", wrap=True)
+        return fig
+    if view == MAP_VIEW:
+        from matplotlib.colors import LinearSegmentedColormap
+
+        fig, axes = plt.subplots(2, 1, sharex=True, figsize=(8, 5.4), layout="constrained")
+        freq = spectrum["frequencies_hz"] / 1e6
+        angles = phase["phase_degrees"]
+        # Clip outer cells at the sampled bounds. RF cells bisect log frequency.
+        xf = np.r_[freq[0], np.sqrt(freq[1:] * freq[:-1]), freq[-1]]
+        yf = np.r_[angles[0], (angles[1:] + angles[:-1])/2, angles[-1]]
+        span = max(max(abs(z.min()), abs(z.max())) for z in phase_map.values()) or 1.
+        cmap = LinearSegmentedColormap.from_list("noise", [PALETTE[k] for k in ("teal", "surface", "rose")])
+        for ax, key, label in zip(axes, ("noise_a_db", "noise_b_db"), ("Stokes A", "Stokes B (+90 deg)")):
+            image = ax.pcolormesh(xf, yf, phase_map[key], shading="flat", cmap=cmap,
+                                  vmin=-span, vmax=span, rasterized=True)
+            ax.set(xscale="log", ylabel="Phase [deg]", title=label)
+        axes[-1].set_xlabel("Analysis frequency [MHz]")
+        fig.colorbar(image, ax=axes, label="Noise / shot noise [dB]")
         return fig
     if view == PHASE_VIEW:
         fig, ax = plt.subplots(figsize=(8, 4.3))
