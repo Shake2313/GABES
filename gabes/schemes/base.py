@@ -104,6 +104,7 @@ class ExtraView:
     compute_keys: tuple[str, ...] | None = None  # replaces the main scheme's recompute keys
     # Inspection datasets are approximate, with a separate exact point evaluator.
     inspect_point: Callable[[dict, float, float], dict] | None = None  # (params, x, y)
+    sampling_version: str = ""  # Scope saved grids independently of the point solver.
 
 
 def beam_conditions(title, *inputs, waist=None, diameter=None, extra=(),

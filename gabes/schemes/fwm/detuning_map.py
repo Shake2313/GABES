@@ -5,6 +5,7 @@ from ...model_comparison import SPECTRAL_SCHEMA, numeric_series_id, sample_value
 from ..base import ExtraView
 
 MAP_KEY = "TPD × OPD map"
+_OPD_REFINED_GHZ = np.arange(200, 2001, 25, dtype=float) / 1000.0
 # Both axes are scanned independently of the current operating point. The map
 # always uses Zeeman24, even when the main trace shows the legacy gain model.
 _MAP_INPUTS = (
@@ -36,7 +37,7 @@ def _compute(params):
     if reason:
         raise ValueError(reason)
     try:
-        return map_scan(params)
+        return map_scan(params, opd_ghz=_OPD_REFINED_GHZ)
     except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
         return dict(status="unresolved", reason=str(error))
 
@@ -82,4 +83,5 @@ def detuning_map_view():
                      "effective Jasperse noise on a shared grid. Select a point for a direct solve."),
         compute=_compute, compute_keys=_MAP_INPUTS,
         render=_dataset, render_with_params=True, inspect_point=_inspect_point,
+        sampling_version="opd-25mhz-v1",
     )

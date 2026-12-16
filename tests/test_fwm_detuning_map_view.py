@@ -290,3 +290,71 @@ else:
     assert any("must return a dict" in w.value for w in app.warning)
     assert direct_calls == [(0.0, 0.9), (-1.0, 0.9)]
     _cached_inspect_point.clear()
+
+
+def test_display_grid_preserves_solver_rows_masks_zero_pump_and_point(monkeypatch):
+    from gabes.schemes.fwm import detuning_map as dmap
+    from gabes_ui.component_runtime import encode_component_payload
+
+    defaults = fwm.FWMScheme().defaults()
+    baseline = scan.map_scan(defaults)
+    assert baseline["opd_ghz"].shape == (37,)
+    assert baseline["G_s"].shape == (37, 61)
+
+    view = dmap.detuning_map_view()
+    assert view.sampling_version == "opd-25mhz-v1"
+    refined = view.compute(defaults)
+    assert refined["opd_ghz"].shape == (73,)
+    assert refined["delta_mhz"].shape == (61,)
+    assert refined["G_s"].shape == (73, 61)
+    assert refined["opd_ghz"][0] == pytest.approx(0.2) and refined["opd_ghz"][-1] == pytest.approx(2.0)
+    assert np.allclose(np.diff(refined["opd_ghz"]), 0.025, rtol=0.0, atol=1e-15)
+    np.testing.assert_array_equal(refined["opd_ghz"][::2], baseline["opd_ghz"])
+    np.testing.assert_array_equal(refined["delta_mhz"], baseline["delta_mhz"])
+    np.testing.assert_array_equal(refined["available"][::2], baseline["available"])
+    for key in ("G_s", "G_c", "NF_dB"):
+        np.testing.assert_array_equal(np.isfinite(refined[key][::2]), np.isfinite(baseline[key]))
+        np.testing.assert_array_equal(refined[key][::2], baseline[key])
+
+    # Zero-pump multi-OPD parity across all 37 existing coordinates
+    zero_pump = dict(defaults, pump_mw=0.0)
+    zp_base = scan.map_scan(zero_pump)
+    zp_ref = dmap._compute(zero_pump)
+    assert zp_ref["G_s"].shape == (73, 61)
+    np.testing.assert_array_equal(zp_ref["available"][::2], zp_base["available"])
+    for key in ("G_s", "G_c", "NF_dB"):
+        np.testing.assert_array_equal(np.isfinite(zp_ref[key][::2]), np.isfinite(zp_base[key]))
+        np.testing.assert_array_equal(zp_ref[key][::2], zp_base[key])
+
+    # Dataset encoding preserves Lab TPD=-delta, IDs on even rows, strict JSON, <= 1 MiB payload
+    ds_base = dmap._dataset(baseline, defaults)
+    ds_ref = dmap._dataset(refined, defaults)
+    assert ds_ref["axis"]["label"] == "Lab TPD"
+    assert ds_ref["axis"]["reference"] == "Lab TPD = −δ"
+    assert len(ds_ref["series"]) == 73
+    assert ds_ref["series"][0]["x"] == ds_base["series"][0]["x"]
+    assert [row["id"] for row in ds_ref["series"][::2]] == [row["id"] for row in ds_base["series"]]
+    assert [row["parameter"]["value"] for row in ds_ref["series"][::2]] == [
+        row["parameter"]["value"] for row in ds_base["series"]
+    ]
+    payload = encode_component_payload(ds_ref)
+    assert len(payload) <= 1024 * 1024
+
+    # Check the direct readout on both a pre-existing and a new row.
+    for opd in (0.9, 0.925):
+        exact = scan.map_scan(defaults, opd_ghz=[opd], delta_mhz=[8.0], exact=True)
+        assert view.inspect_point(defaults, -8.0, opd) == {
+            key: float(exact[key][0, 0]) for key in ("G_s", "G_c", "NF_dB")
+        }
+
+    # Unsupported or calibrated cases reject before any map_scan call.
+    monkeypatch.setattr(scan, "map_scan", lambda *a, **k: pytest.fail("map_scan must not run"))
+    for flags in (
+        dict(measured_gain_calibration=True),
+        dict(experimental_gain_calibration=True),
+        dict(mode=fwm.MODE_BIPHOTON),
+        dict(branch=1),
+        dict(squeezing_view="Quadrature phase"),
+    ):
+        with pytest.raises(ValueError):
+            dmap._compute(dict(defaults, **flags))
