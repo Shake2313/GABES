@@ -5,8 +5,8 @@ The current edition of each GABES scientific document. Each edition is self-cont
 | Document | File | Edition | Purpose |
 |---|---|---|---|
 | Squeezing report | [squeezing_report_v8.pdf](squeezing_report_v8.pdf) | v8 | Simulation–experiment agreement, parameter/frontier exploration, uncertainty and applicability |
-| Analytic reconstruction | [squeezing_analytic_reconstruction_v3.pdf](squeezing_analytic_reconstruction_v3.pdf) | v3 | Definitions, derivations, physical assumptions and theoretical precision |
-| Quotient structure | [fwm_quotient_structure_v3.2.html](fwm_quotient_structure_v3.2.html) | v3.2 | Logical dependencies, equivalences, partial orders and the conditions for each claim |
+| Analytic reconstruction | [squeezing_analytic_reconstruction_v4.pdf](squeezing_analytic_reconstruction_v4.pdf) | v4 | Definitions, derivations, physical assumptions and theoretical precision |
+| Quotient structure | [fwm_quotient_structure_v4.html](fwm_quotient_structure_v4.html) | v4 | Logical dependencies, equivalences, partial orders and the conditions for each claim |
 
 ## Where the sources and history live
 
@@ -17,8 +17,8 @@ development records and the publication policy are kept in the GABES research ar
 | File | Archive artifact | Archive source | SHA-256 |
 |---|---|---|---|
 | `squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.tex` | `87476483f4d18a9a…` |
-| `squeezing_analytic_reconstruction_v3.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v3.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v3.tex` | `fd996ae6904477ae…` |
-| `fwm_quotient_structure_v3.2.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v3.2.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v3.2_builder.py` | `38304eb5aa00d899…` |
+| `squeezing_analytic_reconstruction_v4.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v4.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v4.tex` | `0e571bb894da0d33…` |
+| `fwm_quotient_structure_v4.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v4.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v4_builder.py` | `5f97e23baf0ff7e9…` |
 
 To publish a new edition: build it in the archive, update its `current_publications.json`,
 then replace the file here and this table in the same main commit.
