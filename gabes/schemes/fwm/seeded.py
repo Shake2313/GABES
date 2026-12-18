@@ -112,7 +112,7 @@ def seeded_balanced_gain_noise_dB(
         reference_excess_noise=seed_excess_noise)
     if detected_excess_noise is not None:
         noise = noise + detected_excess_noise
-    return 10.0 * np.log10(np.maximum(noise, 1e-30))
+    return observables.noise_ratio_dB(noise)
 
 
 def _uniform_segment_profile_and_probe_od(
@@ -510,8 +510,9 @@ def compute_spectrum(D_GHz, *,
                     G_s_rows, G_c_rows, score_eta, score_eta, reference_weight="dc",
                     reference_excess_noise=score_scatter)
                 return G_s_rows, 10.0 * np.log10(np.maximum(noise, 1e-30))
-            return G_s_rows, observables.gain_referred_noise_dB(
-                G_s_rows, G_c_rows, score_eta)
+            # Steering only: keep the refinement metric finite, as above.
+            return G_s_rows, np.maximum(observables.gain_referred_noise_dB(
+                G_s_rows, G_c_rows, score_eta), -300.0)
 
         def guard_rows(rows, order):
             return fwm.chi_matrix_table(

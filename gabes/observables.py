@@ -464,6 +464,26 @@ def biphoton_stats(tau_axis_ns, waveform, pair_rate_cps, *,
     }
 
 
+NOISE_STATUS_IDEAL_ZERO = "IDEAL_ZERO"
+
+
+def noise_ratio_dB(S):
+    """10 log10 of a linear SQL-normalized noise ratio, without a numeric floor.
+
+    S > 0 maps to its decibel value. An exact S = 0 (the ideal, lossless,
+    noise-free limit of a closure) maps to -inf, reported as
+    ``NOISE_STATUS_IDEAL_ZERO`` where a status field exists. A negative or NaN
+    S is not a variance and maps to NaN. No finite stand-in such as -300 dB
+    is produced.
+    """
+    S = np.asarray(S, dtype=float)
+    positive = S > 0.0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.where(positive, 10.0 * np.log10(np.where(positive, S, 1.0)),
+                       np.where(S == 0.0, -np.inf, np.nan))
+    return out[()] if out.ndim == 0 else out
+
+
 def ideal_twin_beam_noise(G_s, G_c):
     """
     Ideal (lossless) twin-beam intensity-difference noise normalized to the SQL.
@@ -518,7 +538,7 @@ def add_source_excess_noise_dB(noise_dB, eta, excess_noise=0.0):
     if np.all(excess_noise == 0.0):
         return noise_dB
     S = 10.0 ** (noise_dB / 10.0) + np.asarray(eta) * excess_noise
-    return 10.0 * np.log10(np.maximum(S, 1e-30))
+    return noise_ratio_dB(S)
 
 
 def gain_referred_noise_dB(G_s, G_c, eta, *, excess_noise=0.0):
@@ -539,8 +559,7 @@ def gain_referred_noise_dB(G_s, G_c, eta, *, excess_noise=0.0):
     """
     S_ideal = ideal_twin_beam_noise(G_s, G_c)
     S = eta * S_ideal + (1.0 - eta)
-    return add_source_excess_noise_dB(
-        10.0 * np.log10(np.maximum(S, 1e-30)), eta, excess_noise)
+    return add_source_excess_noise_dB(noise_ratio_dB(S), eta, excess_noise)
 
 
 def intensity_difference_squeezing_dB(G_s, G_c, eta, *, excess_noise=0.0):
@@ -836,7 +855,7 @@ def balanced_twin_beam_noise(
     # input RIN cancels at the DC-balanced weight without numerical subtraction.
     if np.any(seed):
         twin_noise = twin_noise + seed * (ms - w * mc)**2 / np.maximum(ms + w*w*mc, 1e-30)
-    return np.maximum((1.0 - background) * twin_noise + background + electronics, 1e-30)
+    return np.maximum((1.0 - background) * twin_noise + background + electronics, 0.0)
 
 
 def _effective_balanced_moments(G_s, G_c, eta_s, eta_c, reference_weight, source_noise, covariance):
@@ -929,13 +948,14 @@ def seeded_dc_readout(G_s, G_c, eta_s, eta_c, *, reference_excess_noise=0.0,
     ratio = (detection_deficit + detection_rho * (1.0 - source_rho)
              + rho * (1.0 - t)**2 / (1.0 + t**2))
     diagnostic = np.full(gs.shape, np.nan)
-    diagnostic[balanced] = 10.0 * np.log10(np.maximum(ratio + extra[balanced], 1e-30))
+    diagnostic[balanced] = noise_ratio_dB(ratio + extra[balanced])
 
     available = balanced & physical
     status = np.full(gs.shape, "INVALID_INPUT", dtype="<U32")
     status[valid_input & ~balanced] = "UNAVAILABLE_DC_SQL"
     status[valid_input & ~physical] = "UPSTREAM_REJECTED"
     status[available] = "AVAILABLE_EFFECTIVE_ONLY"
+    status[available & (diagnostic == -np.inf)] = NOISE_STATUS_IDEAL_ZERO
     return SeededDCReadout(diagnostic, np.where(available, diagnostic, np.nan), available, status)
 
 
@@ -950,7 +970,7 @@ def balanced_twin_beam_squeezing_dB(
         seed_excess_noise=seed_excess_noise,
         reference_excess_noise=reference_excess_noise,
         coherent_background_fraction=coherent_background_fraction)
-    return 10.0 * np.log10(S)
+    return noise_ratio_dB(S)
 
 
 def segmented_loss_noise_squeezing_dB(
@@ -965,7 +985,7 @@ def segmented_loss_noise_squeezing_dB(
             + max(float(pump_scatter_noise), 0.0)
             + max(float(eom_residual_noise), 0.0))
     S = eta * S_cell + (1.0 - eta) + tech
-    return 10.0 * np.log10(np.maximum(S, 1e-30))
+    return noise_ratio_dB(S)
 
 
 # =========================================================

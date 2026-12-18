@@ -975,6 +975,8 @@ def _markdown_table(header, rows):
 
 def _noise_db_text(value, digits=2):
     """Format available NF-derived dB without converting unavailable to zero."""
+    if value is not None and value == -np.inf:
+        return "−∞ dB (ideal zero)"
     return (f"{value:+.{digits}f} dB"
             if value is not None and np.isfinite(value) else "unavailable")
 

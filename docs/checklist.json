@@ -1,4 +1,11 @@
 {
+  "_noise_db_ideal_zero_2026_12_19": {
+    "request": "User in Claude Code, 2026-12-19 KST. “1e-30 하한 대신 -inf와 IDEAL_ZERO 표시하는 게 더 수학적으로 깔끔할 것 같은데(가짜 숫자를 줄이는 것이라서), 동의한다면 반영해주세요.”",
+    "decision": "Linear SQL-normalized noise ratios convert to dB without a finite floor: S>0 -> 10 log10 S, S=0 -> -inf with status IDEAL_ZERO where a status field exists, S<0 or NaN -> NaN. Replaces the former 1e-30 floor that reported -300 dB.",
+    "implementation": "⟦AI⟧ One shared converter gabes.observables.noise_ratio_dB used by gain_referred_noise_dB, add_source_excess_noise_dB, balanced_twin_beam_squeezing_dB, seeded_dc_readout (status IDEAL_ZERO), segmented_loss_noise_squeezing_dB and the seeded FWM gain diagnostic. balanced_twin_beam_noise returns an exact 0 instead of 1e-30. The seeded refinement steering score keeps an explicit -300 dB clamp (steering only, not reported). SABES text shows −∞ dB (ideal zero). Finite values are bit-identical.",
+    "scope": "⟦AI⟧ S=0 arises only at G_s=G_c with no loss, efficiency and excess noise, a point outside the effective closure (lossless canonical FWM has G_s-G_c=1). The FWM hero readout uses the Jasperse transfer-matrix NF, which is positive for every bright input, so it never shows -inf. gabes_lab pipelines and skill scripts keep their own floors (sealed or research scripts, unchanged).",
+    "status": "implemented"
+  },
   "_sabes_initial_profile_2026_12_17": {
     "request": "User in Codex, 2026-12-17 KST. “Sim Gold 버전을 폴트로 두고”",
     "implementation": "⟦AI⟧ Applied to the initial SABES calculation profile (Sim 2025 model reference). Retain an existing selection and both profiles. No change to the optical table, calibration records or solver."
