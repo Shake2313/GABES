@@ -1,4 +1,38 @@
 {
+  "_product_review_2026_12_19": {
+    "date": "2026-12-19",
+    "origin": "user_request",
+    "source": "Codex chat, 2026-12-19 KST",
+    "user_request": "대체 모델이 잘 만들어지기 전까지 기존 모델을 퇴역시키지 않는 건 동의하지만, 퇴역 범위와 조건이 명시되지 않은 건 곤란합니다. AI 특유의 과잉 신중 문제 때문에, 구식이 된 방식을 계속 갖고 있어서 모델이 무거워지고 추론에 많이 소모됩니다. 새 방법이 기존 방법을 완전히 대체할 계획일 때 DAG와 체크리스트에 적절한 기준을 넘기면 적절한 방법으로 아카이브로 보내거나, 비교용으로 계속 사용할 계획이면 프론트엔드에서 퇴역하고 백엔드에만 남기는 절차도 포함해주세요. \"옛 테스트 기록 호환용으로 남긴다\"는 이유가 되지 않습니다. 잘못된 방식으로 계산한 걸 기록으로 남기면 오히려 틀리게 되기 때문입니다. 옛 테스트를 아카이브로 보내거나, 새 메소드를 이용하는 새 테스트로 대체하는 것이 더 옳습니다.\nSABES 빔 처리에서 Sim Gold Reference의 고정 참조값을 유지할 이유가 있는지도 잘 모르겠습니다. 새 방식이 물리적으로 더 정확하다면 아카이브로 보내주는 게 맞지 않을까요?\nB14 공용 보호 장치에서, \"~~~면 보류\"라는 텍스트는 꽤 모호해서 에이전트가 과도하게 보류하는 경우가 생길 것 같습니다. 정말 명확하게 보류해야 하는 조건을 명시해야 할 것입니다. 이건 overcaution 문제를 일으킬 수 있습니다.\n나머지는 추천안대로 승인하겠습니다. 기본값 전환은 검증 이후 별도 결정하는 걸로 하고, 해당 사항 체크리스트와 구현 DAG에 반영한 뒤 클로드와 제미나이에게도 허브로 공유해주세요.",
+    "reviewed_main": "a45bb5bcf536ebda7cf71925ba4f99ac55306fe7",
+    "review_memo": "20261219-0209_codex-to-claude_review-and-implementation-dags.md",
+    "dag": "docs/product_review_dag.md",
+    "proposal_status": "approved_with_amendments",
+    "scope": "⟦AI⟧ 승인 범위는 12월 19일 한국어 추천안 A1–A4, B1–B14와 위 수정 지시다. 0209 허브 원안의 선택 분기를 일괄 채택하지 않는다. 각 항목의 ready는 선행 조건 없는 승인된 첫 작업에만 적용한다. 구현·검증 완료나 기존 기본값 변경을 뜻하지 않는다.",
+    "defaults": "검증 결과를 제시한 뒤 기본값 전환마다 사용자 별도 결정과 별도 커밋. 새 기본값, 수치 허용치, 베이스라인 재캡처, 보호 해제, 봉인 기록 변경을 이번 등록으로 승인하지 않는다.",
+    "lifecycle": {
+      "basis": "⟦AI⟧ 사용자 방침을 적용하는 작업 기준. 아래의 세부 판정과 DAG 수치는 기존 명시 기준을 제외하고 구현 계획이다. 각 교체 단위의 대상·지원 영역·소비자·대체 검사를 먼저 지정한다.",
+      "full_replacement": "대체 대상 전체의 독립 검증과 호출부·저장 설정 이관을 마치고 기본값이 바뀌면 별도 승인까지 받은 뒤, 해당 교체의 종료 작업으로 이전 구현과 유효한 과거 재현 전용 테스트를 GABES-archive로 이관한다. 출처와 해시를 확인하고 main에서 본체·선택지·자동 대체·의존성을 제거한다.",
+      "comparison_only": "현재 비교 질문과 실제 소비자가 있는 경우만 프론트엔드와 자동 선택에서 제거한 뒤 백엔드 명시 호출로 한정한다. 비교 목적이 끝나거나 소비자가 없어지면 아카이브로 이관한다.",
+      "partial": "미대체 입력 영역만 기존 경로를 유지한다. 해당 영역과 통과하지 못한 검사를 적는다. 물리적으로 다른 관측량과 교정 원자료는 구 구현과 구별한다.",
+      "tests": "과거 테스트 호환만으로 실행 경로를 유지하지 않는다. 유효한 독립 검사는 새 메소드로 이전하고 잘못된 수치 단언은 교정된 기준과 실패 검출 검사로 교체한다. 과거 오류를 정답 데이터로 발행하지 않는다. 기존 봉인 이력은 원문 그대로 보존한다.",
+      "close": "교체 완료 판정에는 대상별 퇴역 노드, 새 테스트 결과, 이전 메소드의 UI·호출부 제거 확인, 이관 경로·리비전·해시 또는 백엔드 비교 소비자 기록이 필요하다. 수정한 결함의 별도 실행 구현이 없으면 수정 전 리비전과 새 회귀검사로 종료한다.",
+      "precedence": "겹치는 범위의 기존 replay·상시 호출 요구는 이관 전까지 또는 아카이브 재현에만 적용한다. 과거 완료 상태와 독립적인 모델 검증 기준은 유지한다.",
+      "linked_records": [
+        "model-transition-registry-interim",
+        "fwm-zeeman24-b0-default-reference",
+        "fwm-lumped-fast-approximation-of-zeeman24",
+        "fwm-lab-gain-calibration-refit",
+        "fwm-lab-refit-on-zeeman24",
+        "sas-pumped-velocity-window",
+        "squeezing-scanner-chain-consolidation",
+        "sabes-sim-gold-physical-layout",
+        "ui-retirement-coverage-ne-psr"
+      ],
+      "cross_links": "⟦AI⟧ A1·A2·A3의 제품 경로 퇴역은 A4의 XJ·XJR에서 판정한다. B1–B14는 각 항목의 retirement_criteria로 종료한다. 별도 후보(not_selected)는 착수·전환·퇴역의 선행 조건에서 제외한다."
+    },
+    "b14": "⟦AI⟧ docs/product_review_dag.md#b14의 열거한 HOLD 사유만 적용하고, 해당 동작에만 작용한다. 오류·시간 초과와 과학적 검증 실패를 분리한다. 훅을 아직 변경하지 않았다."
+  },
   "_noise_db_ideal_zero_2026_12_19": {
     "request": "User in Claude Code, 2026-12-19 KST. “1e-30 하한 대신 -inf와 IDEAL_ZERO 표시하는 게 더 수학적으로 깔끔할 것 같은데(가짜 숫자를 줄이는 것이라서), 동의한다면 반영해주세요.”",
     "decision": "Linear SQL-normalized noise ratios convert to dB without a finite floor: S>0 -> 10 log10 S, S=0 -> -inf with status IDEAL_ZERO where a status field exists, S<0 or NaN -> NaN. Replaces the former 1e-30 floor that reported -300 dB.",
@@ -847,6 +881,694 @@
     }
   ],
   "items": [
+    {
+      "id": "review-20261219-a1",
+      "area": "FWM · 잡음 판독",
+      "title": "이득 출처와 Jasperse 유효 추정의 적용 범위를 구분",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · A1",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "medium",
+      "related_items": [
+        "fwm-practical-jasperse-and-gain-calibration"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#a1",
+      "nodes": {
+        "work": [
+          "A00",
+          "A01",
+          "A02",
+          "A07",
+          "A08"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 실측·보정·외삽 이득과 실제 사용한 모델을 유지·표시한다. 대응 잡음원이 없으면 NF 산출 불가를 반환한다. 전환 중 명시적으로 고른 유효 추정과 미보정 비교값은 각각 구분한다.",
+        "⟦AI⟧ A4에서 이득 역산 경로를 퇴역시킨다. 같은 이득 또는 G<1만으로 일괄 차단하지 않는다."
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-a2",
+      "area": "FWM · 복소 전달",
+      "title": "펌프가 켜진 셀의 구간별 전달과 잡음원을 일치시킨다",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · A2",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "research",
+      "related_items": [
+        "fwm-option-a-and-loss-ledger",
+        "fwm-noise-path-on-zeeman24-response"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#a2",
+      "nodes": {
+        "work": [
+          "A03",
+          "A04",
+          "A05",
+          "A06",
+          "A09",
+          "A10"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 광자속·복소 위상·불일치와 구간 순서를 보존한다. 수동 진공 조건을 통과한 경우만 해당 잡음원을 사용한다. 능동·상관 잡음은 별도 유도·독립 검증 후 연결한다.",
+        "⟦AI⟧ 이미 반영한 흡수를 다시 적용하지 않는다. 잡음원이 다른 모델을 이득만으로 동등 처리하지 않는다. 유효한 독립 Jasperse 해는 A4의 백엔드 대조에만 사용한다."
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-a3",
+      "area": "FWM · 양자 모델",
+      "title": "Microscopic β를 지원되는 작동점부터 선택형으로 도입",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · A3",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "research",
+      "related_items": [
+        "fwm-quantum-langevin-microscopic-core",
+        "fwm-rf-squeezing-spectrum-and-bandwidth",
+        "fwm-squeezing-spectrum-heldout-validation"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#a3",
+      "nodes": {
+        "work": [
+          "A11",
+          "A12",
+          "A13",
+          "A14",
+          "A15"
+        ],
+        "verification": [
+          "A16"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 양쪽 RF 측파대, 검출면, 기하·시드·펌프 가정과 수렴 검사를 고정한다. 단일 위상 조건을 위반한 비공선 입력을 공선으로 바꿔 계산하지 않는다.",
+        "⟦AI⟧ 실용 β 출시와 전체 Sim Gold 검증을 분리한다. 보정·검출·각도·고갈 조건이 빠진 비교는 A4 전환 증거로 쓰지 않는다."
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-a4",
+      "area": "FWM · 전환",
+      "title": "검증 후 기본값을 별도 결정하고 대체된 Jasperse 경로를 정리",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · A4",
+      "proposal_status": "approved_with_amendments",
+      "status": "parked",
+      "activation_trigger": "⟦AI⟧ A16에서 대상 범위가 검증되고 사용자가 해당 기본값 전환을 별도 승인하면 A17에 착수한다.",
+      "priority": "P2",
+      "effort": "large",
+      "related_items": [
+        "model-transition-registry-interim",
+        "fwm-squeezing-spectrum-heldout-validation"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#a4",
+      "nodes": {
+        "default_decision": [
+          "A17"
+        ],
+        "retirement": [
+          "XJ",
+          "XJR"
+        ]
+      },
+      "default_change": "⟦AI⟧ 미결정. 선행 검증 결과를 제시하고 해당 기본값 전환에 한해 사용자 결정을 별도로 기록한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 같은 셀·기준면·RF·검출 조건에서 Sim Gold와 독립 보류점의 두 이득·잡음, 수렴·실행 시간을 사전 기준으로 평가한다. 통과 결과와 미지원 영역을 사용자에게 제시한다.",
+        "⟦AI⟧ 기본값 전환은 별도 승인한다. 완전 대체한 역산 본체는 이관하고, 실제 비교에 쓰이는 균일 분포손실 해만 백엔드에 남긴다.",
+        "⟦AI⟧ 검증 전 A16에 교체 대상 모드·이득 출처·두 빔·RF 범위·기준면, 비교 자료와 보류점, 허용 오차·실행 시간 한도를 기록한다. 같은 셀·입력·검출 손실에서 양팔 이득과 SQL 기준 NF, 주파수 응답, 정련 전후 차이와 비용을 대조한다. 측정 조건이나 잡음원이 빠진 점은 미검증으로 표기한다. 제한된 β의 출시에는 전체 Sim Gold 대조를 요구하지 않는다.",
+        "⟦AI⟧ A17은 A16을 통과하고 사용자가 채택한 범위만 바꾼다. XJ는 해당 범위의 이득 역산 경로를 이관한다. 그 외의 유효한 미대체 입력은 원인과 잔여 검사 목록을 유지한다. XJR의 균일 분포손실 검산은 A05·A06에서 사용 중인 동안만 백엔드에 둔다. 실용 모델 교체로 GC 달성을 선언하지 않는다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XJ (A17 통과 후) F/readout.py·fwm_experiment_noise.py·S/bridge.py에서 대체된 양팔 이득 역산과 선택·자동 대체·전용 테스트 이관 — A16 통과 영역의 모든 이득 출처·저장 입력·내보내기가 새 경로 사용. 한정된 β만으로 전체 폐기 금지",
+        "⟦AI⟧ XJR (A05,A06,XJ 통과 후) jasperse.py 균일 분포손실 해를 새 구간 모델의 해석 검산 전용으로 분리 — 균일 극한의 양팔 평균·공분산 독립 대조가 소비자. 해당 범위의 제품 호출 0"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b1",
+      "area": "FWM · 실험 보정",
+      "title": "10/13 v4 후보 재적합과 χ·Stark·Zeeman 출처 대조",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B1",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "large",
+      "related_items": [
+        "fwm-lab-gain-calibration-refit",
+        "fwm-lab-refit-on-zeeman24",
+        "fwm-zeeman24-b0-default-reference"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b1",
+      "nodes": {
+        "work": [
+          "C0",
+          "C1",
+          "C2",
+          "C3",
+          "C4",
+          "C5"
+        ],
+        "default_decision": [
+          "C6"
+        ],
+        "not_selected": [
+          "Cchi",
+          "Cstark",
+          "Cz"
+        ],
+        "retirement": [
+          "XC"
+        ]
+      },
+      "default_change": "⟦AI⟧ 미결정. 선행 검증 결과를 제시하고 해당 기본값 전환에 한해 사용자 결정을 별도로 기록한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 현행 v3의 외삽과 보정을 유지하면서 학습·실행 조건 차이를 표시한다. 현행 엔진 v4 후보는 검출기 기준 23점의 양팔 오차와 별도 검증점을 대조한다. χ·Stark·Zeeman은 각각 검증한다.",
+        "⟦AI⟧ 별도 채택과 호출부 전환 뒤 구 계수 적용기·전용 검사를 이관한다. 실험 원자료는 유지한다. 24준위 기준 재적합의 기존 선행 조건은 그대로 둔다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XC (C6 통과 후) v3 계수·적용기와 전용 재현 테스트 이관 — 학습점·영역 밖·저장 설정·SABES에서 v3 자동 실행 0, 출처가 있는 23점 원자료 유지"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b2",
+      "area": "Λ · EIT · AT · CPT",
+      "title": "자연 Rb 혼합물과 동위원소 선택 밀도를 분리",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B2",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "large",
+      "related_items": [
+        "od-sas-rb-mixture-self-broadening-density-audit",
+        "lambda-legacy-settings-replay-disclosure"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b2",
+      "nodes": {
+        "work": [
+          "I0",
+          "I1"
+        ],
+        "default_decision": [
+          "I2"
+        ],
+        "retirement": [
+          "XI"
+        ]
+      },
+      "default_change": "⟦AI⟧ 미결정. 선행 검증 결과를 제시하고 해당 기본값 전환에 한해 사용자 결정을 별도로 기록한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 자연 혼합물은 동위원소별 응답을 합하고 선택형은 해당 분율만 쓴다. 순수 동위원소 극한과 수밀도 합·스펙트럼을 검사한다. Rydberg에 일괄 배율을 적용하지 않는다.",
+        "⟦AI⟧ 총밀도 단일 유효 원자 근사는 혼합물 오차를 비교하는 기간에만 백엔드에서 사용한다. 기본값은 별도 결정한다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XI (I2 통과 후) 동위원소 혼합물을 대신하던 단일 유효 원자 계산의 전면 노출 제거 — 동위원소 분리 결과의 밀도·선형상 편차 감사에서만 호출. 순수·선택형과 별개"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b3",
+      "area": "SAS",
+      "title": "펌프 표가 스캔과 도플러 범위를 모두 덮도록 수정",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B3",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "medium",
+      "related_items": [
+        "sas-pumped-velocity-window"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b3",
+      "nodes": {
+        "work": [
+          "S0",
+          "S1"
+        ],
+        "retirement": [
+          "XS"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ Rb·Cs의 양쪽 날개와 내부점에서 실제 디튜닝 전체를 덮은 독립 계산과 비교한다. 격자 간격·위상과 수렴을 확인한다.",
+        "⟦AI⟧ ±14 Γ 경계값 고정은 제거한다. 잘못된 α를 고정하는 테스트는 범위 끝의 회귀검사로 교체한다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XS (S1 통과 후) 표 경계 고정 분기와 오답 단언 제거 — 확장 격자와 독립 참조 일치. 구형 선택지·저장 우회 0, 유효한 중심부 검사 유지"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b4",
+      "area": "Rydberg · 전기장",
+      "title": "AT 전기장 환산과 LO 비교 조건 구분",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B4",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "medium",
+      "related_items": [
+        "rydberg-readout-validity-guardrails",
+        "rydberg-finite-if-electrometry-chain"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b4",
+      "nodes": {
+        "work": [
+          "E0",
+          "E1",
+          "E2",
+          "R10"
+        ],
+        "not_selected": [
+          "R10v"
+        ],
+        "retirement": [
+          "XE"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ Doppler·스캔 축·기하가 맞는 범위에만 파장비를 이조 보정 전에 적용한다. 원래 분리 폭, 환산 가능 여부, 요청 LO와 비교용 LO를 구별한다.",
+        "⟦AI⟧ 잘못된 환산 경로는 교체한다. AT·EIT·유한 IF처럼 다른 관측량은 유지한다. LO의 실제 적용값 변경은 표시 개선과 분리한다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XE (E2 통과 후) probe 투영이 필요한 범위의 잘못된 환산 제거 — 두 스캔 축의 동등 조건 대조, 유효 정지 원자와 coupling 환산은 유지"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b5",
+      "area": "Rydberg · 실험 CSV",
+      "title": "PSD·ASD 단위와 접두사를 엄격하게 해석",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B5",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "medium",
+      "related_items": [
+        "rydberg-csv-acquisition-order"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b5",
+      "nodes": {
+        "work": [
+          "U0",
+          "U1"
+        ],
+        "retirement": [
+          "XU"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 차원·대소문자·제곱·루트·주파수 접두사를 함께 확인한다. 명시 단위가 틀리거나 충돌하면 해당 가져오기를 거부하고 누락 시 단위 선택을 제공한다.",
+        "⟦AI⟧ 잘못된 단위의 묵시적 V 환산을 제거한다. Unicode·ASCII와 실제 SI 배율을 독립 검증한다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XU (U1 통과 후) 단위 오인 경로와 과거 잘못된 스케일 기대값 제거 — 헤더→SI→표시 왕복, 변환 실패를 수치로 발행하지 않음"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b6",
+      "area": "흡수 · SAS · 충돌",
+      "title": "Ne 실측 계수 적용 범위와 이전 계수의 퇴역 범위 확정",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B6",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "medium",
+      "related_items": [
+        "collisional-coefficient-provenance-and-pressure-shift",
+        "ui-retirement-coverage-ne-psr"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b6",
+      "nodes": {
+        "work": [
+          "N0"
+        ],
+        "default_decision": [
+          "N1"
+        ],
+        "retirement": [
+          "XN"
+        ]
+      },
+      "default_change": "⟦AI⟧ 미결정. 선행 검증 결과를 제시하고 해당 기본값 전환에 한해 사용자 결정을 별도로 기록한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 동위원소·전이·온도·압력·분할 셀별 FWHM과 이동을 대조한다. 검증된 영역에서는 실측 계수를 권장한다. 압력 0의 불변성을 검사한다.",
+        "⟦AI⟧ 기본 계수 변경은 별도 결정한다. 대체 완료 범위의 구 계수를 제거하고 미지원 영역만 근거와 함께 구분한다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XN (N1 통과 후) 전환한 영역의 이전 단일 Ne 계수 적용 경로 이관 — 전체 지원 조합 중 잔여 미지원 조합만 명시. 전 영역 충족 시 이전 적용기·전용 테스트 제거"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b7",
+      "area": "SABES · 광학계",
+      "title": "셀 조성과 누적 손실을 연결하고 고정 입사 빔 표시를 실시간 전파로 교체",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B7",
+      "proposal_status": "approved_with_amendments",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "large",
+      "related_items": [
+        "sabes-sim-gold-physical-layout",
+        "sabes-profiler-linked-gaussian-inspector",
+        "sabes-profiler-route-plane-contract",
+        "sabes-spm-self-lensing-derivation-and-integration"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b7",
+      "nodes": {
+        "work": [
+          "P0",
+          "P1",
+          "R17a",
+          "R17b",
+          "R18a",
+          "R18b"
+        ],
+        "default_decision": [
+          "P2",
+          "R18d"
+        ],
+        "verification": [
+          "R18c"
+        ],
+        "retirement": [
+          "XG",
+          "XP"
+        ]
+      },
+      "default_change": "⟦AI⟧ 미결정. 선행 검증 결과를 제시하고 해당 기본값 전환에 한해 사용자 결정을 별도로 기록한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 셀 조성 상속과 직접 입력을 구분한다. 알려진 소자 손실만 해당 위치까지 적용한다. 두 입사 빔의 현재 q와 렌즈 설정을 공유 전파기로 계산한다.",
+        "⟦AI⟧ 독립 ABCD 검증과 설정 변화 검사 통과 뒤 고정 반경 덮어쓰기와 전용 검사를 이관한다. Sim Gold 초기 프리셋, 교정 근거, 별도 후단 영상과 개인 셋업 비공개는 유지한다.",
+        "⟦AI⟧ `S/sim_gold_gaussian.py`는 셀 중심의 펌프 530 µm·시드 330 µm 명목 반경에서 입사 조건을 역산한다. 그 조건을 순방향으로 다시 전파하면 같은 중심값을 얻으므로 독립적인 정확도 근거가 되지 않는다. 기존 반경은 초기 광로의 가정과 출처로 구별한다. 편집할 때마다 이 값을 다시 맞추는 기능은 퇴역 대상이다.",
+        "⟦AI⟧ R18b–c에서는 실제 입사 기준면의 q와 현재 소자·간격을 쓴다. 입사 q를 모르면 추정 근거를 표시하고 실측이라고 쓰지 않는다. 입사 q를 고정하고 렌즈 초점거리와 간격을 하나씩 바꾼다. 반대로 광로를 고정하고 입사 q를 바꾼다. 두 빔에서 변화량과 방향을 별도 ABCD 해와 대조한다. 첫 렌즈 300 → 200 mm 변경에도 구 표시가 같은 반경을 반환하던 사례를 포함한다.",
+        "⟦AI⟧ 기존 `sabes-profiler-linked-gaussian-inspector` 기준을 따른다. 두 입사 빔 각각 렌즈 양측·셀 입구·중심을 포함한 10곳 이상에서 복소 q와 좌표를 대조한다. 충분히 해상된 Gaussian의 반경·파워 상대 오차는 각각 ≤0.1%다. 0 파워는 절대 영점 검사로 분리한다. 표시·내보내기가 동일 관측면을 가리켜야 한다. 이는 입사광 전파 검사다. 새 실측이나 비선형 FWM 후단 검증이 선행 조건에 들어가지 않는다.",
+        "⟦AI⟧ R18d 기본 표시 전환을 별도 결정한 뒤 XG에서 고정 역산·반경 덮어쓰기·전용 재현 검사를 이관한다. `tests/test_sabes_sim_gold_gaussian.py`의 독립 물리 검사는 새 경로로 옮긴다. UI·SABES·분석 파이프라인의 import와 설정을 점검한다. Sim Gold 초기 프리셋·실험 입력 근거·셀 솔버와 `S/sim_gold_profiler.py`의 후단 참조 영상은 적용 범위가 다르다. 별도 개인 셋업은 계속 비공개로 둔다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XG (R18d 통과 후) 고정 역산 및 반경 덮어쓰기와 재현 전용 테스트를 이관. 런타임의 고정 경로 제거 — U/sabes/page.py·sim_gold.py와 내보내기에서 고정 선택·폴백 0. 공유 q 함수·측정 근거·수치해 검사 보존",
+        "⟦AI⟧ XP (R17b 통과 후) 중간 광로에 검출기 총손실을 미리 반영하던 경로 제거 — 알려진 손실의 적용 횟수와 검출기 종단 불변, 총량만 있는 구간은 미상"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b8",
+      "area": "FWM · 진단",
+      "title": "이상적 이득식·수동 L1·표시 NF의 유효 범위 분리",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B8",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "medium",
+      "related_items": [
+        "fwm-practical-jasperse-and-gain-calibration"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b8",
+      "nodes": {
+        "work": [
+          "R01a",
+          "R01b",
+          "R03",
+          "R04"
+        ],
+        "retirement": [
+          "XL"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 지원 조건을 벗어나면 표시 소비자에서 유효하지 않음을 알린다. 정확한 0은 IDEAL_ZERO와 −∞ dB를 유지한다. 무광과 오류는 따로 판정한다.",
+        "⟦AI⟧ 분석용 이상식과 제한된 L1 검산은 백엔드 비교에만 유지한다. 입증되지 않은 펌프 세기 배율 변경은 하지 않는다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XL (R01b,R03 통과 후) 이상식과 L1의 일반 예측 노출 제거, 적용 범위 검산은 백엔드 한정 — 무손실 한계와 수동 완성 조건 감사에서만 사용. 다른 정의의 관측량은 독립 유지"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b9",
+      "area": "공용 엔진 · 수치 판정",
+      "title": "실수 변환·SQL 경계·공분산의 반올림 검사를 분리",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B9",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "large",
+      "implementation_dag": "docs/product_review_dag.md#b9",
+      "nodes": {
+        "work": [
+          "R02a",
+          "R02b",
+          "R11",
+          "RF"
+        ],
+        "retirement": [
+          "XQ"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 전체 연산자의 Hermiticity 보존을 확인한다. SQL 원값을 유지하고 수치 경계와 실제 대역을 분리한다. 공분산 입력의 정규화 반올림만 처리한다.",
+        "⟦AI⟧ 검사별 오차 근거와 양측 반례를 먼저 고정한다. 유효하지 않은 실수 투영과 거짓 판정은 제거한다. 실제 물리성 실패를 허용하지 않는다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XQ (R02b 통과 후) 허용되지 않는 허수부 무검사 폐기 경로 제거 — 유효한 실수 경로 보존, 비보존 반례와 복소 해 독립 대조"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b10",
+      "area": "OD · 피팅",
+      "title": "가능한 탐색 영역과 피팅 원자료를 명확히 지정",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B10",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "large",
+      "related_items": [
+        "od-sas-experimental-spectrum-fitting",
+        "od-sas-measurement-chain-and-cell-constraints",
+        "od-sas-csv-branch-selection"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b10",
+      "nodes": {
+        "work": [
+          "R05",
+          "R06a",
+          "R06b",
+          "R07a",
+          "R07b",
+          "R07c"
+        ],
+        "default_decision": [
+          "R07d"
+        ],
+        "retirement": [
+          "XO"
+        ]
+      },
+      "default_change": "⟦AI⟧ 미결정. 선행 검증 결과를 제시하고 해당 기본값 전환에 한해 사용자 결정을 별도로 기록한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 최적화 전 물리 영역과 사용자 범위를 교차한다. 미수렴 해는 자동 적용하지 않는다. 표시 평활화와 피팅 입력을 분리하고 오차 모형·열·구분자 선택을 지원한다.",
+        "⟦AI⟧ 잘못된 탐색과 자동 적용을 제거한다. 기본 피팅 입력 변경은 별도 결정한다. 정당한 전처리 선택과 과거 오류를 구분한다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XO (R07d 통과 후) 표시용 평활화가 피팅 입력을 암묵적으로 바꾸던 연결 제거 — 폭별 원신호 복원과 화면 변경 불변성. 명시한 전처리·표시 기능 유지"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b11",
+      "area": "PSR · 자력계",
+      "title": "수렴·비용과 미분 신뢰도 표시, 현 기본값 유지",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B11",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "medium",
+      "related_items": [
+        "ui-retirement-coverage-ne-psr",
+        "magneto-budker-quantitative-regime"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b11",
+      "nodes": {
+        "work": [
+          "R08",
+          "R09"
+        ],
+        "not_selected": [
+          "R08v",
+          "R09v",
+          "R09d"
+        ],
+        "retirement": [
+          "XM"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ PSR 실제 비용·수렴과 계산 상한을 구분한다. 통합 자력계는 해석 미분 우선, 구 수치미분의 오차와 부적합점을 검사한다.",
+        "⟦AI⟧ 동일 관측량의 수치미분은 검증 후 비교용 백엔드로만 전환한다. 서로 다른 진단은 보존한다. 계산 상한과 하위 기본값을 자동 변경하지 않는다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XM (R09 통과 후) 통합 해석 미분과 동일한 관측량에서 별도 검산용 구 미분만 백엔드 한정 — 중심·날개·영점의 부호와 크기 및 오차 검사 통과. 미대체 물리 항과 프리셋은 유지"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b12",
+      "area": "연구 분석 · 결과 발행",
+      "title": "탐색 목적·누설 공분산·공통 표본과 출처 판정 정정",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B12",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "large",
+      "related_items": [
+        "squeezing-scanner-chain-consolidation",
+        "gabes-lab-pipeline-shared-formulas"
+      ],
+      "implementation_dag": "docs/product_review_dag.md#b12",
+      "nodes": {
+        "work": [
+          "R12",
+          "R12v",
+          "R13a",
+          "R13b",
+          "R14a",
+          "R14b",
+          "R15",
+          "R16"
+        ],
+        "retirement": [
+          "XK",
+          "XH"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 선택·보고 목적을 일치시키고 누설 가정을 대조한다. 공통 표본으로 Hanle 점수와 후보를 비교한다. 유효점 없음과 Git 상태 미확인을 명시하고 출처 미확인 결과의 공식 발행만 차단한다.",
+        "⟦AI⟧ 잘못된 혼합 표본 점수와 근거 없는 성공 표시는 제거한다. 비교용 누설 근사는 백엔드에 한정한다. 과거 발행 자료를 재작성하지 않는다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XK (R13b 통과 후) 별도 누설 근사 비교는 Q/variable_audit의 명시적 백엔드 감사로 한정 — 공통 극한과 가중치 차이를 설명하고 일반 예측에 자동 사용하지 않음",
+        "⟦AI⟧ XH (R14b 통과 후) 서로 다른 표본으로 점수를 계산한 경로와 오답 기대값 제거 — 잔차·분모·범위의 동일 마스크와 후보 공통 표본 확인, 과거 보고서 보존"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b13",
+      "area": "UI · 테스트",
+      "title": "세션별 오류 격리·공정한 실행·안전한 import와 실제 경로 검사",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B13",
+      "proposal_status": "approved",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "large",
+      "implementation_dag": "docs/product_review_dag.md#b13",
+      "nodes": {
+        "work": [
+          "R19a",
+          "R19b",
+          "R20",
+          "R21a",
+          "R21b"
+        ],
+        "retirement": [
+          "XT"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 현재 작업자 수로 세션 간 요청을 교대로 처리하고 오류를 세션에 격리한다. 문헌 모듈은 명시 실행만 쓰기를 허용한다. 양자 모듈과 Numba 양쪽 경로를 직접 확인한다.",
+        "⟦AI⟧ 전역 강등·가져오기 시 쓰기·동일 경로의 중복 비교는 실제 대체 검사가 통과하면 제거한다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XT (R21b 통과 후) 같은 fallback 실행을 가속 대조로 세던 검사 교체 — 두 분기 실행 확인 시에만 동등성 통과, 가속기 미설치면 미실행 명시"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
+    {
+      "id": "review-20261219-b14",
+      "area": "에이전트 · 공용 훅",
+      "title": "보호 동작과 검증 상태를 명시적으로 판정",
+      "origin": "user_request",
+      "user_request": "_product_review_2026_12_19.user_request · B14",
+      "proposal_status": "approved_with_amendments",
+      "status": "ready",
+      "priority": "P1",
+      "effort": "medium",
+      "implementation_dag": "docs/product_review_dag.md#b14",
+      "nodes": {
+        "work": [
+          "H0",
+          "H1",
+          "H2",
+          "H3"
+        ],
+        "retirement": [
+          "XHk"
+        ]
+      },
+      "acceptance_criteria": [
+        "⟦AI⟧ 세 클라이언트에 동일한 허용·차단·승인·해석 실패 표를 적용한다. 단순 읽기, 정상 수정, 새 fixture·README, 검사 미완료를 구분한다.",
+        "⟦AI⟧ 명시한 동작 외에는 보류하지 않는다. 중단은 대상 동작만 적용한다. 테스트 시간 초과·미수집·내부 오류는 통과 증거가 아니다. 원격 설정과 훅 우회 권한은 바꾸지 않는다.",
+        "⟦AI⟧ 아래는 H0–H3에서 구현·검사할 규칙이다. 현재 훅과 승인 권한은 그대로다. Claude·Codex·Antigravity의 이벤트를 실제 동작으로 정규화한다. 인용된 자료·일반 인수의 단어 일치만으로 실행으로 간주하지 않는다. 경로는 이벤트 cwd·작업 루트·대소문자·별칭·상위 경로와 실제 변경 범위를 확인한다. 이동은 원본과 목적지, 복사는 쓰는 쪽만 판정한다.",
+        "⟦AI⟧ 확인된 보호 위반을 먼저 차단한다. 다음으로 재캡처 승인과 인코딩 재시도 규칙을 적용한다. 나머지 중 정의된 H01–H03만 HOLD다. 우선순위는 H01 → H02 → H03이며 사유 코드·대상·누락 정보 하나를 반환한다. 정보가 복구되면 해당 호출만 자동 재판정한다. 같은 결정의 재승인이나 다른 작업 중단을 요구하지 않는다. 이 훅의 ALLOW가 별도 권한을 부여하지 않는다."
+      ],
+      "retirement_criteria": [
+        "⟦AI⟧ XHk (H2,H3 통과 후) 세 클라이언트에서 기존 판정과 신규 판정을 대조한 뒤 이전 중복 판정기 제거 — 보호 동작·일반 작업·예외·시간 초과의 모의 검사가 모두 통과, 오탐 및 보호 누락 0"
+      ],
+      "hold_only": [
+        {
+          "code": "H01",
+          "when": "⟦AI⟧ 구조화된 쓰기·삭제·이동 또는 지원하는 셸의 변경 명령이 식별됐으나 대상 필드가 비었거나 손상됐거나 상대경로의 기준이 없어 보호 경로 포함 여부를 결정할 수 없다.",
+          "resume": "⟦AI⟧ 대상 경로 또는 유효한 기준 경로를 복원해 재판정한다."
+        },
+        {
+          "code": "H02",
+          "when": "⟦AI⟧ 실제 git push 호출이 확인됐고 잘린 인수·해결되지 않은 옵션이나 refspec 때문에 강제 갱신 형태를 판독할 수 없다.",
+          "resume": "⟦AI⟧ 실제 옵션·refspec을 분리해 다시 판정한다. 일반 push나 문서 속 예시는 제외한다."
+        },
+        {
+          "code": "H03",
+          "when": "⟦AI⟧ 보호 후보 경로 또는 재캡처 호출까지 특정됐고, 보호 여부에 필수인 경로 해석·기존 fixture 존재 검사·승인 상태 조회가 명시적인 I/O 또는 파서 오류로 실패했다.",
+          "resume": "⟦AI⟧ 실패한 조회만 재시도한다. 승인 없음·지원하지 않는 승인 절차는 조회 오류에서 제외한다."
+        }
+      ],
+      "other_outcomes": [
+        "⟦AI⟧ DENY · 두 파일 `tests/baseline_focused.npz`, `tests/baseline_focused_manifest.json` 또는 `tests/fixtures/README.md`를 제외한 기존 fixture 변경·삭제·이동·덮어쓰기. 해당 대상을 포함하는 일괄 변경도 포함한다. 사용자에 의한 기존 보호 해제 절차는 그대로 둔다.",
+        "⟦AI⟧ DENY · 실제 강제 push 옵션 `--force`, `-f`, `+ref`가 확인된다. `--force-with-lease` 단독은 기존 훅의 예외만 유지한다. 원격 푸시 승인 규칙은 별개다.",
+        "⟦AI⟧ REQUEST_APPROVAL / DENY · `tests/capture_baseline.py` 실행은 지원되는 Claude 승인 절차로만 요청한다. Codex 등 그 절차가 없는 클라이언트에서는 차단한다. 승인 거절도 차단이다.",
+        "⟦AI⟧ RETRY_UTF8 · PowerShell로 비ASCII 본문을 쓰려는 해당 호출을 중지하고 Python UTF-8 쓰기로 재구성해 검사한다. 비ASCII 경로 자체는 사유가 아니다.",
+        "⟦AI⟧ ALLOW · 명확한 읽기·검색·인용, 일반 파일 수정, 새 fixture 추가, fixture README 수정, 보호 규칙 밖의 동작. 도구명이 낯설다는 사실이나 추상적인 위험만으로 보류하지 않는다."
+      ],
+      "stop_outcomes": [
+        "⟦AI⟧ VERIFIED · 해당 검사 수집·실행 후 종료 코드 0과 통과 확인",
+        "⟦AI⟧ FAIL · 실제 검사 실패가 확인됨. 실패한 검사와 관련 변경만 수정·재검사",
+        "⟦AI⟧ N/A · 연결된 검사가 없음이 확인됨. 검사 통과 수에 넣지 않음",
+        "⟦AI⟧ UNVERIFIED · 540초 시간 초과, 수집 0건(코드 5), 내부 오류, 중단 또는 결과 누락. 사유 보존, 같은 입력의 중복 자동 실행 억제, 재시도 성공 전 통과 기록 금지"
+      ],
+      "last_reviewed_at": "2026-12-19"
+    },
     {
       "id": "sabes-spm-self-lensing-derivation-and-integration",
       "area": "GABES 공용 전파 모델 · SABES 빔 프로파일",
