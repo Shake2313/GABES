@@ -1,4 +1,8 @@
 {
+  "_sabes_initial_profile_2026_12_17": {
+    "request": "User in Codex, 2026-12-17 KST. “Sim Gold 버전을 폴트로 두고”",
+    "implementation": "⟦AI⟧ Applied to the initial SABES calculation profile (Sim 2025 model reference). Retain an existing selection and both profiles. No change to the optical table, calibration records or solver."
+  },
   "_direct_map_plan_2026_12_16": {
     "request": "User in the Codex chat, 2026-12-16 KST. “이대로 또 작업 분담표와 DAG 만들고, 체크리스트 업데이트 해주실 수 있나요?”",
     "baseline": "8fda7b3",
@@ -836,6 +840,48 @@
     }
   ],
   "items": [
+    {
+      "id": "sabes-spm-self-lensing-derivation-and-integration",
+      "area": "GABES 공용 전파 모델 · SABES 빔 프로파일",
+      "title": "자기위상변조와 셀프 렌징을 독립적으로 유도·검산하고 SABES에 정식 반영",
+      "origin": "user_request",
+      "user_request": "사용자, 2026-12-18 KST, Codex 채팅. “자기위상변조 및 셀프 렌징의 독립적 유도 및 검산 및 SABES에 정식 투입”",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "research",
+      "related_items": [
+        "fwm-finite-field-whole-beam-transport",
+        "sabes-profiler-field-route-transport",
+        "single-beam-axisymmetric-qdht-propagator"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 기존 구현과 독립적으로 복소 감수율에서 세기 의존 위상과 횡방향 파면 곡률을 유도한다. 위상·이탈량 부호, 단위, 적용 범위를 명시하고 연속광의 공간 위상 변화와 시간적 자기위상변조를 구분한다.",
+        "⟦AI⟧ 비선형 응답이 사라지는 극한과 알려진 얇은 렌즈의 집속·발산을 대조한다. 위상, 빔 반경, 파워의 오차와 격자 수렴성을 기록하고 흡수·회절에 의한 모양 변화와 분리해 검산한다.",
+        "⟦AI⟧ 검증된 계산은 gabes 공용 모듈을 통해 SABES 관측면까지 연결한다. 이미 복소장에 포함된 자기위상을 중복 적용하지 않도록 회귀 시험을 추가하고 기존 기준 조건의 동작을 확인한다."
+      ],
+      "last_reviewed_at": "2026-12-18"
+    },
+    {
+      "id": "analytic-reconstruction-spm-self-lensing",
+      "area": "FWM · Analytic reconstruction",
+      "title": "자기위상변조와 셀프 렌징의 유도 및 검산 결과를 Analytic reconstruction에 추가",
+      "origin": "user_request",
+      "user_request": "사용자, 2026-12-18 KST, Codex 채팅. “해당 사항 analytic_reconstructon에 추가하기”",
+      "status": "ready",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "sabes-spm-self-lensing-derivation-and-integration"
+      ],
+      "source_documents": [
+        "docs/papers/README.md"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ Analytic reconstruction 원고에 자기위상변조와 셀프 렌징의 독립 유도, 가정과 부호 규약, 적용 한계 및 SABES 관측량과의 대응을 적는다.",
+        "⟦AI⟧ 선행 항목의 검산 조건과 오차, 재현 방법을 수록한다. 해석 근사와 전파 계산, 실측 근거를 구분하고 원고의 식과 정식 구현이 일치하는지 대조한다."
+      ],
+      "last_reviewed_at": "2026-12-18"
+    },
     {
       "id": "model-transition-registry-interim",
       "area": "엔진 공용 · 모델 퇴역 과도기",

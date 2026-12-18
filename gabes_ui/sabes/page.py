@@ -249,7 +249,7 @@ def _defaults(profile=PAPER_PROFILE):
 
 def _seed_session_state():
     version_key = _key("_version")
-    st.session_state.setdefault(_key("profile"), LAB_PROFILE)
+    st.session_state.setdefault(_key("profile"), PAPER_PROFILE)
     values = _defaults(_selected_profile())
     if st.session_state.get(version_key) != SETTINGS_VERSION:
         for name in _editable_transmission_keys():

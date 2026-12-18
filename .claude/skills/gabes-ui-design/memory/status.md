@@ -4,7 +4,7 @@ Memory for agents. Update it after every UI change: the state, the open work
 and one line under "Recent work". Open work itself is tracked in
 `docs/checklist.json`; this file only points to it.
 
-## Where it stands (2026-12-16)
+## Where it stands (2026-12-17)
 
 - Shell, ScrubField and portrait desktop done (P0-P3, P4.5).
 - The three-view plan is done: shared map and selection (stage 1), Lambda view
@@ -28,6 +28,7 @@ and one line under "Recent work". Open work itself is tracked in
 - ⟦AI⟧ D32 implements the D21 palette in both themes. About → Dark theme
   and the SABES sidebar share the same URL preference. The app, sidebar,
   popovers and native controls follow that preference.
+- ⟦AI⟧ Fresh SABES sessions select the Sim 2025 model reference (D39).
 - SABES Part 2 uses the dated folded geometry through D1/D2. The Beam profiler
   shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
 
@@ -44,6 +45,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-17 · ⟦AI⟧ D39 starts new SABES sessions on Sim Gold. The existing folded table, BP1 probing and both profiler diagnostics remain available.
 - 2026-12-16 · ⟦AI⟧ D38 adds optional Rydberg EIT Optical detuning and PSR RF × phase views. Biphoton 1D + 2D pairs the full and selected-angle maps. Continuous SAS pump comparison remains parked.
 - 2026-12-16 · ⟦AI⟧ D37 keeps extra samples selectable on maps and separate from comparison curves and CSV. The mobile update notice stays on one line during repeated taps.
 - 2026-12-15 · ⟦AI⟧ Themed open expanders, empty selects, number inputs and unchecked boxes. Separated hover, keyboard focus and selection. Native controls now inherit the session colour scheme. Fixed duplicate map notices, keyboard Run and below-fold phone results. Kept Compare controls outside plot polling and retired stale Defaults selectors so quick edits survive.
@@ -54,4 +56,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-14 · ⟦AI⟧ D29 shows the Diamond idler as a computed value. Old files keep their explicit idler and expose a one-click conversion without overwriting the file.
 - 2026-12-14 · ⟦AI⟧ D28 groups beam inputs, active scan axes and derived values. Both OD inspectors use the shared numeric formatter. The browser audit opens Beam and Advanced on desktop and phone.
 - 2026-12-14 · ⟦AI⟧ About offers opt-in graph preview, Run precision restores readings and exports. FWM has a separate on-demand Zeeman24 detuning map with direct point inspection. Spectral rows use exact numeric IDs and share cache and input rules. OD measurement shares measured depths, retaining pump-off and hyperfine selection. Magneto keeps the secondary rotation sample in status details and counts only the declared heroes.
-- 2026-12-10 · ⟦AI⟧ SABES Part 2 uses the folded Sim Gold view, BP1 geometry probing and the two profiler diagnostics.

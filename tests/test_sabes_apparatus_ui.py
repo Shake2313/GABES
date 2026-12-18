@@ -29,19 +29,22 @@ def _assert_settings_match(actual, expected):
             assert current == value, field.name
 
 
-def test_first_session_selects_lab_and_passes_its_profile_to_live_settings(state):
+def test_first_session_selects_sim_gold_and_passes_its_profile_to_live_settings(state):
     page._seed_session_state()
-    assert page._selected_profile() == LAB_PROFILE
+    assert page._selected_profile() == PAPER_PROFILE
+    assert page._table_parts() == (page.layout.PART1, page.SIM_GOLD_PHYSICAL_LAYOUT)
+    assert set(page.PROFILES) == {LAB_PROFILE, PAPER_PROFILE}
     settings, detection = page._current()
-    expected_settings, expected_detection = profile_settings(LAB_PROFILE)
+    expected_settings, expected_detection = profile_settings(PAPER_PROFILE)
     _assert_settings_match(settings, expected_settings)
     _assert_settings_match(detection, expected_detection)
-    assert state[page._key("use_recorded_waists")] is True
-    assert state[page._key("use_recorded_detection")] is True
+    assert state[page._key("use_recorded_waists")] is False
+    assert state[page._key("use_recorded_detection")] is False
     assert state[page._key("_version")] == page.SETTINGS_VERSION
 
 
 def test_live_calibration_uses_lab_nel_then_keeps_only_allowed_hand_edits(state):
+    state[page._key("profile")] = LAB_PROFILE
     page._seed_session_state()
     calibration = page._session_calibration()
     assert calibration.value("t_noise_eater") == 0.928
@@ -58,6 +61,7 @@ def test_live_calibration_uses_lab_nel_then_keeps_only_allowed_hand_edits(state)
 
 
 def test_switching_profile_clears_hand_edits_and_optic_state_but_keeps_selection(state):
+    state[page._key("profile")] = LAB_PROFILE
     page._seed_session_state()
     state[page._key("eom_rf_dbm")] = 10.0
     state[page._key("t_noise_eater")] = 0.2
@@ -91,6 +95,7 @@ def test_switching_profile_clears_hand_edits_and_optic_state_but_keeps_selection
 
 
 def test_same_version_rerun_preserves_live_controls_and_overrides(state):
+    state[page._key("profile")] = LAB_PROFILE
     page._seed_session_state()
     edits = {"eom_rf_dbm": 13.5, "cell_temp_c": 119.0,
              "pump_waist_override_um": 570.0,
@@ -136,6 +141,7 @@ def test_reset_restores_the_selected_profile_without_switching_it(state, profile
 
 def test_inverse_controls_use_lab_targets_current_calibration_and_sequential_angles(
         state, monkeypatch):
+    state[page._key("profile")] = LAB_PROFILE
     page._seed_session_state()
     state[page._key("t_noise_eater")] = 0.84
     calls = []
@@ -187,6 +193,7 @@ def test_optional_paper_controls_remain_numeric_but_panels_accept_none(
 
 
 def test_widget_callbacks_preserve_model_edits_after_transient_keys_disappear(state):
+    state[page._key("profile")] = LAB_PROFILE
     page._seed_session_state()
     for name, value in (("post_cell_transmission_override", 0.92),
                         ("use_recorded_detection", False)):
@@ -210,6 +217,7 @@ def test_real_streamlit_editor_keeps_edits_when_widgets_are_removed_and_recreate
     app = AppTest.from_string("""
 import streamlit as st
 from gabes_ui.sabes import page
+st.session_state.setdefault(page._key("profile"), page.LAB_PROFILE)
 page._seed_session_state()
 st.checkbox("Show editor", key="show_editor", value=True)
 st.button("Reset", on_click=page._reset_defaults)
