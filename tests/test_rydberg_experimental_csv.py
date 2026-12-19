@@ -192,7 +192,6 @@ def test_missing_spectral_and_frequency_units_are_explicit_assumptions():
 _U1_REASON = "B5 U1: reproduced unit misreading (track-b P1-6), fixed by strict parser"
 
 
-@pytest.mark.xfail(strict=True, reason=_U1_REASON)
 @pytest.mark.parametrize(
     ("header", "kind", "factor"),
     [
@@ -211,13 +210,11 @@ def test_unicode_and_alternate_spellings_scale_to_si(header, kind, factor):
     np.testing.assert_allclose(values, factor, rtol=1e-12)
 
 
-@pytest.mark.xfail(strict=True, reason=_U1_REASON)
 def test_terahertz_axis_is_not_read_as_hertz():
     trace = load_psd_csv(_unit_payload("Frequency [THz]", "Noise ASD [V/sqrt(Hz)]"))
     np.testing.assert_allclose(trace.frequency_hz, np.array([1, 2, 3]) * 1e12)
 
 
-@pytest.mark.xfail(strict=True, reason=_U1_REASON)
 @pytest.mark.parametrize(
     ("frequency_header", "spectrum_header", "options"),
     [
@@ -241,7 +238,66 @@ def test_unknown_unsupported_or_conflicting_explicit_units_are_rejected(
         load_psd_csv(_unit_payload(frequency_header, spectrum_header), **options)
 
 
-@pytest.mark.xfail(strict=True, reason=_U1_REASON)
 def test_rf_field_megavolt_prefix_is_not_folded_to_millivolt():
     with pytest.raises(RydbergCSVError):
         load_rf_sweep_csv(b"SAM field [MV/m],IF amplitude\n1,0.1\n2,0.2\n3,0.3\n")
+
+
+def test_unit_declarations_distinguish_argument_header_and_assumed():
+    trace = load_psd_csv(
+        _unit_payload("Frequency [kHz]", "Noise"), spectral_unit="nV/sqrt(Hz)"
+    )
+    units = {item.axis: (item.unit, item.source) for item in trace.provenance.declared_units}
+    assert units["frequency"] == ("kHz", "header")
+    assert units["spectral-density"] == ("nV/\u221aHz", "argument")
+    assumed = load_psd_csv(_unit_payload("Frequency", "Noise (ch1)"))
+    sources = {item.axis: item.source for item in assumed.provenance.declared_units}
+    assert sources == {"frequency": "assumed", "spectral-density": "assumed"}
+
+
+def test_lower_case_spelling_is_read_in_family_and_recorded():
+    trace = load_eit_csv(b"detuning_mhz,signal\n-1,2\n0,3\n1,2\n")
+    np.testing.assert_allclose(trace.detuning_mhz, [-1.0, 0.0, 1.0])
+    assert trace.provenance.declared_units[0].source == "header"
+    assert any("'mhz' was read as MHz" in note for note in trace.provenance.assumptions)
+
+
+@pytest.mark.parametrize(("header", "factor"), [("Frequency [KHz]", 1e3), ("Frequency [GHZ]", 1e9)])
+def test_non_si_case_spelling_folds_only_to_a_unique_supported_unit(header, factor):
+    trace = load_psd_csv(_unit_payload(header, "Noise ASD [V/sqrt(Hz)]"))
+    np.testing.assert_allclose(trace.frequency_hz, np.array([1, 2, 3]) * factor)
+    assert any("was read as" in note for note in trace.provenance.assumptions)
+
+
+@pytest.mark.parametrize(
+    ("header", "kind", "factor"),
+    [
+        ("Field ASD [uV/m/sqrt(Hz)]", "asd", 1e-6),
+        ("Field ASD [(uV/cm)/\u221aHz]", "asd", 1e-4),
+        ("Field PSD [(nV/m)^2/Hz]", "psd", 1e-18),
+        ("Field PSD [V\u00b2/cm\u00b2/Hz]", "psd", 1e4),
+    ],
+)
+def test_field_spectral_units_scale_to_volts_per_metre(header, kind, factor):
+    trace = load_psd_csv(_unit_payload("Frequency [Hz]", header), quantity="field")
+    assert trace.base_unit == "V/m"
+    values = trace.psd if kind == "psd" else trace.asd
+    np.testing.assert_allclose(values, factor, rtol=1e-12)
+
+
+def test_unrecognized_header_unit_needs_and_accepts_an_explicit_argument():
+    payload = _unit_payload("Frequency [Hz]", "Noise [Vrms/rtHz]")
+    with pytest.raises(RydbergCSVError, match="not a recognized"):
+        load_psd_csv(payload)
+    trace = load_psd_csv(payload, spectral_unit="uV/sqrt(Hz)")
+    np.testing.assert_allclose(trace.asd, 1e-6)
+    assert any("was not recognized" in note for note in trace.provenance.assumptions)
+
+
+def test_generic_quantity_keeps_arbitrary_units():
+    trace = load_psd_csv(
+        _unit_payload("Frequency [Hz]", "Noise ASD [counts/sqrt(Hz)]"),
+        quantity="generic",
+    )
+    assert trace.base_unit == "arb."
+    np.testing.assert_allclose(trace.asd, 1.0)

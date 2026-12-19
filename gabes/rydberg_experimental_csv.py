@@ -43,6 +43,20 @@ class SweepAcquisition:
 
 
 @dataclass(frozen=True)
+class UnitDeclaration:
+    """Unit of one imported axis and where it came from.
+
+    ``source`` is ``"argument"`` (caller), ``"header"`` (parsed from the column
+    label) or ``"assumed"`` (nothing declared; the loader default was used).
+    A declared but unknown unit never reaches this record: the import fails.
+    """
+
+    axis: str
+    unit: str
+    source: str
+
+
+@dataclass(frozen=True)
 class TraceProvenance:
     """Source identity, parser choices, and row-level diagnostics."""
 
@@ -61,6 +75,7 @@ class TraceProvenance:
     duplicate_rows_merged: int
     assumptions: tuple[str, ...]
     sweep_acquisition: SweepAcquisition | None = None
+    declared_units: tuple[UnitDeclaration, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -447,6 +462,292 @@ _FIELD_TO_V_M = {
 }
 
 
+# --- Strict unit parsing (product review B5 U1) ---------------------------
+#
+# One parser serves header inference and explicit arguments for every loader.
+# Rules:
+#   * Units are matched as complete tokens, case-sensitively, so the SI prefix
+#     keeps its meaning (MHz != mHz, MV != mV, THz != Hz).
+#   * A valid SI token outside the supported family (mHz, MV, kV) is rejected;
+#     it is never folded onto a supported unit.
+#   * Any other spelling whose case-folded form names exactly one supported
+#     unit (``mhz``, ``KHz``, ``nv``) is read as that unit and the reading is
+#     recorded as an assumption.
+#   * An explicit header or argument unit that is not a unit of the requested
+#     quantity is rejected.  Nothing is silently assumed to be volts.
+#   * A missing unit keeps the documented default and records the assumption.
+
+_SUPPORTED_PREFIXES = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "": 1.0}
+_SI_PREFIX_PATTERN = r"(?:da|[yzafpnumcdhkMGTPE])?"
+_HZ_TABLE = {"Hz": 1.0, "kHz": 1e3, "MHz": 1e6, "GHz": 1e9, "THz": 1e12}
+_SOURCE_POWER_TABLE = {"dBm": None, "W": 1.0, "mW": 1e-3}
+
+
+class _UnknownUnit(Exception):
+    """Text is not a unit of the requested quantity."""
+
+
+class _UnsupportedUnit(Exception):
+    """Text is a recognizable SI unit outside the supported family."""
+
+
+@dataclass(frozen=True)
+class _ParsedUnit:
+    scale: float | None
+    display: str
+    kind: str | None = None
+    note: str | None = None
+
+
+def _normalize_unit_text(text: str) -> str:
+    cleaned = str(text).strip()
+    for old, new in (
+        ("\u00b5", "u"),   # micro sign
+        ("\u03bc", "u"),   # Greek mu
+        ("\u221a", "sqrt"),
+        ("\u00b2", "^2"),
+        ("**", "^"),
+        ("\u2212", "-"),
+        ("\u00b7", ""),
+        (" ", ""),
+    ):
+        cleaned = cleaned.replace(old, new)
+    return cleaned
+
+
+def _strip_wrapping_parens(text: str) -> str:
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for index, char in enumerate(text):
+            depth += char == "("
+            depth -= char == ")"
+            if depth == 0 and index < len(text) - 1:
+                return text
+        text = text[1:-1]
+    return text
+
+
+def _lookup(text: str, table: dict[str, float | None], what: str) -> _ParsedUnit:
+    if text in table:
+        return _ParsedUnit(table[text], text)
+    _raise_if_si_outside_family(text)
+    folded = [key for key in table if key.lower() == text.lower()]
+    if text and len(folded) == 1:
+        key = folded[0]
+        return _ParsedUnit(
+            table[key],
+            key,
+            note=f"The {what} unit {text!r} was read as {key}.",
+        )
+    raise _UnknownUnit(text)
+
+
+def _amplitude_table(quantity: str) -> dict[str, float]:
+    if quantity == "voltage":
+        return {prefix + "V": scale for prefix, scale in _SUPPORTED_PREFIXES.items()}
+    if quantity == "power":
+        return {prefix + "W": scale for prefix, scale in _SUPPORTED_PREFIXES.items()}
+    if quantity == "field":
+        table = {}
+        for prefix, scale in _SUPPORTED_PREFIXES.items():
+            table[prefix + "V/m"] = scale
+            table[prefix + "V/cm"] = scale * 1e2
+        return table
+    raise RydbergCSVError(
+        "PSD quantity must be 'voltage', 'field', 'power', or 'generic'."
+    )
+
+
+def _raise_if_si_outside_family(text: str) -> None:
+    if re.fullmatch(_SI_PREFIX_PATTERN + r"(?:Hz|V(?:/c?m)?|W)", text):
+        raise _UnsupportedUnit(text)
+
+
+def _parse_frequency_unit(text: str) -> _ParsedUnit:
+    normalized = _normalize_unit_text(text)
+    return _lookup(normalized, _HZ_TABLE, "frequency")
+
+
+def _parse_field_unit(text: str) -> _ParsedUnit:
+    normalized = _strip_wrapping_parens(_normalize_unit_text(text))
+    return _lookup(normalized, _amplitude_table("field"), "field")
+
+
+def _parse_source_power_unit(text: str) -> _ParsedUnit:
+    normalized = _normalize_unit_text(text)
+    return _lookup(normalized, _SOURCE_POWER_TABLE, "source-power")
+
+
+_ASD_SUFFIX = re.compile(
+    r"/(?:sqrt\(hz\)|sqrthz|rt\(hz\)|rthz|hz\^\(?0\.5\)?|hz\^\(?1/2\)?)$",
+    re.IGNORECASE,
+)
+_PSD_SUFFIX = re.compile(r"\^2/hz$", re.IGNORECASE)
+_PSD_FIELD_SUFFIX = re.compile(r"\^2/(c?m)\^2/hz$", re.IGNORECASE)
+
+
+def _parse_spectral_unit(text: str, quantity: str) -> _ParsedUnit:
+    """Parse an ASD (``X/sqrt(Hz)``) or PSD (``X^2/Hz``) unit to an SI scale."""
+
+    normalized = _strip_wrapping_parens(_normalize_unit_text(text))
+    kind = None
+    amplitude = None
+    field_psd = _PSD_FIELD_SUFFIX.search(normalized)
+    if field_psd:
+        kind = "psd"
+        amplitude = normalized[: field_psd.start()] + "/" + field_psd.group(1)
+    elif _PSD_SUFFIX.search(normalized):
+        kind = "psd"
+        amplitude = normalized[: _PSD_SUFFIX.search(normalized).start()]
+    elif _ASD_SUFFIX.search(normalized):
+        kind = "asd"
+        amplitude = normalized[: _ASD_SUFFIX.search(normalized).start()]
+    if quantity == "generic":
+        display = str(text).strip()
+        return _ParsedUnit(1.0, display, kind=kind)
+    if amplitude is None:
+        raise _UnknownUnit(normalized)
+    amplitude = _strip_wrapping_parens(amplitude)
+    table = _amplitude_table(quantity)
+    amp = _lookup(amplitude, table, f"{quantity} spectral")
+    root = "\u221aHz"
+    if kind == "asd":
+        display = f"{amp.display}/{root}" if "/" not in amp.display else f"({amp.display})/{root}"
+        scale = float(amp.scale)
+    else:
+        display = f"{amp.display}\u00b2/Hz" if "/" not in amp.display else f"({amp.display})\u00b2/Hz"
+        scale = float(amp.scale) ** 2
+    return _ParsedUnit(scale, display, kind=kind, note=amp.note)
+
+
+def _top_level_groups(label: str) -> list[str]:
+    pairs = {"[": "]", "(": ")"}
+    groups: list[str] = []
+    stack: list[tuple[str, int]] = []
+    for index, char in enumerate(label):
+        if char in pairs:
+            stack.append((char, index))
+        elif char in ("]", ")"):
+            if not stack or pairs[stack[-1][0]] != char:
+                return []  # unbalanced; treat as no declaration
+            _, start = stack.pop()
+            if not stack:
+                groups.append(label[start + 1 : index])
+    return groups if not stack else []
+
+
+_UNIT_LIKE = re.compile(r"(?i:hz|sqrt)|V|W|dB|/|\^|\u00b2|\u221a")
+
+
+def _declared_unit_text(label: str | None) -> tuple[str | None, bool]:
+    """Return the unit text a column label declares and whether it is explicit.
+
+    A bracketed group that looks like a unit is an explicit declaration.  Without
+    one, the trailing identifier token (``detuning_mhz``) is a candidate that only
+    counts when it parses.
+    """
+
+    if not label:
+        return None, False
+    for group in reversed(_top_level_groups(label)):
+        if _UNIT_LIKE.search(group):
+            return group.strip(), True
+    tokens = [token for token in re.split(r"[\s_]+", label.strip()) if token]
+    return (tokens[-1], False) if tokens else (None, False)
+
+
+def _resolve_unit(
+    *,
+    axis: str,
+    argument: str | None,
+    label: str | None,
+    parse,
+    default: str,
+    missing_note: str,
+    notes: list[str],
+    conflicts=None,
+) -> tuple[_ParsedUnit, UnitDeclaration]:
+    """Choose the unit of one axis from argument, header, or documented default."""
+
+    header_text, explicit = _declared_unit_text(label)
+    header_unit = None
+    if header_text is not None:
+        try:
+            header_unit = parse(header_text)
+        except _UnsupportedUnit as exc:
+            raise RydbergCSVError(
+                f"Unsupported {axis} unit {exc.args[0]!r} in column {label!r}."
+            ) from None
+        except _UnknownUnit:
+            if explicit and argument is None:
+                raise RydbergCSVError(
+                    f"Column {label!r} declares {header_text!r}, which is not a "
+                    f"recognized {axis} unit. Pass the unit explicitly or correct "
+                    "the header; it is not assumed."
+                ) from None
+            if explicit:
+                notes.append(
+                    f"Header unit {header_text!r} of {label!r} was not recognized; "
+                    "used the explicit argument."
+                )
+    if argument is not None:
+        try:
+            unit = parse(argument)
+        except (_UnknownUnit, _UnsupportedUnit):
+            raise RydbergCSVError(f"Unsupported {axis} unit: {argument!r}.") from None
+        if header_unit is not None:
+            same_scale = (
+                unit.scale == header_unit.scale
+                if unit.scale is None or header_unit.scale is None
+                else np.isclose(unit.scale, header_unit.scale, rtol=1e-12, atol=0.0)
+            )
+            if not same_scale or unit.kind != header_unit.kind:
+                raise RydbergCSVError(
+                    f"{axis.capitalize()} unit argument {argument!r} conflicts with "
+                    f"{header_unit.display!r} declared by column {label!r}."
+                )
+        source = "argument"
+    elif header_unit is not None:
+        unit = header_unit
+        source = "header"
+    else:
+        unit = parse(default)
+        notes.append(missing_note)
+        source = "assumed"
+    if unit.note:
+        notes.append(unit.note)
+    return unit, UnitDeclaration(axis=axis, unit=unit.display, source=source)
+
+
+_KIND_WORD = re.compile(r"(?<![A-Za-z])(ASD|PSD)(?![A-Za-z])", re.IGNORECASE)
+
+
+def _label_spectrum_kind(label: str | None) -> str | None:
+    if not label:
+        return None
+    outside = label
+    for group in _top_level_groups(label):
+        outside = outside.replace(group, "")
+    kinds = {match.lower() for match in _KIND_WORD.findall(outside)}
+    if len(kinds) > 1:
+        raise RydbergCSVError(f"Column {label!r} names both ASD and PSD.")
+    return kinds.pop() if kinds else None
+
+
+def _finish_provenance(
+    provenance: TraceProvenance,
+    notes: Sequence[str],
+    declarations: Sequence[UnitDeclaration],
+) -> TraceProvenance:
+    return TraceProvenance(
+        **{
+            **provenance.__dict__,
+            "assumptions": provenance.assumptions + tuple(notes),
+            "declared_units": provenance.declared_units + tuple(declarations),
+        }
+    )
+
+
 def load_eit_csv(
     source: bytes | bytearray | memoryview | str | Path,
     *,
@@ -467,16 +768,18 @@ def load_eit_csv(
         y_column=signal_column,
         is_parameter_sweep=True,
     )
-    unit = detuning_unit or _unit_from_label(
-        parsed.x_label, ("GHz", "MHz", "kHz", "Hz")
+    notes: list[str] = []
+    unit, declaration = _resolve_unit(
+        axis="detuning",
+        argument=detuning_unit,
+        label=parsed.x_label,
+        parse=_parse_frequency_unit,
+        default="MHz",
+        missing_note="Detuning unit was not declared; assumed MHz.",
+        notes=notes,
     )
-    provenance = parsed.provenance
-    if unit is None:
-        unit = "MHz"
-        provenance = _with_assumption(
-            provenance, "Detuning unit was not declared; assumed MHz."
-        )
-    factor = _frequency_factor(unit, "mhz")
+    provenance = _finish_provenance(parsed.provenance, notes, (declaration,))
+    factor = float(unit.scale) / 1e6
     return EITTrace(
         detuning_mhz=_readonly(parsed.x * factor),
         signal=parsed.y,
@@ -507,64 +810,66 @@ def load_rf_sweep_csv(
         is_parameter_sweep=True,
     )
     quantity = str(drive_quantity).strip().lower().replace(" ", "_")
-    provenance = parsed.provenance
+    notes: list[str] = []
+    declarations: list[UnitDeclaration] = []
     if quantity == "field":
-        unit = drive_unit or _unit_from_label(
-            parsed.x_label,
-            ("nV/cm", "uV/cm", "mV/cm", "V/cm", "nV/m", "uV/m", "mV/m", "V/m"),
+        unit, declaration = _resolve_unit(
+            axis="RF field",
+            argument=drive_unit,
+            label=parsed.x_label,
+            parse=_parse_field_unit,
+            default="V/m",
+            missing_note="RF field unit was not declared; assumed V/m.",
+            notes=notes,
         )
-        if unit is None:
-            unit = "V/m"
-            provenance = _with_assumption(
-                provenance, "RF field unit was not declared; assumed V/m."
-            )
-        canonical = _canonical_unit(unit)
-        if canonical not in _FIELD_TO_V_M:
-            raise RydbergCSVError(f"Unsupported RF field unit: {unit!r}.")
-        drive = parsed.x * _FIELD_TO_V_M[canonical]
+        declarations.append(declaration)
+        drive = parsed.x * float(unit.scale)
         output_unit = "V/m"
     elif quantity == "rabi_frequency":
-        unit = drive_unit or _unit_from_label(
-            parsed.x_label, ("GHz", "MHz", "kHz", "Hz")
+        unit, declaration = _resolve_unit(
+            axis="RF Rabi-frequency",
+            argument=drive_unit,
+            label=parsed.x_label,
+            parse=_parse_frequency_unit,
+            default="MHz",
+            missing_note="RF Rabi-frequency unit was not declared; assumed MHz.",
+            notes=notes,
         )
-        if unit is None:
-            unit = "MHz"
-            provenance = _with_assumption(
-                provenance, "RF Rabi-frequency unit was not declared; assumed MHz."
-            )
-        drive = parsed.x * _frequency_factor(unit, "mhz")
+        declarations.append(declaration)
+        drive = parsed.x * (float(unit.scale) / 1e6)
         output_unit = "MHz"
     elif quantity == "source_power":
-        unit = drive_unit or _unit_from_label(parsed.x_label, ("dBm", "mW", "W"))
-        if unit is None:
-            unit = "dBm"
-            provenance = _with_assumption(
-                provenance, "RF source-power unit was not declared; assumed dBm."
-            )
-        canonical = _canonical_unit(unit)
-        if canonical == "dbm":
+        unit, declaration = _resolve_unit(
+            axis="RF source-power",
+            argument=drive_unit,
+            label=parsed.x_label,
+            parse=_parse_source_power_unit,
+            default="dBm",
+            missing_note="RF source-power unit was not declared; assumed dBm.",
+            notes=notes,
+        )
+        declarations.append(declaration)
+        if unit.scale is None:
             drive = parsed.x
             output_unit = "dBm"
-        elif canonical == "mw":
-            drive = parsed.x * 1.0e-3
-            output_unit = "W"
-        elif canonical == "w":
-            drive = parsed.x
-            output_unit = "W"
         else:
-            raise RydbergCSVError(f"Unsupported source-power unit: {unit!r}.")
+            drive = parsed.x * float(unit.scale)
+            output_unit = "W"
     elif quantity == "generic":
         drive = parsed.x
         output_unit = str(drive_unit or "arb.")
         if drive_unit is None:
-            provenance = _with_assumption(
-                provenance, "Generic RF drive has arbitrary units."
-            )
+            notes.append("Generic RF drive has arbitrary units.")
+        declarations.append(UnitDeclaration(
+            axis="RF drive", unit=output_unit,
+            source="argument" if drive_unit is not None else "assumed",
+        ))
     else:
         raise RydbergCSVError(
             "drive_quantity must be 'field', 'rabi_frequency', "
             "'source_power', or 'generic'."
         )
+    provenance = _finish_provenance(parsed.provenance, notes, declarations)
     return RFSweepTrace(
         drive=_readonly(drive),
         response=parsed.y,
@@ -647,64 +952,72 @@ def load_psd_csv(
         x_column=frequency_column,
         y_column=spectrum_column,
     )
-    provenance = parsed.provenance
-    freq_unit = frequency_unit or _unit_from_label(
-        parsed.x_label, ("GHz", "MHz", "kHz", "Hz")
+    notes: list[str] = []
+    frequency, frequency_declaration = _resolve_unit(
+        axis="frequency",
+        argument=frequency_unit,
+        label=parsed.x_label,
+        parse=_parse_frequency_unit,
+        default="Hz",
+        missing_note="Spectrum frequency unit was not declared; assumed Hz.",
+        notes=notes,
     )
-    if freq_unit is None:
-        freq_unit = "Hz"
-        provenance = _with_assumption(
-            provenance, "Spectrum frequency unit was not declared; assumed Hz."
-        )
 
-    kind = (
-        str(spectrum_kind).strip().lower()
-        if spectrum_kind is not None
-        else _infer_spectrum_kind(parsed.y_label)
-    )
-    if kind is None:
-        kind = "asd"
-        provenance = _with_assumption(
-            provenance, "Spectrum kind was not declared; assumed ASD."
-        )
-    if kind not in {"asd", "psd"}:
-        raise RydbergCSVError("spectrum_kind must be 'asd' or 'psd'.")
     quantity_name = str(quantity).strip().lower()
     if quantity_name not in {"voltage", "field", "power", "generic"}:
         raise RydbergCSVError(
             "quantity must be 'voltage', 'field', 'power', or 'generic'."
         )
-    unit = spectral_unit
-    if unit is None:
-        # Header parsing for arbitrary spectral units is deliberately conservative.
-        # Recognize common complete tokens; otherwise keep the assumption explicit.
-        candidates = []
-        prefixes = ("n", "u", "m", "")
-        numerator = {
-            "voltage": "V",
-            "field": "V/m",
-            "power": "W",
-            "generic": "arb.",
-        }[quantity_name]
-        if quantity_name == "field":
-            numerator_choices = tuple(prefix + "V/cm" for prefix in prefixes) + tuple(
-                prefix + "V/m" for prefix in prefixes
-            )
-        else:
-            numerator_choices = tuple(prefix + numerator for prefix in prefixes)
-        for choice in numerator_choices:
-            candidates.append(
-                f"{choice}/sqrt(Hz)" if kind == "asd" else f"{choice}^2/Hz"
-            )
-        unit = _unit_from_label(parsed.y_label, tuple(candidates))
-    if unit is None:
-        unit = _default_spectral_unit(quantity_name, kind)
-        provenance = _with_assumption(
-            provenance,
-            f"Spectral-density unit was not declared; assumed {unit}.",
+    argument_kind = None
+    if spectrum_kind is not None:
+        argument_kind = str(spectrum_kind).strip().lower()
+        if argument_kind not in {"asd", "psd"}:
+            raise RydbergCSVError("spectrum_kind must be 'asd' or 'psd'.")
+
+    def parse_spectral(text: str) -> _ParsedUnit:
+        return _parse_spectral_unit(text, quantity_name)
+
+    # The default only applies when nothing is declared, so its kind follows
+    # the declared kind (argument or label word) or ASD.
+    label_kind = _label_spectrum_kind(parsed.y_label)
+    provisional_kind = argument_kind or label_kind or "asd"
+    spectral, spectral_declaration = _resolve_unit(
+        axis="spectral-density",
+        argument=spectral_unit,
+        label=parsed.y_label,
+        parse=parse_spectral,
+        default=_default_spectral_unit(quantity_name, provisional_kind),
+        missing_note=(
+            "Spectral-density unit was not declared; assumed "
+            f"{_default_spectral_unit(quantity_name, provisional_kind)}."
+        ),
+        notes=notes,
+    )
+    unit_kind = None if spectral_declaration.source == "assumed" else spectral.kind
+    declared_kinds = {
+        source: value
+        for source, value in (
+            ("spectrum_kind argument", argument_kind),
+            (f"column label {parsed.y_label!r}", label_kind),
+            (f"unit {spectral.display!r}", unit_kind),
         )
-    scale, base_unit = _spectral_scale(unit, quantity_name, kind)
-    values = parsed.y * scale
+        if value is not None
+    }
+    if len(set(declared_kinds.values())) > 1:
+        detail = ", ".join(f"{name}: {value.upper()}" for name, value in declared_kinds.items())
+        raise RydbergCSVError(f"Conflicting spectrum kinds ({detail}).")
+    if declared_kinds:
+        kind = next(iter(declared_kinds.values()))
+    else:
+        kind = "asd"
+        notes.insert(0, "Spectrum kind was not declared; assumed ASD.")
+    base_unit = "arb." if quantity_name == "generic" else {
+        "voltage": "V", "field": "V/m", "power": "W"
+    }[quantity_name]
+    provenance = _finish_provenance(
+        parsed.provenance, notes, (frequency_declaration, spectral_declaration)
+    )
+    values = parsed.y * float(spectral.scale)
     if np.any(values < 0.0):
         raise RydbergCSVError("PSD/ASD values must be non-negative.")
     if kind == "asd":
@@ -714,7 +1027,7 @@ def load_psd_csv(
         psd = values
         asd = np.sqrt(values)
     return PSDTrace(
-        frequency_hz=_readonly(parsed.x * _frequency_factor(freq_unit, "hz")),
+        frequency_hz=_readonly(parsed.x * float(frequency.scale)),
         asd=_readonly(asd),
         psd=_readonly(psd),
         quantity=quantity_name,
@@ -733,6 +1046,7 @@ __all__ = [
     "RFSweepTrace",
     "RydbergCSVError",
     "TraceProvenance",
+    "UnitDeclaration",
     "SweepAcquisition",
     "load_eit_csv",
     "load_psd_csv",
