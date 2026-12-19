@@ -91,14 +91,19 @@ def close_csv():
             st.session_state.pop(key)
 
 
-def install_csv(filename, content):
-    """Replace a file only after its format and any channel ambiguity have been identified."""
+def install_csv(filename, content, *, delimiter=",", columns=None):
+    """Replace a file only after its format and any channel ambiguity have been identified.
+
+    ``delimiter`` and ``columns`` are the user's separator and (X, signal)
+    column choices; the defaults keep automatic comma import.
+    """
     from gabes_ui import od_measurement as inputs
 
-    parsed = inputs._project(content)
+    parsed = inputs._project(content, delimiter=delimiter, columns=columns)
     unresolved = isinstance(parsed, inputs._UnresolvedScope)
     recorded = None if unresolved else inputs.geometry_replay_params(parsed)
     close_csv()
+    st.session_state["sas_import_choice"] = (delimiter, columns)
     st.session_state["sas_pending_transit_conditions"] = recorded
     if unresolved or parsed.scope is not None:
         st.session_state[_SCOPE] = filename, content
@@ -113,10 +118,26 @@ def _open_dialog():
     options = {}
     if "max_upload_size" in inspect.signature(st.file_uploader).parameters:
         options["max_upload_size"] = MAX_COMPARISON_BYTES // (1024 * 1024)
-    uploaded = st.file_uploader("Measurement CSV", type=("csv",), key="sas_fit_file_picker", **options)
+    from gabes.od_measurement import MEASUREMENT_DELIMITERS
+
+    separators = {"Comma": "comma", "Tab": "tab", "Semicolon": "semicolon"}
+    row = st.container(horizontal=True, gap="small")
+    separator = row.selectbox("Column separator", tuple(separators), key="sas_fit_file_separator")
+    x_column = row.number_input("X column", min_value=0, step=1, value=0, key="sas_fit_file_x_column",
+                                help="0 chooses automatically from the header.")
+    y_column = row.number_input("Signal column", min_value=0, step=1, value=0, key="sas_fit_file_y_column",
+                                help="0 chooses automatically from the header.")
+    uploaded = st.file_uploader("Measurement CSV", type=("csv", "tsv", "txt"), key="sas_fit_file_picker", **options)
     if uploaded is not None:
+        columns = None
+        if x_column or y_column:
+            if not (x_column and y_column):
+                st.error("Choose both the X and signal columns, or leave both at 0.")
+                return
+            columns = (int(x_column) - 1, int(y_column) - 1)
         try:
-            install_csv(uploaded.name, uploaded.getvalue())
+            install_csv(uploaded.name, uploaded.getvalue(),
+                        delimiter=MEASUREMENT_DELIMITERS[separators[separator]], columns=columns)
         except ValueError as exc:
             st.error(str(exc))
         else:
@@ -134,7 +155,8 @@ def _channel_dialog():
     if not st.session_state.get("sas_channel_open"):
         st.rerun()
     filename, content = st.session_state[_SCOPE]
-    detected = inputs._project(content)
+    delimiter, columns = st.session_state.get("sas_import_choice", (",", None))
+    detected = inputs._project(content, delimiter=delimiter, columns=columns)
     projected = inputs._select_scope_channel(st, "sas", detected, content, current_upload())
     def confirm():
         scope, labels, automatic = inputs._scope_options(detected)
@@ -143,7 +165,8 @@ def _channel_dialog():
             selected = inputs._scope_projection(content, detected, scope, labels, choice, automatic)
         except ValueError:
             return  # The picker reports the failed choice on this rerun.
-        retained = {key: st.session_state[key] for key in (FIT_MODEL_KEY, _NOISE) if key in st.session_state}
+        retained = {key: st.session_state[key] for key in (FIT_MODEL_KEY, _NOISE, "sas_import_choice")
+                    if key in st.session_state}
         close_csv()
         st.session_state.update(retained)
         st.session_state[_FILE] = filename, selected

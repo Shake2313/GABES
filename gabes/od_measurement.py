@@ -39,6 +39,8 @@ _DECLARED_TRANSMISSION = re.compile(
     r"(?:transmission|trans)(?:[\s_(\[]*(?:%|pct|percent|fraction|1)[\s)\]]*)?"
 )
 _INPUT_COLUMNS = ("experiment_input_x", "experiment_input_signal")
+# Column separators a measurement CSV may use; comma is the default.
+MEASUREMENT_DELIMITERS = {"comma": ",", "tab": "\t", "semicolon": ";"}
 _GABES_META = "gabes_comparison_v2"
 _LEGACY_GABES_META = "gabes_comparison_v1"
 
@@ -385,14 +387,66 @@ def _column_indices(header):
     return x, y
 
 
+def _comma_text(text, delimiter):
+    """Rewrite one decoded table from ``delimiter`` to the comma CSV the readers use."""
+    out = io.StringIO(newline="")
+    writer = csv.writer(out, lineterminator="\n")
+    try:
+        for index, row in enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), start=1):
+            if index > MAX_CSV_ROWS:
+                raise ExperimentalCSVError(f"CSV exceeds the {MAX_CSV_ROWS:,}-row import limit.")
+            writer.writerow([cell.strip() for cell in row])
+    except csv.Error as exc:
+        raise ExperimentalCSVError(f"Malformed measurement CSV: {exc}") from exc
+    return out.getvalue()
+
+
+def _selected_columns(header, columns):
+    """Resolve an explicit (x, signal) choice by zero-based index or exact header label."""
+    try:
+        chosen = tuple(columns)
+    except TypeError:
+        chosen = ()
+    if len(chosen) != 2:
+        raise ExperimentalCSVError("Choose exactly one X column and one signal column.")
+    labels = [label.strip() for label in header]
+    resolved = []
+    for choice in chosen:
+        if isinstance(choice, str):
+            matches = [i for i, label in enumerate(labels) if label == choice.strip()]
+            if len(matches) != 1:
+                raise ExperimentalCSVError(f"Column {choice!r} must name exactly one header cell.")
+            resolved.append(matches[0])
+        elif isinstance(choice, (int, np.integer)) and not isinstance(choice, bool):
+            if not 0 <= int(choice) < len(labels):
+                raise ExperimentalCSVError(f"Column {int(choice) + 1} is outside the {len(labels)} columns.")
+            resolved.append(int(choice))
+        else:
+            raise ExperimentalCSVError("Columns are chosen by zero-based index or header label.")
+    if resolved[0] == resolved[1]:
+        raise ExperimentalCSVError("The X and signal columns must differ.")
+    return tuple(resolved)
+
+
 def prepare_measurement_upload(data, *, scope_channel=None, scope_source_id=None,
-                               max_comparison_bytes=MAX_COMPARISON_BYTES, max_scope_rows=MAX_CSV_ROWS):
+                               max_comparison_bytes=MAX_COMPARISON_BYTES, max_scope_rows=MAX_CSV_ROWS,
+                               delimiter=",", columns=None):
     """Project native acquisition pairs, streaming recognized comparison worksheets.
 
     The web uses the default byte and raw scope row limits. A desktop file reader
     can allow larger comparison worksheets and limit scope rows after channel
     selection. Ordinary inputs and the projected pairs retain the CSV limits.
+
+    ``delimiter`` is the column separator of an ordinary measurement table
+    (comma, tab or semicolon; quoted cells may contain it). ``columns``
+    overrides the automatic (X, signal) choice with zero-based indices or
+    exact header labels. Decoding keeps its order: UTF-16 BOM, UTF-8-sig,
+    UTF-8, CP949, then Latin-1. Non-default choices are recorded in
+    ``metadata`` as ``delimiter`` and ``column_selection``; the sha256 always
+    identifies the uploaded bytes.
     """
+    if delimiter not in MEASUREMENT_DELIMITERS.values():
+        raise ExperimentalCSVError("Choose a comma, tab or semicolon column separator.")
     if isinstance(data, (bytes, bytearray, memoryview)):
         stream = io.BytesIO(data)
     elif hasattr(data, "readline"):
@@ -402,7 +456,8 @@ def prepare_measurement_upload(data, *, scope_channel=None, scope_source_id=None
     else:
         raise TypeError("CSV input must be bytes or a binary stream.")
     first = stream.readline(_MAX_LINE + 1)
-    if len(first) <= _MAX_LINE and not first.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+    if (delimiter == "," and columns is None and len(first) <= _MAX_LINE
+            and not first.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))):
         try:
             header = _decode_row(first) or []
         except ExperimentalCSVError:
@@ -426,6 +481,12 @@ def prepare_measurement_upload(data, *, scope_channel=None, scope_source_id=None
         raise ExperimentalCSVError("Only recognized comparison exports may exceed 10 MiB.")
     digest = sha256(data).hexdigest()
     text, encoding = decode_csv_text(data, ExperimentalCSVError)
+    choices = {"encoding": encoding}
+    if delimiter != ",":
+        text = _comma_text(text, delimiter)
+        data = text.encode("utf-8")      # the projected comma table, not the uploaded bytes
+        choices["delimiter"] = next(name for name, value in MEASUREMENT_DELIMITERS.items()
+                                    if value == delimiter)
     reader = csv.reader(io.StringIO(text, newline=""))
     try:
         header = [v.strip() for v in next(reader, [])]
@@ -443,13 +504,17 @@ def prepare_measurement_upload(data, *, scope_channel=None, scope_source_id=None
                 or (names and names[0].startswith("detuning_from_85rb_")
                     and names[1:] == ["transmission", "parameters"])):
             raise ExperimentalCSVError("Comparison CSV has no valid original measurement columns.")
-        scoped = select_scope_input(header, text, data, scope_channel, scope_source_id,
-                                    max_scope_rows=max_scope_rows)
+        scoped = None if columns is not None else select_scope_input(
+            header, text, data, scope_channel, scope_source_id, max_scope_rows=max_scope_rows)
         if scoped is not None:
             payload, scope = scoped
-            return MeasurementUpload(payload, "relative", "arbitrary", digest, {"encoding": encoding},
+            return MeasurementUpload(payload, "relative", "arbitrary", digest, choices,
                                      scope, ("sample", scope.channels[scope.od]))
-        x, y = _column_indices(header)
+        if columns is None:
+            x, y = _column_indices(header)
+        else:
+            x, y = _selected_columns(header, columns)
+            choices["column_selection"] = [x, y]
         labels = tuple(header[i] if i < len(header) else "" for i in (x, y))
         unit = next((u for u in _UNITS if u != "arbitrary" and
                      re.search(r"(?<![a-z])" + u + r"(?![a-z])", labels[0], re.I)), None)
@@ -470,7 +535,7 @@ def prepare_measurement_upload(data, *, scope_channel=None, scope_source_id=None
             payload = out.getvalue().encode("utf-8")
     except csv.Error as exc:
         raise ExperimentalCSVError(f"Malformed measurement CSV: {exc}") from exc
-    return MeasurementUpload(payload, mode, unit, digest, {"encoding": encoding}, None, labels)
+    return MeasurementUpload(payload, mode, unit, digest, choices, None, labels)
 
 
 def load_measurement(upload, *, mode=None, x_unit=None, denoise=True, calibration_mode=None,

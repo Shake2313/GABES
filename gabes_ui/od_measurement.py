@@ -173,10 +173,11 @@ class _UnresolvedScope:
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _project(content, channel=None, source_id=None):
+def _project(content, channel=None, source_id=None, delimiter=",", columns=None):
     from gabes.od_measurement import ScopeChannelChoice, prepare_measurement_upload
     try:
-        return prepare_measurement_upload(content, scope_channel=channel, scope_source_id=source_id)
+        return prepare_measurement_upload(content, scope_channel=channel, scope_source_id=source_id,
+                                          delimiter=delimiter, columns=columns)
     except ScopeChannelChoice as choice:
         # cache_data caches return values. Ambiguity is an ordinary import outcome.
         return _UnresolvedScope(choice.channels, choice.previews, choice.source_id, str(choice))
@@ -235,7 +236,8 @@ def _scope_options(detected):
 def _scope_projection(content, detected, scope, labels, choice, automatic):
     if choice == automatic and automatic is not None:
         return detected
-    return _project(content, labels.index(choice), scope.source_id)
+    delimiter, columns = st.session_state.get("sas_import_choice", (",", None))
+    return _project(content, labels.index(choice), scope.source_id, delimiter=delimiter, columns=columns)
 
 
 def _select_scope_channel(panel, name, detected, content, previous):
