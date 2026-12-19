@@ -36,6 +36,17 @@ RELATIVE_TRANSMISSION_LABEL = "Relative normalized transmission"
 TRACE_SOURCE_DENOISED = "display_denoised"
 TRACE_SOURCE_RAW = "raw_merged"
 RAW_BRANCH_SOURCE = "raw_branch"
+# Fit inputs chosen apart from the display toggle (DAG R07b). "display" is the
+# merged display trace (``transmission``, the historical fit input and the
+# default); "raw" and "raw_denoised" are computed from ``raw_signal`` and do
+# not change when display smoothing is switched on or off.
+FIT_INPUT_DISPLAY = "display"
+FIT_INPUT_RAW = "raw"
+FIT_INPUT_RAW_DENOISED = "raw_denoised"
+FIT_INPUTS = (FIT_INPUT_DISPLAY, FIT_INPUT_RAW, FIT_INPUT_RAW_DENOISED)
+DEFAULT_FIT_INPUT = FIT_INPUT_DISPLAY
+FIT_SOURCE_RAW = "fit_raw_merged"
+FIT_SOURCE_DENOISED = "fit_denoised"
 ABSOLUTE_TRANSMISSION_LABEL = "Absolute transmission"
 
 
@@ -377,8 +388,65 @@ def _load_measured_pairs(data, *, denoise, calibration_mode, dark_signal, refere
     )
 
 
+def fit_input_signal(trace: ExperimentalCSV, fit_input: str = DEFAULT_FIT_INPUT):
+    """The merged signal a fit consumes and its provenance (DAG R07b).
+
+    ``"display"`` returns ``trace.transmission`` and
+    ``trace.transmission_provenance`` unchanged: what the display toggle made.
+    ``"raw"`` maps the median-merged ``raw_signal`` and ``"raw_denoised"`` maps
+    the same raw samples after the import's Hampel and local-quadratic filter,
+    applied here for the fit whatever the display toggle says. Both use the
+    trace's own calibration without clipping, so an absolute trace keeps its
+    dark/reference or gain/offset map and a relative trace differs from it
+    only by the positive affine that the fitted detector map absorbs. The raw
+    samples and acquisition branches are not modified.
+    """
+    if fit_input not in FIT_INPUTS:
+        raise ValueError(f"Unknown fit input {fit_input!r}; choose one of {', '.join(FIT_INPUTS)}.")
+    if fit_input == FIT_INPUT_DISPLAY:
+        return trace.transmission, trace.transmission_provenance
+    correction = trace.correction_diagnostics
+    signal = np.asarray(trace.raw_signal, dtype=float)
+    windows, replacements = [], 0
+    if fit_input == FIT_INPUT_RAW_DENOISED:
+        if signal.size < MIN_UNIQUE_POINTS:
+            raise ValueError(f"Fit preprocessing needs at least {MIN_UNIQUE_POINTS} unique points.")
+        bounds = (0, *trace.gap_starts, signal.size)
+        segments = [slice(start, stop) for start, stop in zip(bounds[:-1], bounds[1:])]
+        signal, _sigma, replacements, windows = _denoise_signal(
+            trace.detuning, signal, segments, enabled=True)
+    values = _readonly(correction.apply_calibration(signal, clip_relative=False))
+    denoised = fit_input == FIT_INPUT_RAW_DENOISED
+    provenance = dict(
+        source=FIT_SOURCE_DENOISED if denoised else FIT_SOURCE_RAW,
+        fit_input=fit_input,
+        display_independent=True,
+        denoise_enabled=denoised,
+        filter=("4.5-MAD Hampel, then adaptive x-aware local quadratic regression"
+                if denoised else None),
+        smoothing_window_max=max(windows, default=1),
+        smoothing_windows=[int(w) for w in windows],
+        hampel_replacements=int(replacements),
+        branches_median_merged=bool(trace.import_diagnostics.sweep_reversal_count),
+        calibration_mode=correction.calibration_mode,
+        calibration_source=correction.calibration_source,
+        clipped=False,
+        display_denoise_enabled=bool(correction.denoise_enabled),
+        raw_samples_preserved=True,
+        raw_branch_count=len(trace.sweep_branches),
+    )
+    return values, provenance
+
+
 def fit_input_caption(provenance) -> str:
     """One sentence naming the signal a fit consumes, for the fit panels."""
+    if provenance.get("source") == FIT_SOURCE_RAW:
+        return ("Fit input: the raw samples, median-merged at repeated X, chosen for the fit; "
+                "display smoothing is not used.")
+    if provenance.get("source") == FIT_SOURCE_DENOISED:
+        return (f"Fit input: the raw samples with fit preprocessing (local window up to "
+                f"{provenance['smoothing_window_max']} samples, {provenance['hampel_replacements']} "
+                "outliers replaced), independent of display smoothing.")
     if provenance.get("source") == RAW_BRANCH_SOURCE:
         return "Fit input: raw samples of one acquisition branch; display smoothing is not used."
     if provenance.get("source") == TRACE_SOURCE_DENOISED:
