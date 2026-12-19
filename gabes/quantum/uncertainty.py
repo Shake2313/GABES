@@ -52,6 +52,43 @@ def _exact_correlation_groups(correlation):
     return representatives, tuple(groups), tuple(signs)
 
 
+def correlation_roundoff_tolerance(n):
+    """Dimensionless roundoff bound shared by every correlation check."""
+    return 128 * np.finfo(float).eps * n
+
+
+def _normalize_covariance_ingress(correlation):
+    """Remove only the roundoff that dividing a covariance by sigma_i*sigma_j adds.
+
+    A diagonal that agrees with one within the shared roundoff tolerance is the
+    evidence variance itself, so it becomes exactly one. An off-diagonal pair
+    that agrees within the same tolerance is replaced by its mean, so the two
+    orders of division cannot disagree. Values outside the tolerance are left
+    unchanged for the constructor to reject; off-diagonals are never rounded to
+    +/-1, so nearly-perfect correlations keep their positive mode and only exact
+    identities are grouped. Returns the matrix and the largest change made,
+    which the result records as ``covariance_ingress_roundoff``.
+    """
+    correlation = np.array(correlation, dtype=float, copy=True)
+    raw = correlation.copy()
+    n = len(correlation)
+    tolerance = correlation_roundoff_tolerance(n)
+    diagonal = correlation.diagonal()
+    finite = np.isfinite(diagonal)
+    near_one = finite & (np.abs(diagonal - 1.) <= tolerance)
+    if np.any(finite & ~near_one):
+        raise ValueError("covariance diagonal must equal each evidence variance")
+    correlation[np.diag_indices(n)] = np.where(near_one, 1., diagonal)
+    transpose = correlation.T
+    agree = np.isfinite(correlation) & np.isfinite(transpose) & (
+        np.abs(correlation - transpose) <= tolerance)
+    mean = np.where(agree, (correlation + transpose) / 2, correlation)
+    np.fill_diagonal(mean, correlation.diagonal())
+    changed = np.isfinite(raw) & np.isfinite(mean)
+    absorbed = float(np.max(np.abs(mean - raw)[changed], initial=0.))
+    return mean, absorbed
+
+
 @dataclass(frozen=True)
 class CorrelationEvidence:
     """Evidence for the whole supplied correlation matrix, including its zeros.
@@ -85,11 +122,14 @@ class JointInputUncertainty:
     Missing/assumed provenance can be used for sensitivity diagnostics, but
     cannot pass :meth:`audit_evidence`. No unit conversion or marginal
     distribution shape is inferred from the evidence.
+    ``covariance_ingress_roundoff`` records the largest dimensionless change
+    :meth:`from_covariance` made to absorb division roundoff (0 otherwise).
     """
 
     parameters: tuple[ParameterEvidence, ...]
     correlation: np.ndarray
     correlation_evidence: CorrelationEvidence | None = None
+    covariance_ingress_roundoff: float = 0.
     minimum_correlation_eigenvalue: float = field(init=False)
     correlation_psd_tolerance: float = field(init=False)
     clipped_negative_eigenvalue_magnitude: float = field(init=False)
@@ -110,9 +150,13 @@ class JointInputUncertainty:
             raise TypeError("correlation_evidence must be CorrelationEvidence or None")
         corr = readonly_array(self.correlation, real=True)
         n = len(parameters)
+        absorbed = float(self.covariance_ingress_roundoff)
+        if not np.isfinite(absorbed) or not 0 <= absorbed <= correlation_roundoff_tolerance(n):
+            raise ValueError("recorded ingress roundoff must lie within the roundoff tolerance")
+        object.__setattr__(self, "covariance_ingress_roundoff", absorbed)
         if corr.shape != (n, n):
             raise ValueError("correlation shape must match the ordered inputs")
-        tolerance = 128 * np.finfo(float).eps * n
+        tolerance = correlation_roundoff_tolerance(n)
         if not np.allclose(corr, corr.T, atol=tolerance, rtol=0):
             raise ValueError("correlation must be symmetric in dimensionless coordinates")
         if not np.allclose(corr.diagonal(), 1, atol=tolerance, rtol=0):
@@ -170,7 +214,8 @@ class JointInputUncertainty:
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             correlation = (covariance / scale[:, None]) / scale[None, :]
         correlation[exact, exact] = 1.
-        return cls(parameters, correlation, correlation_evidence)
+        correlation, absorbed = _normalize_covariance_ingress(correlation)
+        return cls(parameters, correlation, correlation_evidence, absorbed)
 
     @property
     def parameter_ids(self):
