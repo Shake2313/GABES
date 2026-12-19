@@ -117,3 +117,55 @@ def literature_domain(raw, delta, record):
         within = np.zeros(np.shape(delta), dtype=bool)
         outside.append("branch")
     return within, outside
+
+
+# --- Training-versus-current condition disclosure (product review B1) -------
+
+CONDITION_SAME = "same"
+CONDITION_DIFFERS = "differs"
+CONDITION_UNKNOWN = "unknown"
+
+
+def _same_value(trained, current, rtol):
+    try:
+        a, b = float(trained), float(current)
+    except (TypeError, ValueError):
+        return trained == current
+    return bool(np.isfinite(a) and np.isfinite(b) and np.isclose(a, b, rtol=rtol, atol=1e-12))
+
+
+def condition_rows(training, current, *, group, rtol=1e-6):
+    """Rows comparing each training condition with the current value.
+
+    A current value that is missing or None is ``unknown``, never assumed equal,
+    unless the training value is None too (not applicable in either).
+    The rows only report; they change no calibration value or status.
+    """
+    rows = []
+    for key, trained in training.items():
+        value = None if current is None else current.get(key)
+        if value is None and trained is None and current is not None:
+            status = CONDITION_SAME   # not applicable in both
+        elif value is None:
+            status = CONDITION_UNKNOWN
+        else:
+            status = CONDITION_SAME if _same_value(trained, value, rtol) else CONDITION_DIFFERS
+        rows.append({"group": group, "key": key, "training": trained,
+                     "current": value, "status": status})
+    return rows
+
+
+def condition_summary(rows):
+    """Collapse condition rows to one label per group plus an overall label."""
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["group"], set()).add(row["status"])
+    by_group = {
+        group: (CONDITION_DIFFERS if CONDITION_DIFFERS in statuses else
+                CONDITION_UNKNOWN if CONDITION_UNKNOWN in statuses else CONDITION_SAME)
+        for group, statuses in groups.items()
+    }
+    changed = sorted(group for group, label in by_group.items() if label == CONDITION_DIFFERS)
+    unknown = sorted(group for group, label in by_group.items() if label == CONDITION_UNKNOWN)
+    return {"by_group": by_group, "changed_groups": changed, "unknown_groups": unknown,
+            "matches_training": not changed and not unknown}

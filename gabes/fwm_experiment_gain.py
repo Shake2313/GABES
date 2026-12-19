@@ -12,7 +12,8 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 from . import fwm_measured_gain as measured
-from .fwm_calibration_common import cached_profile_loader, calibration_axis, sample_model_gain
+from .fwm_calibration_common import (
+    cached_profile_loader, calibration_axis, condition_rows, condition_summary, sample_model_gain)
 
 # Historical evaluators import the previous private names directly.
 _axis = calibration_axis
@@ -207,6 +208,46 @@ def _context_changes(raw):
     return changes
 
 
+_APPARATUS_KEYS = {
+    "D_GHz": "D_GHz", "T": "temperature_K", "P_pump": "input_pump_power_W",
+    "P_probe": "input_seed_power_W", "w_pump": "w_pump_m", "w_probe": "w_probe_m",
+    "L": "cell_length_m", "pump_probe_angle_deg": "pump_probe_angle_deg", "branch": "branch",
+}
+
+
+def training_condition_disclosure(raw, frozen_source, changed, source_model_differences):
+    """Training versus current controls, apparatus and atomic source, for display.
+
+    Reports only. ``status``, ``context_changed`` and every gain value keep their
+    existing meaning; this adds which of the fitted conditions differ, which are
+    unknown (metadata missing) and whether only the atomic source changed.
+    """
+    apparatus = {raw_key: _NOMINAL[key] for key, raw_key in _APPARATUS_KEYS.items()}
+    source_model = raw.get("gain_source_model")
+    source_rows = condition_rows(frozen_source, source_model, group="source_model")
+    for row in source_rows:
+        # Same rule as source_model_differences (a refit tolerates a denser scan).
+        if row["status"] != "unknown":
+            row["status"] = ("differs" if row["key"] in (source_model_differences or ())
+                             else "same")
+    rows = (condition_rows(_FIT_CONTROLS, raw, group="controls")
+            + condition_rows(apparatus, raw, group="apparatus")
+            + source_rows)
+    summary = condition_summary(rows)
+    if source_model is None:
+        source = "SOURCE_NOT_REPORTED"
+    elif source_model_differences:
+        source = "SOURCE_CHANGED"
+    else:
+        source = "SOURCE_MATCHES_TRAINING"
+    return {
+        "training_conditions": rows,
+        "training_condition_summary": summary,
+        "source_status": source,
+        "source_only_change": bool(source_model_differences) and not changed,
+    }
+
+
 def source_detunings(delta_mhz, *, enabled=True, model_id=CURRENT_MODEL_ID):
     """Return the atomic detunings sampled for each lab calibration arm."""
     delta = np.asarray(delta_mhz, dtype=float)
@@ -244,6 +285,7 @@ def evaluate(raw, delta_mhz, *, enabled=True, model_id=CURRENT_MODEL_ID):
     ]
     result = {
         "applied": bool(enabled),
+        **training_condition_disclosure(raw, frozen_source, changed, source_model_differences),
         "internal_delta_mhz": delta.copy(),
         "eom_MHz": measured.eom_mhz_from_internal_delta(delta),
         "within_measured_support": within,

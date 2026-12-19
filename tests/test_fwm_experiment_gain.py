@@ -351,3 +351,61 @@ def test_as_is_preset_calibration_off_and_outside_support(as_is_lab_preset):
     assert not outside["selected_point"]["within_measured_support"]
     assert outside["selected_point"]["status"] == (
         "EXTRAPOLATED_FREQUENCY; CHANGED_OPERATING_CONDITIONS")
+
+
+# --- B1 · training vs current conditions are disclosed (DAG C1) -------------
+
+def _rows(result, group):
+    return {row["key"]: row for row in result["training_conditions"] if row["group"] == group}
+
+
+def test_as_is_preset_discloses_fitted_and_current_conditions(as_is_lab_preset):
+    _, _, _, raw, readout = as_is_lab_preset
+    calibration = readout["experimental_gain_calibration"]
+    controls = _rows(calibration, "controls")
+    assert controls["line_strength_residual"]["training"] == 0.74
+    assert controls["line_strength_residual"]["current"] == 1.0
+    assert controls["line_strength_residual"]["status"] == "differs"
+    transit = controls["transit_reset_rate_rad_s"]
+    assert transit["training"] == pytest.approx(2 * np.pi * 100e3)
+    assert transit["current"] == pytest.approx(raw["transit_reset_rate_rad_s"])
+    assert transit["status"] == "differs"
+    source = _rows(calibration, "source_model")
+    assert (source["phase_mismatch"]["training"], source["phase_mismatch"]["status"]) == (
+        "vacuum", "differs")
+    assert source["pump_depletion"]["training"] == "dynamic plus post-hoc Manley-Rowe cap"
+    assert source["pump_depletion"]["current"] == "dynamic"
+    assert all(row["status"] == "same" for row in _rows(calibration, "apparatus").values())
+    summary = calibration["training_condition_summary"]
+    assert summary["changed_groups"] == ["controls", "source_model"]
+    assert not summary["matches_training"]
+    assert calibration["source_status"] == "SOURCE_CHANGED"
+    assert not calibration["source_only_change"]
+
+
+def test_missing_control_metadata_is_unknown_not_assumed(nominal_raw):
+    result = practical.evaluate(nominal_raw, np.array([0.0]))
+    assert not result["context_changed"]           # unchanged behaviour
+    assert {row["status"] for row in _rows(result, "controls").values()} == {"unknown"}
+    assert result["source_status"] == "SOURCE_NOT_REPORTED"
+    assert result["training_condition_summary"]["unknown_groups"] == [
+        "controls", "source_model"]
+
+
+def test_source_only_change_is_explicit_and_keeps_the_correction(nominal_raw):
+    controls = dict(transit_reset_rate_rad_s=2 * np.pi * 100e3, line_strength_residual=0.74,
+                    mode_overlap_penalty=1.0, polarization_penalty=1.0,
+                    zeeman_participation_penalty=1.0)
+    profile = practical.profile()
+    source = dict(profile["frozen_source_model"], phase_mismatch="vacuum plus pump index",
+                  pump_depletion="dynamic plus post-hoc Manley-Rowe cap")
+    raw = dict(nominal_raw, **controls, gain_source_model=source)
+    plain = dict(nominal_raw, **controls)
+    changed = practical.evaluate(raw, np.array([-3.0, 0.0, 5.0]))
+    reference = practical.evaluate(plain, np.array([-3.0, 0.0, 5.0]))
+    assert not changed["context_changed"] and changed["status"] == "EMPIRICAL_CALIBRATION"
+    assert changed["source_model_differences"] == ["phase_mismatch"]
+    assert changed["source_only_change"] and changed["source_status"] == "SOURCE_CHANGED"
+    assert changed["training_condition_summary"]["changed_groups"] == ["source_model"]
+    for key in ("G_s", "G_c"):
+        np.testing.assert_array_equal(changed[key], reference[key])
