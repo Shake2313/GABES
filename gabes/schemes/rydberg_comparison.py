@@ -2,6 +2,7 @@
 import numpy as np
 
 from .. import __version__, rydberg_opacity as opacity
+from ..rydberg_electrometry import at_split_field_estimate
 from ..model_comparison import (SPECTRAL_SCHEMA as SCHEMA, condition_views, map_axis, maps_refined, numeric_series_id,
                                 sample_values, supplementary_values)
 _KEYS = {"Probe power":"probe_power_uw", "Coupling power":"coupling_power_mw",
@@ -74,8 +75,8 @@ def _rf_readouts(scheme,raw,params,readout):
     coupling=scheme._rf_coupling(params)
     input_field=coupling.field_from_cyclic_rabi_hz(rf*1e6)
     detuning=abs(float(params["mw_detuning_mhz"]))
-    inferred=(coupling.field_from_at_splitting_hz(split*1e6,detuning_hz=detuning*1e6)
-              if rf>0 and split is not None and split>=detuning else None)
+    inferred=(at_split_field_estimate(coupling,split,rf_detuning_mhz=detuning).field_v_m
+              if rf>0 else None)
     status="not applicable" if rf==0 else "unresolved" if split is None else "resolved"
     unit="mV/m "+str(params["rf_field_convention"])
     return [

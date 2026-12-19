@@ -1724,11 +1724,8 @@ class RydbergEITScheme(Scheme):
                 at_split_mhz = xs[1] - xs[0]
                 metrics.append(dict(label="RF AT splitting", value=f"{at_split_mhz:.2f} MHz",
                                     help="Separation of the two tallest dressed peaks."))
-                at_split_field_estimate_v_m = (
-                    rf_coupling.field_from_at_splitting_hz(
-                        at_split_mhz * 1.0e6,
-                        detuning_hz=dmw * 1.0e6)
-                    if at_split_mhz >= dmw else None)
+                at_split_field_estimate_v_m = electrometry.at_split_field_estimate(
+                    rf_coupling, at_split_mhz, rf_detuning_mhz=dmw).field_v_m
                 metrics.append(dict(
                     label="AT split field estimate",
                     value=(

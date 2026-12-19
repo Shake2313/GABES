@@ -226,3 +226,19 @@ def test_invalid_dc_and_missing_calibrations_are_rejected():
         assert "transition_dipole" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("zero transition dipole was accepted")
+
+
+# --- B4 · shared AT separation-to-field adapter (product review DAG E0) -----
+
+def test_at_split_adapter_matches_the_two_level_conversion():
+    from gabes.rydberg_electrometry import AT_BELOW_DETUNING, AT_ESTIMATED, AT_NO_SPLIT
+    from gabes.rydberg_electrometry import at_split_field_estimate
+    coupling = RFDipoleCoupling(transition_dipole_c_m=1.0e-26)
+    estimate = at_split_field_estimate(coupling, 5.0, rf_detuning_mhz=-3.0)
+    assert estimate.status == AT_ESTIMATED and estimate.split_mhz == 5.0
+    assert estimate.field_v_m == coupling.field_from_cyclic_rabi_hz(4.0e6)
+    assert at_split_field_estimate(coupling, 0.0).field_v_m == 0.0
+    below = at_split_field_estimate(coupling, 2.0, rf_detuning_mhz=3.0)
+    assert (below.status, below.field_v_m, below.split_mhz) == (AT_BELOW_DETUNING, None, 2.0)
+    missing = at_split_field_estimate(coupling, None)
+    assert (missing.status, missing.field_v_m) == (AT_NO_SPLIT, None)

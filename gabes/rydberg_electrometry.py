@@ -313,6 +313,50 @@ class RFDipoleCoupling:
         return self.field_from_cyclic_rabi_hz(rabi_hz)
 
 
+
+@dataclass(frozen=True)
+class ATSplitFieldEstimate:
+    """Field estimate from a measured optical transmission-peak separation.
+
+    ``split_mhz`` is the raw separation on the scan axis and is never altered.
+    ``field_v_m`` is None whenever the conversion does not apply; ``reason``
+    says why.
+    """
+
+    split_mhz: float | None
+    rf_detuning_mhz: float
+    field_v_m: float | None
+    status: str
+    reason: str | None = None
+
+
+AT_ESTIMATED = "estimated"
+AT_NO_SPLIT = "no-split"
+AT_BELOW_DETUNING = "below-detuning"
+
+
+def at_split_field_estimate(coupling, split_mhz, *, rf_detuning_mhz=0.0):
+    """One separation-to-field adapter for every Rydberg AT readout.
+
+    Applies the ideal generalized two-level conversion
+    ``Omega = sqrt(split^2 - Delta^2)`` and the RF dipole calibration of
+    ``coupling`` (an :class:`RFDipoleCoupling`).
+    """
+
+    detuning = abs(float(rf_detuning_mhz))
+    if split_mhz is None:
+        return ATSplitFieldEstimate(
+            None, detuning, None, AT_NO_SPLIT,
+            "No pair of transmission maxima was found.")
+    split = float(split_mhz)
+    if split < detuning:
+        return ATSplitFieldEstimate(
+            split, detuning, None, AT_BELOW_DETUNING,
+            "The separation is smaller than the RF detuning.")
+    field = coupling.field_from_at_splitting_hz(
+        split * 1.0e6, detuning_hz=detuning * 1.0e6)
+    return ATSplitFieldEstimate(split, detuning, float(field), AT_ESTIMATED)
+
 @dataclass(frozen=True)
 class ElectrometrySensitivity:
     """Noise-equivalent RF electric-field ASDs for one calibrated readout."""
