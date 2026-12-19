@@ -94,6 +94,33 @@ class IntensityDifferenceSpectrum:
     def total_db(self):
         return 10*np.log10(self.total_ratio)
 
+    def detection_record(self):
+        """Detected quantities per positive RF, all at the detector plane.
+
+        ``electronics_clearance_db`` is the SQL over the supplied electronics
+        PSD (infinite without electronics). Nothing is subtracted or fitted.
+        """
+        electronics = self.electronics_psd_A2_Hz
+        clearance = np.full(electronics.shape, np.inf)
+        np.divide(self.sql_psd_A2_Hz, electronics, out=clearance, where=electronics > 0)
+        return {
+            "rf_hz": self.analysis_axis.frequency_hz.tolist(),
+            "quantum_psd_A2_Hz": self.quantum_psd_A2_Hz.tolist(),
+            "sql_psd_A2_Hz": self.sql_psd_A2_Hz.tolist(),
+            "electronics_psd_A2_Hz": electronics.tolist(),
+            "quantum_ratio": self.quantum_ratio.tolist(),
+            "total_ratio": self.total_ratio.tolist(),
+            "quantum_db": self.quantum_db.tolist(),
+            "total_db": self.total_db.tolist(),
+            "electronics_clearance_db": (10*np.log10(clearance)).tolist(),
+            "detected_carrier_flux_s_inverse": self.detected_carrier_flux_s_inverse.tolist(),
+            "minimum_covariance_uncertainty_eigenvalue": self.minimum_covariance_uncertainty_eigenvalue,
+            "maximum_readout_commutator_absolute": self.maximum_readout_commutator_absolute,
+            "plane": "detector: after transmission x QE per arm, current response and balance",
+            "psd_convention": "one-sided at positive RF, A^2/Hz",
+            "source": self.source,
+        }
+
 
 def intensity_difference_spectrum(sideband_covariances, output_carrier_amplitudes_sqrt_flux,
                                   detector, *, mode_labels, analysis_axis):
