@@ -14,7 +14,10 @@ from scipy.optimize import least_squares
 
 from . import core, species
 from ._arrays import readonly_float_array
-from .experimental_alignment import AxisAlignment, fit_signal_affine, frame_alignment, frame_signal_range
+from .experimental_alignment import (
+    DEFAULT_AFFINE_ERROR_MODEL, AxisAlignment, affine_error_record, check_affine_error_model,
+    fit_signal_affine, frame_alignment, frame_signal_range,
+)
 from .experimental_csv import ExperimentalCSV
 from .od_model import evaluate_od_display, is_rate_model, native_od_spectrum, od_unavailable, rate_model_axis
 from .od_spectrum_fit import (
@@ -74,6 +77,8 @@ class ODProfileFitResult:
     status: str = PROFILE_CONVERGED
     # The signal this fit consumed: ``trace.transmission_provenance`` (DAG R07a).
     input_provenance: dict | None = None
+    # Error model of the relative detector map (DAG R06b); ``None`` for absolute data.
+    signal_error_model: dict | None = None
 
     @property
     def applicable(self):
@@ -365,7 +370,8 @@ def _cover_axis(axis_rad, lo_ghz, hi_ghz):
 
 def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi, bounds=None, *,
                    group="full", model_id=None, theory_range_ghz, invert=False,
-                   cancelled=None, progress=None, native_grid=False):
+                   cancelled=None, progress=None, native_grid=False,
+                   error_model=DEFAULT_AFFINE_ERROR_MODEL, variance_ratio=None):
     """Fit the displayed experimental trace on a fixed inclusive native X interval.
 
     The returned X map uses the full trace's pivot and outputs SAS display GHz.
@@ -373,7 +379,11 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
     Empty bounds leave every condition fixed. The absolute detector map is fixed.
     A low-quality match raises ValueError; a good shape can still have
     unidentifiable conditions, in which case the estimates are preview-only.
+    ``error_model`` (``"theory"`` default, ``"detector"`` or ``"both"`` with
+    ``variance_ratio``) says where the relative signal's scatter is assumed
+    to live; it has no effect on absolute transmission (DAG R06b).
     """
+    check_affine_error_model(error_model, variance_ratio)
     bounds = dict(bounds or {})
     conditions = _fit_conditions(params, model_id)
     if reason := od_unavailable(conditions):
@@ -385,13 +395,15 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
                                                 model_id=conditions.model_id)
     result = _fit_od_profile_within(trace, conditions, alignment, roi, bounds, group=group,
                                     theory_range_ghz=theory_range_ghz, invert=invert,
-                                    cancelled=cancelled, progress=progress, native_grid=native_grid)
+                                    cancelled=cancelled, progress=progress, native_grid=native_grid,
+                                    error_model=error_model, variance_ratio=variance_ratio)
     return replace(result, search_bounds=dict(bounds),
                    warnings=result.warnings + tuple(limited_by.values()))
 
 
 def _fit_od_profile_within(trace, conditions, alignment, roi, bounds, *, group, theory_range_ghz,
-                           invert, cancelled, progress, native_grid):
+                           invert, cancelled, progress, native_grid,
+                           error_model=DEFAULT_AFFINE_ERROR_MODEL, variance_ratio=None):
     first, last = _roi_indices(trace, roi)
     if native_grid and uses_native_fit_grid(conditions):
         def native_window(grid):
@@ -404,6 +416,7 @@ def _fit_od_profile_within(trace, conditions, alignment, roi, bounds, *, group, 
             trace, conditions, alignment, (first, last), bounds, window=native_window,
             evaluate=native_fit_curve, power_field="probe_power_uw", invert=invert,
             cancelled=cancelled, progress=progress, native_rules=True,
+            error_model=error_model, variance_ratio=variance_ratio,
         )
 
     # The search box below may map the selected samples past the displayed theory
@@ -429,23 +442,27 @@ def _fit_od_profile_within(trace, conditions, alignment, roi, bounds, *, group, 
     return _fit_affine_profile(
         trace, conditions, alignment, (first, last), bounds, window=lambda _: window,
         evaluate=evaluate, power_field="probe_power_uw", invert=invert, cancelled=cancelled,
-        progress=progress,
+        progress=progress, error_model=error_model, variance_ratio=variance_ratio,
     )
 
 
 def fit_native_od_profile(trace, settings, alignment, roi, bounds, *, evaluate, window,
-                          power_field, cancelled=None, progress=None):
+                          power_field, cancelled=None, progress=None,
+                          error_model=DEFAULT_AFFINE_ERROR_MODEL, variance_ratio=None):
     """Fit the native model grid with the same bounded profile solver as the web."""
     return _fit_affine_profile(
         trace, settings, alignment, _roi_indices(trace, roi), bounds, window=window,
         evaluate=evaluate, power_field=power_field, cancelled=cancelled, native_rules=True,
-        model_progress=progress,
+        model_progress=progress, error_model=error_model, variance_ratio=variance_ratio,
     )
 
 
 def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window, evaluate,
                         power_field, invert=False, cancelled=None, progress=None,
-                        native_rules=False, model_progress=None):
+                        native_rules=False, model_progress=None,
+                        error_model=DEFAULT_AFFINE_ERROR_MODEL, variance_ratio=None):
+    error_model, variance_ratio = check_affine_error_model(error_model, variance_ratio)
+    affine_options = dict(error_model=error_model, variance_ratio=variance_ratio)
     first, last = indices
     measured = trace.transmission[first:last]
     if np.ptp(measured) <= 1e-12:
@@ -496,7 +513,7 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
 
     def profile_residual(theory, observed):
         if relative:
-            affine = fit_signal_affine(observed, theory)
+            affine = fit_signal_affine(observed, theory, **affine_options)
             if affine is None:
                 return np.full(len(observed), 30.0)
             gain, offset = affine
@@ -545,7 +562,7 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
         if fitted_x.min() < grid[0] - 1e-8 or fitted_x.max() > grid[-1] + 1e-8:
             raise ValueError("The final model does not cover the selected native interval.")
         theory = np.interp(fitted_x, grid, transmission)
-        affine = fit_signal_affine(measured, theory) if relative else (1., 0.)
+        affine = fit_signal_affine(measured, theory, **affine_options) if relative else (1., 0.)
         if affine is None:
             raise ValueError("The selected data do not match the model reliably.")
         gain, offset = affine
@@ -599,7 +616,8 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
             correlation=float(np.clip(correlation, -1, 1)), n_points=len(measured),
             condition_number=condition, correlated_pairs=pairs, warnings=tuple(warnings),
             preview_frequency_ghz=readonly_float_array(grid, copy=False), preview_transmission=transmission,
-            status=status, input_provenance=trace.transmission_provenance)
+            status=status, input_provenance=trace.transmission_provenance,
+            signal_error_model=affine_error_record(**affine_options) if relative else None)
         return solution.cost, result, unknown
 
     fields = tuple(bounds)

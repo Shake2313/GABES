@@ -143,18 +143,93 @@ def frame_signal_range(alignment, measured, theory, *, center_flat=False):
     return replace(alignment, signal_scale=gain, signal_offset=offset)
 
 
-def fit_signal_affine(source, target):
-    """Fit positive display gain and offset for paired samples; return None for no fit."""
+# Error models for the relative detector map theory ≈ gain·measured + offset
+# (DAG R06b). The estimate depends on where the scatter is assumed to live:
+#   "theory"   - errors in the model values only: robust regression of theory
+#                on measured (the historical estimator and the default);
+#   "detector" - errors in the measured signal only: robust regression of
+#                measured on theory, then inverted;
+#   "both"     - errors in both, with a known variance ratio
+#                σ²(measured) / σ²(theory) in their own units (Deming).
+# All three agree on noiseless data. Absolute transmission has no free affine.
+AFFINE_ERROR_THEORY = "theory"
+AFFINE_ERROR_DETECTOR = "detector"
+AFFINE_ERROR_BOTH = "both"
+AFFINE_ERROR_MODELS = (AFFINE_ERROR_THEORY, AFFINE_ERROR_DETECTOR, AFFINE_ERROR_BOTH)
+DEFAULT_AFFINE_ERROR_MODEL = AFFINE_ERROR_THEORY
+
+
+def check_affine_error_model(error_model, variance_ratio=None):
+    """Validate an error-model choice; return (model, ratio or None)."""
+    if error_model not in AFFINE_ERROR_MODELS:
+        raise ValueError(f"Unknown signal error model {error_model!r}; "
+                         f"choose one of {', '.join(AFFINE_ERROR_MODELS)}.")
+    if error_model == AFFINE_ERROR_BOTH:
+        if variance_ratio is None:
+            raise ValueError("The 'both' error model needs variance_ratio = "
+                             "σ²(measured) / σ²(theory).")
+        ratio = float(variance_ratio)
+        if not np.isfinite(ratio) or ratio <= 0.0:
+            raise ValueError("variance_ratio must be finite and positive.")
+        return error_model, ratio
+    if variance_ratio is not None:
+        raise ValueError("variance_ratio applies only to the 'both' error model.")
+    return error_model, None
+
+
+def affine_error_record(error_model=DEFAULT_AFFINE_ERROR_MODEL, variance_ratio=None):
+    """Plain-data record of the error model a detector map used."""
+    model, ratio = check_affine_error_model(error_model, variance_ratio)
+    return dict(error_model=model, variance_ratio=ratio,
+                default=model == DEFAULT_AFFINE_ERROR_MODEL)
+
+
+def fit_signal_affine(source, target, *, error_model=DEFAULT_AFFINE_ERROR_MODEL,
+                      variance_ratio=None):
+    """Fit positive display gain and offset for paired samples; return None for no fit.
+
+    ``target ≈ gain·source + offset``. ``error_model`` says where the scatter is
+    (see ``AFFINE_ERROR_MODELS``); the default keeps the historical estimator.
+    """
     source, target = np.asarray(source, dtype=float), np.asarray(target, dtype=float)
     if source.ndim != 1 or target.shape != source.shape or source.size < 2:
         raise ValueError("Display alignment requires at least two paired samples.")
     if not np.all(np.isfinite(source)) or not np.all(np.isfinite(target)):
         raise ValueError("Display alignment samples must be finite.")
-    return _robust_affine(source, target)
+    model, ratio = check_affine_error_model(error_model, variance_ratio)
+    return _affine_by_model(source, target, model, ratio)
 
 
-def _robust_affine(source, target):
-    """Positive affine signal fit with iteratively reweighted outlier rejection."""
+def _affine_by_model(source, target, error_model, variance_ratio):
+    if error_model == AFFINE_ERROR_THEORY:
+        return _robust_affine(source, target)
+    if error_model == AFFINE_ERROR_DETECTOR:
+        inverse = _robust_affine(target, source)      # source ≈ a·target + b
+        if inverse is None:
+            return None
+        slope, intercept = inverse
+        gain = 1.0 / slope
+        if not np.isfinite(gain) or gain <= 0.0:
+            return None
+        return gain, -intercept * gain
+    return _robust_affine(source, target, deming_delta=1.0 / variance_ratio)
+
+
+def _deming_slope(sxx, syy, sxy, delta):
+    """Deming slope of y on x for δ = σ²(y errors) / σ²(x errors)."""
+    if sxy == 0.0:
+        return float("nan")
+    spread = syy - delta * sxx
+    return float((spread + math.sqrt(spread * spread + 4.0 * delta * sxy * sxy)) / (2.0 * sxy))
+
+
+def _robust_affine(source, target, *, deming_delta=None):
+    """Positive affine signal fit with iteratively reweighted outlier rejection.
+
+    Without ``deming_delta`` this is weighted least squares of target on source
+    (the historical estimator, unchanged). With it, the weighted Deming slope
+    for δ = σ²(target errors) / σ²(source errors) replaces the OLS slope.
+    """
     weight = np.ones(source.size)
     slope, offset = 1.0, 0.0
     for _iteration in range(4):
@@ -165,7 +240,12 @@ def _robust_affine(source, target):
         variance = float(np.dot(weight, centered * centered))
         if variance <= np.finfo(float).tiny:
             return None
-        slope = float(np.dot(weight * centered, target - target_mean) / variance)
+        if deming_delta is None:
+            slope = float(np.dot(weight * centered, target - target_mean) / variance)
+        else:
+            centered_target = target - target_mean
+            slope = _deming_slope(variance, float(np.dot(weight, centered_target * centered_target)),
+                                  float(np.dot(weight * centered, centered_target)), deming_delta)
         if not np.isfinite(slope) or slope <= 0.0:
             return None
         offset = target_mean - slope * source_mean
@@ -221,15 +301,18 @@ def _nelder_mead(objective, seed, bounds, iterations=110):
 
 
 def fit_trace_alignment(trace: ExperimentalCSV, theory_x, theory_transmission, *,
-                        initial=None, invert=False, fit_signal=True, reverse=None):
+                        initial=None, invert=False, fit_signal=True, reverse=None,
+                        error_model=DEFAULT_AFFINE_ERROR_MODEL, variance_ratio=None):
     """Fit only affine display alignment to a fixed theoretical transmission.
 
     Search is bounded around span framing and the current alignment. Sweep sign
     is explicit: ``reverse=None`` preserves the initial sign. A relative trace
     may receive a positive signal scale/offset; absolute calibration is preserved
     exactly. A successful result is a shape match, not evidence for a physical
-    temperature, isotope ratio, or frequency calibration.
+    temperature, isotope ratio, or frequency calibration. ``error_model`` and
+    ``variance_ratio`` choose the signal-affine estimator (``fit_signal_affine``).
     """
+    error_model, variance_ratio = check_affine_error_model(error_model, variance_ratio)
     raw_x, raw_span, raw_midpoint = _axis_geometry(trace.detuning, "Imported axis")
     target_x, target_span, target_midpoint = _axis_geometry(theory_x, "Theory axis")
     measured = np.asarray(trace.transmission, dtype=float)
@@ -290,7 +373,7 @@ def fit_trace_alignment(trace: ExperimentalCSV, theory_x, theory_transmission, *
         if float(np.ptp(desired)) < 0.15 * theory_contrast:
             return float("inf"), None
         observed = source[mask]
-        signal = (_robust_affine(observed, desired) if signal_fit
+        signal = (_affine_by_model(observed, desired, error_model, variance_ratio) if signal_fit
                   else (initial.signal_scale, initial.signal_offset))
         if signal is None:
             return float("inf"), None
@@ -408,4 +491,6 @@ def fit_trace_alignment(trace: ExperimentalCSV, theory_x, theory_transmission, *
 
 
 __all__ = ["AxisAlignment", "AxisScaleCorrection", "AlignmentFitResult",
+           "AFFINE_ERROR_MODELS", "DEFAULT_AFFINE_ERROR_MODEL", "affine_error_record",
+           "check_affine_error_model",
            "frame_alignment", "estimate_axis_scale_correction", "fit_trace_alignment", "fit_signal_affine"]
