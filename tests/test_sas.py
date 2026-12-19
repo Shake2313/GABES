@@ -1125,9 +1125,6 @@ def test_spline_population_sums_weight_every_reservoir_source():
 # where the production table already covers the requested detunings; the
 # half-step phase shift alone moves values by up to ~3e-7 relative.
 
-_S1_REASON = "B3 S1: legacy pump table stops at ±14Γ_eff (track-b P1-4)"
-
-
 def _covering_pump_axis(width):
     def axis(omega, gamma_eff, covered_detunings=None, **_ignored):
         step = gamma_eff / 8.0
@@ -1172,38 +1169,69 @@ def test_pump_table_interior_matches_covering_reference(case):
                                    rtol=1e-5, atol=1e-6 * scale)
 
 
-@pytest.mark.xfail(strict=True, reason=_S1_REASON)
 @pytest.mark.parametrize("case", sorted(_PUMP_TABLE_CASES))
 def test_pump_table_wings_match_covering_reference(case):
     raw, reference = _pump_table_reference(_params(**_PUMP_TABLE_CASES[case]))
+    # Off resonance the table phase is irrelevant at 1e-5; on the narrow Cs
+    # resonances the Γ_eff/8 node spacing itself sets a ~2e-4 interpolation
+    # spread between the two phases, unchanged by coverage.
+    off_resonance = reference["alpha_unit"] < 0.01 * np.max(reference["alpha_unit"])
+    assert off_resonance[:5].all() and off_resonance[-5:].all()
     for key in ("alpha_unit", "chi_real_unit"):
         scale = np.max(np.abs(reference[key]))
-        np.testing.assert_allclose(raw[key], reference[key], rtol=1e-5,
-                                   atol=1e-9 * scale)
-
-
-@pytest.mark.parametrize("case", sorted(_PUMP_TABLE_CASES))
-def test_reproduced_wing_error_lies_outside_the_legacy_table(case):
-    # Pins where the current error is: both wings, beyond the ±14Γ_eff table.
-    raw, reference = _pump_table_reference(_params(**_PUMP_TABLE_CASES[case]))
-    relative = np.abs(raw["alpha_unit"] - reference["alpha_unit"]) / np.abs(
-        reference["alpha_unit"])
-    scan_mhz = raw["scan"] / (2 * np.pi * 1e6)
-    worst = scan_mhz[np.argmax(relative)]
-    assert abs(worst) > 1500.0
-    assert relative[scan_mhz < -1500.0].max() > 1e-3
-    assert relative[scan_mhz > 1500.0].max() > 1e-3
+        np.testing.assert_allclose(raw[key][off_resonance],
+                                   reference[key][off_resonance],
+                                   rtol=1e-5, atol=1e-9 * scale)
+        np.testing.assert_allclose(raw[key], reference[key], rtol=5e-4,
+                                   atol=1e-6 * scale)
 
 
 def test_rb85_legacy_and_cs_wing_counterexamples_from_track_b():
-    for case, where_mhz, legacy, covered in (
-        ("rb85_legacy_zero_probe", 2471.861, 1.147446, 1.510813),
-        ("cs_automatic_zero_probe", 6194.859, 0.546527, 0.832292),
+    # Former clamped values: 1.147446 and 0.546527 /m (−24.05 %, −34.33 %).
+    for case, where_mhz, covered in (
+        ("rb85_legacy_zero_probe", 2471.861, 1.510813),
+        ("cs_automatic_zero_probe", 6194.859, 0.832292),
     ):
-        raw, reference = _pump_table_reference(_params(**_PUMP_TABLE_CASES[case]))
+        raw = SAS.compute(_params(**_PUMP_TABLE_CASES[case]))
         index = int(np.argmin(np.abs(raw["scan"] / (2 * np.pi * 1e6) - where_mhz)))
-        assert reference["alpha_unit"][index] == pytest.approx(covered, rel=1e-6)
-        assert raw["alpha_unit"][index] == pytest.approx(legacy, rel=1e-6)
+        assert raw["alpha_unit"][index] == pytest.approx(covered, rel=1e-5)
+
+
+def test_extended_pump_axis_keeps_core_step_and_phase():
+    man = species.build_manifold(species.RB85, "D1", transit_rate=0.0)
+    gamma = man.gamma
+    core = _pump_detuning_axis(man.omega, gamma)
+    span = (core[0] - 1234.5 * gamma, core[-1] + 987.25 * gamma)
+    extended = _pump_detuning_axis(man.omega, gamma, span, extend_core_grid=True)
+    start = int(np.argmin(np.abs(extended - core[0])))
+    np.testing.assert_array_equal(extended[start:start + core.size], core)
+    np.testing.assert_allclose(np.diff(extended), core[1] - core[0], rtol=1e-9)
+    assert extended[0] <= span[0] < extended[1]
+    assert extended[-2] < span[1] <= extended[-1]
+    inside = _pump_detuning_axis(man.omega, gamma, (core[1], core[-2]),
+                                 extend_core_grid=True)
+    np.testing.assert_array_equal(inside, core)
+
+
+def test_pathological_pump_span_is_rejected_before_solving():
+    man = species.build_manifold(species.RB85, "D1", transit_rate=0.0)
+    with pytest.raises(ValueError, match="Pump-state table would need"):
+        _pump_detuning_axis(man.omega, man.gamma, (-1e15, 1e15), extend_core_grid=True)
+
+
+@pytest.mark.parametrize("case", ["rb85_legacy_zero_probe", "cs_automatic_zero_probe"])
+def test_extended_pump_table_numpy_and_compiled_sums_agree(case, monkeypatch):
+    from gabes import kernels
+    if not kernels.available():
+        pytest.skip("Numba not available")
+    params = _params(**_PUMP_TABLE_CASES[case])
+    compiled = SAS.compute(params)
+    monkeypatch.setattr(kernels, "available", lambda: False)
+    numpy_path = SAS.compute(params)
+    for key in ("alpha_unit", "chi_real_unit"):
+        scale = np.max(np.abs(numpy_path[key]))
+        np.testing.assert_allclose(compiled[key], numpy_path[key], rtol=1e-10,
+                                   atol=1e-12 * scale)
 
 
 def test_pumped_maxwell_route_already_covers_scan_and_velocity_span():

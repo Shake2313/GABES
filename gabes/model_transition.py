@@ -103,7 +103,11 @@ OD_SAS_EXACT_REGIMES = Transition(
     gates=(Gate("per_regime_convergence",
                 "od-sas-exact-maxwell-remaining-cell-regimes.acceptance_criteria"),),
     replay="Coated, Ne, measured-Ne, segmented and Cs cells keep the velocity grid; "
-           "existing model IDs and sealed bytes replay unchanged.",
+           "existing model IDs replay unchanged. Since product review B3 (2026-12-19) "
+           "every pumped velocity-grid path builds its pump-state table over the full "
+           "scan plus k·v span (the ±14 Γ_eff grid extended at its own step and phase). "
+           "Results computed before that clamp the table at ±14 Γ_eff and differ only "
+           "where scan ± k·v leaves that band; sealed archive bytes stay as recorded.",
     removal="Per-regime grid convergence and Exact comparison pass and the user approves each regime.",
     candidate_built=False,
 )

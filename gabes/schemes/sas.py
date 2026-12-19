@@ -1401,12 +1401,12 @@ class SASScheme(Scheme):
         DS = scan - offset
         if not pump_off:
             Hp = species.pump_hamiltonian(man, Op)
-            covered_detunings = None
-            if pumped_maxwell or b.get("paraffin_memory", False):
-                covered_detunings = (
-                    float(DS.min() + kv.min()), float(DS.max() + kv.max()))
+            covered_detunings = (
+                float(DS.min() + kv.min()), float(DS.max() + kv.max()))
+            union_grid = pumped_maxwell or b.get("paraffin_memory", False)
             deff = _pump_detuning_axis(
-                om, gamma_eff, covered_detunings=covered_detunings)
+                om, gamma_eff, covered_detunings=covered_detunings,
+                extend_core_grid=not union_grid)
             if b.get("paraffin_memory", False):
                 basis_pops = _basis_reset_pump_pops(
                     man, Hp, deff, b["transit_rate"], pump_atom=pump_atom)
@@ -2143,22 +2143,55 @@ def _attenuation_figure_views(readout, xlabel, title, *, linewidth):
     return views
 
 
-def _pump_detuning_axis(omega, gamma_eff, covered_detunings=None):
+MAX_PUMP_TABLE_POINTS = 1_000_000
+
+
+def _pump_detuning_axis(omega, gamma_eff, covered_detunings=None, *,
+                        extend_core_grid=False):
     """Fine pump-state axis, optionally covering every requested detuning.
 
-    The legacy path uses the historical ±14Γ extent. The Maxwell correction
-    and long-lived coated reservoirs require the full scan+velocity domain
-    because a clamped edge retains nonthermal populations.
+    The core grid spans ±14Γ_eff around the lines at Γ_eff/8. Every pumped
+    path passes ``covered_detunings`` = (min, max) of scan + k·v, because
+    ``np.interp`` holds edge values and a table that stops short keeps
+    nonthermal pump populations in the far wings.
+
+    ``extend_core_grid`` extends the core grid outward at its own step and
+    phase, so detunings already inside it see the same table nodes (velocity
+    grid path, product review B3). Without it the Maxwell correction and the
+    coated reservoir keep their recorded union grid.
     """
     omega = np.asarray(omega, dtype=float)
     gamma_eff = float(gamma_eff)
     de_lo = float(omega.min() - 14.0 * gamma_eff)
     de_hi = float(omega.max() + 14.0 * gamma_eff)
-    if covered_detunings is not None:
-        covered_lo, covered_hi = map(float, covered_detunings)
-        de_lo = min(de_lo, covered_lo)
-        de_hi = max(de_hi, covered_hi)
     count = int((de_hi - de_lo) / (gamma_eff / 8.0)) + 2
+    if covered_detunings is None:
+        return np.linspace(de_lo, de_hi, count)
+    covered_lo, covered_hi = map(float, covered_detunings)
+    if extend_core_grid:
+        core = np.linspace(de_lo, de_hi, count)
+        step = core[1] - core[0]
+        below = max(0, int(np.ceil((core[0] - covered_lo) / step)))
+        above = max(0, int(np.ceil((covered_hi - core[-1]) / step)))
+        total = count + below + above
+        if total > MAX_PUMP_TABLE_POINTS:
+            raise ValueError(
+                f"Pump-state table would need {total:,} points to cover the scan "
+                f"and velocity span; the limit is {MAX_PUMP_TABLE_POINTS:,}. "
+                "Narrow the scan or lower the temperature.")
+        return np.concatenate((
+            core[0] - step * np.arange(below, 0, -1),
+            core,
+            core[-1] + step * np.arange(1, above + 1),
+        ))
+    de_lo = min(de_lo, covered_lo)
+    de_hi = max(de_hi, covered_hi)
+    count = int((de_hi - de_lo) / (gamma_eff / 8.0)) + 2
+    if count > MAX_PUMP_TABLE_POINTS:
+        raise ValueError(
+            f"Pump-state table would need {count:,} points to cover the scan "
+            f"and velocity span; the limit is {MAX_PUMP_TABLE_POINTS:,}. "
+            "Narrow the scan or lower the temperature.")
     return np.linspace(de_lo, de_hi, count)
 
 
