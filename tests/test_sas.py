@@ -253,20 +253,17 @@ def test_coated_pump_axis_far_wings_converge_without_edge_clamping():
         return _stationary_ground_populations(
             transfer, man.p_ground, cycle_rate=gt)
 
-    legacy_axis = _pump_detuning_axis(man.omega, gamma)
     covered_axis = _pump_detuning_axis(
         man.omega, gamma, (reached.min(), reached.max()))
     padded_axis = _pump_detuning_axis(
         man.omega, gamma,
         (reached.min() - 30 * gamma, reached.max() + 30 * gamma))
-    clamped = reservoir(legacy_axis)
     covered = reservoir(covered_axis)
     padded = reservoir(padded_axis)
 
     assert covered_axis[0] <= reached.min()
     assert covered_axis[-1] >= reached.max()
     np.testing.assert_allclose(covered, padded, rtol=0.0, atol=1e-6)
-    assert np.max(np.abs(clamped - covered)) > 1e-3
 
 
 def test_coated_reservoir_identity_map_returns_thermal_population():
@@ -1200,7 +1197,10 @@ def test_rb85_legacy_and_cs_wing_counterexamples_from_track_b():
 def test_extended_pump_axis_keeps_core_step_and_phase():
     man = species.build_manifold(species.RB85, "D1", transit_rate=0.0)
     gamma = man.gamma
-    core = _pump_detuning_axis(man.omega, gamma)
+    lines = (man.omega.min(), man.omega.max())
+    core = _pump_detuning_axis(man.omega, gamma, lines, extend_core_grid=True)
+    assert core[0] == pytest.approx(lines[0] - 14 * gamma)
+    assert core[-1] == pytest.approx(lines[1] + 14 * gamma)
     span = (core[0] - 1234.5 * gamma, core[-1] + 987.25 * gamma)
     extended = _pump_detuning_axis(man.omega, gamma, span, extend_core_grid=True)
     start = int(np.argmin(np.abs(extended - core[0])))
@@ -1215,8 +1215,17 @@ def test_extended_pump_axis_keeps_core_step_and_phase():
 
 def test_pathological_pump_span_is_rejected_before_solving():
     man = species.build_manifold(species.RB85, "D1", transit_rate=0.0)
-    with pytest.raises(ValueError, match="Pump-state table would need"):
-        _pump_detuning_axis(man.omega, man.gamma, (-1e15, 1e15), extend_core_grid=True)
+    for extend in (True, False):
+        with pytest.raises(ValueError, match="Pump-state table would need"):
+            _pump_detuning_axis(man.omega, man.gamma, (-1e15, 1e15),
+                                extend_core_grid=extend)
+
+
+def test_pump_table_has_no_clamped_option():
+    # The ±14Γ_eff-only table is retired: the coverage span is required.
+    man = species.build_manifold(species.RB85, "D1", transit_rate=0.0)
+    with pytest.raises(TypeError):
+        _pump_detuning_axis(man.omega, man.gamma)
 
 
 @pytest.mark.parametrize("case", ["rb85_legacy_zero_probe", "cs_automatic_zero_probe"])

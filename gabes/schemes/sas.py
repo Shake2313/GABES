@@ -2146,12 +2146,12 @@ def _attenuation_figure_views(readout, xlabel, title, *, linewidth):
 MAX_PUMP_TABLE_POINTS = 1_000_000
 
 
-def _pump_detuning_axis(omega, gamma_eff, covered_detunings=None, *,
+def _pump_detuning_axis(omega, gamma_eff, covered_detunings, *,
                         extend_core_grid=False):
-    """Fine pump-state axis, optionally covering every requested detuning.
+    """Fine pump-state axis covering every requested pump detuning.
 
-    The core grid spans ±14Γ_eff around the lines at Γ_eff/8. Every pumped
-    path passes ``covered_detunings`` = (min, max) of scan + k·v, because
+    The core grid spans ±14Γ_eff around the lines at Γ_eff/8 and is always
+    widened to ``covered_detunings`` = (min, max) of scan + k·v, because
     ``np.interp`` holds edge values and a table that stops short keeps
     nonthermal pump populations in the far wings.
 
@@ -2165,8 +2165,6 @@ def _pump_detuning_axis(omega, gamma_eff, covered_detunings=None, *,
     de_lo = float(omega.min() - 14.0 * gamma_eff)
     de_hi = float(omega.max() + 14.0 * gamma_eff)
     count = int((de_hi - de_lo) / (gamma_eff / 8.0)) + 2
-    if covered_detunings is None:
-        return np.linspace(de_lo, de_hi, count)
     covered_lo, covered_hi = map(float, covered_detunings)
     if extend_core_grid:
         core = np.linspace(de_lo, de_hi, count)
