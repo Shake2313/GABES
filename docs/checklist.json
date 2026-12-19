@@ -58,6 +58,41 @@
         ],
         "value_changes": "B3 SAS wing alpha (pump table covers scan +/- kv), B4 Rydberg AT field with lambda_c/lambda_p projection, B5 strict SI CSV units; B1 and A00 report or test only",
         "not_done": "XE, C4-C6 (need user decision), R10v, all default-switch rows"
+      },
+      "wave_2": {
+        "implemented_by": "Claude Duet (format-patch via runs/agent_hub attachments, 23 patches, tree 53cfd13 matched)",
+        "verified_by": "claude-coord, Windows full suite 4157 passed, 1 skipped, 0 failed (Tier 1 alone: 4075 passed)",
+        "base": "904e9c49c2920388752d03ef607c08839b4ed63e",
+        "main_commit": "251921fcb137e127d1e42d5f01217512325bc561",
+        "pushed": "2026-12-20",
+        "nodes_done": [
+          "XE",
+          "A01",
+          "A02",
+          "A03",
+          "A04",
+          "A11",
+          "R01a",
+          "R01b",
+          "R03",
+          "R04",
+          "R02a",
+          "R11",
+          "RF",
+          "R05",
+          "R06a",
+          "R07a",
+          "R07c",
+          "R12",
+          "R13a",
+          "R14a",
+          "R15",
+          "R16",
+          "R21a",
+          "R21b"
+        ],
+        "value_changes": "Default product path and FWM baseline unchanged. Edge inputs only: withheld Zeeman24 placeholder rows now NaN with WITHHELD_GAIN_INPUT (A01); legacy excess_noise_model=False readout outside the lossless ideal domain now NaN with unmasked values in legacy_gain_diagnostic (R01b, no tracked caller); covariance ingress rounds +/-1 off-diagonal roundoff (R11); band threshold at density 0 reports no_squeezing (RF); OD fit search bounds and optimizer_limit stop (R05, R06a); gabes_lab squeezing explorer npz S_ideal_dB now the ideal law with the old value in objective_dB (R12); Hanle fit counterexample score (R14a). XE closed with no commit.",
+        "not_done": "All default-switch, selection and retirement rows except XE; A05-A10, A12-A16, A4; C4-C6 and refits; B2, B6, B11; B7 SABES; R19*/R20; B14 hooks; R11 follow-up not requested; A11 TPD sign declared, verify in A12"
       }
     }
   },
