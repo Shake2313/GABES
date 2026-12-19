@@ -345,3 +345,113 @@ def test_focused_lab_warp_uses_exact_gains_and_separate_curve_cache(selection):
     assert fwm._focused_readout_reference.cache_info().misses == misses + 1
     for key, values in original.items():
         np.testing.assert_array_equal(raw[key], values)
+
+
+# ---------------------------------------------------------------------------
+# DAG A00: pin today's selected-point and selection contracts.
+# Default preset, recorded at 7e6afb6.  The default knob is +8 MHz; +50 MHz
+# lies between the native rows at +49.5 and +52.25 MHz.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def default_case():
+    scheme = fwm.FWMScheme()
+    params = dict(scheme.defaults())
+    return scheme, params, scheme.compute(params)
+
+
+def _direct_point_noise(raw, params, gain_point):
+    """Jasperse readout on the selected gains, with carriers at that detuning."""
+    probe = raw["raman_center_minus_GHz"] + params["tpd"] * 1e-3
+    carriers = {key: np.interp(probe, raw["probe_axis_GHz"], raw[key])
+                for key in ("omega_probe_rad_s", "omega_conjugate_rad_s")}
+    return fwm.experimental_jasperse_readout(
+        dict(carriers, G_s=gain_point["G_s"], G_c=gain_point["G_c"]), params)
+
+
+def test_off_grid_plus_50_mhz_direct_value_and_cached_grid_value_differ(default_case):
+    scheme, params, raw = default_case
+    params = dict(params, tpd=50.0)
+    axis = (raw["probe_axis_GHz"] - raw["raman_center_minus_GHz"]) * 1e3
+    assert 50.0 not in axis
+    exact = fwm.seeded_operating_readout(raw, params)
+    assert exact["readout_coordinate_status"] == "DENSE_POLE_READOUT_COORDINATES"
+    gain = exact["gain_operating_point"]
+    assert gain["G_s"] == pytest.approx(.06584704753163258, rel=1e-8)
+    assert gain["G_c"] == pytest.approx(.0697724693505189, rel=1e-8)
+    noise = exact["noise_operating_point"]
+    assert noise["available"]
+    assert noise["NF_dB"] == pytest.approx(-1.4628300349097567, abs=1e-8)
+    assert exact["jasperse_readout"]["eta_after_cell_QE"] == pytest.approx(.945 * .92)
+    direct = _direct_point_noise(raw, params, gain)
+    assert noise["NF"] == pytest.approx(float(direct["NF"][()]), rel=1e-10)
+
+    # Without the focused source the readout interpolates the native grid:
+    # gains through operating_point, NF linearly in the linear NF column.
+    grid = fwm.seeded_operating_readout(dict(raw, focused_readout_reference=False), params)
+    assert grid["readout_coordinate_status"] == "CACHED_GRID_INTERPOLATION"
+    for key in ("G_s", "G_c"):
+        assert grid["gain_operating_point"][key] == pytest.approx(np.interp(50.0, axis, raw[key]))
+    assert grid["gain_operating_point"]["G_s"] == pytest.approx(.10556650382861056, rel=1e-8)
+    assert grid["gain_operating_point"]["G_c"] == pytest.approx(.09893724737358389, rel=1e-8)
+    column = grid["jasperse_readout"]["NF"]
+    assert grid["noise_operating_point"]["NF"] == pytest.approx(np.interp(50.0, axis, column))
+    assert grid["noise_operating_point"]["NF_dB"] == pytest.approx(-1.5628700924175418, abs=1e-8)
+    assert abs(grid["noise_operating_point"]["NF_dB"] - noise["NF_dB"]) > .09
+
+
+def test_native_row_next_to_plus_50_mhz_uses_the_source_grid(default_case):
+    scheme, params, raw = default_case
+    params = dict(params, tpd=49.5)
+    selected = fwm.seeded_operating_readout(raw, params)
+    assert selected["readout_coordinate_status"] == "NATIVE_SOURCE_GRID"
+    index = int(np.argmin(np.abs(
+        (raw["probe_axis_GHz"] - raw["raman_center_minus_GHz"]) * 1e3 - 49.5)))
+    for key in ("G_s", "G_c"):
+        assert selected["gain_operating_point"][key] == pytest.approx(raw[key][index], rel=1e-12)
+    assert selected["gain_operating_point"]["G_s"] == pytest.approx(.10243394567222718, rel=1e-8)
+    assert selected["gain_operating_point"]["G_c"] == pytest.approx(.07381017250941664, rel=1e-8)
+    assert selected["noise_operating_point"]["NF_dB"] == pytest.approx(
+        -1.6251422634124901, abs=1e-8)
+
+
+# Calibrated selected gains and NF at the default +8 MHz for each of the five
+# gain calibrations, recorded at 7e6afb6.  Columns: model, G_s, G_c, NF dB.
+_CALIBRATED_DEFAULT_POINTS = [
+    (fwm.MODEL_LAB_CURRENT, .00831109083266598, .004495717017008896, -.4436778003598556),
+    ("Multi-paper literature (experimental)",
+     1.0344848606011328, .09485831253506569, -.684984694183405),
+    ("Multi-paper χ propagation (experimental)",
+     1.1774858271393585, .2210465616745556, -1.394824730282328),
+    ("Multi-paper pump/Stark + χ (experimental)",
+     .9003269398122561, .019125659493042044, -.15938097162344556),
+    ("Multi-paper Zeeman pump + χ (experimental)",
+     18.170052834403304, 17.434777027178338, -8.205128654937479),
+]
+
+
+def test_five_calibration_table_covers_every_selectable_model():
+    from gabes.fwm_gain_calibration import MODELS
+    assert tuple(row[0] for row in _CALIBRATED_DEFAULT_POINTS) == MODELS
+
+
+@pytest.mark.parametrize("model,gs,gc,db", _CALIBRATED_DEFAULT_POINTS,
+                         ids=["lab", "literature", "chi", "stark", "zeeman"])
+def test_each_calibration_feeds_its_own_selected_gains_to_the_noise(default_case, model, gs, gc, db):
+    scheme, params, raw = default_case
+    params = dict(params, experimental_gain_calibration=True, gain_calibration_model=model)
+    selected = fwm.seeded_operating_readout(raw, params)
+    assert selected["experimental_gain_calibration"]["applied"]
+    gain, atomic = selected["gain_operating_point"], selected["atomic_operating_point"]
+    assert gain["G_s"] == pytest.approx(gs, rel=1e-7)
+    assert gain["G_c"] == pytest.approx(gc, rel=1e-7)
+    # The calibrated pair, not the atomic pair, reaches the noise point.
+    assert (gain["G_s"], gain["G_c"]) != pytest.approx((atomic["G_s"], atomic["G_c"]))
+    noise = selected["noise_operating_point"]
+    assert noise["available"]
+    assert noise["input_G_s"] == pytest.approx(gain["G_s"], rel=1e-12)
+    assert noise["input_G_c"] == pytest.approx(gain["G_c"], rel=1e-12)
+    assert noise["NF_dB"] == pytest.approx(db, abs=1e-7)
+    direct = _direct_point_noise(raw, params, gain)
+    assert noise["NF"] == pytest.approx(float(direct["NF"][()]), rel=1e-10)

@@ -301,3 +301,122 @@ print(json.dumps({
     np.testing.assert_allclose(nb_out["NF_dB"], ref["nf_db"], rtol=1e-11, atol=1e-10, equal_nan=True)
     for k, rk in (("effective_squeeze", "sq"), ("probe_transmission", "ta"), ("conjugate_transmission", "tb")):
         np.testing.assert_allclose(nb_out[k], ref[rk], rtol=1e-11, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# DAG A00: pin the current inverse contract before any noise-model change.
+# The effective closure is a declared approximation, so these tests record
+# what it returns today and check each number against an independent
+# relation (forward Jasperse model, linear detection thinning, or an
+# alternative valid channel), not against the inverse itself.
+# ---------------------------------------------------------------------------
+
+# Equal photon gains, equal carriers, bright shot-limited probe, zero common
+# loss.  Columns: gain, fitted probe transmission, NF dB at eta=1, NF dB at
+# eta=0.865.  Values were recorded at 7e6afb6 (Codex track-a review).
+_EQUAL_GAIN_ETA_TABLE = [
+    (.05, .035158157270959764, -1.5294389982353356, -1.2887319207477272),
+    (.5, .19923974764128197, -3.99594021355908, -3.1904407613034986),
+    (1., .30023192175795743, -5.2254313385723075, -4.037321998591927),
+    (2., .42325842496856775, -6.744243841554397, -4.974919438083589),
+    (5., .5982202641278995, -9.221088840895845, -6.225259919287637),
+    (100., .9431615588243791, -20.254139084329754, -8.441833234337096),
+]
+
+
+@pytest.mark.parametrize("gain,ta,db_unit,db_865", _EQUAL_GAIN_ETA_TABLE)
+def test_equal_gain_inverse_under_two_detection_efficiencies(gain, ta, db_unit, db_865):
+    readouts = {
+        eta: experimental_jasperse_readout(
+            dict(G_s=np.array([gain]), G_c=np.array([gain]), eta=eta), {})
+        for eta in (1., .865)
+    }
+    for eta, result in readouts.items():
+        assert result["detection_efficiency_ledger"]["mode"] == "raw_external_efficiency"
+        assert result["eta_after_cell_QE"] == eta
+        assert result["status"][0] == "EFFECTIVE_JASPERSE_ESTIMATE"
+        assert not result["inference_approximate"][0]
+        # g_p - g_c = 0 <= 1 puts the remaining loss on the probe arm.
+        assert result["conjugate_transmission"][0] == 1.
+        assert result["probe_transmission"][0] == pytest.approx(ta, rel=1e-9)
+        assert result["fit_relative_residual"][0] < 1e-10
+    unit, partial = readouts[1.], readouts[.865]
+    # The inferred medium does not depend on detection.
+    for key in ("effective_squeeze", "probe_transmission", "conjugate_transmission"):
+        np.testing.assert_array_equal(unit[key], partial[key])
+    assert unit["NF_dB"][0] == pytest.approx(db_unit, abs=1e-9)
+    assert partial["NF_dB"][0] == pytest.approx(db_865, abs=1e-9)
+    # Independent: one thinning operation per arm after the cell.
+    assert partial["NF"][0] == pytest.approx(1. - .865 + .865 * unit["NF"][0], rel=1e-12)
+    # Independent: the forward distributed medium reproduces both gains and NF.
+    forward = jasperse_distributed_noise(unit["effective_squeeze"][0], ta, 1.)
+    assert abs(forward["transfer"][0, 0]) ** 2 == pytest.approx(gain, rel=1e-9)
+    assert abs(forward["transfer"][1, 0]) ** 2 == pytest.approx(gain, rel=1e-9)
+    assert forward["NF"] == pytest.approx(unit["NF"][0], rel=1e-9)
+
+
+@pytest.mark.parametrize("loss,squeeze,ta,tb,db", [
+    (0., 1.0979420173808148, .30023192175795743, 1., -4.037321998591927),
+    (50., 1.3215410866412636, .21162921248428387, .5, -3.7358942010247076),
+])
+def test_same_gains_with_different_common_loss_give_different_noise(loss, squeeze, ta, tb, db):
+    raw = dict(G_s=np.array([1.]), G_c=np.array([1.]), eta=.865)
+    result = experimental_jasperse_readout(raw, {"jasperse_loss_pct": loss})
+    assert result["assumed_common_loss_pct"] == loss
+    assert result["eta_after_cell_QE"] == .865
+    assert result["effective_squeeze"][0] == pytest.approx(squeeze, rel=1e-9)
+    assert result["probe_transmission"][0] == pytest.approx(ta, rel=1e-9)
+    assert result["conjugate_transmission"][0] == pytest.approx(tb, rel=1e-12)
+    assert result["NF_dB"][0] == pytest.approx(db, abs=1e-9)
+    # Both closures reproduce the same two gains; only the noise differs.
+    assert result["fit_relative_residual"][0] < 1e-10
+    forward = jasperse_distributed_noise(squeeze, ta, tb, probe_efficiency=.865,
+                                         conjugate_efficiency=.865)
+    assert abs(forward["transfer"][0, 0]) ** 2 == pytest.approx(1., rel=1e-9)
+    assert abs(forward["transfer"][1, 0]) ** 2 == pytest.approx(1., rel=1e-9)
+    assert forward["NF"] == pytest.approx(result["NF"][0], rel=1e-9)
+
+
+def test_equal_gains_also_fit_a_different_valid_channel_than_the_closure_selects():
+    # Ideal squeezer r=asinh(1), then probe transmission tanh^2 r: gains (1, 1)
+    # and NF = sech^2 r = 1/2.  The current closure instead reports the
+    # distributed one-arm medium, so the inverse is a choice, not a measurement.
+    r = np.arcsinh(1.)
+    t = np.tanh(r)
+    lumped = np.array([[t * np.cosh(r), t * np.sinh(r)], [np.sinh(r), np.cosh(r)]])
+    assert abs(lumped[0, 0]) ** 2 == pytest.approx(1.)
+    assert abs(lumped[1, 0]) ** 2 == pytest.approx(1.)
+    reference = passive_l1_readout(lumped)
+    assert reference["passive_completion_valid"]
+    assert reference["NF"] == pytest.approx(1. / np.cosh(r) ** 2)
+    closure = experimental_jasperse_readout(dict(G_s=np.array([1.]), G_c=np.array([1.])), {})
+    assert closure["NF_dB"][0] == pytest.approx(-5.2254313385723075, abs=1e-9)
+    assert 10. * np.log10(reference["NF"]) == pytest.approx(-3.010299956639812)
+
+
+@pytest.mark.parametrize("loss,tb", [(0., 1.), (20., .8)])
+@pytest.mark.parametrize("eta", [1., .865])
+def test_pure_attenuation_stays_at_the_shot_noise_level(loss, tb, eta):
+    result = experimental_jasperse_readout(
+        dict(G_s=np.array([.5]), G_c=np.array([0.]), eta=eta), {"jasperse_loss_pct": loss})
+    assert result["status"][0] == "EFFECTIVE_JASPERSE_ESTIMATE"
+    assert result["effective_squeeze"][0] == 0.
+    assert result["probe_transmission"][0] == pytest.approx(.5, rel=1e-15)
+    # The zero-conjugate branch keeps the common transmission on the conjugate.
+    assert result["conjugate_transmission"][0] == pytest.approx(tb, rel=1e-15)
+    assert not result["inference_approximate"][0]
+    assert result["NF"][0] == pytest.approx(1., abs=1e-14)
+    assert result["NF_dB"][0] == pytest.approx(0., abs=1e-12)
+
+
+@pytest.mark.parametrize("loss", [0., 50.])
+@pytest.mark.parametrize("eta", [1., .865])
+def test_dark_spectrum_has_no_normalized_nf_under_any_closure(loss, eta):
+    result = experimental_jasperse_readout(
+        dict(G_s=np.array([0., 2.]), G_c=np.array([0., 1.]), eta=eta),
+        {"jasperse_loss_pct": loss})
+    assert np.isnan(result["NF"][0]) and np.isnan(result["NF_dB"][0])
+    assert result["status"][0] == "NO_DETECTED_BRIGHT_OUTPUT"
+    # The neighbouring bright row is unaffected by the dark one.
+    assert np.isfinite(result["NF"][1])
+    assert result["status"][1] == "EFFECTIVE_JASPERSE_ESTIMATE"
