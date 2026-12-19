@@ -111,6 +111,70 @@ def _measured_gain_reference_readout(raw, *, enabled=False,
     return result
 
 
+BETA_DEFAULT_CONVENTION = "uniform-zeeman-rms"
+
+
+def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
+                              convention=BETA_DEFAULT_CONVENTION):
+    """Map a solved FWM result to the opt-in microscopic (beta) input contract.
+
+    Contract only: no beta solve, selector or default. SI conversions use the
+    solved physical metadata (W, m, m^-3, rad/s); the selected detunings use
+    2 pi x D [GHz] x 1e9 and 2 pi x TPD [MHz] x 1e6 as declared inputs. The
+    detector is the product's after-cell transmission x QE on both arms with
+    a flat unit response and no electronics. Product controls without a beta
+    counterpart are listed as unsupported, never mapped.
+    """
+    from ...fwm_quantum.inputs import ReducedPowerInputs, beta_contract, signed_rf_axis
+    from ...quantum.contracts import AnalysisFrequencyAxis
+    from ...quantum.readout import DetectorResponse
+
+    detector_axis = AnalysisFrequencyAxis.from_hz(np.sort(np.asarray(rf_frequencies_hz, float)))
+    analysis_axis = signed_rf_axis(rf_frequencies_hz)
+    eta = _detection_efficiency_from_params(params)
+    detector = DetectorResponse(
+        detector_axis, (eta, eta), np.ones((detector_axis.omega_rad_s.size, 2), complex), 1.0,
+        np.zeros(detector_axis.omega_rad_s.size),
+        "declared: product after-cell transmission x QE per arm, flat unit response, no electronics")
+    inputs = ReducedPowerInputs(
+        pump_power_W=raw["input_pump_power_W"], pump_waist_m=raw["w_pump_m"],
+        number_density_m3=raw["N_atoms"],
+        uniform_area_m2=float(observables.gaussian_mode_area(raw["w_probe_m"])),
+        length_m=raw["cell_length_m"], seed_power_W=raw["input_seed_power_W"],
+        one_photon_rad_s=2*np.pi*float(raw["D_GHz"])*1e9,
+        two_photon_rad_s=2*np.pi*float(params["tpd"])*1e6,
+        transit_rate_s_inverse=raw.get("transit_reset_rate_rad_s", constants.GAMMA_GG))
+    unsupported = []
+    if float(params.get("seed_classical_rin_scaled", 0.0)) != 0.0:
+        unsupported.append("seed_classical_rin")
+    if params.get("experimental_gain_calibration", False):
+        unsupported.append("empirical_gain_calibration")
+    if params.get("seeded_gain_model") == SEEDED_GAIN_ZEEMAN24:
+        unsupported.append("zeeman24_gains")
+    if float(params.get("jasperse_loss_pct", 0.0)) != 0.0:
+        unsupported.append("jasperse_common_loss")
+    scales = [raw.get(key, 1.0) for key in (
+        "line_strength_residual", "mode_overlap_penalty", "polarization_penalty",
+        "zeeman_participation_penalty")]
+    if any(float(value) != 1.0 for value in scales):
+        unsupported.append("product_line_strength_residual")
+    contract = beta_contract(inputs, analysis_axis, detector, convention=convention,
+                             geometry_angle_deg=float(raw.get("pump_probe_angle_deg", 0.0)),
+                             unsupported=unsupported)
+    contract["product_mapping"] = {
+        "pump_power_W": "solved input pump power", "pump_waist_m": "solved pump 1/e^2 radius",
+        "number_density_m3": "solved density N_atoms",
+        "uniform_area_m2": "pi w_probe^2 / 2 of the solved probe radius",
+        "length_m": "solved cell length", "seed_power_W": "solved input seed power",
+        "one_photon_rad_s": "2 pi x D [GHz] x 1e9", "two_photon_rad_s": "2 pi x TPD [MHz] x 1e6",
+        "transit_rate_s_inverse": "solved transit reset rate (rad/s value used as s^-1)",
+        "phase_mismatch_rad_m": "not mapped: 0 (product mismatch belongs to its own geometry)",
+        "seed_phase_rad": "not mapped: 0 (reference phase)",
+        "detector_transmissions": "after-cell transmission x QE, both arms",
+    }
+    return contract
+
+
 def post_cell_loss_pct(params):
     """Post-cell optical loss in %, derived from after_cell_eff_pct when given.
 
