@@ -1,9 +1,16 @@
 """Isotope-resolved, zero-field beam crossings for both rubidium D lines."""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy.linalg import expm
 
-from gabes import constants, species
+from gabes import constants, kernels, species
 from gabes.ballistic_atom import BallisticProbe
 from gabes.ballistic_pumping import BallisticProbe85D1, TrajectoryGrid
 
@@ -37,9 +44,13 @@ def test_native_history_matches_dense_and_constant_light_propagator(atom):
     m = atom.manifold
     detuning = m.omega[-1] + 0.5 * atom.width
     native = atom.path(detuning, drive, drive, duration / steps)
-    dense = atom.path(detuning, drive, drive, duration / steps, accelerated=False)
-    np.testing.assert_allclose(native.populations, dense.populations, atol=1e-13, rtol=0)
-    np.testing.assert_allclose(native.absorbed_photons_per_step, dense.absorbed_photons_per_step, rtol=2e-12, atol=0)
+    if kernels.NUMBA_AVAILABLE:
+        # Without Numba both calls run the same dense fallback, so comparing
+        # them proves nothing; test_accelerated_and_dense_dispatch covers parity.
+        dense = atom.path(detuning, drive, drive, duration / steps, accelerated=False)
+        np.testing.assert_allclose(native.populations, dense.populations, atol=1e-13, rtol=0)
+        np.testing.assert_allclose(native.absorbed_photons_per_step, dense.absorbed_photons_per_step,
+                                   rtol=2e-12, atol=0)
 
     rate, _ = atom._drive(detuning)
     exact = expm(duration * (atom._free + intensity * rate)) @ atom.thermal
@@ -64,3 +75,54 @@ def test_domain_and_width_contract():
             BallisticProbe(isotope, line, 370.0)
     with pytest.raises(ValueError, match="below the natural HWHM"):
         BallisticProbe(species.RB87, "D2", 370.0, 10.0)
+
+
+_DISPATCH_PROBE = r"""
+import json, sys
+import numpy as np
+from gabes import kernels, species
+from gabes import ballistic_pumping as bp
+from gabes.ballistic_atom import BallisticProbe
+
+used = []
+for name in ("integrate_native", "_integrate_dense"):
+    original = getattr(bp, name)
+    def recorder(*args, _original=original, _name=name, **kwargs):
+        used.append(_name)
+        return _original(*args, **kwargs)
+    setattr(bp, name, recorder)
+isotope, line = getattr(species, sys.argv[1]), sys.argv[2]
+atom = BallisticProbe(isotope, line, 372.15)
+drive = np.full(200, 60.0)
+detuning = atom.manifold.omega[-1] + 0.5 * atom.width
+path = atom.path(detuning, drive, drive, 0.32e-6 / 200)
+print(json.dumps(dict(numba=bool(kernels.NUMBA_AVAILABLE), branches=sorted(set(used)),
+                      populations=path.populations.tolist(),
+                      absorbed=path.absorbed_photons_per_step.tolist())))
+"""
+
+
+def _dispatch(isotope, line, *, disable_numba):
+    """Run one accelerated=True path in a fresh process and report the branch taken."""
+    env = {key: value for key, value in os.environ.items() if key != "GABES_DISABLE_NUMBA"}
+    if disable_numba:
+        env["GABES_DISABLE_NUMBA"] = "1"
+    root = Path(__file__).resolve().parents[1]
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(root), env.get("PYTHONPATH")]))
+    done = subprocess.run([sys.executable, "-c", _DISPATCH_PROBE, isotope, line], cwd=root, env=env,
+                          capture_output=True, text=True, timeout=600, check=True)
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.parametrize("isotope, line", [("RB85", "D1"), ("RB87", "D2")])
+def test_accelerated_and_dense_dispatch(isotope, line):
+    """Each branch runs in its own process; parity is checked only across real branches."""
+    dense = _dispatch(isotope, line, disable_numba=True)
+    assert dense["numba"] is False and dense["branches"] == ["_integrate_dense"]
+    accelerated = _dispatch(isotope, line, disable_numba=False)
+    if importlib.util.find_spec("numba") is None:
+        assert accelerated["branches"] == ["_integrate_dense"]
+        pytest.skip("Numba is not installed: both processes ran the same dense fallback")
+    assert accelerated["numba"] is True and accelerated["branches"] == ["integrate_native"]
+    np.testing.assert_allclose(accelerated["populations"], dense["populations"], atol=1e-13, rtol=0)
+    np.testing.assert_allclose(accelerated["absorbed"], dense["absorbed"], rtol=2e-12, atol=0)
