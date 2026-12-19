@@ -24,6 +24,11 @@ from .od_spectrum_fit import (
 from .schemes.sas import RB_COMPOSITION_CUSTOM, _isotope_composition
 
 _PROFILE_FIELDS = ("temp_c", "cell_mm", "probe_power_uw", "rb85_fraction")
+PROFILE_CONVERGED = "converged"
+PROFILE_OPTIMIZER_LIMIT = "optimizer_limit"
+PROFILE_MAX_NFEV = 60
+OPTIMIZER_LIMIT_WARNING = (f"The optimizer stopped at its {PROFILE_MAX_NFEV}-evaluation limit before "
+                           "converging. The estimate is a preview only and cannot be applied.")
 _RAD_PER_GHZ = 2 * np.pi * 1e9
 _LEGACY_FIXED_WEAK = "od_weak_exact_voigt_transit_v1"
 _LEGACY_FIXED_DRIVEN = "od_finite_rb_mf_rate_v1"
@@ -66,6 +71,12 @@ class ODProfileFitResult:
     preview_frequency_ghz: np.ndarray
     preview_transmission: np.ndarray
     search_bounds: dict[str, tuple[float, float]] | None = None
+    status: str = PROFILE_CONVERGED
+
+    @property
+    def applicable(self):
+        """Only a converged, identifiable fit may be applied to the workspace."""
+        return self.status == PROFILE_CONVERGED and self.identifiable
 
 
 def profile_fit_parameters(params, *, model_id=None, native_grid=False):
@@ -240,8 +251,10 @@ def _solve(residual, start, sample_count):
         solution = least_squares(residual, start, jac=jacobian, bounds=(0, 1), loss="soft_l1",
                                  tr_solver="lsmr" if sample_count > 8192 else "exact",
                                  x_scale="jac" if sample_count > 8192 else 1.0,
-                                 f_scale=0.1, max_nfev=60, xtol=2e-6, ftol=2e-6, gtol=2e-6)
-    if not solution.success:
+                                 f_scale=0.1, max_nfev=PROFILE_MAX_NFEV, xtol=2e-6, ftol=2e-6, gtol=2e-6)
+    # Status 0 is the evaluation budget, not a failed model: the caller keeps it
+    # as an optimizer_limit candidate that is never identifiable or applicable.
+    if not solution.success and solution.status != 0:
         raise ValueError("The fit did not converge. Refine the initial alignment or physical bounds.")
     return solution
 
@@ -569,6 +582,10 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
             unknown = None
         if not native_rules and trace.diagnostics.sweep_reversal_count:
             warnings.append("The displayed trace median-merges the acquisition branches at repeated X values.")
+        status = PROFILE_CONVERGED if solution.success else PROFILE_OPTIMIZER_LIMIT
+        if status == PROFILE_OPTIMIZER_LIMIT:
+            identifiable = False
+            warnings.insert(0, OPTIMIZER_LIMIT_WARNING)
         signed_scale = (fitted_x[-1] - fitted_x[0]) / (native[-1] - native[0])
         pivot = 0.5 * trace.detuning[0] + 0.5 * trace.detuning[-1]
         shift = (fitted_x[0] - pivot) - signed_scale * (native[0] - pivot)
@@ -579,7 +596,8 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
             identifiable=identifiable, relative=relative, rmse=rmse, initial_rmse=initial_rmse,
             correlation=float(np.clip(correlation, -1, 1)), n_points=len(measured),
             condition_number=condition, correlated_pairs=pairs, warnings=tuple(warnings),
-            preview_frequency_ghz=readonly_float_array(grid, copy=False), preview_transmission=transmission)
+            preview_frequency_ghz=readonly_float_array(grid, copy=False), preview_transmission=transmission,
+            status=status)
         return solution.cost, result, unknown
 
     fields = tuple(bounds)
@@ -596,7 +614,10 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
                 errors.append(error)
         if not candidates:
             raise errors[-1]
-        _, result, unknown = min(candidates, key=lambda candidate: candidate[0])
+        # A converged branch wins over one stopped by the evaluation budget,
+        # whatever their costs; only then compare costs.
+        _, result, unknown = min(candidates, key=lambda candidate: (
+            candidate[1].status != PROFILE_CONVERGED, candidate[0]))
     else:
         _, result, unknown = fit_branch(conditions, fields, False)
     check_cancel()

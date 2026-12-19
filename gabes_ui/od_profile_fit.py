@@ -297,8 +297,11 @@ def _review_result(box, result, trace, indices, params, original, model_id, uplo
     for warning in warnings:
         box.warning(warning)
     apply, discard = box.columns(2)
-    if ((apply_immediately and result.identifiable)
-            or apply.button("Apply profile fit", key="sas_profile_apply", disabled=not result.identifiable)):
+    # An optimizer_limit preview is never identifiable or applicable, even when
+    # the native grid would otherwise apply a fit immediately.
+    applicable = result.applicable
+    if ((apply_immediately and applicable)
+            or apply.button("Apply profile fit", key="sas_profile_apply", disabled=not applicable)):
         live = workspace_params(current_params("sas", schemes.get("sas")), state, upload)
         if fit_conditions_key(live) != fit_conditions_key(original):
             box.info("The model changed. Preview the fit again.")
