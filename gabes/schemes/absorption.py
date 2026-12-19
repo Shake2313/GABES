@@ -50,11 +50,26 @@ def _collision_model_spec(default=collisions.LEGACY_COLLISIONS):
                           "signed optical line shift. It reports source uncertainty.")
 
 
+def _ne_record(params, T, isotope="Rb85", line="D1", *, legacy_applied=True):
+    """Default and measured Ne coefficients for the record (DAG N0); changes nothing."""
+    return collisions.coefficient_record(
+        isotope, line, params.get("ne_pressure_torr", 0.0), T,
+        applied=params.get("optical_collision_model", collisions.LEGACY_COLLISIONS),
+        legacy_applied=legacy_applied)
+
+
+def _ne_record_rows(raw):
+    record = raw.get("ne_coefficients")
+    if not record or record["pressure_torr"] == 0.0:
+        return []
+    return collisions.coefficient_rows(record)
+
+
 def _collision_rows(raw):
     report = raw.get("optical_collisions")
     if report is None:
-        return []
-    return [
+        return _ne_record_rows(raw)
+    return [*_ne_record_rows(raw),
         ("Optical collision model", report["status"]),
         ("Optical line shift", f"{report['shift_mhz']:+.3f} MHz"),
         ("Added homogeneous FWHM", f"{report['fwhm_mhz']:.3f} MHz"),
@@ -79,6 +94,7 @@ def _hyperfine_alpha(scan, params, line_strength=None):
         buffer_gamma=effects.fwhm_rad_s, shift_rad_s=effects.shift_rad_s)
     if reference:
         info["optical_collisions"] = effects.readout()
+    info["ne_coefficients"] = _ne_record(params, T)
     return alpha, components, info
 
 
@@ -215,6 +231,8 @@ class ODScheme(Scheme):
             {"title": "Hyperfine lines (relative strength)", "markdown": lines}])
         if "optical_collisions" in raw:
             view["optical_collisions"] = raw["optical_collisions"]
+        if "ne_coefficients" in raw:
+            view["ne_coefficients"] = raw["ne_coefficients"]
         return view
 
     # ---- single bare 2-level line (validation backbone) ----
@@ -254,6 +272,7 @@ class ODScheme(Scheme):
                    gamma_eff=gamma_eff, buffer_gamma=buffer_gamma)
         if reference:
             raw["optical_collisions"] = effects.readout()
+        raw["ne_coefficients"] = _ne_record(params, T)
         return raw
 
     def _observables_single(self, raw, params, include_figures=True):
@@ -306,6 +325,8 @@ class ODScheme(Scheme):
         view = dict(metrics=metrics, figure=fig, tables=[derived])
         if "optical_collisions" in raw:
             view["optical_collisions"] = raw["optical_collisions"]
+        if "ne_coefficients" in raw:
+            view["ne_coefficients"] = raw["ne_coefficients"]
         return view
 
     def compute(self, params):
@@ -842,6 +863,11 @@ class LambdaScheme(Scheme):
                     beam_angle_mrad=angle_mrad, two_photon_k_ratio=two_photon_k_ratio)
         if effects is not None:
             raw["optical_collisions"] = effects.readout()
+        ne_isotope = max(species.SPECIES.get(medium["key"], [(species.RB85, 1.0)]),
+                         key=lambda c: c[1])[0]
+        raw["ne_coefficients"] = _ne_record(
+            params, medium["T"], ne_isotope.name,
+            "D1" if medium["key"] == LAMBDA_GENERIC else medium["line"], legacy_applied=False)
         if joint_selected:
             if not doppler_on:
                 raw["joint_doppler"] = dict(status="doppler_off")
@@ -986,6 +1012,10 @@ class LambdaScheme(Scheme):
         if "optical_collisions" in raw:
             readout["optical_collisions"] = raw["optical_collisions"]
             details.extend(_collision_rows(raw))
+        else:
+            details.extend(_ne_record_rows(raw))
+        if "ne_coefficients" in raw:
+            readout["ne_coefficients"] = raw["ne_coefficients"]
         if joint is not None:
             status = joint["status"]
             readout["joint_doppler"] = joint

@@ -177,6 +177,91 @@ def pressure_effects(isotope, line, pressure_torr, temperature_k, *,
                            p, "opt-in reference", c, tuple(warnings))
 
 
+LEGACY_SOURCE = ("GABES fixed Ne broadening, constants.NEON_BUFFER_BROADENING_MHZ_PER_TORR; "
+                 "no line shift")
+
+
+def coefficient_record(isotope, line, pressure_torr, temperature_k, *, gas="Ne",
+                       applied=LEGACY_COLLISIONS, segmented=False, legacy_applied=True):
+    """Default and measured Ne coefficients side by side, for display and records (DAG N0).
+
+    ``applied`` names the model that produced the numbers; the record changes
+    nothing. ``default`` is the historical legacy coefficient (width only), and
+    ``measured`` the opt-in reference slopes for this gas/isotope/line, with
+    the pressure and temperature range they were measured over. ``support``
+    says whether the operating point lies inside that range; ``segmented``
+    marks a cell whose segments each use the fixed reference slope at their
+    own temperature. ``legacy_applied=False`` records a scheme whose default
+    applies no Ne term at all (the Λ scheme).
+    """
+    if applied not in COLLISION_CHOICES:
+        raise ValueError("unknown optical collision model")
+    p, temperature = float(pressure_torr), float(temperature_k)
+    legacy_slope = constants.NEON_BUFFER_BROADENING_MHZ_PER_TORR if gas == "Ne" else None
+    if not legacy_applied:
+        legacy_slope = None
+    default = dict(
+        model=LEGACY_COLLISIONS,
+        source=LEGACY_SOURCE if legacy_applied else "no Ne collision term in this scheme's default",
+        fwhm_mhz_per_torr=legacy_slope, shift_mhz_per_torr=0.0 if legacy_slope is not None else None,
+        fwhm_mhz=p * legacy_slope if legacy_slope is not None else 0.0,
+        shift_mhz=0.0,
+        supported=legacy_slope is not None, applies_ne=bool(legacy_applied))
+    c = PRESSURE_COEFFICIENTS.get((gas, isotope, line))
+    measured = None
+    support = dict(coefficient_available=c is not None, pressure_in_reference_range=None,
+                   temperature_matches_reference=None, segmented_cell=bool(segmented))
+    if c is not None:
+        measured = dict(
+            model=REFERENCE_COLLISIONS, source=c.fwhm.primary.source,
+            shift_source=c.shift.primary.source,
+            fwhm_mhz_per_torr=c.fwhm.primary.value, shift_mhz_per_torr=c.shift.primary.value,
+            fwhm_mhz=p * c.fwhm.primary.value, shift_mhz=p * c.shift.primary.value,
+            fwhm_uncertainty_mhz=p * c.fwhm.uncertainty,
+            shift_uncertainty_mhz=p * c.shift.uncertainty,
+            reference_temperature_k=c.temperature_k, reference_pressure_torr=c.pressure_torr,
+            reference_regime=c.regime)
+        support.update(
+            pressure_in_reference_range=bool(c.pressure_torr[0] <= p <= c.pressure_torr[1]),
+            temperature_matches_reference=bool(abs(temperature - c.temperature_k) <= 0.5))
+    return dict(gas=gas, isotope=isotope, line=line, pressure_torr=p, temperature_k=temperature,
+                applied=applied, default_model=LEGACY_COLLISIONS,
+                applied_is_default=applied == LEGACY_COLLISIONS,
+                default=default, measured=measured, support=support)
+
+
+def coefficient_rows(record):
+    """Table rows that keep the default and measured Ne coefficients apart (DAG N0)."""
+    if not record:
+        return []
+    applied = "default (legacy)" if record["applied_is_default"] else "measured reference"
+    rows = [("Ne coefficients applied", f"{applied} at {record['pressure_torr']:g} Torr")]
+    d = record["default"]
+    rows.append(("Default Ne width / shift",
+                 f"{d['fwhm_mhz_per_torr']:.2f} / {d['shift_mhz_per_torr']:+.2f} MHz/Torr "
+                 f"({d['fwhm_mhz']:.2f} / {d['shift_mhz']:+.2f} MHz)" if d["supported"]
+                 else ("none for this gas" if d["applies_ne"] else "none: the default applies no Ne term")))
+    m = record["measured"]
+    if m is None:
+        rows.append(("Measured Ne width / shift",
+                     f"no reference for {record['isotope']} {record['line']}"))
+        return rows
+    rows.append(("Measured Ne width / shift",
+                 f"{m['fwhm_mhz_per_torr']:.2f} / {m['shift_mhz_per_torr']:+.2f} MHz/Torr "
+                 f"({m['fwhm_mhz']:.2f} / {m['shift_mhz']:+.2f} MHz)"))
+    support = record["support"]
+    scope = [f"measured {m['reference_pressure_torr'][0]:g}-{m['reference_pressure_torr'][1]:g} Torr "
+             f"at {m['reference_temperature_k']:.2f} K"]
+    if not support["pressure_in_reference_range"]:
+        scope.append("pressure outside it")
+    if not support["temperature_matches_reference"]:
+        scope.append("temperature transfer unvalidated")
+    if support["segmented_cell"]:
+        scope.append("segmented cell uses the slope at each segment temperature")
+    rows.append(("Measured Ne reference scope", "; ".join(scope)))
+    return rows
+
+
 @dataclass(frozen=True)
 class SelfBroadeningRate:
     """Angular FWHM per density and its two uncertainty estimates."""

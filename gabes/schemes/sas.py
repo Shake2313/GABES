@@ -1086,6 +1086,8 @@ class SASScheme(Scheme):
         buffer_gamma = constants.neon_buffer_broadening(pressure) if not reference else 0.0
         collision_reports = {}
         self_reports = {}
+        ne_records = {}
+        segmented_cell = params.get("cell_propagation", "Uniform") == sas_axial.SEGMENTED
 
         nu_ref = iso_ref.line(line)[1]
 
@@ -1102,6 +1104,10 @@ class SASScheme(Scheme):
             sigma_v = constants.thermal_speed(T_doppler, iso.mass)
             dopp_fwhm = max(dopp_fwhm, np.sqrt(8 * np.log(2)) * man.k_vec * sigma_v)
             N, perturber_density = _species_path_densities(iso, T_density, T_doppler, weight, total_rb=total_rb)
+            ne_records[iso.name] = collisions.coefficient_record(
+                iso.name, line, pressure, T_doppler,
+                applied=params.get("optical_collision_model", collisions.LEGACY_COLLISIONS),
+                segmented=segmented_cell)
             Op = species.pump_rabi_from_power(power, waist, man.gamma, iso=iso, line=line)
             pump_atom = man.atom
             if reference or cs_reference:
@@ -1337,6 +1343,7 @@ class SASScheme(Scheme):
                                             else "Gaussian probe beam") if geometry else "Fixed-rate model"
         if weak_profile is not None:
             result["weak_probe_profile"] = weak_profile
+        result["ne_coefficients"] = ne_records
         if reference:
             result["optical_collisions"] = collision_reports
             result["self_broadening_reference"] = self_reports
@@ -1596,6 +1603,8 @@ class SASScheme(Scheme):
                     pump_saturation_intensity_w_m2={
                         "Rb85": species.pump_saturation_intensity(species.RB85, "D1")},
                     gamma_eff=gamma_eff, offsets=offsets + effects.shift_rad_s, two=(n_exc == 2))
+        result["ne_coefficients"] = {"Rb85": collisions.coefficient_record(
+            "Rb85", "D1", params.get("ne_pressure_torr", 0.0), T_doppler, applied=mode)}
         if reference:
             result["optical_collisions"] = {"Rb85": effects.readout()}
         return result
@@ -1837,6 +1846,9 @@ class SASScheme(Scheme):
                     "nonlinear susceptibility."
                 ),
             })
+        tables.extend(_ne_coefficient_tables(raw))
+        if "ne_coefficients" in raw:
+            optical_readout["ne_coefficients"] = raw["ne_coefficients"]
         return dict(
             metrics=metrics,
             hero_count=1,
@@ -1948,8 +1960,9 @@ class SASScheme(Scheme):
             hero_count=1,
             figure=fig,
             figure_views=figure_views,
-            optical_readout=optical_readout,
-            tables=[{"title": "Notes", "markdown": note}],
+            optical_readout=dict(optical_readout, **(
+                {"ne_coefficients": raw["ne_coefficients"]} if "ne_coefficients" in raw else {})),
+            tables=[{"title": "Notes", "markdown": note}, *_ne_coefficient_tables(raw)],
             comparison={
                 "axis_index": 0,
                 "x_unit": "MHz",
@@ -1970,6 +1983,16 @@ def _measured_collision_mode(params):
 def _weak_probe_profile_metric(profile):
     return dict(label="Weak-probe line profile", value=profile["applied"], kind="status",
                 help=profile["scope"])
+
+
+def _ne_coefficient_tables(raw):
+    """Default vs measured Ne coefficients per isotope, shown with buffer gas (DAG N0)."""
+    tables = []
+    for isotope, record in raw.get("ne_coefficients", {}).items():
+        if record["pressure_torr"] != 0.0:
+            tables.append(derived_table(collisions.coefficient_rows(record),
+                                        title=f"{isotope} Ne coefficients"))
+    return tables
 
 
 def _collision_metrics(raw):
