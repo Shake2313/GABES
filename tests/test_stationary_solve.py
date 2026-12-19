@@ -88,3 +88,43 @@ def test_floquet_solve_is_truncated_order_one():
     new = core.floquet_solve_truncated(L0, Cp, Cm, 0.8, deff, S_v, n, n_f=1)
     for a, b in zip(old, new):
         assert np.array_equal(a, b)
+
+
+# R02a: one real-basis converter for every real-frame call path.
+
+def _reference_real(L, n):
+    """Independent arithmetic: the projection written out with the basis."""
+    U = core.hermitian_basis(n)
+    return np.real(U.conj().T @ L @ U)
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_shared_converter_is_bit_identical_on_stationary_and_velocity_terms(n):
+    L0 = _lindblad(n, 21)
+    S_v = core.comm_super(np.diag(np.linspace(-1.0, 1.0, n)).astype(complex))
+    for operator in (L0, S_v, np.stack([L0, S_v])):
+        assert np.array_equal(core.to_real_liouvillian(operator, n), _reference_real(operator, n))
+    # steady_state_batched consumes exactly these two real coefficients.
+    deff = np.linspace(-1.5, 1.5, 4)
+    U = core.hermitian_basis(n)
+    A = _reference_real(L0, n)[None] - deff[:, None, None] * _reference_real(S_v, n)[None]
+    r = core.stationary_solve(A, core.population_trace(n, "hermitian"), overwrite_a=True)
+    expected = (r @ U.T).reshape(deff.size, n, n)
+    assert np.array_equal(core.steady_state_batched(L0, deff, S_v, n), expected)
+
+
+def test_compiled_real_frame_callers_use_the_shared_converter(monkeypatch):
+    import inspect
+    from gabes import kernels
+
+    source = inspect.getsource(kernels)
+    assert "np.real(Uh @" not in source and "@ U).real" not in source
+    assert source.count("core.to_real_liouvillian(") >= 9
+    calls = []
+    original = core.to_real_liouvillian
+    monkeypatch.setattr(core, "to_real_liouvillian",
+                        lambda L, n: calls.append(n) or original(L, n))
+    n = 3
+    core.steady_state_batched(_lindblad(n, 4), np.zeros(2),
+                              core.comm_super(np.eye(n, dtype=complex)), n)
+    assert calls == [n, n]

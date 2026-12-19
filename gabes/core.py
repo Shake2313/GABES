@@ -122,7 +122,11 @@ def hermitian_basis(n):
 def to_real_liouvillian(L, n):
     """Change a (…, M, M) complex Liouvillian into the real Hermitian-generator
     frame: Lʳ = Re(U†·L·U), with U = hermitian_basis(n). Exact for any
-    Hermiticity-preserving L (the discarded imaginary part is rounding noise)."""
+    Hermiticity-preserving L (the discarded imaginary part is rounding noise).
+
+    The one real-basis converter: every real-frame solve (steady states,
+    compiled velocity grids) calls it, so a Hermiticity check can live here.
+    The discarded imaginary part is not checked yet (DAG R02b)."""
     U = hermitian_basis(n)
     Uh = U.conj().T
     return np.real(Uh @ L @ U)
@@ -1071,9 +1075,8 @@ def steady_state_batched(L0_at_Deff_zero, Delta_eff_axis, S_v, n_levels):
     n = Delta_eff_axis.size
     nl = n_levels
     U = hermitian_basis(nl)
-    Uh = U.conj().T
-    L0r = np.real(Uh @ L0_at_Deff_zero @ U)             # one-time → real frame
-    S_vr = np.real(Uh @ S_v @ U)
+    L0r = to_real_liouvillian(L0_at_Deff_zero, nl)      # one-time → real frame
+    S_vr = to_real_liouvillian(S_v, nl)
     A = (L0r[None, :, :] - Delta_eff_axis[:, None, None] * S_vr[None, :, :])
     r = stationary_solve(A, population_trace(nl, "hermitian"),
                          overwrite_a=True)               # REAL batched solve

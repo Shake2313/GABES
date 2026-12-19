@@ -192,7 +192,7 @@ def floquet_chi_grid(L0_base, C_delta, S_v, Cp, Cm, delta_axis, deff_axis,
     Uh = U.conj().T
     # The checked raw identities imply real coefficients in this basis;
     # imaginary transform roundoff is not a physical approximation.
-    real_coefficients = [np.ascontiguousarray((Uh @ a @ U).real)
+    real_coefficients = [np.ascontiguousarray(core.to_real_liouvillian(a, n_levels))
                          for a in coefficients]
     probe, conjugate, failures = _floquet_chi_grid_hermitian(
         *real_coefficients, np.ascontiguousarray(Uh @ cp @ U),
@@ -506,9 +506,8 @@ def magneto_buffer_grid(L0_all, deff, S_v, n_levels):
     nB = L0_all.shape[0]
     nv = int(np.asarray(deff).size)
     U = core.hermitian_basis(n_levels)
-    Uh = U.conj().T
-    L0_r = np.ascontiguousarray(np.real(Uh @ L0_all @ U))   # batched BLAS matmul
-    S_vr = np.ascontiguousarray(np.real(Uh @ S_v @ U))
+    L0_r = np.ascontiguousarray(core.to_real_liouvillian(L0_all, n_levels))  # batched BLAS
+    S_vr = np.ascontiguousarray(core.to_real_liouvillian(S_v, n_levels))
     r, failures = _magneto_buffer_grid_real(
         L0_r, np.ascontiguousarray(deff, dtype=np.float64), S_vr, n_levels)
     _check_lu_batch("magneto_buffer_grid", failures, field_row=range(nB), deff=deff)
@@ -591,10 +590,9 @@ def magneto_two_region_grid(L_light0, L_dark0, deff, S_v,
     nB = L_light0.shape[0]
     nv = int(np.asarray(deff).size)
     U = core.hermitian_basis(n_levels)
-    Uh = U.conj().T
-    L_light_r = np.ascontiguousarray(np.real(Uh @ L_light0 @ U))   # batched BLAS
-    L_dark_r = np.ascontiguousarray(np.real(Uh @ L_dark0 @ U))
-    S_vr = np.ascontiguousarray(np.real(Uh @ S_v @ U))
+    L_light_r = np.ascontiguousarray(core.to_real_liouvillian(L_light0, n_levels))
+    L_dark_r = np.ascontiguousarray(core.to_real_liouvillian(L_dark0, n_levels))
+    S_vr = np.ascontiguousarray(core.to_real_liouvillian(S_v, n_levels))
     r, failures = _magneto_two_region_grid_real(
         L_light_r, L_dark_r, np.ascontiguousarray(deff, dtype=np.float64),
         S_vr, float(gamma_out), float(gamma_in), n_levels)
@@ -681,10 +679,9 @@ def affine_scan_chi(base, A_coef, B_coef, scan, kv, weights, coh_idx, n_levels):
       Rydberg        : kv = [0], B_coef = S_v = 0 (no Doppler), weights = [1]
     """
     U = core.hermitian_basis(n_levels)
-    Uh = U.conj().T
-    base_r = np.ascontiguousarray(np.real(Uh @ base @ U))
-    A_coef_r = np.ascontiguousarray(np.real(Uh @ A_coef @ U))
-    B_coef_r = np.ascontiguousarray(np.real(Uh @ B_coef @ U))
+    base_r = np.ascontiguousarray(core.to_real_liouvillian(base, n_levels))
+    A_coef_r = np.ascontiguousarray(core.to_real_liouvillian(A_coef, n_levels))
+    B_coef_r = np.ascontiguousarray(core.to_real_liouvillian(B_coef, n_levels))
     w_coh = np.ascontiguousarray(U[coh_idx])
     out, failures = _affine_scan_chi_real(
         base_r, A_coef_r, B_coef_r,
