@@ -6,19 +6,19 @@ The current edition of each GABES scientific document. Each edition is self-cont
 |---|---|---|---|
 | Squeezing report | [squeezing_report_v8.pdf](squeezing_report_v8.pdf) | v8 | Simulation–experiment agreement, parameter/frontier exploration, uncertainty and applicability |
 | Analytic reconstruction | [squeezing_analytic_reconstruction_v4.pdf](squeezing_analytic_reconstruction_v4.pdf) | v4 | Definitions, derivations, physical assumptions and theoretical precision |
-| Quotient structure | [fwm_quotient_structure_v4.html](fwm_quotient_structure_v4.html) | v4 | Logical dependencies, equivalences, partial orders and the conditions for each claim |
+| Unified physics atlas · Quotient structure | [gabes_quotient_structure_v5.html](gabes_quotient_structure_v5.html) | v5 | Physical dependencies across schemes, internal cycles, recoverable observables and the FWM reference |
 
 ## Where the sources and history live
 
 These files are byte copies of the published artifacts. The LaTeX/builder sources, earlier editions,
 development records and the publication policy are kept in the GABES research archive
-(`GABES-archive`, tag `pre-split-2026-11-09`), which owns `current_publications.json`.
+(`GABES-archive`), which owns `docs/grand_challenge/current_publications.json`.
 
 | File | Archive artifact | Archive source | SHA-256 |
 |---|---|---|---|
 | `squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.tex` | `87476483f4d18a9a…` |
 | `squeezing_analytic_reconstruction_v4.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v4.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v4.tex` | `0e571bb894da0d33…` |
-| `fwm_quotient_structure_v4.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v4.html` | `docs/FWM physics and analytic reconstruction/fwm_quotient_structure_v4_builder.py` | `5f97e23baf0ff7e9…` |
+| `gabes_quotient_structure_v5.html` | `docs/FWM physics and analytic reconstruction/gabes_quotient_structure_v5.html` | `docs/FWM physics and analytic reconstruction/physics_atlas/build.py` | `10cbecf370becf36…` |
 
 To publish a new edition: build it in the archive, update its `current_publications.json`,
 then replace the file here and this table in the same main commit.

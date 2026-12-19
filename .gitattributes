@@ -84,3 +84,6 @@ gabes/fwm_zeeman_response.py -text whitespace=blank-at-eol,blank-at-eof,space-be
 # Matplotlib SVGs contain significant archived bytes and generator whitespace.
 analysis/fwm_chi_calibration_20261023/*.svg whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 analysis/fwm_literature_calibration_20261023/*.svg whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Shared agent writing contract and reproducible publication sources.
+/docs/ai_documentation.md text eol=lf
