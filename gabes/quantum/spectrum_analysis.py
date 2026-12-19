@@ -12,6 +12,15 @@ import numpy as np
 from .contracts import AnalysisFrequencyAxis
 from .readout import IntensityDifferenceSpectrum
 
+THRESHOLD_ROUNDOFF_RTOL = 16 * np.finfo(float).eps
+"""Relative band around the linear threshold that counts as equality.
+
+A covariance or PSD quotient carries a few ulps of roundoff, so a vacuum ratio
+can arrive as 0.9999999999999998 instead of 1. Only that roundoff is absorbed:
+the band is a fixed number of ulps, never a physical squeezing tolerance, and
+reported ratios stay raw.
+"""
+
 
 def _owned_vector(value, size, *, boolean=False):
     raw = np.asarray(value)
@@ -172,6 +181,7 @@ class SpectrumBandAnalysis:
     measurement_filter_scope: str
     rf_refinement_status: str           # sampled_only | refined | unresolved | no_crossings
     crossing_tolerance_hz: float | None
+    threshold_rtol: float = THRESHOLD_ROUNDOFF_RTOL
     scope: str = ("strict below-threshold components on the sampled RF domain; "
                   "linear-ratio interpolation; sampled minima; unresolved bands "
                   "between samples require independent RF-grid refinement")
@@ -187,17 +197,31 @@ def _evaluate_ratio(evaluator, frequency_hz):
     return value
 
 
-def _crossing_edge(f0, r0, f1, r1, threshold, evaluator, tolerance, max_iterations):
+def _threshold_side(value, threshold, rtol):
+    """-1 strictly below, +1 strictly above, 0 within roundoff of the threshold.
+
+    Every band, crossing and refinement decision uses this one classification,
+    so a sample cannot be equal for one decision and below for another.
+    """
+    band = rtol * threshold
+    value = np.asarray(value, dtype=float)
+    side = np.where(value < threshold - band, -1, np.where(value > threshold + band, 1, 0))
+    return int(side) if side.ndim == 0 else side
+
+
+def _crossing_edge(f0, r0, f1, r1, threshold, evaluator, tolerance, max_iterations,
+                   rtol=THRESHOLD_ROUNDOFF_RTOL):
+    side0, side1 = _threshold_side(r0, threshold, rtol), _threshold_side(r1, threshold, rtol)
     if evaluator is not None:
-        for frequency, sampled in ((f0, r0), (f1, r1)):
+        for frequency, sampled, side in ((f0, r0, side0), (f1, r1, side1)):
             evaluated = _evaluate_ratio(evaluator, frequency)
             if not np.isclose(evaluated, sampled, rtol=1e-10, atol=1e-14):
                 raise ValueError("crossing evaluator disagrees with the supplied trace endpoints")
-            if np.sign(evaluated-threshold) != np.sign(sampled-threshold):
+            if _threshold_side(evaluated, threshold, rtol) != side:
                 raise ValueError("crossing evaluator changes the sampled threshold bracket")
-    if r0 == threshold:
+    if side0 == 0:
         return BandEdge(f0, "crossing", (f0, f0), "exact_sample")
-    if r1 == threshold:
+    if side1 == 0:
         return BandEdge(f1, "crossing", (f1, f1), "exact_sample")
     # Form the bounded dimensionless fraction first. Multiplying a large but
     # finite PSD ratio by an RF span can overflow even for a valid crossing.
@@ -205,23 +229,21 @@ def _crossing_edge(f0, r0, f1, r1, threshold, evaluator, tolerance, max_iteratio
     estimate = f0 + fraction*(f1-f0)
     if evaluator is None:
         return BandEdge(float(estimate), "crossing", (f0, f1), "interpolated")
-    lo, hi, ylo, yhi = f0, f1, r0-threshold, r1-threshold
+    lo, hi, slo = f0, f1, side0
     iterations = 0
     while hi-lo > tolerance and iterations < max_iterations:
         mid = lo + (hi-lo)/2
         if mid in (lo, hi):
             break
-        value = _evaluate_ratio(evaluator, mid)
-        ym = value-threshold
+        side = _threshold_side(_evaluate_ratio(evaluator, mid), threshold, rtol)
         iterations += 1
-        if ym == 0:
+        if side == 0:
             lo = hi = mid
-            ylo = yhi = 0.
             break
-        if (ym < 0) == (ylo < 0):
-            lo, ylo = mid, ym
+        if side == slo:
+            lo = mid
         else:
-            hi, yhi = mid, ym
+            hi = mid
     # Use the bracket midpoint so its maximum crossing-location error is
     # explicitly bounded by half the returned bracket, subject to continuity.
     status = "refined" if hi-lo <= tolerance else "unresolved"
@@ -229,8 +251,14 @@ def _crossing_edge(f0, r0, f1, r1, threshold, evaluator, tolerance, max_iteratio
 
 
 def analyze_squeezing_bands(trace, *, threshold_db=0., crossing_evaluator=None,
-                            crossing_tolerance_hz=None, max_refinement_iterations=60):
+                            crossing_tolerance_hz=None, max_refinement_iterations=60,
+                            threshold_rtol=THRESHOLD_ROUNDOFF_RTOL):
     """Extract every strict R(f)<10**(threshold_db/10) connected component.
+
+    "Strict" means below the threshold by more than ``threshold_rtol`` times
+    the threshold (default 16 ulps). Samples within that roundoff band count
+    as equal, for components, crossings and refinement alike; reported ratios
+    and minima are the raw supplied values.
 
     A finite width requires two observed crossings. Scan edges and invalid or
     unconverged holes remain censored. Equality samples/plateaus separate strict
@@ -262,6 +290,9 @@ def analyze_squeezing_bands(trace, *, threshold_db=0., crossing_evaluator=None,
             raise ValueError("positive finite crossing tolerance required")
     elif crossing_tolerance_hz is not None:
         raise ValueError("crossing tolerance requires a provider for refinement")
+    threshold_rtol = float(threshold_rtol)
+    if not np.isfinite(threshold_rtol) or not 0 <= threshold_rtol < 1e-12:
+        raise ValueError("threshold roundoff rtol must be a few ulps (0 <= rtol < 1e-12)")
     if (isinstance(max_refinement_iterations, bool)
             or not isinstance(max_refinement_iterations, (int, np.integer))
             or max_refinement_iterations < 1):
@@ -269,7 +300,9 @@ def analyze_squeezing_bands(trace, *, threshold_db=0., crossing_evaluator=None,
     frequency, ratio = trace.analysis_axis.frequency_hz, trace.ratio
     valid = trace.valid & np.isfinite(ratio)
     usable = valid & trace.converged
-    below = usable & (ratio < threshold)
+    side = np.zeros(len(ratio), dtype=int)
+    side[usable] = _threshold_side(ratio[usable], threshold, threshold_rtol)
+    below = usable & (side < 0)
 
     def edge(index, step):
         neighbor = index+step
@@ -282,7 +315,7 @@ def analyze_squeezing_bands(trace, *, threshold_db=0., crossing_evaluator=None,
         return _crossing_edge(float(frequency[left]), float(ratio[left]),
                               float(frequency[right]), float(ratio[right]),
                               threshold, crossing_evaluator, crossing_tolerance_hz,
-                              max_refinement_iterations)
+                              max_refinement_iterations, threshold_rtol)
 
     bands = []
     starts = np.flatnonzero(below & ~np.r_[False, below[:-1]])
@@ -314,4 +347,4 @@ def analyze_squeezing_bands(trace, *, threshold_db=0., crossing_evaluator=None,
                                 int(np.count_nonzero(valid & ~trace.converged)),
                                 complete, trace.layer, trace.provenance,
                                 trace.measurement_filter_scope, refinement,
-                                crossing_tolerance_hz)
+                                crossing_tolerance_hz, threshold_rtol)
