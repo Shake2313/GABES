@@ -14,6 +14,7 @@ polarization manifolds and spatial microwave standing waves remain out of
 scope; the scalar RF angular factor exposes that missing calibration instead
 of hiding it.
 """
+import dataclasses
 import functools
 import threading
 from collections import OrderedDict
@@ -1649,6 +1650,20 @@ class RydbergEITScheme(Scheme):
             detail["status"] = convergence
         return detail
 
+    # The cascade model propagates collinear counter-propagating probe and
+    # coupling beams (see _cascade_skeleton), so the geometry is known here.
+    AT_BEAM_GEOMETRY = "counterpropagating"
+
+    def _at_field_inference(self, params, coupling, split_mhz, rf_detuning_mhz,
+                            peak_status):
+        """Shared AT field inference with the scan axis and regime recorded."""
+        axis = "probe" if self._scan_axis(params) == "Probe detuning" else "coupling"
+        return electrometry.at_split_field_estimate(
+            coupling, split_mhz, rf_detuning_mhz=rf_detuning_mhz,
+            scan_axis=axis,
+            doppler=params.get("doppler", self._REF["doppler"]) == "on",
+            geometry=self.AT_BEAM_GEOMETRY, peak_status=peak_status)
+
     def _readout(self, raw, params, atomic_response=None, *, sweep=False):
         """Cheap transmission/dispersion arrays + scalar metrics, with no
         matplotlib — the headless path tests and scans reuse without paying the
@@ -1699,6 +1714,7 @@ class RydbergEITScheme(Scheme):
         at_split_field_estimate_v_m = None
         at_peak_positions_mhz = []
         at_validity = None
+        at_field_inference = None
         superhet = None
         sam = self._sam_calibration(params)
         if raw["lo_rabi_mhz"] > 0:
@@ -1724,8 +1740,9 @@ class RydbergEITScheme(Scheme):
                 at_split_mhz = xs[1] - xs[0]
                 metrics.append(dict(label="RF AT splitting", value=f"{at_split_mhz:.2f} MHz",
                                     help="Separation of the two tallest dressed peaks."))
-                at_split_field_estimate_v_m = electrometry.at_split_field_estimate(
-                    rf_coupling, at_split_mhz, rf_detuning_mhz=dmw).field_v_m
+                at_field_inference = self._at_field_inference(
+                    params, rf_coupling, at_split_mhz, dmw, at_validity["status"])
+                at_split_field_estimate_v_m = at_field_inference.field_v_m
                 metrics.append(dict(
                     label="AT split field estimate",
                     value=(
@@ -1733,7 +1750,9 @@ class RydbergEITScheme(Scheme):
                         if at_split_field_estimate_v_m is not None else "—"),
                     help="Ideal two-level sqrt(split²-detuning²) estimate. Optical "
                          "line pulling and multilevel effects are not corrected; the "
-                         "full-spectrum fitted Ω_RF field is preferred."))
+                         "full-spectrum fitted Ω_RF field is preferred."
+                         + (f" Not inferred: {at_field_inference.reason}"
+                            if at_field_inference.reason else "")))
             if peaks:
                 # Height-weighted centre of the transparency peaks: the symmetric
                 # doublet sits near the bare two-photon resonance; a detuned microwave pulls it toward the stronger
@@ -1993,6 +2012,8 @@ class RydbergEITScheme(Scheme):
             eit_width_mhz=(float(width) if raw["lo_rabi_mhz"] <= 0
                            and np.isfinite(width) else None),
             at_split_mhz=at_split_mhz,
+            at_field_inference=(dataclasses.asdict(at_field_inference)
+                                if at_field_inference is not None else None),
             max_slope_per_mhz=None if static_unresolved else float(slope),
             if_discriminator_per_mhz=(float(if_disc) if np.isfinite(if_disc) else None),
             if_optimum_detuning_mhz=(float(if_detuning)

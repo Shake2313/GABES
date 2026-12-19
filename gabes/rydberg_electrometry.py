@@ -319,8 +319,10 @@ class ATSplitFieldEstimate:
     """Field estimate from a measured optical transmission-peak separation.
 
     ``split_mhz`` is the raw separation on the scan axis and is never altered.
-    ``field_v_m`` is None whenever the conversion does not apply; ``reason``
-    says why.
+    Peak visibility (``peak_status``) and the validity of the field inference
+    (``status``) are reported separately: a visible split can still have no
+    field estimate.  ``field_v_m`` is None whenever the conversion does not
+    apply; ``reason`` says why.
     """
 
     split_mhz: float | None
@@ -328,34 +330,79 @@ class ATSplitFieldEstimate:
     field_v_m: float | None
     status: str
     reason: str | None = None
+    scan_axis: str | None = None
+    doppler: bool | None = None
+    geometry: str | None = None
+    peak_status: str | None = None
 
 
 AT_ESTIMATED = "estimated"
 AT_NO_SPLIT = "no-split"
 AT_BELOW_DETUNING = "below-detuning"
+AT_PEAKS_UNRESOLVED = "peaks-unresolved"
+AT_GEOMETRY_UNKNOWN = "geometry-unknown"
+AT_PROJECTION_REQUIRED = "projection-required"
+
+AT_SCAN_AXES = ("probe", "coupling")
+AT_GEOMETRIES = ("counterpropagating",)
 
 
-def at_split_field_estimate(coupling, split_mhz, *, rf_detuning_mhz=0.0):
+def at_split_field_estimate(coupling, split_mhz, *, rf_detuning_mhz=0.0,
+                            scan_axis=None, doppler=None, geometry=None,
+                            peak_status=None):
     """One separation-to-field adapter for every Rydberg AT readout.
 
     Applies the ideal generalized two-level conversion
     ``Omega = sqrt(split^2 - Delta^2)`` and the RF dipole calibration of
     ``coupling`` (an :class:`RFDipoleCoupling`).
+
+    The conversion is reported only where the scan geometry is known:
+
+    * ``peak_status`` other than ``"resolved"`` (weak or unresolved peaks)
+      keeps the split and gives no field;
+    * with ``doppler`` and no known beam ``geometry`` the velocity projection
+      cannot be established;
+    * a Doppler-broadened **probe** scan needs the wavelength projection of the
+      thermal counter-propagating ladder, which this adapter does not apply,
+      so it gives no field.  Coupling scans and stationary atoms need none.
+
+    ``scan_axis`` is ``"probe"`` or ``"coupling"``.  When the metadata is left
+    at None the conversion is applied unchecked (direct helper use).
     """
 
     detuning = abs(float(rf_detuning_mhz))
+    if scan_axis is not None and scan_axis not in AT_SCAN_AXES:
+        raise ValueError(f"scan_axis must be one of {AT_SCAN_AXES}")
+    meta = dict(scan_axis=scan_axis, doppler=None if doppler is None else bool(doppler),
+                geometry=geometry, peak_status=peak_status)
     if split_mhz is None:
         return ATSplitFieldEstimate(
             None, detuning, None, AT_NO_SPLIT,
-            "No pair of transmission maxima was found.")
+            "No pair of transmission maxima was found.", **meta)
     split = float(split_mhz)
+    if peak_status is not None and peak_status != "resolved":
+        return ATSplitFieldEstimate(
+            split, detuning, None, AT_PEAKS_UNRESOLVED,
+            f"The peak pair is {peak_status}; the separation is kept but no "
+            "field is inferred from it.", **meta)
+    if doppler:
+        if geometry not in AT_GEOMETRIES:
+            return ATSplitFieldEstimate(
+                split, detuning, None, AT_GEOMETRY_UNKNOWN,
+                "Doppler-broadened scan without a known beam geometry.", **meta)
+        if scan_axis == "probe":
+            return ATSplitFieldEstimate(
+                split, detuning, None, AT_PROJECTION_REQUIRED,
+                "A thermal probe scan needs the coupling/probe wavelength "
+                "projection before conversion.", **meta)
     if split < detuning:
         return ATSplitFieldEstimate(
             split, detuning, None, AT_BELOW_DETUNING,
-            "The separation is smaller than the RF detuning.")
+            "The separation is smaller than the RF detuning.", **meta)
     field = coupling.field_from_at_splitting_hz(
         split * 1.0e6, detuning_hz=detuning * 1.0e6)
-    return ATSplitFieldEstimate(split, detuning, float(field), AT_ESTIMATED)
+    return ATSplitFieldEstimate(split, detuning, float(field), AT_ESTIMATED, **meta)
+
 
 @dataclass(frozen=True)
 class ElectrometrySensitivity:

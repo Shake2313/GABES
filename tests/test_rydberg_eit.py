@@ -922,14 +922,16 @@ def test_doppler_gap_withholds_sweep_optima_preserving_other_samples(monkeypatch
 # --- B4 · AT field adapter shared by readout and comparison (DAG E0) ---------
 
 _AT_CASES = {
-    # case: (overrides, split MHz, split-field estimate V/m) at 7e6afb6
+    # case: (overrides, split MHz, split-field estimate V/m).
+    # E0 at 7e6afb6 gave 0.251470385 and 0.214969479 V/m for the two thermal
+    # probe scans; E1 withholds them until the wavelength projection (E2).
     "static_probe": ({}, 3.18700734, 0.132795941),
     "static_coupling": ({"scan_axis": "Coupling detuning"}, 3.30776774, 0.137827774),
-    "doppler_probe": ({"doppler": "on", "lo_rabi_mhz": 10.0}, 6.03510889, 0.251470385),
+    "doppler_probe": ({"doppler": "on", "lo_rabi_mhz": 10.0}, 6.03510889, None),
     "doppler_coupling": ({"doppler": "on", "lo_rabi_mhz": 10.0,
                           "scan_axis": "Coupling detuning"}, 9.78832212, 0.407858942),
     "doppler_probe_detuned": ({"doppler": "on", "lo_rabi_mhz": 10.0,
-                               "mw_detuning_mhz": 4.0}, 6.52812763, 0.214969479),
+                               "mw_detuning_mhz": 4.0}, 6.52812763, None),
     "rf_off": ({"lo_rabi_mhz": 0.0}, None, None),
 }
 
@@ -961,12 +963,53 @@ def test_at_split_field_comes_from_the_shared_adapter(case, at_readouts):
         assert rows["inferred_field"]["value"] is None
         return
     assert readout["at_split_mhz"] == pytest.approx(split, rel=1e-7)
+    record = readout["rydberg_readout"]["at_field_inference"]
     adapter = at_split_field_estimate(
         sc._rf_coupling(params), readout["at_split_mhz"],
-        rf_detuning_mhz=params["mw_detuning_mhz"])
+        rf_detuning_mhz=params["mw_detuning_mhz"],
+        scan_axis="coupling" if params["scan_axis"] == "Coupling detuning" else "probe",
+        doppler=params["doppler"] == "on", geometry="counterpropagating",
+        peak_status=readout["rydberg_readout"]["at_validity"]["status"])
     assert readout["at_split_field_estimate_v_m"] == adapter.field_v_m
-    assert readout["at_split_field_estimate_v_m"] == pytest.approx(field, rel=1e-7)
-    # Comparison panel reports the same estimate in mV/m.
-    assert rows["inferred_field"]["value"] == pytest.approx(
-        readout["at_split_field_estimate_v_m"] * 1e3, rel=1e-12)
+    assert record["field_v_m"] == adapter.field_v_m
+    assert record["split_mhz"] == readout["at_split_mhz"]
+    if field is None:
+        assert readout["at_split_field_estimate_v_m"] is None
+        assert rows["inferred_field"]["value"] is None
+        assert rows["inferred_field"]["status"] == "unavailable"
+        assert rows["inferred_field"]["reason"] == record["reason"]
+    else:
+        assert readout["at_split_field_estimate_v_m"] == pytest.approx(field, rel=1e-7)
+        # Comparison panel reports the same estimate in mV/m.
+        assert rows["inferred_field"]["value"] == pytest.approx(
+            readout["at_split_field_estimate_v_m"] * 1e3, rel=1e-12)
     assert rows["split"]["value"] == readout["at_split_mhz"]
+
+
+def test_at_inference_records_axis_regime_and_keeps_raw_split(at_readouts):
+    _, _, readout, _ = at_readouts["doppler_probe"]
+    record = readout["rydberg_readout"]["at_field_inference"]
+    assert record["scan_axis"] == "probe" and record["doppler"] is True
+    assert record["geometry"] == "counterpropagating"
+    assert record["peak_status"] == "resolved"
+    assert record["split_mhz"] == pytest.approx(6.03510889, rel=1e-7)
+    coupling = at_readouts["doppler_coupling"][2]["rydberg_readout"]["at_field_inference"]
+    assert coupling["status"] == "estimated" and coupling["scan_axis"] == "coupling"
+
+
+def test_unresolved_peak_pair_keeps_split_but_gives_no_field(monkeypatch):
+    sc = schemes.get("rydberg_eit")
+    params = sc.recommended_defaults(sc.defaults())["AT electrometry"]
+    original = sc._static_readout_validity
+
+    def resolution_limited(*args, **kwargs):
+        detail = original(*args, **kwargs)
+        detail["status"] = "resolution-limited"
+        return detail
+
+    monkeypatch.setattr(sc, "_static_readout_validity", resolution_limited)
+    readout = sc._readout(sc.compute(params), params)
+    record = readout["rydberg_readout"]["at_field_inference"]
+    assert readout["at_split_mhz"] == pytest.approx(3.18700734, rel=1e-7)
+    assert readout["at_split_field_estimate_v_m"] is None
+    assert record["status"] == "peaks-unresolved"

@@ -242,3 +242,22 @@ def test_at_split_adapter_matches_the_two_level_conversion():
     assert (below.status, below.field_v_m, below.split_mhz) == (AT_BELOW_DETUNING, None, 2.0)
     missing = at_split_field_estimate(coupling, None)
     assert (missing.status, missing.field_v_m) == (AT_NO_SPLIT, None)
+
+
+
+def test_at_split_adapter_separates_peak_visibility_from_field_validity():
+    from gabes.rydberg_electrometry import (
+        AT_GEOMETRY_UNKNOWN, AT_PEAKS_UNRESOLVED, AT_PROJECTION_REQUIRED,
+        at_split_field_estimate)
+    coupling = RFDipoleCoupling(transition_dipole_c_m=1.0e-26)
+    weak = at_split_field_estimate(coupling, 5.0, peak_status="resolution-limited")
+    assert (weak.status, weak.field_v_m, weak.split_mhz) == (AT_PEAKS_UNRESOLVED, None, 5.0)
+    unknown = at_split_field_estimate(coupling, 5.0, doppler=True, scan_axis="coupling")
+    assert (unknown.status, unknown.field_v_m) == (AT_GEOMETRY_UNKNOWN, None)
+    thermal_probe = at_split_field_estimate(
+        coupling, 5.0, doppler=True, scan_axis="probe", geometry="counterpropagating")
+    assert (thermal_probe.status, thermal_probe.field_v_m) == (AT_PROJECTION_REQUIRED, None)
+    for doppler, axis in ((True, "coupling"), (False, "probe"), (False, "coupling")):
+        ok = at_split_field_estimate(coupling, 5.0, doppler=doppler, scan_axis=axis,
+                                     geometry="counterpropagating", peak_status="resolved")
+        assert ok.field_v_m == coupling.field_from_cyclic_rabi_hz(5.0e6)

@@ -2,7 +2,6 @@
 import numpy as np
 
 from .. import __version__, rydberg_opacity as opacity
-from ..rydberg_electrometry import at_split_field_estimate
 from ..model_comparison import (SPECTRAL_SCHEMA as SCHEMA, condition_views, map_axis, maps_refined, numeric_series_id,
                                 sample_values, supplementary_values)
 _KEYS = {"Probe power":"probe_power_uw", "Coupling power":"coupling_power_mw",
@@ -74,9 +73,9 @@ def _rf_readouts(scheme,raw,params,readout):
     split=readout["at_split_mhz"]
     coupling=scheme._rf_coupling(params)
     input_field=coupling.field_from_cyclic_rabi_hz(rf*1e6)
-    detuning=abs(float(params["mw_detuning_mhz"]))
-    inferred=(at_split_field_estimate(coupling,split,rf_detuning_mhz=detuning).field_v_m
-              if rf>0 else None)
+    # One inference record: the readout's own (scan axis, Doppler regime, peaks).
+    inference=readout.get("at_field_inference") or {}
+    inferred=inference.get("field_v_m") if rf>0 else None
     status="not applicable" if rf==0 else "unresolved" if split is None else "resolved"
     unit="mV/m "+str(params["rf_field_convention"])
     return [
@@ -85,7 +84,9 @@ def _rf_readouts(scheme,raw,params,readout):
         _reading("input_field","Field from input ΩRF",input_field*1e3,unit,status="off" if rf==0 else None),
         _reading("inferred_field","Field estimated from optical peak separation",inferred*1e3 if inferred is not None else None,unit,
                  status=status if inferred is not None or split is None or rf==0 else "unavailable",
-                 reason="Ideal two-level conversion; optical line pulling is not corrected."),
+                 reason=("Ideal two-level conversion; optical line pulling is not corrected."
+                         if inferred is not None or split is None or rf==0
+                         else inference.get("reason"))),
         _reading("center_transmission","Bare-resonance transmission",readout["resonance_transmission"])]
 
 
