@@ -589,15 +589,23 @@ def fit_hanle_calibration(data_b_ut: np.ndarray, data_signal: np.ndarray,
                     n_fit_points=int(np.count_nonzero(valid)),
                 )
                 best_model = fitted
+                best_mask = valid
     if best is None:
         raise ValueError("measured Hanle data do not overlap model B scan")
+    # Every score uses the samples the model covers at the chosen mapping:
+    # residual, total sum of squares and span share one support. Samples
+    # outside the model B range are reported, not silently dropped.
     resid = data_signal - best_model
-    y_centered = data_signal - float(np.mean(data_signal))
+    fitted_data = data_signal[best_mask]
+    y_centered = fitted_data - float(np.mean(fitted_data))
     sst = float(np.sum(y_centered * y_centered))
-    sse = float(np.nansum(resid * resid))
+    sse = float(np.sum(resid[best_mask] ** 2))
     best["r2"] = float(1.0 - sse / sst) if sst > 0.0 else float("nan")
-    best["normalized_rms"] = float(best["rms"]
-                                   / max(np.ptp(data_signal), 1e-300))
+    span = float(np.ptp(fitted_data))
+    best["normalized_rms"] = float(best["rms"] / span) if span > 0.0 else float("nan")
+    best["score_support"] = "model-covered measured points (n_fit_points)"
+    best["n_excluded_points"] = int(data_signal.size - np.count_nonzero(best_mask))
+    best["fit_mask"] = best_mask
     best["fitted_signal"] = best_model
     best["residual"] = resid
     best["model_b_at_data_ut"] = best["b_scale"] * data_b_ut \
@@ -1141,10 +1149,14 @@ def write_report(results: list[dict], args: argparse.Namespace,
             "| data file | B column | signal column | points | B scale | B offset [uT] | signal offset | signal scale | RMS | normalized RMS | R^2 |",
             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
             f"| {Path(data['path']).name} | {data['b_column']} | {data['signal_column']} "
-            f"| {fit['n_fit_points']} | {fit['b_scale']:.6g} "
+            f"| {fit['n_fit_points']}/{fit['n_fit_points'] + fit['n_excluded_points']} "
+            f"| {fit['b_scale']:.6g} "
             f"| {fit['b_offset_ut']:+.6g} | {fit['signal_offset']:.6g} "
             f"| {fit['signal_scale']:.6g} | {fit['rms']:.6g} "
             f"| {fit['normalized_rms']:.6g} | {fit['r2']:.6g} |",
+            "",
+            f"RMS, normalized RMS and R^2 use the {fit['n_fit_points']} measured points the model "
+            f"B range covers; {fit['n_excluded_points']} point(s) fall outside it and are excluded.",
         ]
     lines += [
         "",
