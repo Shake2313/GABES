@@ -199,6 +199,11 @@ class RowSweep:
     Completed rows remain usable after cancellation or failure. A stale job
     cannot publish into a replacement job. Cache entries include all fixed
     inputs and display/readout versions in the supplied fingerprint.
+
+    Every runner shares the one-worker executor. A job solves one row per
+    executor task and then queues its next row behind whatever other
+    sessions have queued, so concurrent sessions take turns row by row
+    instead of one sweep holding the worker until it finishes (DAG R19b).
     """
     def __init__(self, max_entries=64, lease_seconds=120, *, cache_native=True):
         self._cache_native = cache_native
@@ -259,6 +264,7 @@ class RowSweep:
                 _EXECUTOR.submit(self._run, generation, resolver)
 
     def _run(self, generation, resolver):
+        """Solve at most one uncached row, then requeue behind other sessions."""
         while True:
             with self._lock:
                 job = self._job
@@ -292,6 +298,10 @@ class RowSweep:
                     return
                 self._remember((fingerprint, value), payload)
                 job["rows"][value] = payload
+                if any(v not in job["rows"] for v in job["requested_values"]):
+                    # Same worker count; the next row waits its turn (R19b).
+                    _EXECUTOR.submit(self._run, generation, resolver)
+                    return
 
     def cancel(self):
         with self._lock:
