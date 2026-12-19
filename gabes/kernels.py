@@ -919,12 +919,19 @@ def _remaining_pump(budget, seed, probe, conjugate, area_ratio):
     return np.maximum(budget - added - collected, 0.0)
 
 
-def depleted_transfer_from_drift(M, L, profile, P_pump, P_seed, *, conjugate_power_ratio):
+def depleted_transfer_from_drift(M, L, profile, P_pump, P_seed, *, conjugate_power_ratio,
+                                 record_segments=False):
     """Propagate in watts, retaining the full transfer and remaining pump per row.
 
     Unlike the log-normalized gain-only kernel, the historical field transfer
     starts with the power floor even for a dark input. Debit actual watts after
     the first step. Both paths report conjugate gain in its own mode.
+
+    ``record_segments=True`` also returns the per-segment record of this same
+    recurrence (no arithmetic change): ``coupling_scale`` (profile times the
+    depletion factor applied to both off-diagonals), ``depletion_scale``,
+    ``transfer`` (each segment's 2x2 exponential), ``pump_remaining_W``
+    after each segment and ``segment_length_m``. Keep it for selected rows.
     """
     dz = L / max(int(profile.size), 1)
     pump, seed, area = float(P_pump), float(P_seed), float(conjugate_power_ratio)
@@ -933,8 +940,20 @@ def depleted_transfer_from_drift(M, L, profile, P_pump, P_seed, *, conjugate_pow
     amp[:, 0] = math.sqrt(max(seed, 1e-30))
     T_total = np.broadcast_to(np.eye(2, dtype=complex), (n, 2, 2)).copy()
     pump_remaining = np.full(n, max(pump, 1e-30), dtype=float)
+    if record_segments:
+        nseg = int(profile.size)
+        record = {
+            "segment_length_m": float(dz),
+            "coupling_scale": np.empty((n, nseg)),
+            "depletion_scale": np.empty((n, nseg)),
+            "transfer": np.empty((n, nseg, 2, 2), dtype=complex),
+            "pump_remaining_W": np.empty((n, nseg)),
+        }
 
-    for coupling_scale in profile:
+    for index, coupling_scale in enumerate(profile):
+        if record_segments:
+            fraction = pump_remaining / max(pump, 1e-30)
+            record["depletion_scale"][:, index] = np.sqrt(np.minimum(np.maximum(fraction, 0.0), 1.0))
         scale = _depleted_coupling(float(coupling_scale), pump_remaining, pump)
         Mz = M.copy()
         Mz[:, 0, 1] *= scale
@@ -944,9 +963,15 @@ def depleted_transfer_from_drift(M, L, profile, P_pump, P_seed, *, conjugate_pow
         T_total = Tseg @ T_total
         pump_remaining = _remaining_pump(
             pump, seed, np.abs(amp[:, 0]) ** 2, np.abs(amp[:, 1]) ** 2, area)
+        if record_segments:
+            record["coupling_scale"][:, index] = scale
+            record["transfer"][:, index] = Tseg
+            record["pump_remaining_W"][:, index] = pump_remaining
 
     G_s = np.abs(amp[:, 0]) ** 2 / max(seed, 1e-30)
     G_c = np.abs(amp[:, 1]) ** 2 / max(seed, 1e-30)
+    if record_segments:
+        return G_s, G_c, T_total, pump_remaining, record
     return G_s, G_c, T_total, pump_remaining
 
 

@@ -152,6 +152,54 @@ def _ultra_segmented_gain(chi_ss_avg, chi_sc_avg, chi_cs_avg, chi_cc_avg,
         conjugate_power_ratio=conjugate_power_ratio)
 
 
+def selected_row_segments(raw, probe_GHz):
+    """Replay the mean recurrence of one solved row with its per-segment record.
+
+    Readout only: uses the stored ``propagation_snapshot`` (constant drift
+    per row and the undepleted segment profile) and the same NumPy recurrence
+    as the solve, so the replayed gains equal the stored ones. Returns the
+    per-segment drift (off-diagonals scaled by profile and depletion), the
+    scales, each segment transfer, their ordered product, the remaining pump
+    after each segment and the gains (conjugate in the collected mode).
+    Nothing is stored in the spectrum. Off-grid coordinates are unavailable.
+    """
+    snapshot = raw.get("propagation_snapshot")
+    required = ("input_pump_power_W", "input_seed_power_W", "cell_length_m")
+    if snapshot is None or any(key not in raw for key in required):
+        return {"available": False, "status": "UNAVAILABLE_NO_PROPAGATION_SNAPSHOT"}
+    axis = np.asarray(raw["probe_axis_GHz"], dtype=float)
+    index = int(np.searchsorted(axis, probe_GHz))
+    if index >= axis.size or axis[index] != probe_GHz:
+        return {"available": False, "status": "NOT_A_SOLVED_ROW",
+                "probe_GHz": float(probe_GHz)}
+    drift = np.asarray(snapshot["drift_per_m"], complex)[index:index + 1]
+    profile = np.asarray(snapshot["segment_profile"], float)
+    area = float(snapshot.get("conjugate_power_ratio", 1.0))
+    G_s, G_c, transfer, remaining, record = _depleted_gain_from_drift(
+        drift, raw["cell_length_m"], profile, raw["input_pump_power_W"],
+        raw["input_seed_power_W"], conjugate_power_ratio=area, record_segments=True)
+    scale = record["coupling_scale"][0]
+    segment_drift = np.broadcast_to(drift[0], (scale.size, 2, 2)).copy()
+    segment_drift[:, 0, 1] *= scale
+    segment_drift[:, 1, 0] *= scale
+    return {
+        "available": True, "status": "SELECTED_ROW_REPLAY",
+        "row_index": index, "probe_GHz": float(axis[index]),
+        "drift_per_m": drift[0].copy(),
+        "segment_length_m": record["segment_length_m"],
+        "segment_profile": profile.copy(),
+        "depletion_scale": record["depletion_scale"][0],
+        "coupling_scale": scale,
+        "segment_drift_per_m": segment_drift,
+        "segment_transfer": record["transfer"][0],
+        "transfer": transfer[0],
+        "pump_remaining_W": record["pump_remaining_W"][0],
+        "conjugate_power_ratio": area,
+        "G_s": float(G_s[0]), "G_c": float(G_c[0] * area),
+        "dynamic_depletion": bool(snapshot.get("dynamic_depletion", True)),
+    }
+
+
 def _single_branch(branch, branches):
     """Resolve one physical FWM channel; do not merge distinct Raman branches."""
     if branches is None:
