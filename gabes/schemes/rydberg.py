@@ -1670,6 +1670,24 @@ class RydbergEITScheme(Scheme):
     def _at_probe_wavelength_m():
         return float(_probe_line()["lam"])
 
+    def _temperature_sweep_lo(self, params):
+        """Requested and applied LO Rabi values of the cell-heating sweep.
+
+        The sweep's EIT spectra run without LO.  Its AT/finite-IF companion
+        needs a resolvable doublet, so it uses at least the reference LO; the
+        result reports both values instead of showing the requested one.
+        """
+        requested = float(params.get("lo_rabi_mhz", self._REF["lo_rabi_mhz"]))
+        reference = float(self._REF["lo_rabi_mhz"])
+        effective = max(requested, reference)
+        return dict(
+            requested_mhz=requested, at_effective_mhz=effective,
+            at_reference_mhz=reference, eit_mhz=0.0,
+            at_raised_to_reference=effective != requested,
+            note=("AT/finite-IF companion LO raised to the "
+                  f"{reference:g} MHz reference" if effective != requested
+                  else "AT/finite-IF companion uses the requested LO"))
+
     def _readout(self, raw, params, atomic_response=None, *, sweep=False):
         """Cheap transmission/dispersion arrays + scalar metrics, with no
         matplotlib — the headless path tests and scans reuse without paying the
@@ -2325,6 +2343,8 @@ class RydbergEITScheme(Scheme):
             densities = []
             transit = []
             effective_atoms = []
+            lo_reference = self._temperature_sweep_lo(params)
+            at_lo = lo_reference["at_effective_mhz"]
             for temp_c in temperatures:
                 pr = dict(
                     params, temperature_model="Linked", temp_c=float(temp_c),
@@ -2334,9 +2354,6 @@ class RydbergEITScheme(Scheme):
                 transit.append(float(raw["transit_mhz"]))
                 effective_atoms.append(float(self._effective_atom_number(raw, pr).atoms))
 
-                at_lo = max(float(params.get(
-                    "lo_rabi_mhz", self._REF["lo_rabi_mhz"])),
-                    self._REF["lo_rabi_mhz"])
                 at_params = dict(
                     params, temperature_model="Linked", temp_c=float(temp_c),
                     view="AT electrometry", lo_rabi_mhz=at_lo)
@@ -2401,6 +2418,7 @@ class RydbergEITScheme(Scheme):
                 best_sensitivity_temperature_c=nominal["best_sensitivity_temperature_c"],
                 best_total_sensitivity_nv_cm_sqrt_hz=nominal["best_total_sensitivity_nv_cm_sqrt_hz"],
                 opacity_scenarios=scenarios, effective_opacity=spec,
+                lo_reference=lo_reference,
                 prediction_status=nominal["prediction_status"], calibration_status="UNCALIBRATED",
                 optimization_scope=scenario_scope,
                 uncertainty_scope="assumed opacity scenarios; not a confidence interval",
@@ -2465,7 +2483,13 @@ class RydbergEITScheme(Scheme):
                     ls=":", lw=1.0)
             ax_sensitivity.set_xlabel("Linked cell temperature [C]")
             ax_sensitivity.set_ylabel("Sensitivity [nV/cm/sqrt(Hz)]")
-            ax_sensitivity.set_title("Finite-IF electrometry sensitivity")
+            lo_reference = sweep.get("lo_reference")
+            ax_sensitivity.set_title(
+                "Finite-IF electrometry sensitivity"
+                + ("" if lo_reference is None else
+                   f"\nAT companion LO {lo_reference['at_effective_mhz']:g} MHz"
+                   f" (requested {lo_reference['requested_mhz']:g} MHz)"),
+                fontsize=None if lo_reference is None else 9)
             ax_sensitivity.legend(fontsize=8)
 
             ax_density.semilogy(

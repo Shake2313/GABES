@@ -1047,3 +1047,41 @@ def test_unresolved_peak_pair_keeps_split_but_gives_no_field(monkeypatch):
     assert readout["at_split_mhz"] == pytest.approx(3.18700734, rel=1e-7)
     assert readout["at_split_field_estimate_v_m"] is None
     assert record["status"] == "peaks-unresolved"
+
+
+# --- B4 · requested vs applied LO in the cell-heating sweep (DAG R10) ---------
+
+@pytest.mark.parametrize(("requested", "effective"), [
+    (0.0, 3.7), (1.0, 3.7), (3.7, 3.7), (5.0, 5.0)])
+def test_temperature_sweep_reports_requested_and_effective_at_lo(requested, effective):
+    scheme = RydbergEITScheme()
+    params = dict(scheme._defaults("AT electrometry"), lo_rabi_mhz=requested)
+    lo = scheme._temperature_sweep_lo(params)
+    assert lo["requested_mhz"] == requested
+    assert lo["at_effective_mhz"] == effective
+    assert lo["at_reference_mhz"] == 3.7
+    assert lo["eit_mhz"] == 0.0
+    assert lo["at_raised_to_reference"] is (effective != requested)
+
+
+def test_temperature_sweep_runs_the_reported_lo_values(monkeypatch):
+    scheme = RydbergEITScheme()
+    params = dict(scheme._defaults("AT electrometry"), lo_rabi_mhz=1.0,
+                  effective_opacity_relative_uncertainty=0.0)
+    seen = []
+    original = scheme.compute
+
+    def record(condition):
+        seen.append((condition["view"], condition["lo_rabi_mhz"]))
+        return original(condition)
+
+    monkeypatch.setattr(scheme, "compute", record)
+    view = scheme.extra_views()[1]
+    sweep = view.compute(params)
+    assert {lo for name, lo in seen if name == "EIT"} == {0.0}
+    assert {lo for name, lo in seen if name == "AT electrometry"} == {3.7}
+    assert sweep["lo_reference"]["requested_mhz"] == 1.0
+    assert sweep["lo_reference"]["at_effective_mhz"] == 3.7
+    figure = view.render(sweep)
+    assert "AT companion LO 3.7 MHz (requested 1 MHz)" in figure.axes[2].get_title()
+    plt.close(figure)
