@@ -152,9 +152,17 @@ def _compute_delta_temperature(config: ScanConfig, i_delta: int, i_temp: int):
         del _TABLE_STATE.cache
 
 
-def _best(masked_xi: np.ndarray) -> tuple[int, ...]:
+def _best(masked_xi: np.ndarray) -> tuple[int, ...] | None:
+    """Index of the masked minimum, or None when the mask leaves no point."""
+    if np.all(np.isnan(masked_xi)):
+        return None
     flat = int(np.nanargmin(masked_xi))
     return np.unravel_index(flat, masked_xi.shape)
+
+
+def _index_array(idx) -> np.ndarray:
+    """A saved index; -1 in every axis marks a selection with no valid point."""
+    return np.full(4, -1, dtype=int) if idx is None else np.array(idx, dtype=int)
 
 
 def _nanmin(array: np.ndarray, axis=None) -> np.ndarray:
@@ -163,10 +171,17 @@ def _nanmin(array: np.ndarray, axis=None) -> np.ndarray:
         return np.nanmin(array, axis=axis)
 
 
+_ROW_FIELDS = ("Delta_GHz", "T_C", "angle_deg", "TPD_MHz", "xi_dB", "G_s", "G_c", "gap",
+               "od_conj", "od_probe", "delta_k_z")
+
+
 def _row(config, label, idx, xi, Gs, Gc, od_conj, od_probe, delta_k_z):
+    if idx is None:
+        return {"label": label, "available": False, **{key: float("nan") for key in _ROW_FIELDS}}
     i_delta, i_temp, i_angle, i_two_photon = idx
     return {
         "label": label,
+        "available": True,
         "Delta_GHz": float(config.delta_axis_ghz[i_delta]),
         "T_C": float(config.temperature_axis_c[i_temp]),
         "angle_deg": float(config.angle_axis_deg[i_angle]),
@@ -182,6 +197,9 @@ def _row(config, label, idx, xi, Gs, Gc, od_conj, od_probe, delta_k_z):
 
 
 def _print_row(row: dict) -> None:
+    if not row["available"]:
+        print(f"{row['label']}: no valid point under the selection gates")
+        return
     print(
         f"{row['label']}: diagnostic={row['xi_dB']:.4f} dB, "
         f"Δ={row['Delta_GHz']:+.3f} GHz, T={row['T_C']:.1f} C, "
@@ -201,8 +219,15 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
     angle_detuning = _nanmin(trusted_xi, axis=(0, 1))
     delta_temperature = _nanmin(trusted_xi, axis=(2, 3))
     best_vs_angle = _nanmin(angle_detuning, axis=1)
-    best_detuning_idx = np.nanargmin(angle_detuning, axis=1)
+    # An angle with no trusted δ keeps no label instead of failing nanargmin.
+    has_detuning = ~np.all(np.isnan(angle_detuning), axis=1)
+    best_detuning_idx = np.argmin(np.where(np.isnan(angle_detuning), np.inf, angle_detuning), axis=1)
     best, default = summary_rows
+    any_trusted = bool(np.any(np.isfinite(angle_detuning)))
+
+    def mark(axis, row, x, y, **style):
+        if row["available"]:
+            axis.scatter([row[x]], [row[y]], **style)
 
     fig, axes = plt.subplots(1, 3, figsize=(17.5, 4.8))
     cmap_angle = plt.get_cmap("magma_r").copy()
@@ -214,13 +239,14 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
         angle_detuning.T, origin="lower", aspect="auto",
         extent=[config.angle_axis_deg[0], config.angle_axis_deg[-1],
                 config.two_photon_axis_mhz[0], config.two_photon_axis_mhz[-1]],
-        cmap=cmap_angle, vmin=np.nanmin(angle_detuning),
-        vmax=min(-13.0, np.nanmax(angle_detuning)))
+        cmap=cmap_angle, vmin=np.nanmin(angle_detuning) if any_trusted else None,
+        vmax=min(-13.0, np.nanmax(angle_detuning)) if any_trusted else None)
     fig.colorbar(im0, ax=axes[0], label="best gain-derived diagnostic [dB]")
-    axes[0].scatter([best["angle_deg"]], [best["TPD_MHz"]],
-                    s=70, c="cyan", edgecolor="k", zorder=5)
-    axes[0].scatter([default["angle_deg"]], [default["TPD_MHz"]],
-                    s=55, c="white", edgecolor="k", zorder=5)
+    mark(axes[0], best, "angle_deg", "TPD_MHz", s=70, c="cyan", edgecolor="k", zorder=5)
+    mark(axes[0], default, "angle_deg", "TPD_MHz", s=55, c="white", edgecolor="k", zorder=5)
+    if not any_trusted:
+        axes[0].text(0.5, 0.5, "no trusted point", transform=axes[0].transAxes,
+                     ha="center", va="center")
     axes[0].axvline(fwm.SEEDED_PHASE_ANGLE_DEG, color="white", ls=":", lw=1.0)
     axes[0].set_xlabel("pump-probe angle [deg]")
     axes[0].set_ylabel("two-photon detuning δ [MHz]")
@@ -230,13 +256,12 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
                  color="#1f77b4", ms=3, lw=1.6)
     axes[1].axvline(fwm.SEEDED_PHASE_ANGLE_DEG, color="0.25", ls=":", lw=1.0,
                     label="default 0.32 deg")
-    axes[1].scatter([best["angle_deg"]], [best["xi_dB"]], c="cyan",
-                    edgecolor="k", zorder=5, label="scan best")
-    axes[1].scatter([default["angle_deg"]], [default["xi_dB"]], c="white",
-                    edgecolor="k", zorder=5, label="default-angle best")
-    for angle, detuning in zip(
-            config.angle_axis_deg, config.two_photon_axis_mhz[best_detuning_idx]):
-        if int(round(angle * 100)) % 4 == 0:
+    mark(axes[1], best, "angle_deg", "xi_dB", c="cyan", edgecolor="k", zorder=5, label="scan best")
+    mark(axes[1], default, "angle_deg", "xi_dB", c="white", edgecolor="k", zorder=5,
+         label="default-angle best")
+    for angle, detuning, labelled in zip(
+            config.angle_axis_deg, config.two_photon_axis_mhz[best_detuning_idx], has_detuning):
+        if labelled and int(round(angle * 100)) % 4 == 0:
             index = int(np.argmin(np.abs(config.angle_axis_deg - angle)))
             axes[1].annotate(f"{detuning:.0f}", (angle, best_vs_angle[index]),
                              textcoords="offset points", xytext=(0, 6),
@@ -253,8 +278,7 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
                 config.delta_axis_ghz[0], config.delta_axis_ghz[-1]],
         cmap=cmap_dt)
     fig.colorbar(im2, ax=axes[2], label="best gain-derived diagnostic [dB]")
-    axes[2].scatter([best["T_C"]], [best["Delta_GHz"]],
-                    c="cyan", edgecolor="k", s=70, zorder=5)
+    mark(axes[2], best, "T_C", "Delta_GHz", c="cyan", edgecolor="k", s=70, zorder=5)
     axes[2].scatter([config.reference_temperature_c], [config.reference_delta_ghz],
                     c="white", edgecolor="k", s=45, zorder=5,
                     label=f"coarse {config.version} diagnostic")
@@ -351,6 +375,8 @@ def run(config: ScanConfig, out: str | Path | None = None) -> Path:
         _row(config, "raw no-gap-gate best", raw_idx, xi, Gs, Gc,
              od_conj, od_probe, delta_k_z),
     ]
+    print(f"  trusted points: {int(np.count_nonzero(trusted & np.isfinite(xi)))}/{xi.size}; "
+          "validity gates unchanged (gap range, δ edges)")
     for row in rows:
         _print_row(row)
 
@@ -376,9 +402,10 @@ def run(config: ScanConfig, out: str | Path | None = None) -> Path:
         od_pump=od_pump,
         spatial_overlap_min=spatial_overlap_min,
         phase_max_change=phase_max_change,
-        best_idx=np.array(best_idx, dtype=int),
-        default_angle_idx=np.array(default_idx, dtype=int),
-        raw_idx=np.array(raw_idx, dtype=int),
+        best_idx=_index_array(best_idx),
+        default_angle_idx=_index_array(default_idx),
+        raw_idx=_index_array(raw_idx),
+        summary_available=np.array([row["available"] for row in rows]),
         summary_labels=np.array([row["label"] for row in rows]),
         summary_values=np.array([
             [row["Delta_GHz"], row["T_C"], row["angle_deg"], row["TPD_MHz"],
