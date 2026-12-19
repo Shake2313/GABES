@@ -1,4 +1,4 @@
-"""Direct loading and minimal solves of every fwm_quantum module (DAG R21a, A05).
+"""Direct loading and minimal solves of every fwm_quantum module (DAG R21a, A05, A09).
 
 No archive input: the test refuses any file read under an archive folder.
 """
@@ -48,8 +48,8 @@ def detector(eta=1.0):
                             1., np.zeros(2), "ideal unit detector (test)")
 
 
-def test_package_lists_all_sixteen_modules():
-    assert len(MODULES) == 16
+def test_package_lists_all_seventeen_modules():
+    assert len(MODULES) == 17
 
 
 @pytest.mark.parametrize("name", MODULES)
