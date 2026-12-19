@@ -277,3 +277,77 @@ def test_refit_recovers_all_measured_points_on_direct_ultra_source_rows(model_id
         np.testing.assert_allclose(dense[key][rows]*coefficient, evaluated[key], atol=0, rtol=1e-8)
         np.testing.assert_allclose(fitted_source[key][rows]*coefficient, obs[arm+"_ratio"],
                                    atol=0, rtol=1e-8)
+
+
+# --- B1 · as-is lab preset kept apart from the training points (DAG C0) -----
+#
+# The named "2026-10-13 experiment" preset runs the current engine with its
+# own controls (line strength 1, waist transit, pump-index Δk, no post-hoc cap).
+# The calibration was trained at 0.74, 2π·100 kHz, vacuum Δk and the cap.
+# These pins describe the preset as it is at 7e6afb6; they are not targets.
+
+@pytest.fixture(scope="module")
+def as_is_lab_preset():
+    from gabes.schemes import fwm
+
+    scheme = fwm.FWMScheme()
+    params = dict(next(p.values for p in scheme.presets()
+                       if p.name == "2026-10-13 experiment"))
+    raw = scheme.compute(params)
+    tpd = float(measured.internal_delta_mhz_from_eom(np.array([3034.0]))[0])
+    params = dict(params, tpd=tpd, experimental_gain_calibration=True,
+                  gain_calibration_model=fwm.MODEL_LAB)
+    return fwm, scheme, params, raw, fwm.seeded_operating_readout(raw, params)
+
+
+def test_as_is_preset_selected_3034_mhz_point_is_pinned(as_is_lab_preset):
+    fwm, _, params, _, readout = as_is_lab_preset
+    observed = measured.observations()
+    index = list(observed["eom_MHz"]).index(3034.0)
+    assert params["tpd"] == pytest.approx(1.732439, abs=1e-6)
+    point = readout["experimental_gain_calibration"]["selected_point"]
+    assert point["eom_MHz"] == 3034.0 and point["within_measured_support"]
+    assert point["context_changed"]
+    assert point["G_s"] == pytest.approx(0.0073740244, rel=1e-6)
+    assert point["G_c"] == pytest.approx(0.0024744930, rel=1e-6)
+    # The training observation at the same EOM setting.
+    assert observed["probe_ratio"][index] == pytest.approx(870 / 35)
+    assert observed["conjugate_ratio"][index] == pytest.approx(850 / 35)
+    assert readout["noise_operating_point"]["NF_dB"] == pytest.approx(-0.309694, abs=1e-5)
+
+
+def test_as_is_preset_training_node_comparison_spans_are_pinned(as_is_lab_preset):
+    _, _, _, raw, _ = as_is_lab_preset
+    observed = measured.observations()
+    nodes = measured.internal_delta_mhz_from_eom(observed["eom_MHz"])
+    evaluated = practical.evaluate(raw, nodes)
+    for arm, key, low, high in (("probe", "G_s", 1.6722498e-4, 2.4011323e-2),
+                                ("conjugate", "G_c", 3.4174412e-5, 1.3554524e-1)):
+        ratio = evaluated[key] / observed[f"{arm}_ratio"]
+        assert ratio.size == 23
+        assert ratio.min() == pytest.approx(low, rel=1e-6)
+        assert ratio.max() == pytest.approx(high, rel=1e-6)
+
+
+def test_as_is_preset_reports_control_and_source_differences(as_is_lab_preset):
+    _, _, _, _, readout = as_is_lab_preset
+    calibration = readout["experimental_gain_calibration"]
+    assert calibration["status"] == "EMPIRICAL_CALIBRATION_CHANGED_CONDITIONS"
+    assert calibration["changed_context_inputs"] == [
+        "transit_reset_rate_rad_s", "line_strength_residual"]
+    assert calibration["source_model_differences"] == ["phase_mismatch", "pump_depletion"]
+    # Changed controls suppress the nominal training-node diagnostic.
+    assert calibration["nominal_node_deviation"] is None
+    assert calibration.get("exact_nominal_node_deviation") is None
+
+
+def test_as_is_preset_calibration_off_and_outside_support(as_is_lab_preset):
+    fwm, _, params, raw, _ = as_is_lab_preset
+    off = fwm.seeded_operating_readout(raw, dict(params, experimental_gain_calibration=False))
+    assert not off["experimental_gain_calibration"]["applied"]
+    assert off["gain_operating_point"]["gain_basis"] == "atomic-medium power gain"
+    outside = practical.calibrate_spectrum(raw, enabled=True, selected_delta_mhz=40.0)
+    assert outside["applied"] and outside["context_changed"]
+    assert not outside["selected_point"]["within_measured_support"]
+    assert outside["selected_point"]["status"] == (
+        "EXTRAPOLATED_FREQUENCY; CHANGED_OPERATING_CONDITIONS")
