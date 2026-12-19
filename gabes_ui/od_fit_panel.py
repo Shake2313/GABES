@@ -352,6 +352,8 @@ def render_fit_panel(panel, *, params=None, view=None):
     except ValueError as exc:
         panel.error(str(exc))
         return None
+    from gabes.experimental_csv import fit_input_caption
+    panel.caption(fit_input_caption(trace.transmission_provenance))
     readout = (view or {}).get("optical_readout", {})
     if not readout:
         return None

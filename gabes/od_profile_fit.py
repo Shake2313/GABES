@@ -72,6 +72,8 @@ class ODProfileFitResult:
     preview_transmission: np.ndarray
     search_bounds: dict[str, tuple[float, float]] | None = None
     status: str = PROFILE_CONVERGED
+    # The signal this fit consumed: ``trace.transmission_provenance`` (DAG R07a).
+    input_provenance: dict | None = None
 
     @property
     def applicable(self):
@@ -597,7 +599,7 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
             correlation=float(np.clip(correlation, -1, 1)), n_points=len(measured),
             condition_number=condition, correlated_pairs=pairs, warnings=tuple(warnings),
             preview_frequency_ghz=readonly_float_array(grid, copy=False), preview_transmission=transmission,
-            status=status)
+            status=status, input_provenance=trace.transmission_provenance)
         return solution.cost, result, unknown
 
     fields = tuple(bounds)

@@ -32,6 +32,10 @@ CALIBRATION_ABSOLUTE_DARK_REFERENCE = "absolute_dark_reference"
 CALIBRATION_ABSOLUTE_GAIN_OFFSET = "absolute_gain_offset"
 
 RELATIVE_TRANSMISSION_LABEL = "Relative normalized transmission"
+# What ``ExperimentalCSV.transmission`` was computed from.
+TRACE_SOURCE_DENOISED = "display_denoised"
+TRACE_SOURCE_RAW = "raw_merged"
+RAW_BRANCH_SOURCE = "raw_branch"
 ABSOLUTE_TRANSMISSION_LABEL = "Absolute transmission"
 
 
@@ -193,6 +197,33 @@ class ExperimentalCSV:
         )
 
     @property
+    def transmission_provenance(self) -> dict:
+        """Where the merged ``transmission`` array came from, as plain data.
+
+        The merged trace is the display trace: with automatic noise correction
+        on, it is the Hampel-filtered, adaptive local-quadratic smoothed signal;
+        otherwise the raw samples, median-merged at repeated X. Either way
+        ``raw_signal`` and every acquisition branch keep the unsmoothed samples.
+        A fit that consumes ``transmission`` inherits exactly this record.
+        """
+        correction = self.correction_diagnostics
+        denoised = bool(correction.denoise_enabled)
+        return dict(
+            source=TRACE_SOURCE_DENOISED if denoised else TRACE_SOURCE_RAW,
+            denoise_enabled=denoised,
+            filter=("4.5-MAD Hampel, then adaptive x-aware local quadratic regression"
+                    if denoised else None),
+            smoothing_window_max=int(correction.smoothing_window) if denoised else 1,
+            smoothing_windows=[int(w) for w in correction.smoothing_windows] if denoised else [],
+            hampel_replacements=int(correction.hampel_replacements) if denoised else 0,
+            branches_median_merged=bool(self.import_diagnostics.sweep_reversal_count),
+            calibration_mode=correction.calibration_mode,
+            calibration_source=correction.calibration_source,
+            raw_samples_preserved=True,
+            raw_branch_count=len(self.sweep_branches),
+        )
+
+    @property
     def diagnostics(self) -> CSVImportDiagnostics:
         return self.import_diagnostics
 
@@ -344,6 +375,17 @@ def _load_measured_pairs(data, *, denoise, calibration_mode, dark_signal, refere
         sweep_branches=sweep_branches,
         gap_starts=tuple(part.start for part in segments[1:]),
     )
+
+
+def fit_input_caption(provenance) -> str:
+    """One sentence naming the signal a fit consumes, for the fit panels."""
+    if provenance.get("source") == RAW_BRANCH_SOURCE:
+        return "Fit input: raw samples of one acquisition branch; display smoothing is not used."
+    if provenance.get("source") == TRACE_SOURCE_DENOISED:
+        return (f"Fit input: the noise-corrected display trace (local window up to "
+                f"{provenance['smoothing_window_max']} samples, {provenance['hampel_replacements']} "
+                "outliers replaced). Raw samples are kept unchanged.")
+    return "Fit input: the raw samples, median-merged at repeated X. Raw samples are kept unchanged."
 
 
 def transform_x(
