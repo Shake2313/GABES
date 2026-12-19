@@ -173,6 +173,18 @@ def canonical_transfer_from_field(
     return transfer_canonical, Q
 
 
+def canonical_drift_from_field(drift_field, omega_probe, omega_conj, area_probe, area_conj):
+    """Convert an electric-field Maxwell drift to photon-flux coordinates.
+
+    ``A = Q^-1 M Q`` with the same ``Q`` as :func:`canonical_transfer_from_field`
+    (the transfer of a constant drift transforms by the same similarity, so
+    ``expm(A z) = Q^-1 expm(M z) Q``).  Frequencies and mode areas enter once,
+    through ``Q``; the diagonal, including the mismatch terms, is unchanged.
+    """
+    return canonical_transfer_from_field(
+        drift_field, omega_probe, omega_conj, area_probe, area_conj)
+
+
 def canonical_transfer_diagnostics(
         transfer_field, omega_probe, omega_conj, area_probe, area_conj):
     """Canonical gains, photon-flux gap, and bare commutator defect.

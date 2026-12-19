@@ -103,6 +103,72 @@ class LocalNambuGenerator:
         return result
 
 
+PASSIVE_VACUUM_ELIGIBLE = "PASSIVE_VACUUM_ELIGIBLE"
+ACTIVE_DIAGONAL = "ACTIVE_DIAGONAL"
+NONRECIPROCAL_COUPLING = "NONRECIPROCAL_COUPLING"
+
+
+def ordered_noise_difference(drift, signs):
+    """``K = -(M J + J M^dagger)``, the required ``D_greater - D_lesser``.
+
+    Any admissible ordered bath must satisfy this commutator condition; ``K``
+    alone does not identify the bath (see :func:`passive_vacuum_eligibility`).
+    """
+    signs = _signs(signs)
+    drift = np.asarray(drift, dtype=complex)
+    if drift.shape[-2:] != (len(signs), len(signs)):
+        raise ValueError("drift must end in one square block per Nambu coordinate")
+    j = np.diag(signs).astype(complex)
+    return -(drift@j + j@drift.conj().swapaxes(-1, -2))
+
+
+def passive_vacuum_eligibility(drift, signs, *, rtol=1e-10, mode_labels=None):
+    """Audit whether independent passive vacuum loss alone can complete a drift.
+
+    Photon-flux coordinates are required. Independent vacuum loss on mode i
+    requires a diagonal ``K`` with ``signs[i]*K[i,i] = alpha_i >= 0``; for two
+    modes ``(a, b^dagger)`` this is ``Re M_ii <= 0`` and ``M_01 = conj(M_10)``.
+    An active diagonal or a nonreciprocal coupling has no passive completion.
+    No bath is built here: the audit only reports eligibility, the loss rates
+    such a bath would need, and the reasons for rejection per slice.
+    """
+    signs = _signs(signs)
+    drift = np.asarray(drift, dtype=complex)
+    k = ordered_noise_difference(drift, signs)
+    labels = (tuple(f"mode{index}" for index in range(len(signs)))
+              if mode_labels is None else tuple(mode_labels))
+    if len(labels) != len(signs):
+        raise ValueError("one label per Nambu coordinate required")
+    scale = np.maximum(np.linalg.norm(drift, axis=(-2, -1)), np.finfo(float).tiny)
+    tolerance = rtol*scale
+    alpha = signs*np.real(np.diagonal(k, axis1=-2, axis2=-1))
+    off = k - np.einsum("...ii->...i", k)[..., None]*np.eye(len(signs))
+    nonreciprocal = np.linalg.norm(off, axis=(-2, -1))
+    active = alpha < -tolerance[..., None]
+    reciprocal = nonreciprocal <= tolerance
+    flat_active = active.reshape(-1, len(signs))
+    flat_reciprocal = reciprocal.reshape(-1)
+    reasons = []
+    for row_active, row_reciprocal in zip(flat_active, flat_reciprocal):
+        row = [f"{ACTIVE_DIAGONAL}:{label}" for label, flag in zip(labels, row_active) if flag]
+        if not row_reciprocal:
+            row.append(NONRECIPROCAL_COUPLING)
+        reasons.append(tuple(row))
+    eligible = ~np.any(active, axis=-1) & reciprocal
+    return {
+        "eligible": eligible,
+        "all_eligible": bool(np.all(eligible)),
+        "status": np.where(eligible, PASSIVE_VACUUM_ELIGIBLE, "NOT_PASSIVE_VACUUM"),
+        "reasons": reasons,
+        "required_loss_rate_per_m": alpha,
+        "nonreciprocal_norm_per_m": nonreciprocal,
+        "noise_difference_per_m": k,
+        "tolerance_per_m": tolerance,
+        "mode_labels": labels,
+        "bath_constructed": False,
+    }
+
+
 def eliminate_atomic_noise(atom, readout_operators, coupling_s_inverse_sqrt_flux,
                            signs, frequency_axis, *, linear_density_m_inverse, mode_labels):
     """Eliminate a complete atomic basis, deriving M and both noise orderings.
