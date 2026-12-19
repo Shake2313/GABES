@@ -305,6 +305,37 @@ class ODFitInput:
         default=None, repr=False, compare=False)
 
 
+def feasible_search_bounds(params, requested, *, model_id=None):
+    """Intersect requested search intervals with the physically admissible domain.
+
+    ``requested`` maps fit keys to (lower, upper) in GABES units. With the
+    beam-path (Doppler) temperature held separately from the cold spot, a cold
+    spot above that path would hold supersaturated vapor, and the density
+    model rejects it (`vapor_cell.CellTemperatureError`). The cold-spot search
+    therefore stops at the fixed path temperature. A tied path moves with the
+    cold spot and adds no limit. The physics guard itself is unchanged.
+
+    Returns ``(bounds, limited_by)``: the intersected intervals and, per key,
+    a sentence naming what shortened the request (empty if nothing did).
+    An empty intersection raises ValueError instead of starting a search.
+    """
+    bounds = {key: (float(lo), float(hi)) for key, (lo, hi) in requested.items()}
+    limited_by = {}
+    if "temp_c" in bounds:
+        path = _fit_conditions(params, model_id).doppler_temp_c
+        lo, hi = bounds["temp_c"]
+        if path is not None and hi > path:
+            if lo >= path:
+                raise ValueError(
+                    f"No cold-spot temperature in [{lo:g}, {hi:g}] °C lies below the fixed beam-path "
+                    f"temperature {path:g} °C. Lower the bounds, tie the path temperature to the cold "
+                    "spot, or fix both temperatures.")
+            bounds["temp_c"] = (lo, float(path))
+            limited_by["temp_c"] = (f"Upper bound {hi:g} °C lowered to the fixed beam-path temperature "
+                                    f"{path:g} °C; a warmer cold spot would hold supersaturated vapor.")
+    return bounds, limited_by
+
+
 def od_fit_unavailable(params, *, model_id=None):
     """Reason the pump-off OD fit cannot run, or None.
 
@@ -557,12 +588,16 @@ def fit_od_spectrum(data: ODFitInput, params, *, free=None,
                "probe_waist_mm": float(params.get("probe_waist_mm", 1.0)),
                "rb85_fraction": float(params.get("rb85_fraction", species.RB85.abundance))}
     base.update({key: current[key] for key in candidate_keys})
-    limits = np.array([domains.get(k, _FIT_PARAMETERS[k][2:]) for k in free], dtype=float)
+    requested = np.array([domains.get(k, _FIT_PARAMETERS[k][2:]) for k in free], dtype=float)
     registered = np.array([_FIT_PARAMETERS[k][2:] for k in free])
-    if (limits.shape != (len(free), 2) or not np.isfinite(limits).all() or
-            np.any(limits[:, 0] >= limits[:, 1]) or
-            np.any(limits[:, 0] < registered[:, 0]) or np.any(limits[:, 1] > registered[:, 1])):
+    if (requested.shape != (len(free), 2) or not np.isfinite(requested).all() or
+            np.any(requested[:, 0] >= requested[:, 1]) or
+            np.any(requested[:, 0] < registered[:, 0]) or np.any(requested[:, 1] > registered[:, 1])):
         raise ValueError("Parameter bounds must be finite, increasing and within the supported physical ranges.")
+    # Intersect with the admissible domain before the global search samples it.
+    feasible, limited_by = feasible_search_bounds(params, dict(zip(free, requested.tolist())),
+                                                  model_id=model_id)
+    limits = np.array([feasible[k] for k in free], dtype=float)
     lower, upper = limits.T
     width = upper - lower
     def model(frequency, normalized):
@@ -651,6 +686,7 @@ def fit_od_spectrum(data: ODFitInput, params, *, free=None,
         fit_range_mhz=fit_range_mhz, heldout_range_mhz=heldout_range_mhz,
         parameters=[dict(key=key, name=_FIT_PARAMETERS[key][0], unit=_FIT_PARAMETERS[key][1],
                          value=float(values[i]), bounds=limits[i].tolist(),
+                         requested_bounds=requested[i].tolist(), bounds_limited_by=limited_by.get(key),
                          standard_error=None if errors is None else float(errors[i]),
                          on_bound=bool(active[i])) for i, key in enumerate(free)],
         fixed_line_strength=float(params.get("line_strength", 1.0)),

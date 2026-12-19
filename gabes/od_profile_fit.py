@@ -19,7 +19,7 @@ from .experimental_csv import ExperimentalCSV
 from .od_model import evaluate_od_display, is_rate_model, native_od_spectrum, od_unavailable, rate_model_axis
 from .od_spectrum_fit import (
     BOUND_TOLERANCE, MAX_ABS_CORRELATION, MAX_CONDITION_NUMBER,
-    ODFitCancelled, ODFitProgress, _fit_conditions, offered_fit_parameters,
+    ODFitCancelled, ODFitProgress, _fit_conditions, feasible_search_bounds, offered_fit_parameters,
 )
 from .schemes.sas import RB_COMPOSITION_CUSTOM, _isotope_composition
 
@@ -65,6 +65,7 @@ class ODProfileFitResult:
     warnings: tuple[str, ...]
     preview_frequency_ghz: np.ndarray
     preview_transmission: np.ndarray
+    search_bounds: dict[str, tuple[float, float]] | None = None
 
 
 def profile_fit_parameters(params, *, model_id=None, native_grid=False):
@@ -365,6 +366,17 @@ def fit_od_profile(trace: ExperimentalCSV, params, alignment: AxisAlignment, roi
     if float(params.get("pump_power_mw", 0.)) != 0:
         raise ValueError("Choose the pump-off OD view for a profile fit.")
     _physical_limits(conditions, bounds, group, native_grid=native_grid)
+    bounds, limited_by = feasible_search_bounds(conditions.to_params(), bounds,
+                                                model_id=conditions.model_id)
+    result = _fit_od_profile_within(trace, conditions, alignment, roi, bounds, group=group,
+                                    theory_range_ghz=theory_range_ghz, invert=invert,
+                                    cancelled=cancelled, progress=progress, native_grid=native_grid)
+    return replace(result, search_bounds=dict(bounds),
+                   warnings=result.warnings + tuple(limited_by.values()))
+
+
+def _fit_od_profile_within(trace, conditions, alignment, roi, bounds, *, group, theory_range_ghz,
+                           invert, cancelled, progress, native_grid):
     first, last = _roi_indices(trace, roi)
     if native_grid and uses_native_fit_grid(conditions):
         def native_window(grid):
