@@ -420,3 +420,61 @@ def test_dark_spectrum_has_no_normalized_nf_under_any_closure(loss, eta):
     # The neighbouring bright row is unaffected by the dark one.
     assert np.isfinite(result["NF"][1])
     assert result["status"][1] == "EFFECTIVE_JASPERSE_ESTIMATE"
+
+
+# A01: noise-source descriptor and withheld rows. Metadata only.
+
+def test_withheld_rows_leave_no_placeholder_parameters():
+    from gabes.fwm_experiment_noise import UNAVAILABLE_WITHHELD_GAIN, withhold_invalid_rows
+
+    raw = {"G_s": np.array([2., 1., 1.]), "G_c": np.array([1.5, 1., 1.])}
+    full = experimental_jasperse_readout(raw, {})
+    masked = withhold_invalid_rows(deepcopy(full), np.array([True, False, True]))
+    for key, value in full.items():
+        if isinstance(value, np.ndarray) and value.dtype.kind == "f" and key not in (
+                "input_G_s", "input_G_c"):
+            assert np.all(np.isnan(masked[key][1])), key
+            np.testing.assert_array_equal(masked[key][[0, 2]], value[[0, 2]])
+    np.testing.assert_array_equal(masked["input_G_s"], full["input_G_s"])
+    assert list(masked["status"]) == [
+        "EFFECTIVE_JASPERSE_ESTIMATE", UNAVAILABLE_WITHHELD_GAIN, "EFFECTIVE_JASPERSE_ESTIMATE"]
+    assert not masked["inference_approximate"][1]
+    np.testing.assert_array_equal(masked["seed_noise"]["seed_fano"], full["seed_noise"]["seed_fano"])
+
+
+@pytest.mark.parametrize("inside, gains, eta, nf, code", [
+    (False, (1., 1.), .9, np.nan, "OUTSIDE_GAIN_AXIS"),
+    (True, (np.nan, 1.), .9, np.nan, "WITHHELD_GAIN_INPUT"),
+    (True, (0., 0.), .9, np.nan, "NO_DETECTED_BRIGHT_OUTPUT"),
+    (True, (1., 1.), 0., np.nan, "NO_DETECTED_BRIGHT_OUTPUT"),
+    (True, (1., 1.), .9, np.inf, "NONFINITE_NOISE"),
+    (True, (1., 1.), .9, .4, None),
+])
+def test_point_unavailable_reason_codes(inside, gains, eta, nf, code):
+    from gabes.fwm_experiment_noise import point_unavailable_reason
+
+    assert point_unavailable_reason(
+        inside_axis=inside, input_gains=gains, efficiency=eta, nf=nf) == code
+
+
+def test_noise_source_descriptor_is_strict_json_and_drops_reason_when_available():
+    import json
+    from gabes.fwm_experiment_noise import MODEL_ID, noise_source_descriptor
+
+    ledger = experimental_jasperse_readout(
+        {"G_s": np.array([2.]), "G_c": np.array([1.])}, {})["detection_efficiency_ledger"]
+    common = dict(gain_source="uncalibrated_lumped", gain_basis="atomic-medium power gain",
+                  coordinates={"noise": "AXIS_ROW", "atomic_source": "NATIVE_SOURCE_GRID"},
+                  common_loss_pct=12.5, efficiency_ledger=ledger)
+    ok = noise_source_descriptor("selected_point", available=True,
+                                 reason="OUTSIDE_GAIN_AXIS", **common)
+    missing = noise_source_descriptor("selected_point", available=False,
+                                      reason="WITHHELD_GAIN_INPUT", **common)
+    for descriptor in (ok, missing):
+        assert json.loads(json.dumps(descriptor, allow_nan=False)) == descriptor
+        assert descriptor["model_id"] == MODEL_ID
+        assert any("12.5%" in text for text in descriptor["assumptions"])
+    assert ok["reason"] is None and ok["reason_text"] is None
+    assert missing["reason"] == "WITHHELD_GAIN_INPUT" and missing["reason_text"]
+    with pytest.raises(ValueError):
+        noise_source_descriptor("cursor", available=True, **common)

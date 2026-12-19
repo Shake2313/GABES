@@ -22,6 +22,26 @@ SEEDED_POST_CELL_LOSS_PCT = 5.5
 
 MODEL_ID = "effective_jasperse_common_plus_asymmetric_loss_v1"
 MIN_GAIN = 1e-24
+
+# Noise-source descriptor: one record of what an NF value assumes and why a
+# value is unavailable. Metadata only; the arithmetic above is unchanged.
+NOISE_SOURCE_VERSION = 1
+GAIN_SOURCE_LUMPED = "uncalibrated_lumped"
+GAIN_SOURCE_ZEEMAN24 = "uncalibrated_zeeman24"
+GAIN_SOURCE_CALIBRATED = "calibrated"
+UNAVAILABLE_OUTSIDE_GAIN_AXIS = "OUTSIDE_GAIN_AXIS"
+UNAVAILABLE_WITHHELD_GAIN = "WITHHELD_GAIN_INPUT"
+UNAVAILABLE_DARK = "NO_DETECTED_BRIGHT_OUTPUT"
+UNAVAILABLE_NONFINITE = "NONFINITE_NOISE"
+_UNAVAILABLE_TEXT = {
+    UNAVAILABLE_OUTSIDE_GAIN_AXIS: "The selected detuning lies outside the gain axis.",
+    UNAVAILABLE_WITHHELD_GAIN: ("The gain model withheld this input (masked or invalid gains); "
+                                "no effective medium is inferred from a placeholder."),
+    UNAVAILABLE_DARK: "No bright output is detected, so the normalized NF is undefined.",
+    UNAVAILABLE_NONFINITE: "The effective inverse returned a non-finite NF.",
+}
+DETECTION_PLANE = ("detector, after one thinning per arm applied once after the "
+                   "distributed cell channel")
 MAX_LOG_DETERMINANT = 300.0
 _EPS = float(np.finfo(float).eps)
 
@@ -499,3 +519,114 @@ def experimental_jasperse_readout(raw, params, *, gains=None):
                 scope=("Experimental effective uniform real phase-matched Jasperse model; "
                        "fixed common-loss closure and both distributed vacuum reservoirs; "
                        "not a microscopic atomic or finite-RF covariance prediction"))
+
+
+def withhold_invalid_rows(readout, valid):
+    """Mask every value inferred from a placeholder gain on withheld rows.
+
+    A caller that must evaluate a full array (Zeeman24 masked rows) fills
+    invalid gains with a placeholder.  The effective medium, transfer,
+    covariance and fitted gains derived from it are not parameters of the
+    model, so they become NaN with status ``WITHHELD_GAIN_INPUT``.  Seed noise,
+    efficiencies and the caller's own input gains are left untouched.
+    """
+    valid = np.asarray(valid, dtype=bool)
+    keep = {"input_G_s", "input_G_c", "status", "inference_approximate"}
+    for key, value in list(readout.items()):
+        if key in keep or not isinstance(value, (np.ndarray, np.floating)):
+            continue
+        value = np.asarray(value)
+        if value.shape[:valid.ndim] != valid.shape or value.dtype.kind != "f":
+            continue
+        mask = valid.reshape(valid.shape + (1,) * (value.ndim - valid.ndim))
+        readout[key] = np.where(mask, value, np.nan)
+    readout["inference_approximate"] = np.where(
+        valid, readout["inference_approximate"], False)
+    readout["status"] = np.where(valid, readout["status"], UNAVAILABLE_WITHHELD_GAIN)
+    return readout
+
+
+def point_unavailable_reason(*, inside_axis, input_gains, efficiency, nf):
+    """Reason code for an unavailable selected-point NF, or None if available."""
+    if not inside_axis:
+        return UNAVAILABLE_OUTSIDE_GAIN_AXIS
+    gains = np.asarray(input_gains, dtype=float)
+    if not np.all(np.isfinite(gains)):
+        return UNAVAILABLE_WITHHELD_GAIN
+    if float(np.sum(gains)) <= 0.0 or float(efficiency) <= 0.0:
+        return UNAVAILABLE_DARK
+    if not (np.isfinite(nf) and nf > 0.0):
+        return UNAVAILABLE_NONFINITE
+    return None
+
+
+def noise_source_descriptor(kind, *, gain_source, gain_basis, coordinates,
+                            common_loss_pct, efficiency_ledger, available,
+                            reason=None, calibration=None, reference_plane=None,
+                            row_status_counts=None):
+    """One JSON-safe record of the NF source: model, planes, assumptions, status.
+
+    ``kind`` is ``"selected_point"`` or ``"scan_curve"``.  ``gain_source`` is
+    one of the ``GAIN_SOURCE_*`` labels, with the calibration model appended
+    for calibrated gains.  ``coordinates`` says how the value was obtained on
+    the detuning axis.  ``reason`` is a code from ``point_unavailable_reason``
+    (or None) and is only kept when the value is unavailable.
+    """
+    if kind not in ("selected_point", "scan_curve"):
+        raise ValueError("kind must be 'selected_point' or 'scan_curve'")
+    loss = float(common_loss_pct)
+    assumptions = [
+        "effective uniform real phase-matched distributed medium (Jasperse)",
+        f"fixed common in-cell loss {loss:g}% closes the third parameter",
+        "remaining loss on one arm only, chosen by the sign of the gain difference",
+        "two distributed vacuum-loss reservoirs; no active or correlated atomic noise",
+        "external efficiency applied once per arm after the cell",
+        "bright coherent seed with the declared classical amplitude RIN",
+    ]
+    if gain_source.startswith(GAIN_SOURCE_CALIBRATED):
+        assumptions.append(
+            "calibrated gains are adopted as effective source gains "
+            "(phenomenological identification, not an atomic covariance)")
+    if gain_source == GAIN_SOURCE_ZEEMAN24:
+        assumptions.append("Zeeman24 gains feed the same effective inverse; "
+                           "withheld rows stay unavailable")
+    ledger = dict(efficiency_ledger or {})
+    efficiencies = ledger.get("effective_arm_efficiencies")
+    descriptor = {
+        "version": NOISE_SOURCE_VERSION,
+        "kind": kind,
+        "model_id": MODEL_ID,
+        "gain_source": str(gain_source),
+        "gain_plane": {"basis": str(gain_basis),
+                       "reference_plane": (None if reference_plane is None
+                                           else str(reference_plane))},
+        "detection_plane": {
+            "location": DETECTION_PLANE,
+            "efficiency_mode": ledger.get("mode"),
+            "arm_efficiencies": (None if efficiencies is None
+                                 else [float(value) for value in efficiencies]),
+        },
+        "coordinates": (dict(coordinates) if isinstance(coordinates, dict)
+                        else str(coordinates)),
+        "assumptions": assumptions,
+        "available": bool(available),
+        "reason": None,
+        "reason_text": None,
+    }
+    if not available:
+        code = reason or UNAVAILABLE_NONFINITE
+        descriptor.update(reason=code, reason_text=_UNAVAILABLE_TEXT.get(code))
+    if calibration is not None:
+        descriptor["calibration"] = {
+            key: calibration.get(key) for key in (
+                "calibration_model", "status", "context_changed") if key in calibration}
+    if row_status_counts is not None:
+        descriptor["row_status_counts"] = {
+            str(key): int(value) for key, value in row_status_counts.items()}
+    return descriptor
+
+
+def row_status_counts(readout):
+    """Count each per-row NF status of a scan readout."""
+    values, counts = np.unique(np.asarray(readout["status"]).ravel(), return_counts=True)
+    return dict(zip(values.tolist(), counts.tolist()))

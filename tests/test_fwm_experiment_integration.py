@@ -455,3 +455,117 @@ def test_each_calibration_feeds_its_own_selected_gains_to_the_noise(default_case
     assert noise["NF_dB"] == pytest.approx(db, abs=1e-7)
     direct = _direct_point_noise(raw, params, gain)
     assert noise["NF"] == pytest.approx(float(direct["NF"][()]), rel=1e-10)
+
+
+# A01: every NF value carries one descriptor of its source and status.
+
+from gabes.fwm_experiment_noise import MODEL_ID as NOISE_MODEL_ID
+
+def _strict(value):
+    return json.loads(json.dumps(value, allow_nan=False))
+
+
+@pytest.mark.parametrize("calibrated, zeeman, source", [
+    (False, False, "uncalibrated_lumped"),
+    (True, False, "calibrated:" + fwm.MODEL_LAB_CURRENT),
+    (False, True, "uncalibrated_zeeman24"),
+], ids=["lumped", "calibrated", "zeeman24"])
+def test_point_and_curve_carry_matching_noise_source(default_case, calibrated, zeeman, source):
+    scheme, params, raw = default_case
+    params = dict(params, experimental_gain_calibration=calibrated)
+    if zeeman:
+        params["seeded_gain_model"] = fwm.SEEDED_GAIN_ZEEMAN24
+        raw = scheme.compute(params)
+    selected = fwm.seeded_operating_readout(raw, params)
+    point, curve = selected["noise_operating_point"], selected["jasperse_readout"]
+    point_source, curve_source = point["noise_source"], curve["noise_source"]
+    assert point_source["kind"] == "selected_point" and curve_source["kind"] == "scan_curve"
+    for descriptor in (point_source, curve_source):
+        assert descriptor == _strict(descriptor)
+        assert descriptor["gain_source"] == source
+        assert descriptor["model_id"] == NOISE_MODEL_ID
+        assert descriptor["gain_plane"]["basis"] == selected["gain_operating_point"]["gain_basis"]
+        assert descriptor["coordinates"]["atomic_source"] == selected["readout_coordinate_status"]
+        assert descriptor["detection_plane"]["arm_efficiencies"] == [
+            pytest.approx(curve["eta_after_cell_QE"])] * 2
+    assert point_source["available"] and point["unavailable_reason"] is None
+    assert sum(curve_source["row_status_counts"].values()) == np.size(curve["NF"])
+    if calibrated:
+        assert point_source["gain_plane"]["reference_plane"]
+        assert point_source["calibration"]["context_changed"] is selected[
+            "experimental_gain_calibration"]["context_changed"]
+    else:
+        assert point_source["gain_plane"]["reference_plane"] is None
+        assert "calibration" not in point_source
+
+
+def test_noise_coordinates_name_direct_row_versus_interpolation(default_case):
+    scheme, params, raw = default_case
+    exact = fwm.seeded_operating_readout(raw, dict(params, tpd=50.0))
+    assert exact["noise_operating_point"]["noise_coordinates"] == "DIRECT_SELECTED_ROW"
+    native = fwm.seeded_operating_readout(raw, dict(params, tpd=49.5))
+    assert native["noise_operating_point"]["noise_coordinates"] in (
+        "AXIS_ROW", "DIRECT_SELECTED_ROW")
+    grid = fwm.seeded_operating_readout(
+        dict(raw, focused_readout_reference=False), dict(params, tpd=50.0))
+    assert grid["noise_operating_point"]["noise_coordinates"] == "LINEAR_NF_INTERPOLATION"
+    # The descriptor is metadata: the three NF values are the A00 pins.
+    assert exact["noise_operating_point"]["NF_dB"] == pytest.approx(-1.4628300349097567, abs=1e-8)
+    assert grid["noise_operating_point"]["NF_dB"] == pytest.approx(-1.5628700924175418, abs=1e-8)
+
+
+@pytest.fixture(scope="module")
+def zeeman_case(default_case):
+    scheme, params, _ = default_case
+    params = dict(params, seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+    return scheme, params, scheme.compute(params)
+
+
+def test_withheld_zeeman_row_is_unavailable_without_placeholder_values(zeeman_case):
+    scheme, params, raw = zeeman_case
+    reference = dict(raw["seeded_gain_reference"])
+    finite = np.flatnonzero(np.isfinite(reference["G_s"]) & np.isfinite(reference["G_c"]))
+    index = int(finite[finite.size // 2])
+    tpd = float(reference["internal_delta_mhz"][index])
+    for key in ("G_s", "G_c"):
+        reference[key] = reference[key].copy()
+        reference[key][index] = np.nan
+    withheld = dict(raw, seeded_gain_reference=reference)
+    selected = fwm.seeded_operating_readout(withheld, dict(params, tpd=tpd))
+    point = selected["noise_operating_point"]
+    assert not point["available"]
+    assert point["unavailable_reason"] == "WITHHELD_GAIN_INPUT"
+    assert point["noise_source"]["reason"] == "WITHHELD_GAIN_INPUT"
+    for key in ("effective_squeeze", "probe_transmission", "conjugate_transmission", "G_s", "G_c"):
+        assert np.isnan(point[key]), key
+    curve = selected["jasperse_readout"]
+    assert curve["status"][index] == "WITHHELD_GAIN_INPUT"
+    assert np.isnan(curve["effective_squeeze"][index])
+    assert curve["noise_source"]["row_status_counts"]["WITHHELD_GAIN_INPUT"] >= 1
+    phase = scheme.headless_observables(
+        withheld, dict(params, tpd=tpd, squeezing_view=fwm.SQUEEZING_QUADRATURE_PHASE))
+    assert not phase["quadrature_phase_scan"]["available"]
+    assert phase["quadrature_phase_scan"]["status"] == "INVALID_EFFECTIVE_QUADRATURE_INPUT"
+
+
+def test_selected_point_outside_zeeman_axis_reports_the_axis(zeeman_case):
+    scheme, params, raw = zeeman_case
+    axis = raw["seeded_gain_reference"]["internal_delta_mhz"]
+    selected = fwm.seeded_operating_readout(raw, dict(params, tpd=float(axis[-1]) + 10.0))
+    point = selected["noise_operating_point"]
+    assert not point["available"]
+    assert point["unavailable_reason"] == "OUTSIDE_GAIN_AXIS"
+    assert point["noise_source"]["coordinates"]["noise"] == "OUTSIDE_GAIN_AXIS"
+
+
+def test_strict_export_keeps_both_noise_sources(default_case):
+    scheme, params, raw = default_case
+    view = scheme.headless_observables(raw, params)
+    payload = build_export_payload(
+        scheme=scheme, raw=raw, params=params, view=view, plot_payloads=[],
+        comparison_payload=None, cache_version=scheme.cache_version,
+        readout_cache_version="noise-source-test")
+    decoded = _strict(payload)["view"]
+    assert decoded["noise_operating_point"]["noise_source"] == view[
+        "noise_operating_point"]["noise_source"]
+    assert decoded["experimental_jasperse_readout"]["noise_source"]["kind"] == "scan_curve"

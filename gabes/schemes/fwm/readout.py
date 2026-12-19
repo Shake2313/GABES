@@ -11,7 +11,11 @@ from .common import (
     SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
     SQUEEZING_INTENSITY_DIFFERENCE, SQUEEZING_QUADRATURE_PHASE,
 )
-from ...fwm_experiment_noise import _external_efficiency_inputs
+from ...fwm_experiment_noise import (
+    GAIN_SOURCE_CALIBRATED, GAIN_SOURCE_LUMPED, GAIN_SOURCE_ZEEMAN24,
+    UNAVAILABLE_OUTSIDE_GAIN_AXIS, _external_efficiency_inputs, noise_source_descriptor,
+    point_unavailable_reason, row_status_counts, withhold_invalid_rows,
+)
 from ... import constants, fwm_measured_gain, observables
 from ... import model_transition
 import functools
@@ -205,11 +209,14 @@ def _experimental_noise_selected(readout, raw, delta_mhz):
     x, nf = axis[order], np.asarray(readout["NF"])[order]
     idx = min(int(np.searchsorted(x, delta_mhz)), len(x)-1)
     brackets = [idx] if idx == 0 or abs(x[idx]-delta_mhz) < 1e-9 else [idx-1, idx]
-    available = bool(x[0]-1e-9 <= delta_mhz <= x[-1]+1e-9
-                     and np.all(np.isfinite(nf[brackets])))
+    inside = bool(x[0]-1e-9 <= delta_mhz <= x[-1]+1e-9)
+    available = bool(inside and np.all(np.isfinite(nf[brackets])))
     value = float(np.interp(delta_mhz, x, nf)) if available else float("nan")
     point = {"NF": value, "NF_dB": float(10*np.log10(value)) if value > 0 else float("nan"),
              "available": available, "model": NOISE_EXPERIMENTAL_JASPERSE,
+             "noise_coordinates": (UNAVAILABLE_OUTSIDE_GAIN_AXIS if not inside
+                                   else "AXIS_ROW" if len(brackets) == 1
+                                   else "LINEAR_NF_INTERPOLATION"),
              "inference_approximate": bool(np.any(readout["inference_approximate"][order][brackets])),
              "fit_relative_residual": float(np.max(readout["fit_relative_residual"][order][brackets]))}
     for key in _JASPERSE_POINT_FIELDS:
@@ -385,12 +392,12 @@ def _with_seeded_gain_reference(raw):
 def _zeeman_reference_point(raw, reference, tpd):
     axis = reference["internal_delta_mhz"]
     if not axis[0] <= tpd <= axis[-1]:
-        return dict(G_s=np.nan, G_c=np.nan)
+        return dict(G_s=np.nan, G_c=np.nan, coordinates=UNAVAILABLE_OUTSIDE_GAIN_AXIS)
     i = int(np.searchsorted(axis, tpd))
     if axis[i] == tpd:
-        return {key: reference[key][i] for key in ("G_s", "G_c")}
+        return dict({key: reference[key][i] for key in ("G_s", "G_c")}, coordinates="AXIS_ROW")
     gain = _zeeman_reference_gains(raw, [tpd])
-    return {key: gain[key][0] for key in ("G_s", "G_c")}
+    return dict({key: gain[key][0] for key in ("G_s", "G_c")}, coordinates="DIRECT_SELECTED_ROW")
 
 
 def _zeeman_jasperse(raw, params, gains):
@@ -399,8 +406,9 @@ def _zeeman_jasperse(raw, params, gains):
     valid = np.isfinite(gs) & np.isfinite(gc)
     filled = dict(G_s=np.where(valid, gs, 1.0), G_c=np.where(valid, gc, 1.0))
     noise = fwm.experimental_jasperse_readout(raw, params, gains=filled)
-    for key in ("NF", "NF_dB", "squeezing_degree_dB"):
-        noise[key] = np.where(valid, noise[key], np.nan)
+    # The placeholder only lets the array call run; nothing inferred from it is
+    # a model parameter (effective medium, transfer, covariance, fitted gains).
+    withhold_invalid_rows(noise, valid)
     noise["input_G_s"], noise["input_G_c"] = gs.copy(), gc.copy()
     return noise
 
@@ -494,6 +502,44 @@ def _lab_calibration_disclosure(raw, tpd, calibration, coordinate_status):
     }
 
 
+def _attach_noise_sources(curve, point, params, *, gain_source, gain_basis,
+                          coordinate_status, calibration):
+    """Attach one descriptor to the scan readout and one to the selected point.
+
+    Metadata only: model ID, gain and detection planes, coordinates,
+    assumptions, availability and the reason a value is unavailable.
+    """
+    reference_plane = None
+    if calibration is not None:
+        reference_plane = (calibration.get("profile") or {}).get("gain_reference_plane")
+    common = dict(
+        gain_source=gain_source, gain_basis=gain_basis,
+        common_loss_pct=params.get("jasperse_loss_pct", 0.0),
+        efficiency_ledger=curve["detection_efficiency_ledger"],
+        calibration=calibration, reference_plane=reference_plane)
+    counts = row_status_counts(curve)
+    curve_available = bool(np.any(np.isfinite(curve["NF"])))
+    curve_reason = None
+    if not curve_available:
+        statuses = set(counts)
+        curve_reason = (statuses.pop() if len(statuses) == 1
+                        and next(iter(statuses)) in ("WITHHELD_GAIN_INPUT",
+                                                     "NO_DETECTED_BRIGHT_OUTPUT")
+                        else None)
+    curve["noise_source"] = noise_source_descriptor(
+        "scan_curve", coordinates={"noise": "SCAN_ROWS", "atomic_source": coordinate_status},
+        available=curve_available, reason=curve_reason, row_status_counts=counts, **common)
+    reason = point_unavailable_reason(
+        inside_axis=point["noise_coordinates"] != UNAVAILABLE_OUTSIDE_GAIN_AXIS,
+        input_gains=(point["input_G_s"], point["input_G_c"]),
+        efficiency=curve["eta_after_cell_QE"], nf=point["NF"])
+    point["unavailable_reason"] = None if point["available"] else reason
+    point["noise_source"] = noise_source_descriptor(
+        "selected_point",
+        coordinates={"noise": point["noise_coordinates"], "atomic_source": coordinate_status},
+        available=point["available"], reason=reason, **common)
+
+
 def seeded_operating_readout(raw, params):
     """Resolve FWM gain and NF selections without figures or absorption solves."""
     tpd = params["tpd"]
@@ -566,6 +612,7 @@ def seeded_operating_readout(raw, params):
                     "NF": float(point_noise["NF"]), "NF_dB": float(point_noise["NF_dB"]),
                     "available": bool(np.isfinite(point_noise["NF"])),
                     "model": NOISE_EXPERIMENTAL_JASPERSE,
+                    "noise_coordinates": "DIRECT_SELECTED_ROW",
                     "inference_approximate": bool(point_noise["inference_approximate"]),
                     "fit_relative_residual": float(point_noise["fit_relative_residual"]),
                     **{key: float(point_noise[key]) for key in _JASPERSE_POINT_FIELDS},
@@ -584,6 +631,7 @@ def seeded_operating_readout(raw, params):
             "NF": float(point_noise["NF"]), "NF_dB": float(point_noise["NF_dB"]),
             "available": bool(np.isfinite(point_noise["NF"])),
             "model": NOISE_EXPERIMENTAL_JASPERSE,
+            "noise_coordinates": point_gain["coordinates"],
             "inference_approximate": bool(point_noise["inference_approximate"]),
             "fit_relative_residual": float(point_noise["fit_relative_residual"]),
             **{key: float(point_noise[key]) for key in _JASPERSE_POINT_FIELDS},
@@ -621,6 +669,13 @@ def seeded_operating_readout(raw, params):
     elif exact_coordinate and statuses == {"CONVERGED"} and (not gain_active or lab_calibration):
         certification = ("FOCUSED_EXACT_MAXWELL_TESTED_CASES" if automatic_coordinates
                          else "LAB_AND_UNCALIBRATED_EXACT_COORDINATES")
+    _attach_noise_sources(
+        experimental_noise, noise_point, params,
+        gain_source=(f"{GAIN_SOURCE_CALIBRATED}:{gain_model}" if gain_active
+                     else GAIN_SOURCE_ZEEMAN24 if gain_reference is not None
+                     else GAIN_SOURCE_LUMPED),
+        gain_basis=gain_point["gain_basis"], coordinate_status=coordinate_status,
+        calibration=experimental_gain if gain_active else None)
     peak = None
     if np.isfinite(displayed_gs).any():
         i = int(np.nanargmax(np.where(np.isfinite(displayed_gs), displayed_gs, np.nan)))
