@@ -131,6 +131,61 @@ def compute(params):
     )
 
 
+def derivative_trust(raw):
+    """Finite-difference slope trust beside the backend's analytic slope (DAG R09).
+
+    Display only. For the centre (zero detuning) and both scan wings it gives
+    the fine (±h/2) and coarse (±h) central slopes, their nested change
+    against SLOPE_RTOL, the analytic coupled-reservoir slope at the same bias
+    and the fine slope's relative difference from it. ``step_source`` states
+    that the derivative step is the explicit control or preset value, which
+    is never refined automatically; a point that fails asks for a step change.
+    """
+    atomic = raw["backend"]
+    delta = np.asarray(raw["detunings_mhz"], dtype=float)
+    fine = np.asarray(raw["slope_rad_per_t"], dtype=float)
+    coarse = np.asarray(raw["slope_coarse_rad_per_t"], dtype=float)
+    nested = np.asarray(raw["slope_relative_change"], dtype=float)
+    trusted = np.asarray(raw["slope_valid"], dtype=bool)
+    analytic_all = atomic.get("rotation_slope_rad_per_t")
+    analytic = (np.asarray(analytic_all, dtype=float)[2] if analytic_all is not None
+                else np.full(delta.shape, np.nan))
+    analytic_ok = (np.asarray(atomic.get("slope_valid"), dtype=bool)[2]
+                   if atomic.get("slope_valid") is not None else np.zeros(delta.shape, bool))
+    scale = np.maximum(np.abs(analytic), np.finfo(float).tiny)
+    versus = np.where(analytic_ok & np.isfinite(analytic), (fine - analytic) / scale, np.nan)
+    zero = int(np.flatnonzero(delta == 0.0)[0])
+    points = []
+    for label, index in (("centre", zero), ("lower wing", 0), ("upper wing", delta.size - 1)):
+        if not analytic_ok[index]:
+            status = "analytic slope unavailable; finite difference not compared"
+        elif not trusted[index]:
+            status = (f"nested change {nested[index]:.3g} exceeds {SLOPE_RTOL:g}; "
+                      "refine the derivative step")
+        elif abs(versus[index]) > SLOPE_RTOL:
+            status = (f"nested check passes but differs from the analytic slope by "
+                      f"{100 * versus[index]:+.2f} %; refine the derivative step")
+        else:
+            status = "finite difference agrees with the analytic slope"
+        points.append(dict(
+            point=label, index=index, detuning_mhz=float(delta[index]),
+            fine_slope_rad_per_t=float(fine[index]), coarse_slope_rad_per_t=float(coarse[index]),
+            nested_relative_change=float(nested[index]), nested_passed=bool(trusted[index]),
+            analytic_slope_rad_per_t=float(analytic[index]) if analytic_ok[index] else None,
+            fine_vs_analytic=float(versus[index]) if np.isfinite(versus[index]) else None,
+            status=status))
+    agree = trusted & analytic_ok & (np.abs(np.nan_to_num(versus, nan=np.inf)) <= SLOPE_RTOL)
+    return dict(
+        step_ut=float(raw["local_step_ut"]),
+        step_source="explicit derivative step from the control or preset; never refined automatically",
+        tolerance=SLOPE_RTOL, points=points,
+        fine_vs_analytic=versus, analytic_slope_rad_per_t=np.where(analytic_ok, analytic, np.nan),
+        samples_nested_passed=int(np.count_nonzero(trusted)),
+        samples_agreeing_with_analytic=int(np.count_nonzero(agree)),
+        samples=int(delta.size),
+    )
+
+
 def observables(raw, params, include_figures=True):
     """Cheap detector and optimization layer; never invokes an atomic solve."""
     atomic = raw["backend"]
@@ -160,6 +215,7 @@ def observables(raw, params, include_figures=True):
     improvement = (float(asd[zero] / asd[best])
                    if best is not None and available[zero] else None)
     reference = str(atomic["detuning_reference"])
+    trust = derivative_trust(raw)
     scope = ("Conditional weak-optical-excitation, scalar longitudinal, linear-input, "
              "quasi-static NMOR model; photon shot noise only.")
     optical_depth = np.asarray(atomic["optical_depth"], dtype=float)
@@ -192,7 +248,7 @@ def observables(raw, params, include_figures=True):
         scope=scope, model_scope=atomic["model_scope"],
         max_optical_depth=max_od, propagation_status=propagation_status,
         diagnostics=atomic["diagnostics"], velocity_quadrature=atomic["velocity_quadrature"],
-        conditions=raw["conditions"],
+        conditions=raw["conditions"], derivative_trust=trust,
     ))
     metrics = [
         dict(label="Best photon-limited sensitivity",
@@ -258,6 +314,15 @@ def observables(raw, params, include_figures=True):
         ("Optical elimination", atomic["diagnostics"]["optical_excitation_status"]),
         ("Maximum optical depth", f"{max_od:.6g}"),
         ("Propagation", propagation_status),
+        ("Derivative step source", trust["step_source"]),
+        ("Finite difference vs analytic slope",
+         f"{trust['samples_agreeing_with_analytic']}/{trust['samples']} samples within "
+         f"{100 * SLOPE_RTOL:g} %; {trust['samples_nested_passed']} pass the nested check"),
+        *((f"Slope at {item['point']} ({item['detuning_mhz']:+.6g} MHz)",
+           f"fine {item['fine_slope_rad_per_t']:.6g}, coarse {item['coarse_slope_rad_per_t']:.6g}, "
+           + (f"analytic {item['analytic_slope_rad_per_t']:.6g} rad/T. " if item["analytic_slope_rad_per_t"] is not None
+              else "analytic unavailable. ") + item["status"])
+          for item in trust["points"]),
     ]
     notes = (scope + " All ground and excited hyperfine manifolds are retained in the "
              "optically eliminated model. The field derivative and transmitted photon flux "
