@@ -443,18 +443,33 @@ def sec_seed(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
     # This chosen covariance is an algebraic fixture, not the missing microscopic
     # Langevin covariance of the physical cell.
     G = 14.0                       # gold-reference measured gain scale
+    leak = seed_leak_fixture(G)
+    return dict(power=power_rows,
+                power_spread_dB=float(max(xf) - min(xf)),
+                leakage=leak, G_used=G,
+                note="leakage model: probe arm = correlated G*P0 + uncorrelated "
+                     "f*P0; the source covariance is FROZEN at the f=0 value, so "
+                     "the leak only adds shot noise and DC imbalance. "
+                     "equivalent_extra_loss_pct converts the penalty into the "
+                     "post-cell loss that would cost the same.")
+
+
+LEAK_FRACTIONS = (0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0)
+LEAK_WEIGHTS = ("raw (w=1)", "DC-balanced", "shot-optimal")
+
+
+def seed_leak_fixture(G=14.0, eta=ETA, fractions=LEAK_FRACTIONS):
+    """Rows of the frozen-covariance seed-leak fixture (see sec_seed)."""
     Gc = G - 1.0
     cov0 = Gc                      # = 0.5[(G+Gc) - (G-Gc)^2] at G - Gc = 1
     leak = []
-    for f in (0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0):
-        mean_s, mean_c, cov = ETA * (G + f), ETA * Gc, ETA * ETA * cov0
-        for wname, w in (("raw (w=1)", 1.0),
-                         ("DC-balanced", mean_s / mean_c),
-                         ("shot-optimal", math.sqrt(mean_s / mean_c))):
+    for f in fractions:
+        mean_s, mean_c, cov = eta * (G + f), eta * Gc, eta * eta * cov0
+        for wname, w in zip(LEAK_WEIGHTS, (1.0, mean_s / mean_c, math.sqrt(mean_s / mean_c))):
             shot = mean_s + w * w * mean_c
             S = (shot - 2.0 * w * cov) / shot
             leak.append(dict(
-                leak_fraction_of_seed=f, weight=wname,
+                leak_fraction_of_seed=f, weight=wname, weight_value=float(w),
                 leak_pct_of_probe_arm=100.0 * f / (G + f),
                 dc_imbalance=float((mean_s - w * mean_c) / shot),
                 xi_dB=float(10 * math.log10(max(S, 1e-30)))))
@@ -466,15 +481,48 @@ def sec_seed(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
         S = 10 ** (r["xi_dB"] / 10.0)
         Si = 1.0 / (2 * G - 1.0)
         r["equivalent_eta"] = float((1.0 - S) / (1.0 - Si))
-        r["equivalent_extra_loss_pct"] = float(100.0 * (1.0 - r["equivalent_eta"] / ETA))
-    return dict(power=power_rows,
-                power_spread_dB=float(max(xf) - min(xf)),
-                leakage=leak, G_used=G,
-                note="leakage model: probe arm = correlated G*P0 + uncorrelated "
-                     "f*P0; the source covariance is FROZEN at the f=0 value, so "
-                     "the leak only adds shot noise and DC imbalance. "
-                     "equivalent_extra_loss_pct converts the penalty into the "
-                     "post-cell loss that would cost the same.")
+        r["equivalent_extra_loss_pct"] = float(100.0 * (1.0 - r["equivalent_eta"] / eta))
+    return leak
+
+
+def _same_to_3_decimals(values):
+    return len({f"{v:.3f}" for v in values}) == 1
+
+
+def leak_explanation(rows, *, example_fraction=1.0, example_weight="DC-balanced"):
+    """Korean report sentences generated from the leak rows, never typed in.
+
+    Compares the three weights at the smallest and largest leak, and quotes
+    the penalty and equivalent loss of one example row.
+    """
+    rows = promote_gain_referred_schema([dict(r) for r in rows])
+    by = {(r["leak_fraction_of_seed"], r["weight"]): r for r in rows}
+    fractions = sorted({r["leak_fraction_of_seed"] for r in rows})
+    lines = []
+    for f in (fractions[0], fractions[-1]):
+        values = {w: by[(f, w)]["ideal_law_noise_dB"] for w in LEAK_WEIGHTS if (f, w) in by}
+        text = " / ".join(f"{w} {v:.3f} dB" for w, v in values.items())
+        if _same_to_3_decimals(values.values()):
+            verdict = "소수점 셋째 자리까지 같다"
+        else:
+            spread = max(values.values()) - min(values.values())
+            lowest = min(values, key=values.get)
+            verdict = f"최대 {spread:.3f} dB 차이가 나고, 가장 낮은 값은 {lowest}이다"
+        lines.append(f"- 누설 {f:g}×P₀에서 세 가중의 진단값은 {text}로 {verdict}.")
+    raw = [by[(f, LEAK_WEIGHTS[0])]["ideal_law_noise_dB"] for f in fractions]
+    dc = [by[(f, LEAK_WEIGHTS[1])]["ideal_law_noise_dB"] for f in fractions]
+    if np.allclose(raw, dc, rtol=0, atol=1e-12):
+        lines.append("- 이 fixture에서 w=1과 DC 상쇄 가중은 모든 누설에서 같은 값을 준다. "
+                     "상관항이 고정된 이 식에서는 두 가중이 대수적으로 같은 비를 만든다. "
+                     "DC 기댓값을 지우는 것만으로는 진단값이 바뀌지 않는다.")
+    example = by.get((example_fraction, example_weight))
+    if example is not None:
+        lines.append(
+            f"- 진단 대가는 상관항 없이 한쪽 팔에 더한 광자에서 생긴다. {example_weight} 가중에서 "
+            f"프로브 팔의 {example['leak_pct_of_probe_arm']:.1f}% 누설은 "
+            f"{example['ideal_law_penalty_dB']:.2f} dB, ideal-law loss "
+            f"{example['ideal_law_equivalent_extra_loss_pct']:.1f} %p와 같은 진단 대가다.")
+    return lines
 
 
 # ==========================================================================
@@ -1002,16 +1050,9 @@ def write_markdown(res, path):
           f"{r['dc_imbalance']:+.4f} | {r['ideal_law_noise_dB']:.2f} | "
           f"{r['ideal_law_penalty_dB']:+.2f} | "
           f"{r['ideal_law_equivalent_extra_loss_pct']:+.1f} |")
-    a("\n이 fixture에서는 세 가지 전자 가중(w=1 / DC 상쇄 / 샷잡음 최적)의 "
-      "진단값이 소수점 셋째 자리까지 같다. 정규화된 ideal-law 잡음비는 w에 대해 "
-      "최적점 근처에서 **정류점(stationary)** 이므로, DC 재균형 자체가 진단값을 "
-      "거의 바꾸지 않는다.\n")
-    a("정리하면:")
-    a("- **이 fixture에서 DC 기댓값 자체는 진단 손실이 아니다.** 재균형으로 "
-      "지워도 ideal-law 진단은 거의 같다.")
-    a("- **진단 대가는 상관항 없이 한쪽 팔에 더한 광자에서 생긴다.** 선택한 "
-      "포아소니안 가정 아래 프로브 팔의 6.7% 누설은 0.73 dB, ideal-law loss "
-      "3.6 %p와 같은 진단 대가다.")
+    a("\n아래 문장은 위 표의 행에서 계산해 만든다:")
+    for line in leak_explanation(sd["leakage"]):
+        a(line)
     a("\n그러니 체감의 물리는 맞고 표현만 옮기면 된다: 'IDS 기댓값이 0이 안 "
       "된다'가 아니라 **'한쪽 팔에만 상관 없는 광자가 더해진다'**. 그리고 그 "
       "순간 이 항은 시드 문제가 아니라 §8의 '외부 빔 유입'과 같은 범주가 된다. "
