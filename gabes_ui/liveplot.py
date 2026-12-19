@@ -16,7 +16,10 @@ import streamlit as st
 import matplotlib as mpl
 from matplotlib.colors import to_hex
 
-from .component_runtime import encode_component_payload, missing_apptest_component, spectrum_component_js
+from .component_runtime import (
+    component_mount_failed, encode_component_payload, missing_apptest_component,
+    record_component_mount_failure, spectrum_component_js,
+)
 from .plot_theme import screen_figure
 
 _COMPONENT = st.components.v2.component(
@@ -68,7 +71,8 @@ _COMPONENT = st.components.v2.component(
     """,
     js=spectrum_component_js("liveplot.js"),
 )
-_MOUNTABLE = True
+_MOUNTABLE = True              # process-wide switch; mount failures are per session (R19a)
+COMPONENT_NAME = "gabes_live_plot"
 
 
 def _numbers(values):
@@ -271,11 +275,10 @@ def _cursor_scales(figure):
 
 def render_live_plot(fig, scheme_name, comparison=None, *, canonical_noise=False, gain_digits=6,
                      interaction_context=None, description="Spectrum"):
-    global _MOUNTABLE
     if scheme_name == "sas" and comparison and comparison.get("measurement_workspace"):
         from .od_measurement_plot import render_measurement_plot
         return render_measurement_plot(comparison)
-    if not _MOUNTABLE:
+    if not _MOUNTABLE or component_mount_failed(COMPONENT_NAME):
         return False
     data, moving = preview_data(fig, scheme_name, comparison, canonical_noise=canonical_noise)
     if data is None:
@@ -310,10 +313,10 @@ def render_live_plot(fig, scheme_name, comparison=None, *, canonical_noise=False
     try:
         _COMPONENT(key=component_key, data=payload, default={"gesture": None}, width="stretch",
                    on_gesture_change=lambda: _commit(component_key, scheme_name, context))
-    except TypeError:
-        # AppTest stubs the v2 component registry; keep its native-widget path.
-        _MOUNTABLE = False
-        logging.getLogger(__name__).warning("Live plot unavailable; using static plot", exc_info=True)
+    except TypeError as error:
+        # AppTest stubs the v2 component registry for its session; keep the
+        # native-widget path there and leave other sessions untouched.
+        record_component_mount_failure(COMPONENT_NAME, error, logger=logging.getLogger(__name__))
         return False
     except ValueError as error:
         if not missing_apptest_component(error, "gabes_live_plot"):

@@ -17,6 +17,8 @@ from html import escape
 
 import streamlit as st
 
+from gabes_ui.component_runtime import (
+    component_mount_failed, record_component_mount_failure)
 from gabes_ui.units import clamp, decimals_for, display_text, parse_entry
 
 NOTE_SUFFIX = "__scrub_note"
@@ -478,12 +480,15 @@ try:
 except Exception:                                       # pragma: no cover
     _COMPONENT = None
 
+# Process-wide only when the component cannot be built at all (old runtime);
+# a mount failure is recorded per session (DAG R19a).
 _MOUNTABLE = _COMPONENT is not None
+COMPONENT_NAME = "gabes_scrub"
 
 
 def available():
-    """False once mounting has failed in this process (AppTest, old runtime)."""
-    return _MOUNTABLE
+    """False when the component is missing, or its mount failed in this session."""
+    return _MOUNTABLE and not component_mount_failed(COMPONENT_NAME)
 
 
 def _within(container):
@@ -596,11 +601,10 @@ def scrub_field(container, *, key, label, value, vmin, vmax, step, unit="",
     presets and default sets write to it and a knob that stops being rendered
     keeps what it had.
     """
-    global _MOUNTABLE
     if key not in st.session_state:
         st.session_state[key] = value
     current = st.session_state[key]
-    if not _MOUNTABLE:
+    if not available():
         return _fallback(container, key, label, unit, vmin, vmax, step, fmt, help,
                          endpoints, on_change)
     # Read and clear: a notice explains the gesture that just happened, and
@@ -636,12 +640,11 @@ def scrub_field(container, *, key, label, value, vmin, vmax, step, unit="",
                     key, comp_key, unit, vmin, vmax, integer, default,
                     on_change),
             )
-    except Exception:
-        # One failure settles it for the process: AppTest stubs the component
-        # manager, so every later mount would fail the same way.
-        _MOUNTABLE = False
-        _LOG.warning("ScrubField unavailable, falling back to sliders",
-                     exc_info=True)
+    except Exception as error:
+        # The failure settles it for this session only (AppTest stubs the
+        # component manager for its own session); other sessions keep the
+        # component. The exception is recorded and logged, not swallowed.
+        record_component_mount_failure(COMPONENT_NAME, error, logger=_LOG)
         return _fallback(container, key, label, unit, vmin, vmax, step, fmt, help,
                          endpoints, on_change)
     return st.session_state[key]

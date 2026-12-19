@@ -57,3 +57,62 @@ def missing_apptest_component(error, component_name):
         and isinstance(runner_type, type)
         and isinstance(runner, runner_type)
     )
+
+
+# Per-session component mount failures (DAG R19a). A failed mount in one
+# browser session falls back to native widgets in that session only; other
+# sessions keep the component. The exception is kept so it can be shown,
+# and ``retry_component_mount`` lets the session try again.
+_MOUNT_FAILURES_KEY = "_gabes_component_mount_failures"
+
+
+def _session_state():
+    import streamlit as st
+    try:
+        return st.session_state
+    except Exception:                                   # pragma: no cover - no runtime
+        return None
+
+
+def component_mount_failed(component_name, state=None):
+    """Whether this session recorded a failed mount of ``component_name``."""
+    state = _session_state() if state is None else state
+    if state is None:
+        return False
+    try:
+        return component_name in state.get(_MOUNT_FAILURES_KEY, {})
+    except Exception:                                   # pragma: no cover - no runtime
+        return False
+
+
+def record_component_mount_failure(component_name, error, *, logger=None, state=None):
+    """Record ``error`` for this session only and log it with its traceback."""
+    state = _session_state() if state is None else state
+    record = dict(error_type=type(error).__name__, error=str(error))
+    if state is not None:
+        failures = dict(state.get(_MOUNT_FAILURES_KEY, {}))
+        record["count"] = failures.get(component_name, {}).get("count", 0) + 1
+        failures[component_name] = record
+        state[_MOUNT_FAILURES_KEY] = failures
+    if logger is not None:
+        logger.warning("%s unavailable in this session (%s: %s); using the fallback",
+                       component_name, type(error).__name__, error, exc_info=error)
+    return record
+
+
+def component_mount_failure(component_name, state=None):
+    """The recorded failure (error type, message, count) or None."""
+    state = _session_state() if state is None else state
+    if state is None:
+        return None
+    return state.get(_MOUNT_FAILURES_KEY, {}).get(component_name)
+
+
+def retry_component_mount(component_name, state=None):
+    """Forget this session's failure so the next render mounts again."""
+    state = _session_state() if state is None else state
+    if state is None:
+        return
+    failures = dict(state.get(_MOUNT_FAILURES_KEY, {}))
+    failures.pop(component_name, None)
+    state[_MOUNT_FAILURES_KEY] = failures
