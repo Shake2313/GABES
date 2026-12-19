@@ -195,15 +195,18 @@ def rf_view(raw, params, include_figures):
             ("output_jones_xy", "canonical_output_jones_xy", "orthogonal_jones_xy",
              "output_jones_phase_rad", "lo_offset_rad", "polarization_phase_chart", "output_polarization_analyzer")}
     pump_profile = None
+    propagation_cost = None
     if propagated:
-        from .psr_propagated import profile_readout
+        from .psr_propagated import profile_readout, propagation_cost_readout
         pump_profile = profile_readout(raw)
+        propagation_cost = propagation_cost_readout(raw, params.get("propagation_accuracy", "Balanced"))
     readout = dict(model_id=raw["model_id"], selected_point=point, spectrum=spectrum, phase_scan=phase,
                    detection_efficiency=eta, measurement_conventions=measurement_conventions(),
                    thermal_convergence=deepcopy(raw.get("thermal_convergence")),
                    propagation_convergence=deepcopy(raw.get("propagation_convergence")),
                    propagation_velocity_convergence=deepcopy(raw.get("propagation_velocity_convergence")),
-                   pump_profile=pump_profile, output_polarization=polarization_readout)
+                   pump_profile=pump_profile, output_polarization=polarization_readout,
+                   propagation_cost=propagation_cost)
     if params["rf_view"] == MAP_VIEW:
         # Retain both native quadrature surfaces only for this opt-in view.
         readout["rf_phase_map"] = (None if noise is None else
@@ -239,7 +242,9 @@ def rf_view(raw, params, include_figures):
                        f"| Velocity-class evaluations | {performance['class_evaluations']} |\n"
                        f"| Initial integration time | {performance['elapsed_seconds']:.3g} s (reused on cache hits) |\n")
     if propagated:
+        from .psr_propagated import propagation_cost_rows
         detail += f"| Length convergence | {raw['propagation_convergence']['status']} |\n"
+        detail += "".join(f"| {label} | {value} |\n" for label, value in propagation_cost_rows(propagation_cost))
         velocity_audit = raw.get("propagation_velocity_convergence")
         if velocity_audit is not None and raw.get("velocity_model") == "thermal":
             detail += f"| Propagated velocity-kernel check | {velocity_audit['passed']} |\n"
