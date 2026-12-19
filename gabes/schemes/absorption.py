@@ -337,12 +337,17 @@ def _medium_from_params(params, default_temp_c=50.0):
     line = params.get("line", "D1")
     key = params.get("species", "Rb (natural)")
     if key == LAMBDA_GENERIC:
-        return dict(
-            key=key, label=key, line=line, T=T, N=species.rb85_natural_density(T),
+        N = species.rb85_natural_density(T)
+        medium = dict(
+            key=key, label=key, line=line, T=T, N=N,
             gamma=GAMMA, gamma_mhz=GAMMA_MHZ, k_vec=K_VEC, omega0=OMEGA_D1,
             dipole=constants.DIPOLE_D1, mass=constants.MASS_85RB,
             ground_hf_hz=constants.NU_GROUND_HF,
         )
+        medium["disclosure"] = _medium_disclosure(
+            key, line, T, N, [(species.RB85, species.RB85.abundance)], species.RB85,
+            constants.MASS_85RB, generic=True)
+        return medium
 
     comps = species.SPECIES.get(key, species.SPECIES["Rb (natural)"])
     iso_ref = max(comps, key=lambda item: item[1])[0]
@@ -358,7 +363,65 @@ def _medium_from_params(params, default_temp_c=50.0):
         gamma_mhz=gamma_mhz, k_vec=2 * np.pi / lam, omega0=2 * np.pi * nu0,
         dipole=dipole, mass=mass,
         ground_hf_hz=(iso_ref.I + 0.5) * iso_ref.A_S * 1e6,
+        disclosure=_medium_disclosure(key, line, T, N, comps, iso_ref, mass),
     )
+
+
+def _medium_disclosure(key, line, T, N, comps, iso_ref, mass, *, generic=False):
+    """What the scalar Λ medium's density, mass and transition stand for (DAG I0).
+
+    Display only: the returned record describes the values already in use.
+    ``density_m3`` is the N the model uses; ``isotope_density_m3`` splits it by
+    isotope, and ``rb85_density_m3`` is the ⁸⁵Rb share alone, so a reader can
+    see the natural-mixture factor before any change of convention (I1/I2).
+    """
+    parts = {iso.label: float(species.number_density(iso, T) * weight) for iso, weight in comps}
+    natural_85 = float(species.rb85_natural_density(T))
+    if generic:
+        density_basis = ("⁸⁵Rb share of natural Rb vapour (natural abundance × total Rb "
+                         "density); ⁸⁷Rb atoms are not counted")
+        mass_basis = "⁸⁵Rb mass"
+        target = ("⁸⁵Rb D1 constants (Γ, dipole, wavelength, ground splitting); "
+                  "the line selector does not change them")
+    elif len(comps) > 1:
+        density_basis = ("total of every isotope at natural abundance, used as one "
+                         "effective atom")
+        mass_basis = "abundance-weighted mean mass"
+        target = (f"{iso_ref.label} {line} constants (dominant isotope); the other "
+                  "isotopes' lines are not modelled separately")
+    else:
+        density_basis = f"isotopically pure {iso_ref.label} cell (full vapour density)"
+        mass_basis = f"{iso_ref.label} mass"
+        target = f"{iso_ref.label} {line} constants"
+    return dict(
+        species=key, line=line, temp_k=float(T),
+        density_m3=float(N), density_basis=density_basis,
+        isotope_density_m3=parts,
+        rb85_density_m3=parts.get(species.RB85.label, 0.0) if not generic else float(N),
+        natural_rb85_density_m3=natural_85,
+        density_over_natural_rb85=float(N / natural_85) if natural_85 > 0 else float("nan"),
+        mass_u=float(mass / constants.ATOMIC_MASS_UNIT), mass_basis=mass_basis,
+        transition_target=target, transition_isotope=iso_ref.label,
+    )
+
+
+def medium_disclosure_rows(disclosure):
+    """Table rows for the Λ details table (DAG I0)."""
+    if not disclosure:
+        return []
+    rows = [
+        ("Density used", f"{disclosure['density_m3']:.3e} /m³: {disclosure['density_basis']}"),
+    ]
+    parts = disclosure["isotope_density_m3"]
+    if len(parts) > 1:
+        rows.append(("Density by isotope", ", ".join(
+            f"{label} {value:.3e} /m³" for label, value in parts.items())))
+    rows += [
+        ("Density / natural ⁸⁵Rb share", f"{disclosure['density_over_natural_rb85']:.4f}"),
+        ("Mass", f"{disclosure['mass_u']:.4f} u ({disclosure['mass_basis']})"),
+        ("Transition constants", disclosure["transition_target"]),
+    ]
+    return rows
 
 
 def _mkey(params, new_key, old_key, scale, default):
@@ -767,6 +830,7 @@ class LambdaScheme(Scheme):
                     gamma=gamma, gamma_mhz=gamma_mhz, k_vec=medium["k_vec"],
                     omega0=medium["omega0"], dipole=medium["dipole"],
                     medium_label=medium["label"], line=medium["line"],
+                    medium_disclosure=medium.get("disclosure"),
                     coupling_rabi_mhz=Oc_mhz, buffer_ground_relax_khz=gg_khz,
                     ground_relaxation_source=("Historical explicit rate"
                                               if self._uses_manual_ground_relaxation(params)
@@ -896,6 +960,7 @@ class LambdaScheme(Scheme):
             ("Ground relaxation / 2π", f"{raw['buffer_ground_relax_khz']:.3f} kHz"),
             ("Ground relaxation model", raw.get("ground_relaxation_source", "Unrecorded")),
             ("N", f"{raw['N']:.3e} /m³"),
+            *medium_disclosure_rows(raw.get("medium_disclosure")),
         ]
         readout = dict(
             x_mhz=x, transmission=T_trans, absorption_per_m=alpha,
@@ -907,6 +972,8 @@ class LambdaScheme(Scheme):
             regime=m, experimental_visibility="not assessed",
             window=window,
         )
+        if raw.get("medium_disclosure"):
+            readout["medium"] = raw["medium_disclosure"]
         if static_fallback:
             readout["doppler_fallback"] = static_fallback
         for label, rows in (("Doppler fallback", static_fallback),
