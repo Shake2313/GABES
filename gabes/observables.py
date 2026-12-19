@@ -509,14 +509,45 @@ def ideal_twin_beam_noise(G_s, G_c):
 
     In the lossless domain G_s − G_c = 1 and this reduces to the standard
     1/(G_s + G_c) = 1/(2G − 1) (G_s=G, G_c=G−1; Sim et al., Sci. Rep. 15, 7727
-    (2025); McCormick et al., Opt. Lett. 32, 178 (2007)). S_ideal ≤ 1 in that
-    domain; it is clipped to [0, 1] so passive-loss regions of a probe scan (no
-    parametric gain, G_s−G_c arbitrary) cannot spuriously report sub-SQL noise.
+    (2025); McCormick et al., Opt. Lett. 32, 178 (2007)).
+
+    Domain: the identity holds only for a lossless seeded transformation,
+    i.e. G_s − G_c = 1 (see :func:`ideal_twin_beam_domain`). Outside it the
+    expression is algebra, not a noise prediction. The value is clipped to
+    [0, 1], but the clip does not make passive rows valid: pure attenuation
+    (0.5, 0) still gives 0.5, i.e. −2.596 dB after η = 0.9 detection, which is
+    not sub-SQL light; equal gains give exactly 0 and dark rows (0, 0) give 0
+    through the 1e−30 floor. Consumers must check the domain status.
     """
     G_s = np.asarray(G_s, dtype=float)
     G_c = np.asarray(G_c, dtype=float)
     total = np.maximum(G_s + G_c, 1e-30)
     return np.clip((G_s - G_c) ** 2 / total, 0.0, 1.0)
+
+
+IDEAL_LAW_LOSSLESS_DOMAIN = "LOSSLESS_DOMAIN"
+IDEAL_LAW_OUTSIDE_DOMAIN = "OUTSIDE_LOSSLESS_DOMAIN"
+IDEAL_LAW_NO_LIGHT = "NO_LIGHT"
+
+
+def ideal_twin_beam_domain(G_s, G_c, *, rtol=1e-9):
+    """Status of each gain pair for :func:`ideal_twin_beam_noise`.
+
+    ``LOSSLESS_DOMAIN`` where ``|G_s − G_c − 1| <= rtol·max(1, G_s + G_c)``,
+    ``NO_LIGHT`` where both gains are zero (no bright output: the law's 0
+    there is a floor, not an ideal zero), ``OUTSIDE_LOSSLESS_DOMAIN``
+    otherwise, including non-finite or negative gains. The law's values are
+    not changed; this only states where they mean a lossless prediction.
+    """
+    G_s, G_c = np.broadcast_arrays(np.asarray(G_s, dtype=float), np.asarray(G_c, dtype=float))
+    finite = np.isfinite(G_s) & np.isfinite(G_c) & (G_s >= 0.0) & (G_c >= 0.0)
+    scale = np.maximum(1.0, np.where(finite, G_s + G_c, 1.0))
+    lossless = finite & (np.abs(np.where(finite, G_s - G_c - 1.0, np.inf)) <= rtol * scale)
+    dark = finite & (G_s == 0.0) & (G_c == 0.0)
+    status = np.full(G_s.shape, IDEAL_LAW_OUTSIDE_DOMAIN, dtype="<U24")
+    status[lossless] = IDEAL_LAW_LOSSLESS_DOMAIN
+    status[dark] = IDEAL_LAW_NO_LIGHT
+    return status[()] if status.ndim == 0 else status
 
 
 def gain_proportional_excess_noise(G_s, slope=0.0):
@@ -568,6 +599,8 @@ def gain_referred_noise_dB(G_s, G_c, eta, *, excess_noise=0.0):
     A negative result is *not* a physical squeezing prediction unless the
     frequency-dependent atomic Langevin diffusion and collected-mode covariance
     are supplied independently.  The seeded-FWM path does not yet supply them.
+    The ideal term is meaningful only in the lossless domain reported by
+    :func:`ideal_twin_beam_domain`; this function returns the algebra anywhere.
     """
     S_ideal = ideal_twin_beam_noise(G_s, G_c)
     S = eta * S_ideal + (1.0 - eta)

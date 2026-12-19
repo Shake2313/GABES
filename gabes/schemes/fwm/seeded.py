@@ -788,6 +788,12 @@ def compute_spectrum(D_GHz, *,
             "model": ("effective hardened mean-field noise" if hardened_noise is not None
                       else "historical two-gain algebra"),
             "physical_squeezing_claim_allowed": False,
+            # Legacy diagnostic label: where the reported number has meaning.
+            "domain": ("effective hardened closure; see gain_referred_noise_status"
+                       if hardened_noise is not None else
+                       "lossless seeded identity, valid only where G_s - G_c = 1"),
+            **({} if hardened_noise is not None else {
+                "domain_status": observables.ideal_twin_beam_domain(G_s, G_c)}),
         },
         "gain_budget": {
             "power_plane": "atomic medium exit, before exit window",
