@@ -199,5 +199,8 @@ def test_angle_and_theory_replay_solver_options(monkeypatch):
     ]
     assert calls[2]["qe"] == 1.0
     assert calls[3]["qe"] == theory.QE
-    assert new["S_ideal_dB"] == -1.0
-    assert replay["S_ideal_dB"] == observables.gain_referred_noise_dB(3.0, 2.0, 1.0)
+    # The conservative objective selects δ; S_ideal_dB is the ideal law there (DAG R12).
+    assert new["objective"] == theory.OBJECTIVE_CONSERVATIVE and new["objective_dB"] == -1.0
+    assert new["S_ideal_dB"] == observables.gain_referred_noise_dB(3.0, 2.0, 1.0)
+    assert replay["objective"] == theory.OBJECTIVE_IDEAL
+    assert replay["S_ideal_dB"] == replay["objective_dB"] == observables.gain_referred_noise_dB(3.0, 2.0, 1.0)

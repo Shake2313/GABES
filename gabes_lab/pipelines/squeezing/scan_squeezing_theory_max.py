@@ -8,9 +8,18 @@ Differences from scan_squeezing_delta_T.py (the validated/loss=5.5% map):
   * cap sweep           -> how the diagnostic scales with the
                            Manley-Rowe pump-depletion ceiling 1 + P_pump/(2 P_seed)
 
-G_s and G_c do not depend on detection efficiency η. Because
-S(η)=η·S_ideal+(1-η) is monotone in S_ideal, the minimizing δ is also
-η-independent. The (Δ,T) grid is therefore solved once and remapped for each η.
+The δ selection and the η report are two different formulas:
+  * objective: the quantity minimized over δ at each (Δ,T). By default it is
+    the solver's conservative gain_referred_noise_dB (DC-balanced closure with
+    pump-scatter excess noise, η=1, power-budget mask); with
+    --historical-replay it is the ideal twin-beam law at η=1, as in the report.
+  * report: the ideal law S(η)=η·S_ideal+(1−η) with
+    S_ideal=(G_s−G_c)²/(G_s+G_c), evaluated on the gains at the selected δ.
+G_s and G_c do not depend on η, so the grid is solved once and remapped for
+each η. The remap is exact for the ideal objective (S(η) is monotone in
+S_ideal); for the conservative objective it reports the ideal law at the
+conservatively selected δ and is not re-minimized. Both are saved: objective_dB
+and S_ideal_dB. Points with no finite objective are kept as NaN gaps.
 
     python -m gabes_lab.pipelines.squeezing.scan_squeezing_theory_max
 
@@ -63,10 +72,23 @@ VELOCITY_STEP, VELOCITY_CUTOFF = CONVERGED_VELOCITY_GRID  # sampled grid (m/s, s
 HISTORICAL_VELOCITY_GRID = (3.0, 3.0)
 
 
+OBJECTIVE_CONSERVATIVE = "gain_referred_noise_dB"   # hardened solver readout, η=1
+OBJECTIVE_IDEAL = "ideal_law_eta1"                  # (G_s−G_c)²/(G_s+G_c), η=1
+
+
+def objective_name(historical_replay=False):
+    return OBJECTIVE_IDEAL if historical_replay else OBJECTIVE_CONSERVATIVE
+
+
 def deepest_point(D_GHz, T_K, coarse=COARSE_POINTS, vstep=VELOCITY_STEP,
                   P_pump=P_PUMP, P_seed=P_SEED, ls=LINE_STRENGTH,
                   vcut=VELOCITY_CUTOFF, *, historical_replay=False):
-    """Return gains at the minimum η=1 mean-field diagnostic on the (-) branch."""
+    """Select δ by the objective on the (-) branch; report both formulas there.
+
+    ``objective_dB`` is the minimized value (see the module docstring);
+    ``S_ideal_dB`` is the ideal law at η=1 on the gains at that δ. With no
+    finite objective sample the record is a NaN gap with ``valid=False``.
+    """
     center = fwm.branch_center_GHz(D_GHz, BRANCH)
     with blas_single_thread():
         spec = fwm.compute_spectrum(
@@ -77,19 +99,26 @@ def deepest_point(D_GHz, T_K, coarse=COARSE_POINTS, vstep=VELOCITY_STEP,
             velocity_step=vstep, velocity_cutoff=vcut,
             velocity_measure=velocity_measure(RESPONSE_METHOD, vstep, vcut), branch=BRANCH,
             response_method=RESPONSE_METHOD)
-    Gs, Gc = spec["G_s"], spec["G_c"]
-    # The η=1 diagnostic selects one operating point on the δ axis.
-    s_ideal_dB = (ob.intensity_difference_squeezing_dB(Gs, Gc, 1.0)
-                  if historical_replay else spec["gain_referred_noise_dB"])
-    i = int(np.nanargmin(s_ideal_dB))
+    Gs, Gc = np.asarray(spec["G_s"], float), np.asarray(spec["G_c"], float)
+    ideal = ob.intensity_difference_squeezing_dB(Gs, Gc, 1.0)
+    objective = ideal if historical_replay else np.asarray(spec["gain_referred_noise_dB"], float)
+    # -inf (ideal zero) is a valid minimum; NaN rows are gaps.
+    usable = ~np.isnan(objective)
     n = Gs.size
+    record = dict(objective=objective_name(historical_replay), valid_points=int(usable.sum()),
+                  smallsignal_peak=float(spec["G_s_smallsignal_peak"]),
+                  cap=float(spec["pump_depletion_cap"]))
+    if not usable.any():
+        return dict(record, valid=False, objective_dB=np.nan, S_ideal_dB=np.nan, G_s=np.nan,
+                    G_c=np.nan, delta_mhz=np.nan, at_edge=False)
+    i = int(np.nanargmin(objective))
     return dict(
-        S_ideal_dB=float(s_ideal_dB[i]),
+        record, valid=True,
+        objective_dB=float(objective[i]),
+        S_ideal_dB=float(ideal[i]),
         G_s=float(Gs[i]), G_c=float(Gc[i]),
         delta_mhz=float((spec["probe_axis_GHz"][i] - center) * 1e3),
         at_edge=bool(i <= 1 or i >= n - 2),
-        smallsignal_peak=float(spec["G_s_smallsignal_peak"]),
-        cap=float(spec["pump_depletion_cap"]),
     )
 
 
@@ -98,6 +127,7 @@ def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fal
             for iD, D in enumerate(DELTA_GHZ)
             for iT, T in enumerate(TEMP_C)]
     nD, nT = DELTA_GHZ.size, TEMP_C.size
+    Obj = np.full((nD, nT), np.nan)
     Sid = np.full((nD, nT), np.nan)
     Gs = np.full((nD, nT), np.nan)
     Gc = np.full((nD, nT), np.nan)
@@ -115,6 +145,7 @@ def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fal
         for fut in as_completed(futs):
             iD, iT = futs[fut]
             r = fut.result()
+            Obj[iD, iT] = r["objective_dB"]
             Sid[iD, iT] = r["S_ideal_dB"]
             Gs[iD, iT] = r["G_s"]
             Gc[iD, iT] = r["G_c"]
@@ -123,7 +154,7 @@ def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fal
             done += 1
             if done % 100 == 0 or done == len(jobs):
                 print(f"    {done}/{len(jobs)}  ({time.time()-t0:.0f}s)", flush=True)
-    return Sid, Gs, Gc, Dlt, Edge
+    return Obj, Sid, Gs, Gc, Dlt, Edge
 
 
 def gain_diagnostic_dB(Gs, Gc, eta):
@@ -134,11 +165,15 @@ def gain_diagnostic_dB(Gs, Gc, eta):
 
 
 def report_eta(name, eta, Gs, Gc, Dlt):
+    """Ideal-law η remap of the gains at each objective-selected δ (not re-minimized)."""
     S = gain_diagnostic_dB(Gs, Gc, eta)
+    fl = floor_dB(eta)
+    print(f"\n--- η = {eta:.4f}  ({name}; ideal law at the objective-selected δ) ---")
+    if np.all(np.isnan(S)):
+        print(f"  no valid point: all {S.size} grid points are gaps")
+        return S
     flat = int(np.nanargmin(S))
     iD, iT = np.unravel_index(flat, S.shape)
-    fl = floor_dB(eta)
-    print(f"\n--- η = {eta:.4f}  ({name}) ---")
     print(f"  detection-loss asymptote = {fl:8.3f} dB"
           if eta < 1 else "  detection-loss asymptote = -inf")
     print(f"  minimum gain diagnostic  = {S[iD,iT]:8.3f} dB")
@@ -179,8 +214,10 @@ def cap_sweep(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fa
     """
     print("\n================  CAP SWEEP (η=1 diagnostic)  ================")
     print("  using Δ = +2.0 GHz, T = 180 °C (high gain), loss = 0")
+    print(f"  objective: {objective_name(historical_replay)}; "
+          "η=1 ideal = (G_s−G_c)²/(G_s+G_c) at the selected δ")
     print(f"  {'P_pump[W]':>9} {'P_seed[uW]':>10} {'cap':>12} {'G_s':>12} "
-          f"{'gap Gs-Gc':>10} {'η=1 diag[dB]':>12} {'1/(2G-1)[dB]':>13}")
+          f"{'gap Gs-Gc':>10} {'objective[dB]':>13} {'η=1 ideal[dB]':>13} {'1/(2G-1)[dB]':>13}")
     combos = [
         (0.6, 8e-6), (0.6, 1e-6), (1.2, 1e-6),
         (1.2, 1e-7), (2.0, 1e-8),
@@ -192,10 +229,12 @@ def cap_sweep(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fa
                           historical_replay=historical_replay)
         cap = 1.0 + P_pump / (2.0 * P_seed)
         gap = r["G_s"] - r["G_c"]
-        pred = 10.0 * np.log10(1.0 / (2.0 * r["G_s"] - 1.0))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            pred = 10.0 * np.log10(1.0 / (2.0 * r["G_s"] - 1.0))
         print(f"  {P_pump:9.2f} {P_seed*1e6:10.4g} {cap:12.3e} "
-              f"{r['G_s']:12.3e} {gap:10.3f} {r['S_ideal_dB']:12.3f} {pred:13.3f}")
-        rows.append((cap, r["G_s"], r["S_ideal_dB"]))
+              f"{r['G_s']:12.3e} {gap:10.3f} {r['objective_dB']:13.3f} "
+              f"{r['S_ideal_dB']:13.3f} {pred:13.3f}")
+        rows.append((cap, r["G_s"], r["objective_dB"], r["S_ideal_dB"]))
     print("  (gap Gs-Gc → 1 in the lossless limit; gap < 1 flags collisional "
           "absorption\n   breaking the twin-beam relation, so the η=1 diagnostic is below "
           "the 1/(2G-1) reference.)")
@@ -225,7 +264,10 @@ def main():
     print(f"  δ window ±{WINDOW_GHZ} GHz, coarse={COARSE_POINTS}, "
           f"Maxwell measure={measure}, velocity_step={vstep} m/s, cutoff={vcut} sigma\n")
 
-    Sid, Gs, Gc, Dlt, Edge = run_grid(vstep, vcut, historical_replay=args.historical_replay)
+    Obj, Sid, Gs, Gc, Dlt, Edge = run_grid(vstep, vcut, historical_replay=args.historical_replay)
+    gaps = int(np.isnan(Obj).sum())
+    print(f"\n[objective] {objective_name(args.historical_replay)}; "
+          f"valid points {Obj.size - gaps}/{Obj.size}, gaps {gaps}")
 
     print(f"\n[edge check] deepest-δ hit scan-window edge at "
           f"{int(Edge.sum())}/{Edge.size} points "
@@ -233,20 +275,25 @@ def main():
 
     S_qe = report_eta("lossless, QE-limited", ETA_QE, Gs, Gc, Dlt)
     S_ref = report_eta("original 5.5% loss", ETA_REF, Gs, Gc, Dlt)
-    # η=1 ideal-law diagnostic.
-    flat = int(np.nanargmin(Sid))
-    iD, iT = np.unravel_index(flat, Sid.shape)
-    print(f"\n--- η = 1 (ideal-law gain diagnostic) ---")
-    print(f"  minimum diagnostic = {Sid[iD,iT]:.3f} dB at "
-          f"Δ = {DELTA_GHZ[iD]:+.2f} GHz, T = {TEMP_C[iT]:.0f} °C")
-    print(f"    G_s = {Gs[iD,iT]:.3e} (cap-limited); "
-          "the η=1 diagnostic follows 1/(2G-1) and is bounded by the gain ceiling.")
+    # η=1 ideal-law diagnostic at the objective-selected δ.
+    print(f"\n--- η = 1 (ideal-law gain diagnostic at the objective-selected δ) ---")
+    if np.all(np.isnan(Sid)):
+        print("  no valid point")
+    else:
+        flat = int(np.nanargmin(Sid))
+        iD, iT = np.unravel_index(flat, Sid.shape)
+        print(f"  minimum diagnostic = {Sid[iD,iT]:.3f} dB at "
+              f"Δ = {DELTA_GHZ[iD]:+.2f} GHz, T = {TEMP_C[iT]:.0f} °C "
+              f"(objective there {Obj[iD,iT]:.3f} dB)")
+        print(f"    G_s = {Gs[iD,iT]:.3e} (cap-limited); "
+              "the η=1 diagnostic follows 1/(2G-1) and is bounded by the gain ceiling.")
 
     rows = cap_sweep(vstep, vcut, historical_replay=args.historical_replay)
 
     out = run.dir
     np.savez(out / "squeezing_theory_max.npz",
              delta_ghz=DELTA_GHZ, temp_c=TEMP_C, S_ideal_dB=Sid,
+             objective_dB=Obj, objective=objective_name(args.historical_replay),
              G_s=Gs, G_c=Gc, delta_mhz=Dlt,
              S_qe_dB=S_qe, S_ref_dB=S_ref,
              eta_qe=ETA_QE, eta_ref=ETA_REF,
