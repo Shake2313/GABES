@@ -189,9 +189,7 @@ def test_missing_spectral_and_frequency_units_are_explicit_assumptions():
     assert any("Spectral-density unit was not declared" in note for note in notes)
 
 
-_U1_REASON = "B5 U1: reproduced unit misreading (track-b P1-6), fixed by strict parser"
-
-
+# Counterexamples from track-b P1-6 that the retired substring matcher misread.
 @pytest.mark.parametrize(
     ("header", "kind", "factor"),
     [
@@ -301,3 +299,43 @@ def test_generic_quantity_keeps_arbitrary_units():
     )
     assert trace.base_unit == "arb."
     np.testing.assert_allclose(trace.asd, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("header", "quantity"),
+    [
+        ("Voltage PSD [nV\u00b2/Hz]", "voltage"),
+        ("Noise ASD [pV/rtHz]", "voltage"),
+        ("Noise ASD [\u00b5V/sqrt(Hz)]", "voltage"),
+        ("Field ASD [(uV/cm)/sqrt(Hz)]", "field"),
+        ("Field PSD [(nV/m)^2/Hz]", "field"),
+        ("Power ASD [mW/sqrt(Hz)]", "power"),
+    ],
+)
+def test_header_to_si_to_display_round_trip(header, quantity):
+    first = load_psd_csv(_unit_payload("Frequency [MHz]", header), quantity=quantity)
+    shown = {item.axis: item.unit for item in first.provenance.declared_units}
+    again = load_psd_csv(
+        _unit_payload(f"Frequency [{shown['frequency']}]",
+                      f"Spectrum [{shown['spectral-density']}]"),
+        quantity=quantity,
+    )
+    assert again.input_spectrum_kind == first.input_spectrum_kind
+    np.testing.assert_array_equal(again.frequency_hz, first.frequency_hz)
+    np.testing.assert_array_equal(again.asd, first.asd)
+    np.testing.assert_array_equal(again.psd, first.psd)
+
+
+@pytest.mark.parametrize(
+    ("loader", "payload", "options"),
+    [
+        (load_psd_csv, b"Frequency [Hz],Noise [dBV/sqrt(Hz)]\n1,-120\n2,-121\n3,-122\n", {}),
+        (load_eit_csv, b"Detuning [mHz],Signal\n-1,1\n0,2\n1,1\n", {}),
+        (load_rf_sweep_csv, b"Field [kV/m],Response\n1,1\n2,2\n3,3\n", {}),
+        (load_rf_sweep_csv, b"Power,Response\n1,1\n2,2\n3,3\n",
+         {"drive_quantity": "source_power", "drive_unit": "uW"}),
+    ],
+)
+def test_conversion_failure_publishes_no_numbers(loader, payload, options):
+    with pytest.raises(RydbergCSVError):
+        loader(payload, **options)

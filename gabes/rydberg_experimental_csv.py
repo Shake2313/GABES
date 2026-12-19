@@ -5,6 +5,10 @@ analysis.  Detector signals remain in their declared units; no hidden baseline,
 normalization, or denoising is applied.  Every returned trace carries a SHA-256
 digest and parsing diagnostics so a generated report can distinguish raw data,
 unit assumptions, and later fitted quantities.
+
+Units are parsed as complete SI tokens by one shared parser (see "Strict unit
+parsing" below).  A declared unit that cannot be converted fails the import; it
+is never published as a number in an assumed unit.
 """
 
 from __future__ import annotations
@@ -401,68 +405,7 @@ def _parse_columns(
     )
 
 
-def _canonical_unit(unit: str) -> str:
-    return (
-        str(unit)
-        .strip()
-        .lower()
-        .replace("\u03bc", "u")
-        .replace("\u00b5", "u")
-        .replace("\u221a", "sqrt")
-        .replace("\u00b2", "2")
-        .replace("**", "^")
-        .replace(" ", "")
-    )
-
-
-def _unit_from_label(label: str, choices: Sequence[str]) -> str | None:
-    normalized_label = _canonical_unit(label)
-    # Longest first avoids finding V/m inside nV/m.
-    for choice in sorted(choices, key=lambda item: len(_canonical_unit(item)), reverse=True):
-        if _canonical_unit(choice) in normalized_label:
-            return choice
-    return None
-
-
-def _with_assumption(
-    provenance: TraceProvenance, assumption: str
-) -> TraceProvenance:
-    return TraceProvenance(
-        **{
-            **provenance.__dict__,
-            "assumptions": provenance.assumptions + (assumption,),
-        }
-    )
-
-
-_FREQUENCY_TO_HZ = {
-    "hz": 1.0,
-    "khz": 1.0e3,
-    "mhz": 1.0e6,
-    "ghz": 1.0e9,
-}
-
-
-def _frequency_factor(unit: str, target_unit: str) -> float:
-    canonical = _canonical_unit(unit)
-    if canonical not in _FREQUENCY_TO_HZ:
-        raise RydbergCSVError(f"Unsupported frequency unit: {unit!r}.")
-    return _FREQUENCY_TO_HZ[canonical] / _FREQUENCY_TO_HZ[target_unit]
-
-
-_FIELD_TO_V_M = {
-    "v/m": 1.0,
-    "mv/m": 1.0e-3,
-    "uv/m": 1.0e-6,
-    "nv/m": 1.0e-9,
-    "v/cm": 1.0e2,
-    "mv/cm": 1.0e-1,
-    "uv/cm": 1.0e-4,
-    "nv/cm": 1.0e-7,
-}
-
-
-# --- Strict unit parsing (product review B5 U1) ---------------------------
+# --- Strict unit parsing (product review B5) ---------------------------
 #
 # One parser serves header inference and explicit arguments for every loader.
 # Rules:
@@ -878,52 +821,6 @@ def load_rf_sweep_csv(
         response_unit=str(response_unit),
         provenance=provenance,
     )
-
-
-def _spectral_scale(unit: str, quantity: str, spectrum_kind: str) -> tuple[float, str]:
-    canonical = _canonical_unit(unit).replace("(", "").replace(")", "")
-    kind = spectrum_kind
-    if kind == "asd":
-        suffixes = ("/sqrthz", "/hz^0.5", "/hz0.5")
-    else:
-        suffixes = ("^2/hz", "2/hz")
-    numerator = canonical
-    for suffix in suffixes:
-        if numerator.endswith(suffix):
-            numerator = numerator[: -len(suffix)]
-            break
-
-    if quantity == "voltage":
-        base_unit = "V"
-        amplitude_scales = {"v": 1.0, "mv": 1e-3, "uv": 1e-6, "nv": 1e-9}
-    elif quantity == "field":
-        base_unit = "V/m"
-        amplitude_scales = _FIELD_TO_V_M
-    elif quantity == "power":
-        base_unit = "W"
-        amplitude_scales = {"w": 1.0, "mw": 1e-3, "uw": 1e-6, "nw": 1e-9}
-    elif quantity == "generic":
-        return 1.0, "arb."
-    else:
-        raise RydbergCSVError(
-            "PSD quantity must be 'voltage', 'field', 'power', or 'generic'."
-        )
-    if numerator not in amplitude_scales:
-        raise RydbergCSVError(f"Unsupported {quantity} spectral unit: {unit!r}.")
-    amplitude_scale = amplitude_scales[numerator]
-    return (
-        amplitude_scale if kind == "asd" else amplitude_scale**2,
-        base_unit,
-    )
-
-
-def _infer_spectrum_kind(label: str) -> str | None:
-    canonical = _canonical_unit(label)
-    if "asd" in canonical or "sqrthz" in canonical or "hz^0.5" in canonical:
-        return "asd"
-    if "psd" in canonical or "2/hz" in canonical or "^2/hz" in canonical:
-        return "psd"
-    return None
 
 
 def _default_spectral_unit(quantity: str, kind: str) -> str:
