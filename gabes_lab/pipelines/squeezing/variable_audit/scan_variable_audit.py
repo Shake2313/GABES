@@ -447,6 +447,7 @@ def sec_seed(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
     return dict(power=power_rows,
                 power_spread_dB=float(max(xf) - min(xf)),
                 leakage=leak, G_used=G,
+                leakage_covariance_comparison=seed_leak_covariance_comparison(G),
                 note="leakage model: probe arm = correlated G*P0 + uncorrelated "
                      "f*P0; the source covariance is FROZEN at the f=0 value, so "
                      "the leak only adds shot noise and DC imbalance. "
@@ -483,6 +484,63 @@ def seed_leak_fixture(G=14.0, eta=ETA, fractions=LEAK_FRACTIONS):
         r["equivalent_eta"] = float((1.0 - S) / (1.0 - Si))
         r["equivalent_extra_loss_pct"] = float(100.0 * (1.0 - r["equivalent_eta"] / eta))
     return leak
+
+
+LEAK_COMPARISON_WEIGHTS = (*LEAK_WEIGHTS, "canonical-optimal")
+
+
+def seed_leak_covariance_comparison(G=14.0, eta=ETA, fractions=LEAK_FRACTIONS):
+    """Compare the frozen-covariance leak fixture with observables' canonical source (DAG R13b).
+
+    Both add an independent coherent leak f·P0 to the probe arm only: its mean
+    and Poisson variance η·f, no covariance. They differ in the source:
+
+    * fixture: Poissonian arms (Var = mean) and covariance η²(G−1), frozen at
+      f = 0 (``seed_leak_fixture``);
+    * canonical: ``observables.ideal_twin_beam_moments`` in the bright-seed
+      limit (G_s = G, G_c = G − 1, pure loss η), covariance 2η²G(G−1), with the
+      arms' super-Poissonian variances.
+
+    Each row gives both ratios at the same weight. The canonical optimum is
+    ``observables.optimal_difference_weight`` on the leaked canonical moments.
+    The ideal-law equivalent efficiency η_eq = (1 − S)/(1 − 1/(2G − 1)) is
+    reported only when it lies in [0, 1]; otherwise the row says it has no
+    physical equivalent loss. This is an audit of two algebraic assumptions,
+    not a covariance of the physical cell.
+    """
+    import dataclasses
+
+    Gc = G - 1.0
+    s_ideal = 1.0 / (2.0 * G - 1.0)
+    base = observables.ideal_twin_beam_moments(G, eta, eta, bright_seed_limit=True)
+    rows = []
+    for f in fractions:
+        leak = eta * f
+        canonical = dataclasses.replace(
+            base, mean_s=np.asarray(base.mean_s + leak), var_s=np.asarray(base.var_s + leak))
+        mean_s, mean_c = float(canonical.mean_s), float(canonical.mean_c)
+        fixture_cov = eta * eta * Gc
+        weights = (1.0, mean_s / mean_c, math.sqrt(mean_s / mean_c),
+                   float(observables.optimal_difference_weight(canonical)))
+        for name, w in zip(LEAK_COMPARISON_WEIGHTS, weights):
+            shot = mean_s + w * w * mean_c
+            fixture = (shot - 2.0 * w * fixture_cov) / shot
+            canon = float(observables.difference_noise(canonical, w))
+            eta_eq = (1.0 - canon) / (1.0 - s_ideal)
+            physical = 0.0 <= eta_eq <= 1.0
+            rows.append(dict(
+                leak_fraction_of_seed=float(f), weight=name, weight_value=float(w),
+                leak_variance=float(leak),
+                fixture_covariance=float(fixture_cov), canonical_covariance=float(canonical.cov),
+                fixture_dB=float(10 * math.log10(max(fixture, 1e-30))),
+                canonical_dB=float(10 * math.log10(max(canon, 1e-30))),
+                canonical_minus_fixture_dB=float(10 * math.log10(max(canon, 1e-30))
+                                                 - 10 * math.log10(max(fixture, 1e-30))),
+                canonical_equivalent_eta=float(eta_eq) if physical else None,
+                canonical_equivalent_extra_loss_pct=(float(100.0 * (1.0 - eta_eq / eta))
+                                                     if physical else None),
+                equivalent_status="physical" if physical else "no_physical_equivalent_efficiency"))
+    return rows
 
 
 def _same_to_3_decimals(values):
@@ -1053,6 +1111,20 @@ def write_markdown(res, path):
     a("\n아래 문장은 위 표의 행에서 계산해 만든다:")
     for line in leak_explanation(sd["leakage"]):
         a(line)
+    comparison = sd.get("leakage_covariance_comparison")
+    if comparison:
+        a("\n같은 누설을 `observables`의 canonical 밝은 시드 공분산 2η²G(G−1)과 비교한다. "
+          "fixture는 포아소니안 팔과 η²(G−1) 공분산을 쓴다. 두 계산 모두 누설은 프로브 팔의 "
+          "평균과 분산에만 η·f로 더한다. 등가 효율이 [0, 1] 밖이면 등가 loss를 적지 않는다.\n")
+        a("| 새는 시드 (P₀ 배수) | 가중 | w | fixture [dB] | canonical [dB] | 차이 [dB] | "
+          "canonical 등가 loss [%p] |")
+        a("|---:|---|---:|---:|---:|---:|---:|")
+        for r in comparison:
+            loss = (f"{r['canonical_equivalent_extra_loss_pct']:+.1f}"
+                    if r["canonical_equivalent_extra_loss_pct"] is not None else "등가 효율 없음")
+            a(f"| {r['leak_fraction_of_seed']:.2f} | {r['weight']} | {r['weight_value']:.5f} | "
+              f"{r['fixture_dB']:.3f} | {r['canonical_dB']:.3f} | "
+              f"{r['canonical_minus_fixture_dB']:+.3f} | {loss} |")
     a("\n그러니 체감의 물리는 맞고 표현만 옮기면 된다: 'IDS 기댓값이 0이 안 "
       "된다'가 아니라 **'한쪽 팔에만 상관 없는 광자가 더해진다'**. 그리고 그 "
       "순간 이 항은 시드 문제가 아니라 §8의 '외부 빔 유입'과 같은 범주가 된다. "
