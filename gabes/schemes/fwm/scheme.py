@@ -114,6 +114,43 @@ def _energy_residual(hz):
     return f"{hz / 1e6:.3f} MHz"
 
 
+def _format_condition_value(value):
+    if isinstance(value, (int, float, np.floating, np.integer)) and not isinstance(value, bool):
+        return f"{float(value):.6g}"
+    return str(value)
+
+
+def _calibration_disclosure_rows(disclosure):
+    """Markdown rows: reference plane, coordinates and training comparison."""
+    if not disclosure:
+        return ""
+    selected = disclosure["selected_point"]
+    shift = selected["source_delta_mhz"]
+    comparison = disclosure["training_point_comparison"]
+    arms = comparison["arms"]
+    kind = ("Changed-condition discrepancy (not a fit residual)"
+            if comparison["kind"] == "changed_condition_discrepancy"
+            else "Nominal deviation")
+    differing = "; ".join(
+        f"{row['key']}: {_format_condition_value(row['training'])} → "
+        f"{_format_condition_value(row['current'])}"
+        for row in disclosure["differing_conditions"]) or "none"
+    unknown = ", ".join(row["key"] for row in disclosure["unknown_conditions"]) or "none"
+    return (
+        f"| Calibration reference plane | {disclosure['reference_plane']} |\n"
+        f"| Selected point coordinate | {selected['coordinate_status']} |\n"
+        f"| Selected-point source detuning (probe / conjugate) [MHz] | "
+        f"{shift['probe']:.4g} / {shift['conjugate']:.4g} |\n"
+        f"| Training → current conditions that differ | {differing} |\n"
+        f"| Training conditions not reported by this run | {unknown} |\n"
+        f"| {kind}, model/measured at the {comparison['point_count']} training points "
+        f"(probe / conjugate) | {arms['probe']['min_model_over_measured']:.3g}–"
+        f"{arms['probe']['max_model_over_measured']:.3g} / "
+        f"{arms['conjugate']['min_model_over_measured']:.3g}–"
+        f"{arms['conjugate']['max_model_over_measured']:.3g} |\n"
+    )
+
+
 class FWMScheme(Scheme):
     name = "fwm"
     cluster = "D — Wave mixing"
@@ -1154,6 +1191,8 @@ class FWMScheme(Scheme):
                         f"| Exact-coordinate deviation at the {exact_deviation['point_count']} training points "
                         f"(probe / conjugate) | {errors['probe']:.2%} / {errors['conjugate']:.2%} |\n"
                     )
+                measured_rows += _calibration_disclosure_rows(
+                    experimental_gain.get("calibration_disclosure"))
         if phase_view:
             def quadrature_metric(label, key):
                 value = phase_scan[key]

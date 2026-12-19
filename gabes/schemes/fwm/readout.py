@@ -443,6 +443,57 @@ def _seeded_gain_transition(params, *, gain_active, gain_model, zeeman_ran):
         transition, requested=requested, applied=SEEDED_GAIN_LUMPED, status=model_transition.LEGACY)
 
 
+def _lab_calibration_disclosure(raw, tpd, calibration, coordinate_status):
+    """Reference plane, selected coordinates and training-point comparison.
+
+    Report only: the calibrated gains are not changed. The comparison with
+    the 23 training observations uses the current model on its native scan
+    grid. With unchanged controls it is the nominal fit deviation; with
+    changed controls or source it is a changed-condition discrepancy, not a
+    fit residual.
+    """
+    from ... import fwm_experiment_gain as lab
+
+    observed = fwm_measured_gain.observations()
+    nodes = fwm_measured_gain.internal_delta_mhz_from_eom(observed["eom_MHz"])
+    native = lab.evaluate(raw, nodes)
+    comparison = {}
+    for arm, key in (("probe", "G_s"), ("conjugate", "G_c")):
+        ratio = np.asarray(native[key]) / np.asarray(observed[f"{arm}_ratio"])
+        comparison[arm] = {
+            "min_model_over_measured": float(np.min(ratio)),
+            "max_model_over_measured": float(np.max(ratio)),
+            "max_relative_error": float(np.max(np.abs(ratio - 1.0))),
+        }
+    changed = bool(calibration["context_changed"] or calibration.get("source_model_differences"))
+    selected = calibration.get("selected_point") or {}
+    source = lab.source_detunings(np.array([float(tpd)]))
+    rows = calibration.get("training_conditions", [])
+    return {
+        "reference_plane": calibration["profile"]["gain_reference_plane"],
+        "gain_quantity": calibration["gain_quantity"],
+        "selected_point": {
+            "internal_delta_mhz": float(tpd),
+            "eom_MHz": selected.get("eom_MHz"),
+            "coordinate_status": coordinate_status,
+            "within_measured_support": selected.get("within_measured_support"),
+            "source_delta_mhz": {arm: float(value[0]) for arm, value in source.items()},
+        },
+        "training_point_comparison": {
+            "kind": ("changed_condition_discrepancy" if changed else "nominal_deviation"),
+            "basis": "current model on its native scan grid at the training detunings",
+            "point_count": int(nodes.size),
+            "arms": comparison,
+        },
+        "differing_conditions": [
+            {key: row[key] for key in ("group", "key", "training", "current")}
+            for row in rows if row["status"] == "differs"],
+        "unknown_conditions": [
+            {key: row[key] for key in ("group", "key", "training")}
+            for row in rows if row["status"] == "unknown"],
+    }
+
+
 def seeded_operating_readout(raw, params):
     """Resolve FWM gain and NF selections without figures or absorption solves."""
     tpd = params["tpd"]
@@ -478,6 +529,9 @@ def seeded_operating_readout(raw, params):
         exact_gain["nominal_node_deviation"] = experimental_gain["nominal_node_deviation"]
         experimental_gain = exact_gain
     gain_active = experimental_gain["applied"]
+    if lab_calibration and gain_active:
+        experimental_gain["calibration_disclosure"] = _lab_calibration_disclosure(
+            raw, tpd, experimental_gain, coordinate_status)
     displayed_gain = experimental_gain
     noise_raw = raw
     if gain_active:

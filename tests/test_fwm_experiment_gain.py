@@ -409,3 +409,65 @@ def test_source_only_change_is_explicit_and_keeps_the_correction(nominal_raw):
     assert changed["training_condition_summary"]["changed_groups"] == ["source_model"]
     for key in ("G_s", "G_c"):
         np.testing.assert_array_equal(changed[key], reference[key])
+
+
+# --- B1 · reference plane and training-point comparison shown (DAG C2) ------
+
+def test_as_is_preset_discloses_plane_coordinates_and_changed_discrepancy(as_is_lab_preset):
+    _, _, params, raw, readout = as_is_lab_preset
+    disclosure = readout["experimental_gain_calibration"]["calibration_disclosure"]
+    assert disclosure["reference_plane"].startswith("pump-off seed detector output")
+    assert disclosure["gain_quantity"] == (
+        "pump-on arm output / measured pump-off seed detector output")
+    selected = disclosure["selected_point"]
+    assert selected["eom_MHz"] == 3034.0
+    expected = practical.source_detunings(np.array([params["tpd"]]))
+    for arm in ("probe", "conjugate"):
+        assert selected["source_delta_mhz"][arm] == pytest.approx(expected[arm][0])
+    assert selected["source_delta_mhz"]["probe"] != selected["source_delta_mhz"]["conjugate"]
+    comparison = disclosure["training_point_comparison"]
+    assert comparison["kind"] == "changed_condition_discrepancy"
+    assert comparison["point_count"] == 23
+    assert comparison["arms"]["probe"]["min_model_over_measured"] == pytest.approx(
+        1.6722498e-4, rel=1e-6)
+    assert comparison["arms"]["conjugate"]["max_model_over_measured"] == pytest.approx(
+        1.3554524e-1, rel=1e-6)
+    assert {row["key"] for row in disclosure["differing_conditions"]} == {
+        "transit_reset_rate_rad_s", "line_strength_residual",
+        "phase_mismatch", "pump_depletion"}
+
+
+def test_as_is_preset_table_and_export_carry_the_disclosure(as_is_lab_preset):
+    from gabes_ui.export import build_export_payload
+
+    _, scheme, params, raw, _ = as_is_lab_preset
+    view = scheme.headless_observables(raw, params)
+    table = view["tables"][0]["markdown"]
+    assert "| Calibration reference plane | pump-off seed detector output" in table
+    assert "Changed-condition discrepancy (not a fit residual)" in table
+    assert "line_strength_residual: 0.74 → 1" in table
+    assert "phase_mismatch: vacuum → vacuum plus pump index" in table
+    payload = build_export_payload(
+        scheme=scheme, raw=raw, params=params, view=view, plot_payloads=[],
+        comparison_payload=None, cache_version="test", readout_cache_version="test")
+    exported = payload["view"]["experimental_gain_calibration"]
+    assert exported["calibration_disclosure"]["training_point_comparison"]["kind"] == (
+        "changed_condition_discrepancy")
+    assert exported["training_condition_summary"]["changed_groups"] == [
+        "controls", "source_model"]
+
+
+def test_nominal_lab_controls_report_a_nominal_deviation():
+    from gabes.schemes import fwm
+
+    scheme = fwm.FWMScheme()
+    params = dict(next(p.values for p in scheme.presets() if p.name == "2026-10-13 experiment"),
+                  line_strength=0.74, transit_rate_khz=100.0)
+    raw = scheme.compute(params)
+    readout = fwm.seeded_operating_readout(raw, params)
+    calibration = readout["experimental_gain_calibration"]
+    # Controls match the training; the atomic source still differs (phase, cap).
+    assert not calibration["context_changed"] and calibration["source_only_change"]
+    comparison = calibration["calibration_disclosure"]["training_point_comparison"]
+    assert comparison["kind"] == "changed_condition_discrepancy"
+    assert calibration["nominal_node_deviation"]["point_count"] == 23
