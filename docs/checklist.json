@@ -31,7 +31,35 @@
       ],
       "cross_links": "⟦AI⟧ A1·A2·A3의 제품 경로 퇴역은 A4의 XJ·XJR에서 판정한다. B1–B14는 각 항목의 retirement_criteria로 종료한다. 별도 후보(not_selected)는 착수·전환·퇴역의 선행 조건에서 제외한다."
     },
-    "b14": "⟦AI⟧ docs/product_review_dag.md#b14의 열거한 HOLD 사유만 적용하고, 해당 동작에만 작용한다. 오류·시간 초과와 과학적 검증 실패를 분리한다. 훅을 아직 변경하지 않았다."
+    "b14": "⟦AI⟧ docs/product_review_dag.md#b14의 열거한 HOLD 사유만 적용하고, 해당 동작에만 작용한다. 오류·시간 초과와 과학적 검증 실패를 분리한다. 훅을 아직 변경하지 않았다.",
+    "implementation_progress": {
+      "wave_1": {
+        "implemented_by": "Claude Duet (format-patch via runs/agent_hub attachments)",
+        "verified_by": "claude-coord, Windows focused pytest 1296 passed (no full suite)",
+        "base": "c67d91c0477208fe5f207944bb74e934d1c7315f",
+        "main_commit": "8078dd7d24fc005b04e728792b9d58884d139058",
+        "pushed": "2026-12-19",
+        "nodes_done": [
+          "U0",
+          "U1",
+          "XU",
+          "S0",
+          "S1",
+          "XS",
+          "E0",
+          "E1",
+          "E2",
+          "R10",
+          "C0",
+          "C1",
+          "C2",
+          "C3",
+          "A00"
+        ],
+        "value_changes": "B3 SAS wing alpha (pump table covers scan +/- kv), B4 Rydberg AT field with lambda_c/lambda_p projection, B5 strict SI CSV units; B1 and A00 report or test only",
+        "not_done": "XE, C4-C6 (need user decision), R10v, all default-switch rows"
+      }
+    }
   },
   "_noise_db_ideal_zero_2026_12_19": {
     "request": "User in Claude Code, 2026-12-19 KST. “1e-30 하한 대신 -inf와 IDEAL_ZERO 표시하는 게 더 수학적으로 깔끔할 것 같은데(가짜 숫자를 줄이는 것이라서), 동의한다면 반영해주세요.”",
