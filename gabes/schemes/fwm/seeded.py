@@ -944,6 +944,15 @@ def compute_spectrum(D_GHz, *,
     if angular_reference is not None:
         spectrum["finite_seed_angular_reference"] = angular_reference
     spectrum.update(passive_l1_from_spectrum(spectrum))
+    # The generic NF* keys above are aliases of the retired Passive L1
+    # diagnostic; state that next to them so no caller reads them as the
+    # displayed Jasperse NF (which lives only in the readout view).
+    spectrum["noise_key_namespace"] = {
+        "NF, NF_dB, NF_formal, NF_source, NF_model": "aliases of passive_l1_* (Passive L1 only)",
+        "passive_l1_*": "passive annihilation-only completion of T_canonical_small_signal",
+        "gain_referred_noise_dB, S_dB": "legacy gain diagnostic; see legacy_gain_diagnostic",
+        "displayed NF": "effective Jasperse readout of the view, not stored in the spectrum",
+    }
     spectrum["measured_gain_reference"] = fwm._measured_gain_reference_readout(
         spectrum, enabled=measured_gain_calibration,
         seed_input_assumption=seed_input_assumption)

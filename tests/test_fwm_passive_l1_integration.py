@@ -204,3 +204,20 @@ def test_compute_adds_separate_l1_without_changing_legacy_gain_math():
                                np.abs(raw["T_canonical_small_signal"][:, 1, 0])**2)
     assert raw["physical_squeezing_dB"] is None
     assert not raw["claim_gate"]["physical_squeezing_prediction"]
+
+
+def test_raw_nf_aliases_are_namespaced_and_jasperse_is_separate():
+    from gabes.passive_readout import passive_l1_from_spectrum
+    scheme = fwm.FWMScheme()
+    params = dict(scheme.defaults())
+    raw = scheme.compute(params)
+    expected = passive_l1_from_spectrum(raw)
+    for alias, source in (("NF_dB", "passive_l1_noise_dB"), ("NF_formal", "passive_l1_S_det")):
+        np.testing.assert_array_equal(raw[alias], expected[source])
+    assert raw["NF_model"] == "Passive L1"
+    assert "Passive L1 only" in raw["noise_key_namespace"]["NF, NF_dB, NF_formal, NF_source, NF_model"]
+    view = fwm.seeded_operating_readout(raw, params)
+    jasperse = view["experimental_jasperse_readout"]
+    assert jasperse["model_id"] != raw["NF_model"]
+    # The displayed NF is the Jasperse value, unchanged by the L1 aliases (A00 pin at +8 MHz).
+    assert view["noise_operating_point"]["NF_dB"] == pytest.approx(-1.0989983949836926, abs=1e-8)

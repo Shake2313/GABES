@@ -286,3 +286,42 @@ def test_strict_result_bundle_preserves_historical_raw_l1_evidence():
     assert decoded["raw"]["passive_l1_noise_dB"][1] is None
     assert not decoded["raw"]["passive_completion_valid"][1]
     assert decoded["raw"]["passive_l1_status"][1] == raw["passive_l1_status"][1]
+
+
+# R03: L1-only status, the creation-channel condition and namespaced aliases.
+
+@pytest.mark.parametrize("loss, passive", [(1e-12, False), (1e-15, True)])
+def test_tiny_conjugate_loss_either_side_of_tolerance(loss, passive):
+    from gabes.passive_readout import L1_ANNIHILATION_ONLY, L1_NEEDS_CREATION_CHANNEL
+
+    result = passive_l1_readout(np.diag([1.0, np.sqrt(1.0 - loss)]))
+    assert bool(result["passive_completion_valid"]) is passive
+    if passive:
+        assert result["passive_l1_completion_reason"] == L1_ANNIHILATION_ONLY
+        assert np.isfinite(result["passive_l1_noise_dB"])
+    else:
+        # J - M J M^dagger = diag(0, -loss): the b^dagger loss needs a creation channel.
+        assert result["passive_completion_min_eig"] == pytest.approx(-loss, rel=1e-3)
+        assert result["passive_completion_min_eig"] < -result["passive_completion_tolerance"]
+        assert result["passive_l1_completion_reason"] == L1_NEEDS_CREATION_CHANNEL
+        assert result["passive_l1_status"] == "L1_COMPLETION_NOT_PASSIVE"
+        assert np.isnan(result["passive_l1_noise_dB"])
+        assert result["passive_l1_formal_noise_dB"] == pytest.approx(0.0, abs=1e-9)
+
+
+@pytest.mark.parametrize("loss", [1e-12, 1e-3, .5])
+def test_probe_loss_needs_no_creation_channel(loss):
+    from gabes.passive_readout import L1_ANNIHILATION_ONLY
+
+    result = passive_l1_readout(np.diag([np.sqrt(1.0 - loss), 1.0]))
+    assert result["passive_completion_valid"]
+    assert result["passive_l1_completion_reason"] == L1_ANNIHILATION_ONLY
+
+
+def test_dark_transfer_reason_and_namespace():
+    from gabes.passive_readout import L1_NAMESPACE, L1_NO_BRIGHT_OUTPUT
+
+    result = passive_l1_readout(np.zeros((2, 2)))
+    assert result["passive_l1_completion_reason"] == L1_NO_BRIGHT_OUTPUT
+    assert result["passive_l1_namespace"] == L1_NAMESPACE
+    assert "never the displayed" in L1_NAMESPACE

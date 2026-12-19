@@ -10,6 +10,14 @@ import numpy as np
 
 NOISE_PASSIVE_L1 = "Passive L1"
 
+# Why a completion is or is not passive (per row), and what the keys mean.
+L1_ANNIHILATION_ONLY = "ANNIHILATION_ONLY_COMPLETION"
+L1_NEEDS_CREATION_CHANNEL = "NEEDS_CREATION_CHANNEL"
+L1_NO_BRIGHT_OUTPUT = "NO_BRIGHT_OUTPUT"
+L1_NAMESPACE = ("L1-only diagnostic: these keys describe the passive annihilation-only "
+                "completion of the small-signal transfer, never the displayed effective "
+                "Jasperse NF")
+
 
 def passive_l1_readout(transfer_canonical, *, seed_fano=1.0, eta=1.0,
                        eta_probe=None, eta_conjugate=None):
@@ -105,6 +113,11 @@ def passive_l1_readout(transfer_canonical, *, seed_fano=1.0, eta=1.0,
                       "L1_NO_DETECTED_BRIGHT_OUTPUT", status)
     nf = np.where(readable, detected, np.nan)
     nf_db = np.where(readable, formal_db, np.nan)
+    # A negative eigenvalue of J - M J M^dagger means the endpoint needs a
+    # creation-operator reservoir (e.g. passive loss in the b^dagger equation
+    # or gain). Widening the tolerance cannot supply it.
+    reason = np.where(completion_valid, L1_ANNIHILATION_ONLY, L1_NEEDS_CREATION_CHANNEL)
+    reason = np.where(total > 0.0, reason, L1_NO_BRIGHT_OUTPUT)
     return {
         "NF": nf,
         "NF_dB": nf_db,
@@ -129,6 +142,8 @@ def passive_l1_readout(transfer_canonical, *, seed_fano=1.0, eta=1.0,
         "passive_completion_tolerance": tolerance,
         "passive_completion_valid": completion_valid,
         "passive_l1_status": status,
+        "passive_l1_completion_reason": reason,
+        "passive_l1_namespace": L1_NAMESPACE,
         "seed_fano_input": fano,
         "passive_l1_gain_basis": "canonical photon flux; pre-cap/pre-output-calibration",
         "passive_l1_scope": (
