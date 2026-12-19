@@ -139,6 +139,7 @@ class SabesResult:
         calibration = view["experimental_gain_calibration"]
         gain_point = view["gain_operating_point"]
         experimental = view.get("experimental_jasperse_readout")
+        source = noise.get("noise_source")
         if experimental is not None:
             noise_scope = experimental["scope"]
             status = ("EFFECTIVE_JASPERSE_GAIN_APPROXIMATION"
@@ -158,6 +159,14 @@ class SabesResult:
                 "common_cell_loss_pct": (self.params.get("jasperse_loss_pct", 0.0)
                                          if experimental is not None else None),
                 "operating_point": noise or None,
+                # The NF is already at the detector: GABES applies the
+                # after-cell transmission and QE once; SABES must not again.
+                "noise_source": source,
+                "unavailable_reason": (None if noise.get("available", True)
+                                       else noise.get("unavailable_reason")),
+                "detection_plane": (source or {}).get("detection_plane"),
+                "detector_factors": ("applied once in the GABES NF readout"
+                                     if source is not None else None),
             },
             "gain": {
                 "basis": gain_point["gain_basis"],

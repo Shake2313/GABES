@@ -291,6 +291,9 @@ def build_export_payload(*, scheme, raw, params, view, plot_payloads,
                 "readout_coordinate_status", "readout_certification_scope",
                 "gain_reference_model", "gain_peak") if key in view},
             "noise_operating_point": to_json_primitive(view.get("noise_operating_point")),
+            # One record of the NF source (model, planes, assumptions, status).
+            "noise_source": to_json_primitive(
+                (view.get("noise_operating_point") or {}).get("noise_source")),
             "noise_model": view.get("noise_model"),
             "measured_gain_reference": to_json_primitive(view.get("measured_gain_reference")),
             "dressed_cell_absorption": to_json_primitive(view.get("dressed_cell_absorption")),

@@ -151,6 +151,35 @@ def _calibration_disclosure_rows(disclosure):
     )
 
 
+def _noise_source_rows(descriptor):
+    """Table rows for the effective-inverse NF source (metadata only)."""
+    if not descriptor:
+        return ""
+    coordinates = descriptor.get("coordinates") or {}
+    detection = descriptor.get("detection_plane") or {}
+    efficiencies = detection.get("arm_efficiencies") or []
+    plane = descriptor.get("gain_plane") or {}
+    rows = (
+        f"| NF model ID | {descriptor['model_id']} |\n"
+        f"| NF gain source | {descriptor['gain_source']} |\n"
+        f"| NF gain plane | {plane.get('basis')}"
+        + (f"; reference: {plane['reference_plane']}" if plane.get("reference_plane") else "")
+        + " |\n"
+        f"| NF coordinates | {coordinates.get('noise')} on {coordinates.get('atomic_source')} |\n"
+        f"| NF detection plane | {detection.get('location')}; "
+        + " / ".join(f"{value:.6g}" for value in efficiencies)
+        + " per arm, once |\n"
+        "| Effective inverse meaning | Two gains fit one effective uniform medium under the "
+        "stated closure; its transmissions are closure parameters, not the pumped-cell net "
+        "or ordered absorption transmission, and no cell transmission is applied again |\n"
+        "| Effective inverse assumptions | " + "; ".join(descriptor.get("assumptions", [])) + " |\n"
+        f"| NF availability | "
+        + ("available" if descriptor.get("available")
+           else f"{descriptor.get('reason')}: {descriptor.get('reason_text')}")
+        + " |\n")
+    return rows
+
+
 class FWMScheme(Scheme):
     name = "fwm"
     cluster = "D — Wave mixing"
@@ -929,6 +958,9 @@ class FWMScheme(Scheme):
 
         if selected["readout_certification_scope"] == "FLOQUET_UNCONVERGED":
             noise_delta += "; Floquet convergence failed"
+        noise_source = noise_point.get("noise_source") or {}
+        if not noise_point["available"] and noise_source.get("reason_text"):
+            noise_delta += "; unavailable: " + noise_source["reason_text"]
         phase_scan = (experimental_quadrature_phase_scan(*selected["phase_readout_input"], tpd)
                       if phase_view else None)
         fig = None
@@ -1271,6 +1303,14 @@ class FWMScheme(Scheme):
             if transmission is not None:
                 value = float(np.interp(op["probe_GHz"], raw["probe_axis_GHz"], transmission))
                 noise_rows += f"| Pumped-cell {arm} net transmission (mixing off) | {value:.6g} |\n"
+                noise_rows += (
+                    f"| Pumped-cell {arm} net transmission status | "
+                    + ("active (above 1: net gain, not a passive efficiency)" if value > 1.0
+                       else "passive (at most 1)" if np.isfinite(value) else "unknown")
+                    + " |\n")
+            else:
+                noise_rows += (f"| Pumped-cell {arm} net transmission status | "
+                               "unknown (not computed for this result) |\n")
             if cell_absorption and arm in cell_absorption:
                 rates = cell_absorption[arm]
                 noise_rows += (
@@ -1294,7 +1334,8 @@ class FWMScheme(Scheme):
             f"| Effective gain match | {'Approximate; assumed loss cannot reproduce this pair exactly' if noise_point['inference_approximate'] else 'Matched'} |\n"
             f"| Effective model probe / conjugate gain | {noise_point['G_s']:.6g} / {noise_point['G_c']:.6g} |\n"
             "| Experimental noise scope | Effective uniform distributed mixing and two-arm vacuum loss; "
-            "not a microscopic RF atomic-noise calculation |\n")
+            "not a microscopic RF atomic-noise calculation |\n"
+            + _noise_source_rows(noise_source))
         if phase_view:
             noise_rows += (
                 f"| Squeezing view | {squeezing_view} |\n"

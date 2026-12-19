@@ -569,3 +569,37 @@ def test_strict_export_keeps_both_noise_sources(default_case):
     assert decoded["noise_operating_point"]["noise_source"] == view[
         "noise_operating_point"]["noise_source"]
     assert decoded["experimental_jasperse_readout"]["noise_source"]["kind"] == "scan_curve"
+    assert decoded["noise_source"] == decoded["noise_operating_point"]["noise_source"]
+
+
+# A02: the table states what the effective inverse means; numbers unchanged.
+
+def _markdown(view):
+    return "\n".join(table["markdown"] for table in view["tables"])
+
+
+def test_table_shows_noise_source_and_net_transmission_status(default_case):
+    scheme, params, raw = default_case
+    view = scheme.headless_observables(raw, params)
+    text = _markdown(view)
+    point = view["noise_operating_point"]
+    assert "| NF availability | available |" in text
+    assert f"| NF model ID | {NOISE_MODEL_ID} |" in text
+    assert "| NF gain source | uncalibrated_lumped |" in text
+    assert "| Effective inverse meaning |" in text
+    eta = view["experimental_jasperse_readout"]["eta_after_cell_QE"]
+    assert f"{eta:.6g} / {eta:.6g} per arm, once" in text
+    for arm in ("probe", "conjugate"):
+        assert f"| Pumped-cell {arm} net transmission status |" in text
+    assert view["metrics"][0]["value"] == f"{point['NF_dB']:.2f} dB"
+    assert "unavailable" not in view["metrics"][0]["delta"]
+
+
+def test_unavailable_point_is_labelled_in_metric_and_table(zeeman_case):
+    scheme, params, raw = zeeman_case
+    axis = raw["seeded_gain_reference"]["internal_delta_mhz"]
+    view = scheme.headless_observables(raw, dict(params, tpd=float(axis[-1]) + 10.0))
+    assert view["metrics"][0]["value"] == "unavailable"
+    assert "unavailable: The selected detuning lies outside the gain axis." in view[
+        "metrics"][0]["delta"]
+    assert "| NF availability | OUTSIDE_GAIN_AXIS:" in _markdown(view)

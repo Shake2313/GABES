@@ -619,8 +619,20 @@ sidebar controls and the plots follow `param_schema()` and the observables dict.
   from emission in the finite-seed dressed atomic state; cell absorption
   transmission is `exp(−α_abs L)`, whereas net diagonal transmission uses
   `α_abs−α_em` and can exceed one. Emission is retained separately. Cell
-  absorption is already included in the atomic transfer used by NF, so these
-  total products are not applied to NF again. Zero detected power has no NF.
+  absorption is already included in the propagated gains, and the NF comes
+  from the effective Jasperse inverse fitted to those gains; the QRT reservoirs
+  do not drive the NF. These total products are therefore not applied to NF
+  again. Zero detected power has no NF.
+- **Effective inverse.** Two output gains do not identify the medium. The NF
+  fits one uniform real medium to them under the stated closure (Advanced:
+  **Jasperse common cell loss**, remaining loss on one arm). Its transmissions
+  `Ta`, `Tb` are closure parameters. They differ from the pumped-cell net
+  transmission (mixing off, can exceed one when the arm has net gain) and from
+  the ordered QRT absorption transmission. The table and the export record the
+  NF source: model ID, gain source and plane, coordinates, detection plane
+  (after-cell transmission × QE, applied once per arm), assumptions, and a
+  reason code when the NF is unavailable (outside the gain axis, withheld gain
+  input, no bright output).
 
 ### Retired affine gain replay
 

@@ -136,3 +136,39 @@ def test_jasperse_no_detection_is_unavailable_without_legacy_fallback():
     assert current.gain_referred_noise_db is None
     assert current.noise_factor is None
     assert current.readout_evidence["noise"]["status"] == "UNAVAILABLE_AT_SELECTED_DETUNING"
+
+
+# A02: SABES reads the NF source; detector factors stay applied once.
+
+@pytest.mark.parametrize("params, reason", [
+    (dict(tpd=30.0), "OUTSIDE_GAIN_AXIS"),
+    (dict(tpd=0.0, after_cell_eff_pct=0.0), "NO_DETECTED_BRIGHT_OUTPUT"),
+])
+def test_unavailable_evidence_names_the_reason(params, reason):
+    result = _result()
+    params = dict(result.params, **params)
+    current = replace(result, params=params,
+                      observables=bridge.noise_observables(result.raw, params))
+    noise = current.readout_evidence["noise"]
+    assert noise["status"] == "UNAVAILABLE_AT_SELECTED_DETUNING"
+    assert noise["unavailable_reason"] == reason
+    assert noise["noise_source"]["reason"] == reason
+
+
+def test_evidence_detection_plane_matches_bridge_eta_once():
+    result = _result()
+    params = dict(result.params, tpd=0.0, after_cell_eff_pct=75.0, qe_pct=80.0)
+    current = replace(result, params=params,
+                      observables=bridge.noise_observables(result.raw, params))
+    noise = current.readout_evidence["noise"]
+    assert noise["unavailable_reason"] is None
+    assert noise["detection_plane"]["arm_efficiencies"] == [pytest.approx(current.eta)] * 2
+    assert noise["detector_factors"] == "applied once in the GABES NF readout"
+    # The exported NF is the detected NF itself, not thinned a second time.
+    expected = experimental_jasperse_readout(result.raw, params)
+    assert noise["operating_point"]["NF"] == pytest.approx(expected["NF"][1])
+    assert current.noise_factor == pytest.approx(expected["NF"][1])
+    payload = session_payload(current, DetectionSettings(), default_calibration(),
+                              default_apparatus(), PAPER_PROFILE)
+    exported = payload["selected_readout"]["evidence"]["noise"]
+    assert exported["noise_source"]["detection_plane"] == noise["detection_plane"]
