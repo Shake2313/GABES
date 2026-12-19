@@ -1115,3 +1115,103 @@ def test_spline_population_sums_weight_every_reservoir_source():
         compiled = kernels.sas_velocity_sums(*args, **options)
         for got, want in zip(compiled[:2], whole[:2]):
             np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-12)
+
+
+# --- B3 · pump-state table coverage (product review DAG S0) ------------------
+#
+# Reference: the same scheme with the pump-state table replaced by an
+# independent axis (np.arange, half-step phase offset) that covers the whole
+# scan plus the thermal velocity span. Interpolation is the only difference
+# where the production table already covers the requested detunings; the
+# half-step phase shift alone moves values by up to ~3e-7 relative.
+
+_S1_REASON = "B3 S1: legacy pump table stops at ±14Γ_eff (track-b P1-4)"
+
+
+def _covering_pump_axis(width):
+    def axis(omega, gamma_eff, covered_detunings=None, **_ignored):
+        step = gamma_eff / 8.0
+        lo, hi = float(np.min(omega)) - width, float(np.max(omega)) + width
+        return np.arange(lo + 0.5 * step, hi + step, step)
+    return axis
+
+
+def _pump_table_reference(params):
+    raw = SAS.compute(params)
+    span = float(np.max(np.abs(raw["scan"])))
+    with patch("gabes.schemes.sas._pump_detuning_axis",
+               _covering_pump_axis(span + 2 * np.pi * 1.5e9)):
+        reference = SAS.compute(params)
+    return raw, reference
+
+
+_PUMP_TABLE_CASES = {
+    "rb85_legacy_zero_probe": dict(
+        species=RB85_KEY, line="D1", temp_c=40.0, pump_power_mw=0.5,
+        probe_power_uw=0.0, scan_points=101, weak_probe_profile=LEGACY_WEAK_PROBE),
+    "rb85_automatic_finite_probe": dict(
+        species=RB85_KEY, line="D1", temp_c=40.0, pump_power_mw=0.5,
+        probe_power_uw=10.0, scan_points=101),
+    "cs_automatic_zero_probe": dict(
+        species=CS_KEY, line="D1", temp_c=40.0, pump_power_mw=0.5,
+        probe_power_uw=0.0, scan_points=101),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_PUMP_TABLE_CASES))
+def test_pump_table_interior_matches_covering_reference(case):
+    raw, reference = _pump_table_reference(_params(**_PUMP_TABLE_CASES[case]))
+    scan_mhz = raw["scan"] / (2 * np.pi * 1e6)
+    # Re χ collects far velocity classes, so "interior" is the band whose
+    # whole thermal reach stays inside the legacy table.
+    interior = np.abs(scan_mhz) < 300.0
+    assert interior.sum() >= 5
+    for key in ("alpha_unit", "chi_real_unit"):
+        scale = np.max(np.abs(reference[key]))
+        np.testing.assert_allclose(raw[key][interior], reference[key][interior],
+                                   rtol=1e-5, atol=1e-6 * scale)
+
+
+@pytest.mark.xfail(strict=True, reason=_S1_REASON)
+@pytest.mark.parametrize("case", sorted(_PUMP_TABLE_CASES))
+def test_pump_table_wings_match_covering_reference(case):
+    raw, reference = _pump_table_reference(_params(**_PUMP_TABLE_CASES[case]))
+    for key in ("alpha_unit", "chi_real_unit"):
+        scale = np.max(np.abs(reference[key]))
+        np.testing.assert_allclose(raw[key], reference[key], rtol=1e-5,
+                                   atol=1e-9 * scale)
+
+
+@pytest.mark.parametrize("case", sorted(_PUMP_TABLE_CASES))
+def test_reproduced_wing_error_lies_outside_the_legacy_table(case):
+    # Pins where the current error is: both wings, beyond the ±14Γ_eff table.
+    raw, reference = _pump_table_reference(_params(**_PUMP_TABLE_CASES[case]))
+    relative = np.abs(raw["alpha_unit"] - reference["alpha_unit"]) / np.abs(
+        reference["alpha_unit"])
+    scan_mhz = raw["scan"] / (2 * np.pi * 1e6)
+    worst = scan_mhz[np.argmax(relative)]
+    assert abs(worst) > 1500.0
+    assert relative[scan_mhz < -1500.0].max() > 1e-3
+    assert relative[scan_mhz > 1500.0].max() > 1e-3
+
+
+def test_rb85_legacy_and_cs_wing_counterexamples_from_track_b():
+    for case, where_mhz, legacy, covered in (
+        ("rb85_legacy_zero_probe", 2471.861, 1.147446, 1.510813),
+        ("cs_automatic_zero_probe", 6194.859, 0.546527, 0.832292),
+    ):
+        raw, reference = _pump_table_reference(_params(**_PUMP_TABLE_CASES[case]))
+        index = int(np.argmin(np.abs(raw["scan"] / (2 * np.pi * 1e6) - where_mhz)))
+        assert reference["alpha_unit"][index] == pytest.approx(covered, rel=1e-6)
+        assert raw["alpha_unit"][index] == pytest.approx(legacy, rel=1e-6)
+
+
+def test_pumped_maxwell_route_already_covers_scan_and_velocity_span():
+    params = _params(species=RB85_KEY, line="D1", temp_c=40.0, pump_power_mw=0.5,
+                     probe_power_uw=0.0, scan_points=101)
+    raw, reference = _pump_table_reference(params)
+    assert raw["weak_probe_profile"]["applied"] == PUMPED_MAXWELL
+    for key in ("alpha_unit", "chi_real_unit"):
+        scale = np.max(np.abs(reference[key]))
+        np.testing.assert_allclose(raw[key], reference[key], rtol=1e-5,
+                                   atol=1e-9 * scale)
