@@ -53,3 +53,37 @@ def test_published_physics_map_covers_registered_schemes_and_outputs():
     assert all((ROOT / file).is_file() for n in entries.values() for file in n["sources"])
     assert "(docs/ai_documentation.md)" in (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert (ROOT / "docs/ai_documentation.md").is_file()
+
+
+def test_atlas_control_keys_and_worked_example():
+    """Keep the experimentalist notes tied to editable scheme inputs."""
+    import json
+    import math
+
+    from gabes.jasperse import jasperse_distributed_noise
+    from gabes.schemes import all_schemes
+
+    page, = PAPERS.glob("*quotient_structure*.html")
+    html = page.read_text(encoding="utf-8")
+    data = json.loads(html.split('id="physics-data">', 1)[1].split("</script>", 1)[0])
+    available = {scheme.name: {p.name for p in scheme.param_schema()
+                               if not p.hidden and p.control != "derived_slider"}
+                 for scheme in all_schemes()}
+    aliases = {"rydberg": "rydberg_eit", "sfwm": "fwm", "sabes": "fwm"}
+    for node in data["nodes"]:
+        group = node["group"]
+        keys = set(node["controls"])
+        assert len(keys) == len(node["controls"])
+        if group == "common":
+            assert any(keys <= valid for valid in available.values()), node["id"]
+        else:
+            assert keys <= available.get(aliases.get(group, group), set()), node["id"]
+    example = html.split('<section id="example"', 1)[1].split("</section>", 1)[0]
+    rows = re.findall(r'<td>([\d.]+)</td><td>([\d.]+)</td><td>−([\d.]+) dB</td>', example)
+    assert len(rows) == 3
+    response = jasperse_distributed_noise(math.acosh(math.sqrt(3)), .8, .8)
+    predicted = [1 / 5, float(response["NF"]), .2 + .8 / 5]
+    for (cell, detected, magnitude), noise in zip(rows, predicted):
+        assert float(cell) == round(noise, 6)
+        assert float(detected) == round(.2 + .8 * noise, 6)
+        assert -float(magnitude) == round(10 * math.log10(.2 + .8 * noise), 2)

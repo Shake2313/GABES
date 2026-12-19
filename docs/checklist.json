@@ -667,6 +667,11 @@
     "source": "docs/ai_documentation.md",
     "application": "⟦AI⟧ 두 저장소 AGENTS.md에서 같은 규약을 읽는다. 전체 물리 의존성, 국소 귀환 과정, 관측 정보의 양방향 복원으로 만든 몫 그래프를 구분한다. 본문과 개요에 같은 물리 데이터를 사용한다."
   },
+  "_physics_atlas_2026_12_20": {
+    "user_decision": "사용자, 2026-12-20 KST. Claude의 검토와 후속 용어 정정을 수용한다. 통합 물리 지도를 v5.1로 발행하고 당분간 후속 판은 v5.2, v5.3 순으로 소수점 뒤 번호만 올린다.",
+    "scope": "Quotient structure 통합 물리 지도. 다른 과학 문서의 판 번호는 독립적이다.",
+    "application": "⟦AI⟧ 물리 개요는 유지한다. 상세 항목에 실험 설명·입력 키·판독·대표식과 근거를 연결하고 기존 수식을 보존한다. 용어는 docs/ai_documentation.md를 따른다."
+  },
   "_scientific_publication_policy": {
     "policy": "docs/grand_challenge/publication_policy.md",
     "current_manifest": "docs/grand_challenge/current_publications.json",

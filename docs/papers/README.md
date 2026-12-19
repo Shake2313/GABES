@@ -6,7 +6,7 @@ The current edition of each GABES scientific document. Each edition is self-cont
 |---|---|---|---|
 | Squeezing report | [squeezing_report_v8.pdf](squeezing_report_v8.pdf) | v8 | Simulation–experiment agreement, parameter/frontier exploration, uncertainty and applicability |
 | Analytic reconstruction | [squeezing_analytic_reconstruction_v4.pdf](squeezing_analytic_reconstruction_v4.pdf) | v4 | Definitions, derivations, physical assumptions and theoretical precision |
-| Unified physics atlas · Quotient structure | [gabes_quotient_structure_v5.html](gabes_quotient_structure_v5.html) | v5 | Physical dependencies across schemes, internal cycles, recoverable observables and the FWM reference |
+| Unified physics atlas · Quotient structure | [gabes_quotient_structure_v5.1.html](gabes_quotient_structure_v5.1.html) | v5.1 | Experimental inputs, observables, governing equations and information quotients across GABES schemes |
 
 ## Where the sources and history live
 
@@ -18,7 +18,7 @@ development records and the publication policy are kept in the GABES research ar
 |---|---|---|---|
 | `squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.pdf` | `docs/squeezing_report/squeezing_report_v8.tex` | `87476483f4d18a9a…` |
 | `squeezing_analytic_reconstruction_v4.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v4.pdf` | `docs/FWM physics and analytic reconstruction/squeezing_analytic_reconstruction_v4.tex` | `0e571bb894da0d33…` |
-| `gabes_quotient_structure_v5.html` | `docs/FWM physics and analytic reconstruction/gabes_quotient_structure_v5.html` | `docs/FWM physics and analytic reconstruction/physics_atlas/build.py` | `10cbecf370becf36…` |
+| `gabes_quotient_structure_v5.1.html` | `docs/FWM physics and analytic reconstruction/gabes_quotient_structure_v5.1.html` | `docs/FWM physics and analytic reconstruction/physics_atlas/build.py` | `4debcb6ea1fffc73…` |
 
 To publish a new edition: build it in the archive, update its `current_publications.json`,
 then replace the file here and this table in the same main commit.

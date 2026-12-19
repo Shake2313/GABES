@@ -33,8 +33,18 @@ Use the reader's language and retain the established language of each document.
   scientific edition independently understandable. Guides explain operation,
   theory owns derivations and precision, the report owns experimental
   comparisons, the atlas owns physical dependencies, and engineering notes
-  own implementation and numerical recipes. The physics map omits UI, code
-  paths, solver mechanics and algebra. Mention numerical solution only where useful.
+  own implementation and numerical recipes. Keep the physics overview free of UI,
+  code paths, solver mechanics and algebra. Mention numerical solution where
+  useful. In the atlas details, retain the equations and connect each item
+  to a lab question, an observable and any relevant control keys or source
+  files. Distinguish an illustrative law from a solver and a prediction.
+- Use one name for each concept throughout a document, including its figures,
+  tables and search index. For Korean GABES text use 디튜닝, 투 포톤 디튜닝,
+  사이드밴드, 양자 도약, 회전 좌표계, 켤레광, 광학장, 소신호, 저장고, 속도군,
+  판독 and light shift. Keep weak probe conditions distinct from small-signal
+  response and atomic populations distinct from mode occupation numbers.
+  Explain unfamiliar math in plain language with the English term. Preserve
+  symbols, sign conventions, source titles and literal program identifiers.
 - Use the same dependency records for overview, detail and reverse traversal.
   Include every supported observable and each distinct assumption set. A
   common framework may yield different models. Never infer noise from gain
