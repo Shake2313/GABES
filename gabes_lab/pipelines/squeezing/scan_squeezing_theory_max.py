@@ -21,6 +21,15 @@ S_ideal); for the conservative objective it reports the ideal law at the
 conservatively selected δ and is not re-minimized. Both are saved: objective_dB
 and S_ideal_dB. Points with no finite objective are kept as NaN gaps.
 
+--matched-report (DAG R12v) reports with the selection formula instead: for
+each η the same objective, evaluated at that η, is re-minimized over δ and
+reported (objective_eta_dB). For the ideal objective this equals the remap.
+For the conservative objective it is the DC-balanced readout with the
+solver's pump-scatter excess noise and power-budget mask at that η, so the
+selection and the report rank temperatures and respect masks identically.
+The default objective and the default report are unchanged; the matched
+grids are saved next to them only in this mode.
+
     python -m gabes_lab.pipelines.squeezing.scan_squeezing_theory_max
 
 Outputs (squeezing_theory_max.npz, .png) go to a new run folder under
@@ -80,14 +89,52 @@ def objective_name(historical_replay=False):
     return OBJECTIVE_IDEAL if historical_replay else OBJECTIVE_CONSERVATIVE
 
 
+def objective_at_eta(spec, eta, P_pump, P_seed, *, historical_replay=False):
+    """The selection objective of ``deepest_point`` evaluated at detection η.
+
+    Ideal objective: (G_s−G_c)²/(G_s+G_c) law at η. Conservative objective:
+    the same ``seeded_dc_readout`` the solver uses for gain_referred_noise_dB
+    (pump-scatter excess noise from ``spec["hardened_noise"]`` and the
+    raw-power budget mask), with η on both arms. At η=1 it reproduces
+    ``spec["gain_referred_noise_dB"]``.
+    """
+    Gs, Gc = np.asarray(spec["G_s"], float), np.asarray(spec["G_c"], float)
+    if historical_replay:
+        return ob.intensity_difference_squeezing_dB(Gs, Gc, eta)
+    noise = spec.get("hardened_noise")
+    if not noise:
+        raise ValueError("the conservative objective needs the solver's hardened_noise record")
+    allowance = 1.0 + float(P_pump) / float(P_seed) if P_seed > 0 else 0.0
+    within_budget = (Gs <= allowance) & (Gc <= allowance - Gs)
+    return ob.seeded_dc_readout(Gs, Gc, eta, eta,
+                                reference_excess_noise=float(noise["pump_scatter_noise"]),
+                                upstream_valid=within_budget).readout_db
+
+
+def _matched_record(spec, eta, P_pump, P_seed, center, historical_replay):
+    values = np.asarray(objective_at_eta(spec, eta, P_pump, P_seed,
+                                         historical_replay=historical_replay), float)
+    usable = ~np.isnan(values)
+    if not usable.any():
+        return dict(valid=False, objective_eta_dB=np.nan, G_s=np.nan, G_c=np.nan,
+                    delta_mhz=np.nan, valid_points=0)
+    i = int(np.nanargmin(values))
+    return dict(valid=True, objective_eta_dB=float(values[i]),
+                G_s=float(spec["G_s"][i]), G_c=float(spec["G_c"][i]),
+                delta_mhz=float((spec["probe_axis_GHz"][i] - center) * 1e3),
+                valid_points=int(usable.sum()))
+
+
 def deepest_point(D_GHz, T_K, coarse=COARSE_POINTS, vstep=VELOCITY_STEP,
                   P_pump=P_PUMP, P_seed=P_SEED, ls=LINE_STRENGTH,
-                  vcut=VELOCITY_CUTOFF, *, historical_replay=False):
+                  vcut=VELOCITY_CUTOFF, *, historical_replay=False, matched_etas=()):
     """Select δ by the objective on the (-) branch; report both formulas there.
 
     ``objective_dB`` is the minimized value (see the module docstring);
     ``S_ideal_dB`` is the ideal law at η=1 on the gains at that δ. With no
     finite objective sample the record is a NaN gap with ``valid=False``.
+    ``matched_etas`` adds ``matched[η]``: the objective at η re-minimized over
+    δ on the same spectrum (``objective_at_eta``), DAG R12v.
     """
     center = fwm.branch_center_GHz(D_GHz, BRANCH)
     with blas_single_thread():
@@ -108,6 +155,10 @@ def deepest_point(D_GHz, T_K, coarse=COARSE_POINTS, vstep=VELOCITY_STEP,
     record = dict(objective=objective_name(historical_replay), valid_points=int(usable.sum()),
                   smallsignal_peak=float(spec["G_s_smallsignal_peak"]),
                   cap=float(spec["pump_depletion_cap"]))
+    if matched_etas:
+        record["matched"] = {float(eta): _matched_record(spec, eta, P_pump, P_seed, center,
+                                                         historical_replay)
+                             for eta in matched_etas}
     if not usable.any():
         return dict(record, valid=False, objective_dB=np.nan, S_ideal_dB=np.nan, G_s=np.nan,
                     G_c=np.nan, delta_mhz=np.nan, at_edge=False)
@@ -122,7 +173,10 @@ def deepest_point(D_GHz, T_K, coarse=COARSE_POINTS, vstep=VELOCITY_STEP,
     )
 
 
-def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=False):
+def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=False,
+             matched_etas=()):
+    """Solve the (Δ,T) grid. With ``matched_etas`` a seventh item maps each η
+    to its matched grids (objective_eta_dB, G_s, G_c, delta_mhz), DAG R12v."""
     jobs = [(iD, iT, float(D), float(T) + 273.15)
             for iD, D in enumerate(DELTA_GHZ)
             for iT, T in enumerate(TEMP_C)]
@@ -133,13 +187,17 @@ def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fal
     Gc = np.full((nD, nT), np.nan)
     Dlt = np.full((nD, nT), np.nan)
     Edge = np.zeros((nD, nT), dtype=bool)
+    matched = {float(eta): {key: np.full((nD, nT), np.nan)
+                            for key in ("objective_eta_dB", "G_s", "G_c", "delta_mhz")}
+               for eta in matched_etas}
 
     t0 = time.time()
     workers = min(os.cpu_count() or 1, 8)
     print(f"  {len(jobs)} points on {workers} workers ...", flush=True)
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(deepest_point, D, T, vstep=vstep, vcut=vcut,
-                          historical_replay=historical_replay): (iD, iT)
+                          historical_replay=historical_replay,
+                          matched_etas=tuple(matched_etas)): (iD, iT)
                 for (iD, iT, D, T) in jobs}
         done = 0
         for fut in as_completed(futs):
@@ -151,10 +209,35 @@ def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fal
             Gc[iD, iT] = r["G_c"]
             Dlt[iD, iT] = r["delta_mhz"]
             Edge[iD, iT] = r["at_edge"]
+            for eta, grids in matched.items():
+                for key, grid in grids.items():
+                    grid[iD, iT] = r["matched"][eta][key]
             done += 1
             if done % 100 == 0 or done == len(jobs):
                 print(f"    {done}/{len(jobs)}  ({time.time()-t0:.0f}s)", flush=True)
+    if matched_etas:
+        return Obj, Sid, Gs, Gc, Dlt, Edge, matched
     return Obj, Sid, Gs, Gc, Dlt, Edge
+
+
+def report_eta_matched(name, eta, grids, *, historical_replay=False):
+    """Report the objective at η re-minimized over δ (selection = report)."""
+    S = grids["objective_eta_dB"]
+    print(f"\n--- η = {eta:.4f}  ({name}; matched: {objective_name(historical_replay)} "
+          "selects and is reported) ---")
+    if np.all(np.isnan(S)):
+        print(f"  no valid point: all {S.size} grid points are gaps")
+        return S
+    iD, iT = np.unravel_index(int(np.nanargmin(S)), S.shape)
+    print(f"  minimum objective = {S[iD, iT]:8.3f} dB at Δ = {DELTA_GHZ[iD]:+.2f} GHz, "
+          f"T = {TEMP_C[iT]:.0f} °C, δ = {grids['delta_mhz'][iD, iT]:.1f} MHz")
+    best_by_temperature = np.array([np.nanmin(S[:, j]) if np.isfinite(S[:, j]).any() else np.nan
+                                    for j in range(S.shape[1])])
+    order = [f"{TEMP_C[j]:.0f}" for j in np.argsort(np.where(np.isnan(best_by_temperature),
+                                                              np.inf, best_by_temperature))[:5]
+             if np.isfinite(best_by_temperature[j])]
+    print(f"  best temperatures by this objective [°C]: {', '.join(order)}")
+    return S
 
 
 def gain_diagnostic_dB(Gs, Gc, eta):
@@ -245,7 +328,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--historical-replay", "--historical-velocity-grid", action="store_true",
                     help="use the sampled velocity grid from the historical report")
+    ap.add_argument("--matched-report", action="store_true",
+                    help="also report each η with the selection objective re-minimized "
+                         "at that η (DAG R12v); the default report is unchanged")
     args = ap.parse_args()
+    matched_etas = (ETA_QE, ETA_REF, ETA_IDEAL) if args.matched_report else ()
     vstep, vcut = (HISTORICAL_VELOCITY_GRID if args.historical_replay
                    else (VELOCITY_STEP, VELOCITY_CUTOFF))
     run = start_run("squeezing/theory_max", config=dict(
@@ -253,7 +340,7 @@ def main():
         coarse_points=COARSE_POINTS, velocity_step=vstep, velocity_cutoff=vcut,
         response_method=RESPONSE_METHOD,
         velocity_measure=velocity_measure(RESPONSE_METHOD, vstep, vcut),
-        historical_replay=args.historical_replay))
+        historical_replay=args.historical_replay, matched_report=bool(args.matched_report)))
     print("Gain-derived mean-field diagnostic search (loss = 0)")
     print(f"  QE = {QE}, asymptote(η=QE) = {floor_dB(ETA_QE):.3f} dB")
     print(f"  grid: {DELTA_GHZ.size} one-photon detunings Δ "
@@ -264,7 +351,10 @@ def main():
     print(f"  δ window ±{WINDOW_GHZ} GHz, coarse={COARSE_POINTS}, "
           f"Maxwell measure={measure}, velocity_step={vstep} m/s, cutoff={vcut} sigma\n")
 
-    Obj, Sid, Gs, Gc, Dlt, Edge = run_grid(vstep, vcut, historical_replay=args.historical_replay)
+    grid = run_grid(vstep, vcut, historical_replay=args.historical_replay,
+                    matched_etas=matched_etas)
+    Obj, Sid, Gs, Gc, Dlt, Edge = grid[:6]
+    matched = grid[6] if matched_etas else {}
     gaps = int(np.isnan(Obj).sum())
     print(f"\n[objective] {objective_name(args.historical_replay)}; "
           f"valid points {Obj.size - gaps}/{Obj.size}, gaps {gaps}")
@@ -288,6 +378,14 @@ def main():
         print(f"    G_s = {Gs[iD,iT]:.3e} (cap-limited); "
               "the η=1 diagnostic follows 1/(2G-1) and is bounded by the gain ceiling.")
 
+    matched_arrays = {}
+    for label, eta in (("qe", ETA_QE), ("ref", ETA_REF), ("ideal", ETA_IDEAL)):
+        if float(eta) in matched:
+            grids = matched[float(eta)]
+            report_eta_matched(label, eta, grids, historical_replay=args.historical_replay)
+            for key, value in grids.items():
+                matched_arrays[f"matched_{label}_{key}"] = value
+
     rows = cap_sweep(vstep, vcut, historical_replay=args.historical_replay)
 
     out = run.dir
@@ -297,7 +395,7 @@ def main():
              G_s=Gs, G_c=Gc, delta_mhz=Dlt,
              S_qe_dB=S_qe, S_ref_dB=S_ref,
              eta_qe=ETA_QE, eta_ref=ETA_REF,
-             cap_sweep=np.array(rows))
+             cap_sweep=np.array(rows), **matched_arrays)
     _plot(Sid, S_qe, Gs, out)
     print(f"\nsaved: {out/'squeezing_theory_max.npz'} and squeezing_theory_max.png")
     run.finish()
