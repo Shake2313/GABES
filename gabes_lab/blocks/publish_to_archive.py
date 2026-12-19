@@ -93,7 +93,13 @@ def publish_to_archive(
     git = record["git"] if record else provenance.git_state(repo)
     if not git.get("commit"):
         raise PublishError("main commit unknown; run inside the GABES repository")
-    if git.get("dirty") and not allow_dirty:
+    dirty = git.get("dirty")
+    if dirty is None and not dry_run:
+        # An unknown tree state is not evidence of a clean one. A dry run may
+        # still show the manifest; an official publication may not proceed.
+        raise PublishError("main working-tree state unknown (git status failed or was not "
+                           "recorded); fix git and rerun before publishing")
+    if dirty and not allow_dirty:
         raise PublishError("main working tree was dirty; commit first, or pass --allow-dirty "
                            "(allow_dirty=True) to record it as dirty")
 
@@ -105,7 +111,8 @@ def publish_to_archive(
             "repo": (record or {}).get("repo") or provenance.github_slug(repo),
             "commit": git["commit"],
             "branch": git.get("branch"),
-            "dirty": bool(git.get("dirty")),
+            "dirty": None if dirty is None else bool(dirty),
+            "dirty_known": dirty is not None,
             "path": provenance.portable_path(source, repo),
         },
         "git_state_from": "run.json" if record else "publish time",

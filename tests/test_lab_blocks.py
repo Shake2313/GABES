@@ -46,7 +46,8 @@ def test_git_state_in_and_outside_a_repository(tmp_path):
     state = provenance.git_state()
     assert set(state) == {"commit", "branch", "dirty"}
     assert state["commit"] is None or len(state["commit"]) == 40
-    assert provenance.git_state(tmp_path) == {"commit": None, "branch": None, "dirty": False}
+    # Outside a repository git status fails: the state is unknown, not clean (DAG R16).
+    assert provenance.git_state(tmp_path) == {"commit": None, "branch": None, "dirty": None}
 
 
 def test_github_slug_parses_remote_urls(monkeypatch):

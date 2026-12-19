@@ -133,6 +133,10 @@ def start_run(
     """
     parts = _pipeline_parts(name)
     git = provenance.git_state(repo)          # before anything is written
+    if git["dirty"] is None:
+        # Recorded as null in run.json; publish_to_archive refuses it officially.
+        print("warning: git working-tree state unknown; this run cannot be published "
+              "officially until git status works", file=sys.stderr)
     if out is not None:
         folder = Path(out).expanduser().resolve()
     else:

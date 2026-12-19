@@ -85,12 +85,15 @@ def git_state(root: Path = REPO_ROOT) -> dict[str, Any]:
     """{"commit", "branch", "dirty"} of the repository at `root`.
 
     Capture it before writing outputs inside the working tree, so the outputs
-    themselves do not make the tree look dirty.
+    themselves do not make the tree look dirty. ``dirty`` is True or False
+    only when ``git status`` answered; when it failed or git is absent the
+    state is unknown and ``dirty`` is None, never a clean False.
     """
+    status = git("status", "--porcelain", root=root)
     return {
         "commit": git("rev-parse", "HEAD", root=root),
         "branch": git("branch", "--show-current", root=root),
-        "dirty": bool(git("status", "--porcelain", root=root)),
+        "dirty": None if status is None else bool(status),
     }
 
 
