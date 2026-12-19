@@ -127,6 +127,7 @@ def evaluate(raw, delta_mhz, *, enabled=True):
         pump_stark_response=copy.deepcopy(response.get("pump_stark_response", {})),
         corrected_atomic_floquet_status=response.get("floquet_convergence", {}).get("status", "UNKNOWN"),
         corrected_drift_per_m=matrix, stability_clipped=clipped.reshape(delta.shape),
+        **chi.training_condition_disclosure(raw, delta, phase_source=response),
         status="PUMP_STARK_CHI_EMPIRICAL_CORRECTION" if enabled else "DISABLED")
 
 

@@ -15,7 +15,8 @@ from scipy.interpolate import PchipInterpolator
 from . import kernels
 from .core import _EXP_ARG_CLAMP, matrix_exp_2x2
 from .fwm_calibration_common import (
-    cached_profile_loader, calibration_axis, literature_domain, literature_features,
+    cached_profile_loader, calibration_axis, condition_rows, condition_summary,
+    literature_domain, literature_features, literature_phase_disclosure,
     LITERATURE_TRAINING_DIPOLES, reduced_literature_validation, sample_model_gain,
 )
 
@@ -130,6 +131,30 @@ def undepleted_transfer(drift, length_m, segment_profile):
     return result, clipped
 
 
+# Both literature profiles were trained on spectra whose supplied Δk was the
+# vacuum/geometric mismatch (records predate the 2026-12-08 pump-index decision).
+TRAINING_PHASE_BASIS = "vacuum"
+
+
+def training_condition_disclosure(raw, delta_mhz, *, phase_source=None):
+    """Training versus current phase-mismatch basis for χ-type profiles.
+
+    The correction removes and restores the supplied total Δk exactly once, so
+    the pump index is not counted twice; it is, however, a different Δk from
+    the vacuum-only one the coefficients were trained with.  Report only.
+    """
+    source = raw if phase_source is None else phase_source
+    current = (source.get("gain_source_model") or {}).get("phase_mismatch")
+    phase = literature_phase_disclosure(
+        source, delta_mhz, training_basis=TRAINING_PHASE_BASIS, current_basis=current,
+        total=source.get("delta_k_z"), vacuum=source.get("delta_k_z_vacuum"))
+    rows = condition_rows({"phase_mismatch": TRAINING_PHASE_BASIS},
+                          source.get("gain_source_model"), group="source_model")
+    return {"training_conditions": rows,
+            "training_condition_summary": condition_summary(rows),
+            "phase_mismatch_disclosure": phase}
+
+
 def evaluate(raw, delta_mhz, *, enabled=True):
     delta = np.asarray(delta_mhz, float)
     if not np.isfinite(delta).all():
@@ -168,6 +193,7 @@ def evaluate(raw, delta_mhz, *, enabled=True):
         source_delta_mhz=dict(probe=delta.copy(), conjugate=delta.copy()),
         offdiagonal_scale=cross, diagonal_susceptibility_scale=diagonal,
         corrected_drift_per_m=changed_matrix, stability_clipped=clipped.reshape(delta.shape),
+        **training_condition_disclosure(raw, delta),
         status="CHI_PROPAGATION_EMPIRICAL_CORRECTION" if enabled else "DISABLED")
 
 

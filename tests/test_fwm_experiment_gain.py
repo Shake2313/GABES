@@ -471,3 +471,47 @@ def test_nominal_lab_controls_report_a_nominal_deviation():
     comparison = calibration["calibration_disclosure"]["training_point_comparison"]
     assert comparison["kind"] == "changed_condition_discrepancy"
     assert calibration["nominal_node_deviation"]["point_count"] == 23
+
+
+# --- B1 · χ / Stark / Zeeman training-vs-current conditions (DAG C3) --------
+
+@pytest.mark.parametrize(("module_name", "total"), [
+    ("fwm_chi_gain", -1046.017),
+    # The Stark profile recomputes the pump state (fraction 0.75), so its own
+    # pump index, and hence the total it removes and restores, differ slightly.
+    ("fwm_stark_gain", -1043.896),
+])
+def test_chi_profiles_disclose_the_changed_delta_k_basis(as_is_lab_preset, module_name, total):
+    import importlib
+
+    module = importlib.import_module(f"gabes.{module_name}")
+    _, _, params, raw, _ = as_is_lab_preset
+    result = module.evaluate(raw, np.array([params["tpd"]]))
+    phase = result["phase_mismatch_disclosure"]
+    assert phase["training_basis"] == "vacuum"
+    assert phase["current_basis"] == "vacuum plus pump index"
+    assert phase["status"] == "differs"
+    assert phase["supplied_total_used"] and phase["pump_index_applications"] == 1
+    assert phase["total_delta_k_per_m"][0] == pytest.approx(total, abs=1e-3)
+    assert phase["vacuum_delta_k_per_m"][0] == pytest.approx(246.536, abs=1e-3)
+    assert result["training_condition_summary"]["changed_groups"] == ["source_model"]
+    # Grouped validation failure is kept as recorded.
+    assert result["archived_validation_status"] == "GROUPED_PREDICTION_NOT_ESTABLISHED"
+    disabled = module.evaluate(raw, np.array([params["tpd"]]), enabled=False)
+    assert disabled["phase_mismatch_disclosure"]["status"] == "differs"
+
+
+def test_zeeman_profile_discloses_residual_and_rebuilt_phase(as_is_lab_preset):
+    from gabes import fwm_zeeman_gain
+
+    _, _, params, raw, _ = as_is_lab_preset
+    result = fwm_zeeman_gain.evaluate(raw, np.array([params["tpd"]]))
+    rows = {row["key"]: row for row in result["training_conditions"]}
+    residual = rows["line_strength_residual"]
+    assert (residual["training"], residual["current"], residual["status"]) == (
+        0.74, 1.0, "differs")
+    phase = result["phase_mismatch_disclosure"]
+    assert phase["training_basis"] == phase["current_basis"] == "vacuum plus pump index"
+    assert not phase["supplied_total_used"] and phase["pump_index_applications"] == 1
+    assert result["validation_status"] == "GROUPED_PREDICTION_NOT_ESTABLISHED"
+    assert not result["profile"]["predictive_gate_passed"]

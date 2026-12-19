@@ -217,6 +217,48 @@ def propagate_response(raw, delta, inputs, atomic, *, method=DEFAULT_RESPONSE_ME
         atomic_effective_inputs=inputs)
 
 
+# The phase-consistent stage rebuilt Δk from the vacuum geometry plus the pump
+# index of its own resolved pump state, with a fixed coefficient of 1.
+TRAINING_PHASE_BASIS = "vacuum plus pump index"
+
+
+def training_condition_disclosure(raw, record, response):
+    """Training versus runtime residual and phase basis.  Report only.
+
+    The runtime response rebuilds Δk itself (vacuum geometry + its own pump
+    index) and does not use the spectrum's supplied total, so the pump index
+    enters once.  The common residual the profile inherited in training
+    (normalization.inherited_common_residual) is compared with the residual
+    this run propagates with.
+    """
+    from .fwm_calibration_common import condition_rows, condition_summary
+
+    training = {"line_strength_residual": float(
+        record.get("normalization", {}).get("inherited_common_residual", 0.74))}
+    rows = condition_rows(training, {"line_strength_residual": _line_strength_residual(raw)},
+                          group="controls")
+    total, vacuum = response.get("delta_k_z"), response.get("vacuum_delta_k_z")
+
+    def span(values):
+        if values is None:
+            return None
+        values = np.asarray(values, dtype=float)
+        return [float(np.min(values)), float(np.max(values))]
+
+    phase = {
+        "training_basis": TRAINING_PHASE_BASIS,
+        "current_basis": TRAINING_PHASE_BASIS if total is not None else None,
+        "status": "same" if total is not None else "unknown",
+        "total_delta_k_per_m": span(total),
+        "vacuum_delta_k_per_m": span(vacuum),
+        "supplied_total_used": False,
+        "pump_index_applications": 1 if total is not None else 0,
+    }
+    return {"training_conditions": rows,
+            "training_condition_summary": condition_summary(rows),
+            "phase_mismatch_disclosure": phase}
+
+
 def evaluate(raw, delta_mhz, *, enabled=True, method=DEFAULT_RESPONSE_METHOD):
     """Evaluate the calibration. The backend-only method="poles" replays v1."""
     delta = np.asarray(delta_mhz, float)
@@ -259,6 +301,7 @@ def evaluate(raw, delta_mhz, *, enabled=True, method=DEFAULT_RESPONSE_METHOD):
         status="ZEEMAN_PUMP_CHI_EMPIRICAL_CORRECTION" if enabled else "DISABLED")
     for key in ("zeeman_response_provenance", "zeeman_pump_populations", "corrected_atomic_response_diagnostics"):
         result[key] = copy.deepcopy(response.get(key, {}))
+    result.update(training_condition_disclosure(raw, record, response))
     if enabled:
         value = response["propagation_snapshot"]["chi"].copy()
         value[:, 0, 1] *= cross; value[:, 1, 0] *= cross

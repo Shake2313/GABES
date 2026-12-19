@@ -169,3 +169,35 @@ def condition_summary(rows):
     unknown = sorted(group for group, label in by_group.items() if label == CONDITION_UNKNOWN)
     return {"by_group": by_group, "changed_groups": changed, "unknown_groups": unknown,
             "matches_training": not changed and not unknown}
+
+
+def _range(values, delta, axis):
+    if values is None:
+        return None
+    values = np.broadcast_to(np.asarray(values, dtype=float), axis.shape)
+    sampled = np.interp(np.clip(np.atleast_1d(delta), axis[0], axis[-1]), axis, values)
+    return [float(np.min(sampled)), float(np.max(sampled))]
+
+
+def literature_phase_disclosure(raw, delta_mhz, *, training_basis, current_basis,
+                                total=None, vacuum=None, total_axis=None,
+                                supplied_total_used=True):
+    """Phase-mismatch basis of a literature profile, training versus now.
+
+    ``supplied_total_used`` says whether the correction removes and restores
+    the spectrum's own total Δk (once) or rebuilds Δk itself.  Values are the
+    range over the requested detunings in 1/m.  Report only.
+    """
+    axis = calibration_axis(raw) if total_axis is None else np.asarray(total_axis, float)
+    delta = np.asarray(delta_mhz, dtype=float)
+    status = (CONDITION_UNKNOWN if current_basis is None else
+              CONDITION_SAME if current_basis == training_basis else CONDITION_DIFFERS)
+    return {
+        "training_basis": training_basis,
+        "current_basis": current_basis,
+        "status": status,
+        "total_delta_k_per_m": _range(total, delta, axis),
+        "vacuum_delta_k_per_m": _range(vacuum, delta, axis),
+        "supplied_total_used": bool(supplied_total_used),
+        "pump_index_applications": 1 if current_basis and "pump index" in current_basis else 0,
+    }
