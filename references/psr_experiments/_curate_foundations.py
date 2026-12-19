@@ -1,9 +1,11 @@
 """One-time, manually checked foundation records; edit papers/*.json thereafter."""
 from pathlib import Path
 import json
+import os
 
 ROOT = Path(__file__).resolve().parent
-SOURCES = {s['paper_id']: s for s in json.loads((ROOT/'research_foundations_sources.json').read_text())}
+# Records are built at import and written only by main() (DAG R20).
+SOURCES = {s['paper_id']: s for s in json.loads((ROOT/'research_foundations_sources.json').read_text(encoding='utf-8'))}
 META = json.loads((ROOT/'research_foundations_metadata.json').read_text(encoding='utf-8'))
 
 def q(name, value, unit, page, basis='', plane='not_specified', kind='reported', **extra):
@@ -163,6 +165,20 @@ p['findings']=[finding('shared_coherence','Moving atoms share ground-state coher
  finding('scope','Squeezing-level synchronization is measured; direct dynamic phase-locking evidence is not established.',
   'PDF pp. 5-6, Synchronization section','scope','Keep phase locking and shared noise extrema separate in validation claims.')];records.append(p)
 
-for p in records:
-    (ROOT/'papers'/f"{p['paper_id']}.json").write_text(json.dumps(p,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-print(f'Wrote {len(records)} foundation and context papers.')
+
+
+def main():
+    """Write papers/*.json (explicit run only); all texts are built before any write."""
+    outputs = [(ROOT/'papers'/f"{p['paper_id']}.json", json.dumps(p,ensure_ascii=False,indent=2)+'\n')
+               for p in records]
+    if not (ROOT/'papers').is_dir():
+        raise FileNotFoundError(f"output directory missing: {ROOT/'papers'}")
+    for path, text in outputs:
+        temporary = path.with_name(path.name+'.tmp')
+        temporary.write_text(text, encoding='utf-8')
+        os.replace(temporary, path)
+    print(f'Wrote {len(records)} foundation and context papers.')
+
+
+if __name__ == '__main__':
+    main()

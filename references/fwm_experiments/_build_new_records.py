@@ -6,12 +6,14 @@ No fitting or graph digitization is performed by this script.
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
-
-import pymupdf
 
 ROOT = Path(__file__).resolve().parent
 DATE = "2026-10-23"
+# Records are built at import without opening any PDF; main() checks every
+# source PDF, fills checksums and page counts, then writes (DAG R20).
+_PDF_SOURCES = []
 
 
 def q(name, value, unit, locator, *, kind="reported", basis="", reference=None,
@@ -51,7 +53,6 @@ def paper(id, title, authors, year, journal, volume, pages, doi, source_url,
           composition="not_reported", notes=None):
     path = path or f"sources/{id}.pdf"
     p = (ROOT / path).resolve()
-    doc = pymupdf.open(p)
     record = dict(schema_version=1, paper_id=id, title=title, authors=authors, year=year,
                   publication=dict(journal=journal, volume=volume, issue="", pages=pages,
                                    doi=doi, arxiv_id=arxiv, status="published"), legacy_column=None,
@@ -60,9 +61,10 @@ def paper(id, title, authors, year, journal, volume, pages, doi, source_url,
                              measurement="intensity_difference", seed_mode="single_seed",
                              inclusion=inclusion, reason=reason, isotope_composition=composition),
                   sources=[dict(source_id="main", url=source_url, path=path, access="full_text",
-                                version=version, sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
-                                pages=len(doc), accessed_on=DATE)],
+                                version=version, sha256=None,
+                                pages=None, accessed_on=DATE)],
                   experiments=experiments, ai_notes=notes or [])
+    _PDF_SOURCES.append((record["sources"][0], p))
     atomic_used = False
     for experiment in record["experiments"]:
         formulas = [v.get("derivation", {}).get("formula", "") for v in experiment["conditions"] + experiment["results"]]
@@ -81,10 +83,8 @@ def paper(id, title, authors, year, journal, volume, pages, doi, source_url,
                 atomic_used = True
     if atomic_used:
         atomic_path = ROOT / "../Rubidium 85 D Line Data.pdf"
-        atomic_doc = pymupdf.open(atomic_path)
-        record["sources"].append(dict(source_id="atomic_reference",url="https://steck.us/alkalidata/rubidium85numbers.pdf",path="../Rubidium 85 D Line Data.pdf",access="full_text",version="local_Steck_reference",sha256=hashlib.sha256(atomic_path.read_bytes()).hexdigest(),pages=len(atomic_doc),accessed_on=DATE))
-    (ROOT / "papers").mkdir(exist_ok=True)
-    (ROOT / "papers" / f"{id}.json").write_text(json.dumps(record, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+        record["sources"].append(dict(source_id="atomic_reference",url="https://steck.us/alkalidata/rubidium85numbers.pdf",path="../Rubidium 85 D Line Data.pdf",access="full_text",version="local_Steck_reference",sha256=None,pages=None,accessed_on=DATE))
+        _PDF_SOURCES.append((record["sources"][-1], atomic_path))
     return record
 
 
@@ -190,5 +190,34 @@ screen = {
     ],
     "notes": ["Source availability and values were checked on the recorded date; this is a bounded literature extension, not an exhaustive systematic review.","All inspected papers are a development literature pool, not an untouched future external validation set."]
 }
-(ROOT / "search_new.json").write_text(json.dumps(screen, ensure_ascii=False, indent=2)+"\n",encoding="utf-8")
-print("Wrote",len(records),"new paper records;",sum(len(r['experiments']) for r in records),"experiment records")
+
+
+def preflight():
+    """Every source PDF must exist and PyMuPDF must import before anything is written."""
+    missing = sorted({str(path) for _source, path in _PDF_SOURCES if not path.is_file()})
+    if missing:
+        raise FileNotFoundError("source PDFs missing; nothing was written: " + ", ".join(missing))
+    import pymupdf
+    return pymupdf
+
+
+def main():
+    """Fill PDF checksums and page counts, then write papers/*.json and search_new.json."""
+    pymupdf = preflight()
+    for source, path in _PDF_SOURCES:
+        with pymupdf.open(path) as document:
+            source["pages"] = len(document)
+        source["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    outputs = [(ROOT / "papers" / f"{r['paper_id']}.json", json.dumps(r, ensure_ascii=False, indent=2)+"\n")
+               for r in records]
+    outputs.append((ROOT / "search_new.json", json.dumps(screen, ensure_ascii=False, indent=2)+"\n"))
+    (ROOT / "papers").mkdir(exist_ok=True)
+    for path, text in outputs:
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(text, encoding="utf-8")
+        os.replace(temporary, path)
+    print("Wrote",len(records),"new paper records;",sum(len(r['experiments']) for r in records),"experiment records")
+
+
+if __name__ == "__main__":
+    main()

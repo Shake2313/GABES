@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import html
 import json
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+# Records are built at import and written only by main() (DAG R20).
+PAPERS = []
 SOURCES = json.loads((ROOT / "research_sources.json").read_text(encoding="utf-8"))
 AS_OF = "2026-11-03"
 POLICY = {
@@ -88,8 +91,7 @@ def add(key, species, line, configuration, topics, experiments, findings, *,
     if key == "ju_2026_preprint":
         paper["scope"]["reference_role"] = "gold_reference"
         paper["reference_designation"] = POLICY
-    (ROOT / "papers" / (paper["paper_id"] + ".json")).write_text(
-        json.dumps(paper, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    PAPERS.append(paper)
 
 
 add("mohapatra_2007_prl", "85Rb addressed; isotope purity not specified", "5S-5P-nS/nD", "two_photon_EIT",
@@ -428,5 +430,29 @@ add("offresonant_2026_sensors", "85Rb", "5S-5P-5D-55F7/2", "three_photon_offreso
     finding("metric", "감도는 photodiode PSD를 전기장 단위로 환산한 값. 최소 검출장·dynamic range와 별도 보고.", "pp. 4, 8-9", "sensitivity_definition")],
     pid="viray_2026_sensors", group="GTRI_Viray_Sawyer")
 
-(ROOT / "reference_policy.json").write_text(json.dumps(POLICY, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-print("Curated", len(list((ROOT / "papers").glob("*.json"))), "papers; Gold", POLICY["gold_reference_paper_id"])
+
+
+def _write_all(outputs):
+    """Write every file only after all texts are built; each via a same-directory replace."""
+    for path, _text in outputs:
+        if not path.parent.is_dir():
+            raise FileNotFoundError(f"output directory missing: {path.parent}")
+    for path, text in outputs:
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(text, encoding="utf-8")
+        os.replace(temporary, path)
+
+
+def main():
+    """Write papers/*.json and reference_policy.json (explicit run only)."""
+    outputs = [(ROOT / "papers" / (paper["paper_id"] + ".json"),
+                json.dumps(paper, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+               for paper in PAPERS]
+    outputs.append((ROOT / "reference_policy.json",
+                    json.dumps(POLICY, ensure_ascii=False, indent=2) + "\n"))
+    _write_all(outputs)
+    print("Curated", len(list((ROOT / "papers").glob("*.json"))), "papers; Gold", POLICY["gold_reference_paper_id"])
+
+
+if __name__ == "__main__":
+    main()
