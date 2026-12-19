@@ -923,15 +923,18 @@ def test_doppler_gap_withholds_sweep_optima_preserving_other_samples(monkeypatch
 
 _AT_CASES = {
     # case: (overrides, split MHz, split-field estimate V/m).
-    # E0 at 7e6afb6 gave 0.251470385 and 0.214969479 V/m for the two thermal
-    # probe scans; E1 withholds them until the wavelength projection (E2).
+    # Thermal probe scans: 7e6afb6 gave 0.251470385 and 0.214969479 V/m
+    # (no λc/λp projection); E2 projects before removing the RF detuning.
     "static_probe": ({}, 3.18700734, 0.132795941),
     "static_coupling": ({"scan_axis": "Coupling detuning"}, 3.30776774, 0.137827774),
-    "doppler_probe": ({"doppler": "on", "lo_rabi_mhz": 10.0}, 6.03510889, None),
+    "doppler_probe": ({"doppler": "on", "lo_rabi_mhz": 10.0}, 6.03510889, 0.407916003),
     "doppler_coupling": ({"doppler": "on", "lo_rabi_mhz": 10.0,
                           "scan_axis": "Coupling detuning"}, 9.78832212, 0.407858942),
     "doppler_probe_detuned": ({"doppler": "on", "lo_rabi_mhz": 10.0,
-                               "mw_detuning_mhz": 4.0}, 6.52812763, None),
+                               "mw_detuning_mhz": 4.0}, 6.52812763, 0.408549575),
+    "doppler_coupling_detuned": ({"doppler": "on", "lo_rabi_mhz": 10.0,
+                                  "mw_detuning_mhz": 4.0,
+                                  "scan_axis": "Coupling detuning"}, 10.5875277, 0.408464023),
     "rf_off": ({"lo_rabi_mhz": 0.0}, None, None),
 }
 
@@ -969,7 +972,9 @@ def test_at_split_field_comes_from_the_shared_adapter(case, at_readouts):
         rf_detuning_mhz=params["mw_detuning_mhz"],
         scan_axis="coupling" if params["scan_axis"] == "Coupling detuning" else "probe",
         doppler=params["doppler"] == "on", geometry="counterpropagating",
-        peak_status=readout["rydberg_readout"]["at_validity"]["status"])
+        peak_status=readout["rydberg_readout"]["at_validity"]["status"],
+        probe_wavelength_m=sc._at_probe_wavelength_m(),
+        coupling_wavelength_m=481.0e-9)
     assert readout["at_split_field_estimate_v_m"] == adapter.field_v_m
     assert record["field_v_m"] == adapter.field_v_m
     assert record["split_mhz"] == readout["at_split_mhz"]
@@ -993,6 +998,35 @@ def test_at_inference_records_axis_regime_and_keeps_raw_split(at_readouts):
     assert record["geometry"] == "counterpropagating"
     assert record["peak_status"] == "resolved"
     assert record["split_mhz"] == pytest.approx(6.03510889, rel=1e-7)
+    assert readout["at_split_mhz"] == record["split_mhz"]
+    assert record["projection_ratio"] == pytest.approx(481.0 / 780.241, rel=1e-5)
+    assert record["projected_split_mhz"] == pytest.approx(
+        record["split_mhz"] / record["projection_ratio"], rel=1e-12)
+
+
+@pytest.mark.parametrize(("probe_case", "coupling_case"), [
+    ("doppler_probe", "doppler_coupling"),
+    ("doppler_probe_detuned", "doppler_coupling_detuned"),
+])
+def test_thermal_probe_and_coupling_scans_infer_the_same_field(
+        probe_case, coupling_case, at_readouts):
+    sc, params, probe, _ = at_readouts[probe_case]
+    coupling = at_readouts[coupling_case][2]
+    applied = probe["at_field_v_m"]
+    probe_field = probe["at_split_field_estimate_v_m"]
+    coupling_field = coupling["at_split_field_estimate_v_m"]
+    # Same dressed state seen on two axes after the λc/λp projection.
+    assert probe_field == pytest.approx(coupling_field, rel=5e-4)
+    # Residual optical line pulling stays visible: ~2 % below the input field.
+    assert 0.01 < 1.0 - probe_field / applied < 0.03
+    assert 0.01 < 1.0 - coupling_field / applied < 0.03
+
+
+def test_projection_is_not_applied_to_coupling_or_stationary_scans(at_readouts):
+    for case in ("static_probe", "static_coupling", "doppler_coupling"):
+        record = at_readouts[case][2]["rydberg_readout"]["at_field_inference"]
+        assert record["projection_ratio"] is None
+        assert record["projected_split_mhz"] is None
     coupling = at_readouts["doppler_coupling"][2]["rydberg_readout"]["at_field_inference"]
     assert coupling["status"] == "estimated" and coupling["scan_axis"] == "coupling"
 

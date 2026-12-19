@@ -1662,7 +1662,13 @@ class RydbergEITScheme(Scheme):
             coupling, split_mhz, rf_detuning_mhz=rf_detuning_mhz,
             scan_axis=axis,
             doppler=params.get("doppler", self._REF["doppler"]) == "on",
-            geometry=self.AT_BEAM_GEOMETRY, peak_status=peak_status)
+            geometry=self.AT_BEAM_GEOMETRY, peak_status=peak_status,
+            probe_wavelength_m=self._at_probe_wavelength_m(),
+            coupling_wavelength_m=COUPLING_WAVELENGTH_NM * 1e-9)
+
+    @staticmethod
+    def _at_probe_wavelength_m():
+        return float(_probe_line()["lam"])
 
     def _readout(self, raw, params, atomic_response=None, *, sweep=False):
         """Cheap transmission/dispersion arrays + scalar metrics, with no

@@ -334,6 +334,8 @@ class ATSplitFieldEstimate:
     doppler: bool | None = None
     geometry: str | None = None
     peak_status: str | None = None
+    projection_ratio: float | None = None
+    projected_split_mhz: float | None = None
 
 
 AT_ESTIMATED = "estimated"
@@ -349,7 +351,8 @@ AT_GEOMETRIES = ("counterpropagating",)
 
 def at_split_field_estimate(coupling, split_mhz, *, rf_detuning_mhz=0.0,
                             scan_axis=None, doppler=None, geometry=None,
-                            peak_status=None):
+                            peak_status=None, probe_wavelength_m=None,
+                            coupling_wavelength_m=None):
     """One separation-to-field adapter for every Rydberg AT readout.
 
     Applies the ideal generalized two-level conversion
@@ -362,9 +365,13 @@ def at_split_field_estimate(coupling, split_mhz, *, rf_detuning_mhz=0.0,
       keeps the split and gives no field;
     * with ``doppler`` and no known beam ``geometry`` the velocity projection
       cannot be established;
-    * a Doppler-broadened **probe** scan needs the wavelength projection of the
-      thermal counter-propagating ladder, which this adapter does not apply,
-      so it gives no field.  Coupling scans and stationary atoms need none.
+    * a Doppler-broadened **probe** scan of the counter-propagating ladder
+      measures the dressed splitting scaled by ``lambda_c/lambda_p`` (the
+      velocity class that stays two-photon resonant moves the probe by
+      ``k_p v`` while the dressing moves with ``k_c v``).  The split is
+      divided by that ratio **before** the RF detuning is removed.  Without
+      both wavelengths no field is given.  Coupling scans and stationary atoms
+      are not corrected.
 
     ``scan_axis`` is ``"probe"`` or ``"coupling"``.  When the metadata is left
     at None the conversion is applied unchecked (direct helper use).
@@ -391,16 +398,23 @@ def at_split_field_estimate(coupling, split_mhz, *, rf_detuning_mhz=0.0,
                 split, detuning, None, AT_GEOMETRY_UNKNOWN,
                 "Doppler-broadened scan without a known beam geometry.", **meta)
         if scan_axis == "probe":
-            return ATSplitFieldEstimate(
-                split, detuning, None, AT_PROJECTION_REQUIRED,
-                "A thermal probe scan needs the coupling/probe wavelength "
-                "projection before conversion.", **meta)
-    if split < detuning:
+            if not probe_wavelength_m or not coupling_wavelength_m:
+                return ATSplitFieldEstimate(
+                    split, detuning, None, AT_PROJECTION_REQUIRED,
+                    "A thermal probe scan needs the coupling/probe wavelength "
+                    "projection before conversion.", **meta)
+            ratio = float(coupling_wavelength_m) / float(probe_wavelength_m)
+            meta.update(projection_ratio=ratio)
+    ratio = meta.get("projection_ratio")
+    dressed = split / ratio if ratio else split
+    if ratio:
+        meta.update(projected_split_mhz=dressed)
+    if dressed < detuning:
         return ATSplitFieldEstimate(
             split, detuning, None, AT_BELOW_DETUNING,
             "The separation is smaller than the RF detuning.", **meta)
     field = coupling.field_from_at_splitting_hz(
-        split * 1.0e6, detuning_hz=detuning * 1.0e6)
+        dressed * 1.0e6, detuning_hz=detuning * 1.0e6)
     return ATSplitFieldEstimate(split, detuning, float(field), AT_ESTIMATED, **meta)
 
 

@@ -2,6 +2,7 @@
 
 
 import numpy as np
+import pytest
 
 
 from gabes import atoms, constants, core  # noqa: E402
@@ -261,3 +262,23 @@ def test_at_split_adapter_separates_peak_visibility_from_field_validity():
         ok = at_split_field_estimate(coupling, 5.0, doppler=doppler, scan_axis=axis,
                                      geometry="counterpropagating", peak_status="resolved")
         assert ok.field_v_m == coupling.field_from_cyclic_rabi_hz(5.0e6)
+
+
+def test_at_split_projection_comes_before_the_detuning_correction():
+    from gabes.rydberg_electrometry import AT_PROJECTION_REQUIRED, at_split_field_estimate
+    coupling = RFDipoleCoupling(transition_dipole_c_m=1.0e-26)
+    ratio = 481.0 / 780.0
+    common = dict(doppler=True, scan_axis="probe", geometry="counterpropagating",
+                  peak_status="resolved", probe_wavelength_m=780e-9,
+                  coupling_wavelength_m=481e-9)
+    # Dressed splitting sqrt(8²+6²)=10 MHz appears as 10·λc/λp on the probe axis.
+    estimate = at_split_field_estimate(coupling, 10.0 * ratio, rf_detuning_mhz=6.0, **common)
+    assert estimate.projection_ratio == pytest.approx(ratio)
+    assert estimate.projected_split_mhz == pytest.approx(10.0)
+    assert estimate.field_v_m == pytest.approx(coupling.field_from_cyclic_rabi_hz(8.0e6))
+    # Order matters: removing the detuning from the raw split first gives another field.
+    raw_first = np.sqrt((10.0 * ratio) ** 2 - 6.0**2) / ratio
+    assert abs(raw_first - 8.0) > 1.0
+    missing = at_split_field_estimate(coupling, 6.0, doppler=True, scan_axis="probe",
+                                      geometry="counterpropagating")
+    assert (missing.status, missing.field_v_m) == (AT_PROJECTION_REQUIRED, None)
