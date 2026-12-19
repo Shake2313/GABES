@@ -128,3 +128,85 @@ def test_compiled_real_frame_callers_use_the_shared_converter(monkeypatch):
     core.steady_state_batched(_lindblad(n, 4), np.zeros(2),
                               core.comm_super(np.eye(n, dtype=complex)), n)
     assert calls == [n, n]
+
+
+# R02b: Hermiticity preservation of the complete generator is checked before
+# the real projection; a failure takes the complex path or raises a diagnostic.
+
+def _non_preserving_two_level():
+    """Track-B R02 counterexample: H = A = [[0, 1], [0, 0]] (not Hermitian)."""
+    A = np.array([[0.0, 1.0], [0.0, 0.0]], dtype=complex)
+    return core.comm_super(A) + core.dissipator(A)
+
+
+def test_non_preserving_generator_is_rejected_by_the_real_converter():
+    L = _non_preserving_two_level()
+    with pytest.raises(core.HermiticityPreservationError) as caught:
+        core.to_real_liouvillian(L, 2)
+    error = caught.value
+    assert error.index == ()
+    assert abs(error.max_imag - np.sqrt(0.5)) < 1e-12      # the dropped part
+    assert error.max_imag > error.rtol * error.scale
+    # Batched: the worst matrix is located, the valid one does not hide it.
+    stack = np.stack([_lindblad(2, 1), L])
+    with pytest.raises(core.HermiticityPreservationError) as caught:
+        core.to_real_liouvillian(stack, 2)
+    assert caught.value.index == (1,)
+
+
+def test_non_preserving_generator_takes_the_complex_steady_state_path():
+    L = _non_preserving_two_level()
+    S_v = np.zeros_like(L)
+    deff = np.array([0.0])
+    with pytest.warns(core.HermiticityPreservationWarning):
+        rho = core.steady_state_batched(L, deff, S_v, 2)
+    expected = core.steady_state_from_liouvillian(L[None], 2)
+    assert np.array_equal(rho, expected)
+    assert abs(np.trace(rho[0]) - 1.0) < 1e-14
+    assert np.linalg.norm(L @ rho[0].reshape(-1)) < 1e-13   # the complex solve solves L
+    # The old silent projection would have returned a state that does not.
+    U = core.hermitian_basis(2)
+    projected = np.real(U.conj().T @ L @ U)
+    r = core.stationary_solve(projected[None], core.population_trace(2, "hermitian"))
+    old = (r @ U.T).reshape(2, 2)
+    assert np.linalg.norm(L @ old.reshape(-1)) > 0.2         # Track-B: 0.2357
+
+
+def test_velocity_term_is_checked_not_assumed_from_the_hamiltonian():
+    # A Hermitian L0 with a non-preserving velocity coefficient must still fail.
+    n = 2
+    L0 = _lindblad(n, 3)
+    bad_velocity = core.comm_super(np.array([[0.0, 1.0], [0.0, 0.0]], dtype=complex))
+    with pytest.raises(core.HermiticityPreservationError):
+        core.to_real_liouvillian(bad_velocity, n)
+    with pytest.warns(core.HermiticityPreservationWarning):
+        core.steady_state_batched(L0, np.linspace(-1.0, 1.0, 3), bad_velocity, n)
+
+
+@pytest.mark.parametrize("n", [2, 3, 4, 6])
+def test_valid_dissipators_and_roundoff_pass_bit_identically(n):
+    rng = np.random.default_rng(40 + n)
+    L0 = _lindblad(n, 50 + n)
+    # Large Hamiltonian scale beside small decay rates: roundoff stays relative.
+    H = rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))
+    big = core.comm_super(1e9 * (H + H.conj().T)) + L0
+    reset = core.thermal_reset_superoperator(0.3, np.full(n, 1.0 / n))
+    batch = np.stack([L0, big, L0 + reset, np.zeros_like(L0)])
+    U = core.hermitian_basis(n)
+    for operator in (L0, big, batch):
+        C = U.conj().T @ operator @ U
+        assert core.hermiticity_violation(C) is None
+        assert np.array_equal(core.to_real_liouvillian(operator, n), np.real(C))
+
+
+def test_tolerance_sits_between_roundoff_and_a_small_physical_violation():
+    n = 3
+    L0 = _lindblad(n, 7)
+    U = core.hermitian_basis(n)
+    scale = np.max(np.abs(U.conj().T @ L0 @ U))
+    A = np.zeros((n, n), dtype=complex)
+    A[0, 1] = 1.0
+    tiny = core.comm_super(A) * scale * 1e-9                   # physical, small
+    with pytest.raises(core.HermiticityPreservationError):
+        core.to_real_liouvillian(L0 + tiny, n)
+    assert core.HERMITICITY_RTOL < 1e-9

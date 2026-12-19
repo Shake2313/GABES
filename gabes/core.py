@@ -119,17 +119,75 @@ def hermitian_basis(n):
     return U
 
 
+# Largest |Im(U†·L·U)| accepted as transform roundoff, relative to the largest
+# entry of the same transformed matrix. U has at most two entries of modulus
+# 1/√2 per column, so each transformed entry sums at most four products and its
+# roundoff is a few ulp of the matrix scale; production generators measure
+# ≲ 5e-17 here (DAG R02b). A generator that does not preserve Hermiticity has an
+# imaginary part of the order of its own entries.
+HERMITICITY_RTOL = 1e-12
+
+
+class HermiticityPreservationError(ValueError):
+    """A generator handed to the real Hermitian-generator frame does not
+    preserve Hermiticity, so Re(U†·L·U) would discard a physical part.
+
+    Attributes: ``index`` (batch index of the worst matrix, ``()`` for one
+    matrix), ``max_imag`` and ``scale`` (its largest |Im| and |entry| in the
+    Hermitian frame) and ``rtol`` (the accepted ratio)."""
+
+    def __init__(self, index, max_imag, scale, rtol):
+        self.index, self.max_imag, self.scale, self.rtol = index, max_imag, scale, rtol
+        super().__init__(
+            "generator does not preserve Hermiticity: max |Im(U†LU)| = "
+            f"{max_imag:.3e} at batch index {index} with entry scale {scale:.3e} "
+            f"(accepted ratio {rtol:.0e}); use the complex solver")
+
+
+class HermiticityPreservationWarning(RuntimeWarning):
+    """A steady state fell back to the complex solver because its generator
+    does not preserve Hermiticity (DAG R02b)."""
+
+
+def hermiticity_violation(C, rtol=HERMITICITY_RTOL):
+    """Worst (index, max |Im|, scale) of a (…, M, M) matrix already in the
+    Hermitian-generator frame, or ``None`` when every matrix passes.
+
+    The check is per matrix: ``max|Im C| <= rtol · max|C|``. A zero matrix
+    passes; NaN entries are left to the solver, as before."""
+    C = np.asarray(C)
+    if not np.iscomplexobj(C):
+        return None
+    imag = np.abs(C.imag).max(axis=(-2, -1), initial=0.0)
+    scale = np.abs(C).max(axis=(-2, -1), initial=0.0)
+    bad = imag > rtol * scale
+    if not np.any(bad):
+        return None
+    ratio = np.where(bad, imag / np.where(scale > 0.0, scale, 1.0), -1.0)
+    index = np.unravel_index(int(np.argmax(ratio)), np.shape(ratio))
+    return (tuple(int(i) for i in index), float(np.asarray(imag)[index]),
+            float(np.asarray(scale)[index]))
+
+
 def to_real_liouvillian(L, n):
     """Change a (…, M, M) complex Liouvillian into the real Hermitian-generator
     frame: Lʳ = Re(U†·L·U), with U = hermitian_basis(n). Exact for any
     Hermiticity-preserving L (the discarded imaginary part is rounding noise).
 
     The one real-basis converter: every real-frame solve (steady states,
-    compiled velocity grids) calls it, so a Hermiticity check can live here.
-    The discarded imaginary part is not checked yet (DAG R02b)."""
+    compiled velocity grids) calls it. It checks the discarded imaginary part
+    of every matrix in the batch (``hermiticity_violation``) and raises
+    ``HermiticityPreservationError`` instead of dropping a physical part. A
+    generator that passes gets the same bits as before (DAG R02b). Because the
+    real part is linear, a velocity batch L₀ − Δ·S_v whose two coefficients pass
+    preserves Hermiticity at every Δ."""
     U = hermitian_basis(n)
     Uh = U.conj().T
-    return np.real(Uh @ L @ U)
+    C = Uh @ L @ U
+    failure = hermiticity_violation(C)
+    if failure is not None:
+        raise HermiticityPreservationError(*failure, HERMITICITY_RTOL)
+    return np.real(C)
 
 
 def comm_super(H):
@@ -1069,14 +1127,27 @@ def steady_state_batched(L0_at_Deff_zero, Delta_eff_axis, S_v, n_levels):
     bit-for-bit the same ρ (the real solve matches the old complex solve to
     machine precision). The trace row is Σ_{s<n} r_s = 1 (populations are the
     first n real coordinates); ρ is reconstructed as vec(ρ) = U·r at the end.
+    If L₀ or S_v fails the Hermiticity-preservation check of
+    `to_real_liouvillian`, the batch is solved by `steady_state_from_liouvillian`
+    in the complex form instead, with a `HermiticityPreservationWarning`.
 
     Returns ρ reshaped to (N_deff, n_levels, n_levels).
     """
     n = Delta_eff_axis.size
     nl = n_levels
     U = hermitian_basis(nl)
-    L0r = to_real_liouvillian(L0_at_Deff_zero, nl)      # one-time → real frame
-    S_vr = to_real_liouvillian(S_v, nl)
+    try:
+        L0r = to_real_liouvillian(L0_at_Deff_zero, nl)  # one-time → real frame
+        S_vr = to_real_liouvillian(S_v, nl)
+    except HermiticityPreservationError as error:
+        # The real frame would drop a physical part: solve the generator as
+        # given in the complex |i⟩⟨j| form and say so (DAG R02b).
+        import warnings
+        warnings.warn(f"steady_state_batched used the complex solver: {error}",
+                      HermiticityPreservationWarning, stacklevel=2)
+        L_batch = (np.asarray(L0_at_Deff_zero)[None, :, :]
+                   - np.asarray(Delta_eff_axis)[:, None, None] * np.asarray(S_v)[None, :, :])
+        return steady_state_from_liouvillian(L_batch, nl)
     A = (L0r[None, :, :] - Delta_eff_axis[:, None, None] * S_vr[None, :, :])
     r = stationary_solve(A, population_trace(nl, "hermitian"),
                          overwrite_a=True)               # REAL batched solve
