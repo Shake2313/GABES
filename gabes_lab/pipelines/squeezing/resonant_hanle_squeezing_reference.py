@@ -547,7 +547,20 @@ def fit_hanle_calibration(data_b_ut: np.ndarray, data_signal: np.ndarray,
                           offset_span_ut: float = 0.5,
                           offset_points: int = 101,
                           scale_span: float = 0.10,
-                          scale_points: int = 41) -> dict:
+                          scale_points: int = 41,
+                          min_common_points: int = 3,
+                          min_common_fraction: float = 0.5) -> dict:
+    """Grid-search the B map and an affine signal map onto the model Hanle curve.
+
+    The chosen mapping is still the lowest RMS on its own overlap (R14a scores
+    it on that support). Because candidates overlap the model on different
+    samples, the result also reports the common sample of every compared
+    candidate and ranks them all on it (DAG R14b). The calibration is
+    ``adopted`` only when the common sample holds at least
+    ``max(min_common_points, ceil(min_common_fraction·n))`` points and the
+    chosen mapping is the unique best on it; otherwise ``adoption_reason``
+    says why.
+    """
     data_b_ut = np.asarray(data_b_ut, dtype=float)
     data_signal = np.asarray(data_signal, dtype=float)
     model_b_ut = np.asarray(model_b_ut, dtype=float)
@@ -568,6 +581,7 @@ def fit_hanle_calibration(data_b_ut: np.ndarray, data_signal: np.ndarray,
                          max(int(scale_points), 1))
     best = None
     best_model = None
+    candidates = []
     for scale in scales:
         for offset in offsets:
             x = scale * data_b_ut + offset
@@ -576,6 +590,7 @@ def fit_hanle_calibration(data_b_ut: np.ndarray, data_signal: np.ndarray,
             valid = np.isfinite(model_at_data)
             if np.count_nonzero(valid) < 3:
                 continue
+            candidates.append((float(scale), float(offset), model_at_data))
             y0, yscale, rms = _fit_affine_model(
                 model_at_data[valid], data_signal[valid])
             if best is None or rms < best["rms"]:
@@ -610,7 +625,50 @@ def fit_hanle_calibration(data_b_ut: np.ndarray, data_signal: np.ndarray,
     best["residual"] = resid
     best["model_b_at_data_ut"] = best["b_scale"] * data_b_ut \
         + best["b_offset_ut"]
+    best["excluded_b_ut"] = data_b_ut[~best_mask]
+    best.update(_common_support_comparison(
+        candidates, data_signal, best, min_common_points=min_common_points,
+        min_common_fraction=min_common_fraction))
     return best
+
+
+def _common_support_comparison(candidates, data_signal, best, *, min_common_points,
+                               min_common_fraction):
+    """Rank every compared candidate on the samples all of them cover (DAG R14b)."""
+    common = np.logical_and.reduce([np.isfinite(model) for _s, _o, model in candidates])
+    n_common = int(np.count_nonzero(common))
+    required = max(int(min_common_points), int(np.ceil(float(min_common_fraction) * data_signal.size)))
+    record = dict(common_mask=common, n_common_points=n_common,
+                  n_candidates_compared=len(candidates), min_common_points_required=required,
+                  common_support_rms=float("nan"), common_best_b_scale=float("nan"),
+                  common_best_b_offset_ut=float("nan"), common_best_rms=float("nan"),
+                  n_common_ties=0, selection_agrees_on_common_support=False)
+    if n_common < max(required, 3):
+        return dict(record, adopted=False, adoption_reason=(
+            f"common sample of the {len(candidates)} compared mappings has {n_common} point(s); "
+            f"{required} required"))
+    scores = np.array([_fit_affine_model(model[common], data_signal[common])[2]
+                       for _s, _o, model in candidates])
+    chosen = next(i for i, (scale, offset, _m) in enumerate(candidates)
+                  if scale == best["b_scale"] and offset == best["b_offset_ut"])
+    low = float(np.min(scores))
+    tolerance = 1e-9 * max(low, float(np.ptp(data_signal[common])), np.finfo(float).tiny)
+    ties = np.flatnonzero(scores <= low + tolerance)
+    first = int(ties[0])
+    record.update(common_support_rms=float(scores[chosen]),
+                  common_best_b_scale=candidates[first][0],
+                  common_best_b_offset_ut=candidates[first][1],
+                  common_best_rms=low, n_common_ties=int(ties.size))
+    if chosen not in ties:
+        return dict(record, adopted=False, adoption_reason=(
+            "the chosen mapping is not the best on the common sample; its RMS ranks "
+            "candidates on different overlaps"))
+    record["selection_agrees_on_common_support"] = True
+    if ties.size > 1:
+        return dict(record, adopted=False, adoption_reason=(
+            f"{ties.size} mappings tie on the common sample; the B map is not determined "
+            "by the points they share"))
+    return dict(record, adopted=True, adoption_reason="")
 
 
 def maybe_calibrate_hanle(results: list[dict],
@@ -1157,6 +1215,10 @@ def write_report(results: list[dict], args: argparse.Namespace,
             "",
             f"RMS, normalized RMS and R^2 use the {fit['n_fit_points']} measured points the model "
             f"B range covers; {fit['n_excluded_points']} point(s) fall outside it and are excluded.",
+            f"Common sample of the {fit['n_candidates_compared']} compared B maps: "
+            f"{fit['n_common_points']} point(s). "
+            + ("Calibration adopted: the chosen map is the unique best on it."
+               if fit["adopted"] else f"Calibration not adopted: {fit['adoption_reason']}."),
         ]
     lines += [
         "",
@@ -1541,6 +1603,7 @@ def save_npz(results: list[dict], out_npz: Path,
         cal_residual = np.array([])
         cal_model_b_at_data = np.array([])
         cal_params = np.full(7, np.nan)
+        cal_adopted, cal_n_common = False, 0
     else:
         cal_data = calibration["data"]
         cal_fit = calibration["fit"]
@@ -1550,6 +1613,7 @@ def save_npz(results: list[dict], out_npz: Path,
         cal_fit_signal = cal_fit["fitted_signal"]
         cal_residual = cal_fit["residual"]
         cal_model_b_at_data = cal_fit["model_b_at_data_ut"]
+        cal_adopted, cal_n_common = bool(cal_fit["adopted"]), int(cal_fit["n_common_points"])
         cal_params = np.array([
             cal_fit["b_scale"],
             cal_fit["b_offset_ut"],
@@ -1608,7 +1672,9 @@ def save_npz(results: list[dict], out_npz: Path,
              hanle_calibration_signal_data=cal_data_signal,
              hanle_calibration_signal_fit=cal_fit_signal,
              hanle_calibration_residual=cal_residual,
-             hanle_calibration_model_b_at_data_ut=cal_model_b_at_data)
+             hanle_calibration_model_b_at_data_ut=cal_model_b_at_data,
+             hanle_calibration_adopted=np.array([cal_adopted]),
+             hanle_calibration_n_common_points=np.array([cal_n_common]))
 
 
 def apply_json_config(args: argparse.Namespace) -> argparse.Namespace:
@@ -1803,7 +1869,9 @@ def main() -> None:
             f"Hanle calibration: source={calibration['source_name']}, "
             f"B scale={fit['b_scale']:.6g}, "
             f"B offset={fit['b_offset_ut']:+.4g} uT, "
-            f"norm RMS={fit['normalized_rms']:.3g}",
+            f"norm RMS={fit['normalized_rms']:.3g}, "
+            f"common sample={fit['n_common_points']}, "
+            f"{'adopted' if fit['adopted'] else 'not adopted: ' + fit['adoption_reason']}",
             flush=True)
 
     out = run.dir
