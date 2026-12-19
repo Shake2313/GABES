@@ -689,13 +689,16 @@ def compute_spectrum(D_GHz, *,
     }
     hardened_noise = None
     dc_readout = None
+    algebra_readout = None
     pump_scatter_kappa_used = HARDENED_PUMP_SCATTER_KAPPA
     if excess_noise_model is False:
         # The diagonal Maxwell drift already contains the arm attenuation.
         # A second post-source transmission would double count it; explicit
         # distributed Langevin diffusion is a separate, unfinished model.
-        gain_referred_noise_db = observables.gain_referred_noise_dB(
-            G_s, G_c, eta)
+        # Consumers see the algebra only in its lossless domain (R01b); the
+        # unmasked values stay in legacy_gain_diagnostic.
+        algebra_readout = observables.ideal_law_readout(G_s, G_c, eta)
+        gain_referred_noise_db = algebra_readout[0]
     else:
         cfg = {} if excess_noise_model in (None, True) else dict(excess_noise_model)
         kappa = cfg.get("pump_scatter_kappa", HARDENED_PUMP_SCATTER_KAPPA)
@@ -947,6 +950,9 @@ def compute_spectrum(D_GHz, *,
     if dc_readout is not None:
         spectrum["gain_referred_noise_status"] = dc_readout.status
         spectrum["legacy_gain_diagnostic"]["unmasked_noise_dB"] = dc_readout.diagnostic_db
+    if algebra_readout is not None:
+        spectrum["gain_referred_noise_status"] = algebra_readout[2]
+        spectrum["legacy_gain_diagnostic"]["unmasked_noise_dB"] = algebra_readout[1]
     return spectrum
 
 

@@ -188,8 +188,15 @@ def test_compute_adds_separate_l1_without_changing_legacy_gain_math():
         velocity_step=200.0, velocity_cutoff=0.1,
         excess_noise_model=False)
     legacy = observables.gain_referred_noise_dB(raw["G_s"], raw["G_c"], raw["eta"])
-    np.testing.assert_array_equal(raw["gain_referred_noise_dB"], legacy)
-    np.testing.assert_array_equal(raw["S_dB"], legacy)
+    # The legacy algebra is kept unmasked; consumers see it only inside its
+    # lossless domain G_s - G_c = 1 (R01b). These lossy rows lie outside it.
+    np.testing.assert_array_equal(raw["legacy_gain_diagnostic"]["unmasked_noise_dB"], legacy)
+    domain = observables.ideal_twin_beam_domain(raw["G_s"], raw["G_c"])
+    inside = domain == observables.IDEAL_LAW_LOSSLESS_DOMAIN
+    np.testing.assert_array_equal(raw["gain_referred_noise_dB"], np.where(inside, legacy, np.nan))
+    np.testing.assert_array_equal(raw["S_dB"], raw["gain_referred_noise_dB"])
+    assert list(raw["gain_referred_noise_status"]) == list(
+        np.where(inside, observables.IDEAL_LAW_AVAILABLE, domain))
     expected = passive_l1_from_spectrum(raw)
     np.testing.assert_allclose(raw["passive_l1_noise_dB"],
                                expected["passive_l1_noise_dB"], equal_nan=True)

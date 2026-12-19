@@ -550,6 +550,30 @@ def ideal_twin_beam_domain(G_s, G_c, *, rtol=1e-9):
     return status[()] if status.ndim == 0 else status
 
 
+IDEAL_LAW_AVAILABLE = "AVAILABLE_LOSSLESS_DOMAIN"
+
+
+def ideal_law_readout(G_s, G_c, eta):
+    """Consumer view of :func:`gain_referred_noise_dB` restricted to its domain.
+
+    Returns ``(readout_db, unmasked_db, status)``. ``readout_db`` equals the
+    algebra only in the lossless domain and is NaN elsewhere, so pure
+    attenuation or equal gains never appear as valid noise. A dark row is
+    ``NO_LIGHT`` (NaN), never an ideal zero. An exact zero inside the domain
+    keeps ``-inf`` with status ``IDEAL_ZERO`` (zero-ratio utility unchanged).
+    """
+    unmasked = np.asarray(gain_referred_noise_dB(G_s, G_c, eta), dtype=float)
+    domain = np.asarray(ideal_twin_beam_domain(G_s, G_c))
+    domain, unmasked = np.broadcast_arrays(domain, unmasked)
+    inside = domain == IDEAL_LAW_LOSSLESS_DOMAIN
+    status = np.where(inside, IDEAL_LAW_AVAILABLE, domain).astype("<U26")
+    status[inside & (unmasked == -np.inf)] = NOISE_STATUS_IDEAL_ZERO
+    readout = np.where(inside, unmasked, np.nan)
+    if readout.ndim == 0:
+        return float(readout), float(unmasked), str(status)
+    return readout, unmasked.copy(), status
+
+
 def gain_proportional_excess_noise(G_s, slope=0.0):
     """Phenomenological source noise N = a*max(G_s-1, 0), in linear SQL units.
 
