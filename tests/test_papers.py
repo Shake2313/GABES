@@ -51,6 +51,19 @@ def test_published_physics_map_covers_registered_schemes_and_outputs():
     scheme_groups = {aliases.get(choice.name, choice.name) for choice in choices()}
     assert scheme_groups | {"sfwm", "sabes", "beam"} <= {entries[k]["group"] for k in results}
     assert all((ROOT / file).is_file() for n in entries.values() for file in n["sources"])
+    # The first view must cover every scheme and every node, including those
+    # outside the registered front-end choices and those with no OBE ancestor.
+    landing = text.split('class="phy endpoint"', 1)[0].split('id="map"', 1)[1]
+    assert {"path", "quotient", "loop"} <= set(re.findall(r'data-mode="([^"]+)"', landing))
+    zoom = json.loads(text.split('id="zp-dataset">', 1)[1].split("</script>", 1)[0])
+    assert list(zoom["tabs"])[:2] == ["all", "common"]
+    assert set(zoom["tabs"]) == {"all", *data["groups"]}
+    schemes = [g for _, groups, _ in zoom["families"].values() for g in groups]
+    assert sorted(schemes) == sorted(data["groups"].keys() - {"common"})
+    bundles = zoom["clusters"].values()
+    assert sorted(k for b in bundles for k in b["members"]) == sorted(entries)
+    for b in bundles:
+        assert {entries[k]["group"] for k in b["members"]} == {b["g"]}, b["title"]
     assert "(docs/ai_documentation.md)" in (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert (ROOT / "docs/ai_documentation.md").is_file()
 

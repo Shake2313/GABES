@@ -700,6 +700,10 @@
     "scope": "Quotient structure 통합 물리 지도. 다른 과학 문서의 판 번호는 독립적이다.",
     "application": "⟦AI⟧ 물리 개요는 유지한다. 상세 항목에 실험 설명·입력 키·판독·대표식과 근거를 연결하고 기존 수식을 보존한다. 용어는 docs/ai_documentation.md를 따른다."
   },
+  "_physics_atlas_2026_12_21": {
+    "user_decision": "사용자, 2026-12-21 KST. Quotient structure를 승인한 상호작용형 시안에 따라 v5.2로 개편한다. 전체와 각 스킴을 상단에서 선택하고, 간략한 묶음에서 선택한 부분의 세부 그래프만 연다. 이후 물리 추가에도 이 구조를 유지하도록 AI 공통 규약에 반영한다.",
+    "application": "⟦AI⟧ docs/ai_documentation.md의 Interactive physics atlas 절을 두 저장소에 동일하게 적용한다. 물리 의존 관계에서 화면용 묶음과 화살표를 생성하고 누락, 중복, 잘못된 순환을 검사한다. 수학적 몫과 내부 귀환은 별도 보기로 유지한다."
+  },
   "_scientific_publication_policy": {
     "policy": "docs/grand_challenge/publication_policy.md",
     "current_manifest": "docs/grand_challenge/current_publications.json",
