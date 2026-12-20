@@ -93,6 +93,34 @@
         ],
         "value_changes": "Default product path and FWM baseline unchanged. Edge inputs only: withheld Zeeman24 placeholder rows now NaN with WITHHELD_GAIN_INPUT (A01); legacy excess_noise_model=False readout outside the lossless ideal domain now NaN with unmasked values in legacy_gain_diagnostic (R01b, no tracked caller); covariance ingress rounds +/-1 off-diagonal roundoff (R11); band threshold at density 0 reports no_squeezing (RF); OD fit search bounds and optimizer_limit stop (R05, R06a); gabes_lab squeezing explorer npz S_ideal_dB now the ideal law with the old value in objective_dB (R12); Hanle fit counterexample score (R14a). XE closed with no commit.",
         "not_done": "All default-switch, selection and retirement rows except XE; A05-A10, A12-A16, A4; C4-C6 and refits; B2, B6, B11; B7 SABES; R19*/R20; B14 hooks; R11 follow-up not requested; A11 TPD sign declared, verify in A12"
+      },
+      "wave_3": {
+        "implemented_by": "Claude Duet (format-patch via runs/agent_hub attachments, 16 patches, tree 0ab3e4a matched)",
+        "verified_by": "claude-coord, Windows full suite 4284 passed, 1 skipped, 0 failed (Tier 1 alone: 4241 passed)",
+        "base": "cefbc4daf55acf9c04d8ea7a100b8f24806150f5",
+        "main_commit": "34924603104f51a09b57e490a561612f94fd82b8",
+        "pushed": "2026-12-20",
+        "nodes_done": [
+          "R02b",
+          "R06b",
+          "R07b",
+          "R12v",
+          "R13b",
+          "R14b",
+          "I0",
+          "N0",
+          "R08",
+          "R09",
+          "R19a",
+          "R19b",
+          "R20",
+          "A05",
+          "A09",
+          "A12"
+        ],
+        "value_changes": "Default product path and FWM baseline unchanged. R02b core.py checks Hermiticity (rtol 1e-12, worst measured 4.47e-17) and falls back to the complex solve only for non-Hermitian input; 227 arrays bit-identical. R06b/R07b OD fit, I0/N0/R08/R09 display, R12v-R14b gabes_lab only. A05/A09/A12 add fwm_quantum readouts with refusals.",
+        "findings": "A05: no default FWM row is passive-vacuum eligible (all NONRECIPROCAL_COUPLING). A12: the beta readout refuses the default point (noncollinear). A11: sign confirmed (lab TPD = -delta; log-gain correlation 0.465 declared vs 0.057 flipped), but the 'TPD' label holds internal delta.",
+        "not_done": "All default-switch, selection and retirement rows; A06-A08, A10, A13-A16; C4+ and refits; I1; B7 SABES; B14 hooks; A11 TPD label fix (label shows internal delta)"
       }
     }
   },
