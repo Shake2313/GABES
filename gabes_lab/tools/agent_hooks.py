@@ -624,49 +624,94 @@ def _fingerprint(changed: list[str], tests: list[str]) -> str:
     return digest.hexdigest()
 
 
+# H3: test outcomes are kept apart; only VERIFIED is a pass.
+VERIFIED, FAIL, NOT_APPLICABLE, UNVERIFIED = "VERIFIED", "FAIL", "N/A", "UNVERIFIED"
+TEST_TIMEOUT_S = 540
+_PYTEST_EXIT = {2: "interrupted (pytest exit 2)", 3: "internal error (pytest exit 3)",
+                4: "usage error (pytest exit 4)", 5: "no tests collected (pytest exit 5)"}
+
+
+def classify_test_run(returncode, output, *, timed_out=False):
+    """(outcome, reason) of one pytest run. Exit 5, timeouts and errors are UNVERIFIED."""
+    if timed_out:
+        return UNVERIFIED, f"timed out after {TEST_TIMEOUT_S} s"
+    if returncode == 0:
+        if re.search(r"\b\d+ passed\b", output or ""):
+            return VERIFIED, "pytest exit 0 with passed tests"
+        return UNVERIFIED, "pytest exit 0 without a passed count (result missing)"
+    if returncode == 1:
+        return FAIL, "pytest exit 1 (test failures)"
+    if returncode in _PYTEST_EXIT:
+        return UNVERIFIED, _PYTEST_EXIT[returncode]
+    return UNVERIFIED, f"unexpected exit {returncode!r}"
+
+
+def _read_state(state_file):
+    try:
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if isinstance(state, dict) and "outcome" not in state and "passed" in state:
+        # Records written before H3: a pass was exit 0 or 5; keep only an explicit failure.
+        state = dict(state, outcome=FAIL if not state["passed"] else UNVERIFIED,
+                     reason="recorded before outcome separation")
+    return state if isinstance(state, dict) else {}
+
+
 def run_stop(event: dict, agent: str) -> str | None:
-    """Return failing-test output to send the agent back, or None to let it stop."""
+    """Return failing-test output to send the agent back, or None to let it stop.
+
+    Outcomes (H3): VERIFIED (collected, exit 0, tests passed), FAIL (real test
+    failures: the agent is sent back), N/A (no related tests; counted nowhere)
+    and UNVERIFIED (timeout, nothing collected, internal error, interruption
+    or missing result). UNVERIFIED never counts as a pass, does not block the
+    stop, and is not run again automatically for the same input.
+    """
     if os.environ.get("GABES_HOOK_SKIP_TESTS") == "1":
         return None
     changed = changed_python_files()
     tests = related_tests(changed)
     if not tests:
-        return None
+        return None  # N/A: no linked tests; nothing recorded as passed
     key = _fingerprint(changed, tests)
     state_file = _state_path()
-    try:
-        state = json.loads(state_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        state = {}
+    state = _read_state(state_file)
     again = bool(event.get("stop_hook_active") or event.get("continuationActive"))
     if state.get("key") == key:
-        if state.get("passed") or again:
-            return None  # unchanged since the last run; the agent already saw a failure
+        outcome = state.get("outcome")
+        if outcome in (VERIFIED, UNVERIFIED) or again:
+            return None  # same input: no repeated run; an unverified result stays unverified
         return state.get("output")
     cmd = [sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", *tests]
     if len(tests) > 1 and importlib.util.find_spec("xdist") is not None:
         cmd[4:4] = ["-n", "4", "--dist", "loadgroup"]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    timed_out, returncode, text = False, None, ""
     try:
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=540, env=env)
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=TEST_TIMEOUT_S, env=env)
         if proc.returncode == 3 and "-n" in cmd:
             # pytest-xdist cannot start its workers under some shells (Git Bash):
             # an internal error, not a test failure. Run in one process instead.
             del cmd[4:8]
-            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=540, env=env)
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=TEST_TIMEOUT_S,
+                                  env=env)
+        returncode = proc.returncode
+        text = (proc.stdout + proc.stderr).decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
-        return None  # too slow for a stop hook; the gabes-validation skill decides
-    text = (proc.stdout + proc.stderr).decode("utf-8", "replace")
-    passed = proc.returncode in (0, 5)
+        timed_out = True
+    except OSError as exc:
+        text = f"could not start pytest: {exc!r}"
+    outcome, reason = classify_test_run(returncode, text, timed_out=timed_out)
     tail = "\n".join(text.strip().splitlines()[-60:])
-    output = None if passed else (
+    output = None if outcome != FAIL else (
         f"Tests related to the changed Python files fail ({' '.join(tests)}):\n{tail}\n"
         "Fix them, or tell the user why the failure is unrelated to this work "
         "(another session's changes share this worktree).")
     try:
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(json.dumps({"key": key, "passed": passed, "output": output}),
-                              encoding="utf-8")
+        state_file.write_text(json.dumps({
+            "key": key, "outcome": outcome, "reason": reason, "tests": tests,
+            "passed": outcome == VERIFIED, "output": output}), encoding="utf-8")
     except OSError:
         pass
     return output

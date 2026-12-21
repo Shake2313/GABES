@@ -400,3 +400,89 @@ def test_hold_reply_blocks_with_its_code_in_every_client(agent):
     text = proc.stdout.decode("utf-8") + proc.stderr.decode("utf-8")
     assert "[H02]" in text and "HOLD H02" in text
 
+
+# H3: test outcomes VERIFIED / FAIL / N/A / UNVERIFIED with mock processes only.
+
+@pytest.mark.parametrize("code,output,timed_out,outcome", [
+    (0, "12 passed in 1.0s", False, "VERIFIED"),
+    (0, "", False, "UNVERIFIED"),
+    (1, "1 failed, 3 passed", False, "FAIL"),
+    (5, "no tests ran", False, "UNVERIFIED"),
+    (2, "Interrupted", False, "UNVERIFIED"),
+    (3, "INTERNALERROR", False, "UNVERIFIED"),
+    (None, "", True, "UNVERIFIED"),
+    (None, "", False, "UNVERIFIED"),
+])
+def test_h3_outcome_classification(code, output, timed_out, outcome):
+    assert hooks.classify_test_run(code, output, timed_out=timed_out)[0] == outcome
+
+
+@pytest.fixture
+def stop_env(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.delenv("GABES_HOOK_SKIP_TESTS", raising=False)
+    state = tmp_path / "stop_state.json"
+    calls = SimpleNamespace(runs=0, result=(0, b"3 passed", b""), timeout=False)
+    monkeypatch.setattr(hooks, "_state_path", lambda: state)
+    monkeypatch.setattr(hooks, "changed_python_files", lambda: ["gabes/vapor_cell.py"])
+    monkeypatch.setattr(hooks, "related_tests", lambda changed: ["tests/test_vapor_cell.py"])
+    monkeypatch.setattr(hooks, "_fingerprint", lambda changed, tests: "same-input")
+
+    def fake_run(cmd, **kwargs):
+        calls.runs += 1
+        if calls.timeout:
+            raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+        code, out, err = calls.result
+        return SimpleNamespace(returncode=code, stdout=out, stderr=err)
+
+    monkeypatch.setattr(hooks.subprocess, "run", fake_run)
+    return state, calls
+
+
+def _state(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_h3_verified_is_recorded_and_not_rerun(stop_env):
+    state, calls = stop_env
+    assert hooks.run_stop({}, "claude") is None
+    assert _state(state)["outcome"] == "VERIFIED" and _state(state)["passed"] is True
+    assert hooks.run_stop({}, "claude") is None and calls.runs == 1
+
+
+@pytest.mark.parametrize("result,timeout", [((5, b"no tests ran", b""), False),
+                                            ((3, b"", b"INTERNALERROR"), False),
+                                            ((0, b"", b""), False), (None, True)])
+def test_h3_unverified_never_passes_and_is_not_rerun(stop_env, result, timeout):
+    state, calls = stop_env
+    calls.result, calls.timeout = result or calls.result, timeout
+    assert hooks.run_stop({}, "codex") is None          # does not block the stop
+    record = _state(state)
+    assert record["outcome"] == "UNVERIFIED" and record["passed"] is False and record["reason"]
+    runs = calls.runs
+    assert hooks.run_stop({}, "codex") is None and calls.runs == runs   # same input: no rerun
+
+
+def test_h3_fail_sends_back_once_then_lets_the_agent_explain(stop_env):
+    state, calls = stop_env
+    calls.result = (1, b"1 failed", b"")
+    first = hooks.run_stop({}, "claude")
+    assert first and "fail" in first.lower() and _state(state)["outcome"] == "FAIL"
+    assert hooks.run_stop({}, "claude") == first and calls.runs == 1
+    assert hooks.run_stop({"stop_hook_active": True}, "claude") is None
+
+
+def test_h3_no_linked_tests_is_not_applicable(stop_env, monkeypatch):
+    state, calls = stop_env
+    monkeypatch.setattr(hooks, "related_tests", lambda changed: [])
+    assert hooks.run_stop({}, "antigravity") is None
+    assert calls.runs == 0 and not state.exists()
+
+
+def test_h3_old_state_records_are_not_read_as_passes(stop_env):
+    state, calls = stop_env
+    state.write_text(json.dumps({"key": "same-input", "passed": True, "output": None}),
+                     encoding="utf-8")
+    assert hooks.run_stop({}, "claude") is None and calls.runs == 0
+    assert hooks._read_state(state)["outcome"] == "UNVERIFIED"
