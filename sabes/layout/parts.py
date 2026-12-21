@@ -497,6 +497,16 @@ def transmission_of(route, calibration):
     return total
 
 
+def route_through(route, node_id=None):
+    """The optics of ``route`` up to and including ``node_id`` (None: none passed)."""
+    route = tuple(route)
+    if node_id is None:
+        return ()
+    if node_id not in route:
+        raise KeyError(f"{node_id!r} is not on the route {route}")
+    return route[:route.index(node_id) + 1]
+
+
 def cell_to_dmirror_m(layout=None):
     """Output-end to D-mirror distance (about 23 inch), excluding half-cell.
 

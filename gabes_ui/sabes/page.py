@@ -496,6 +496,26 @@ def _twin_states(result):
             "conjugate": seed.with_lines(conjugate_lines)}
 
 
+def _twin_reference_powers(result):
+    """Twin powers at the cell exit, the plane where the gains are defined (R17b).
+
+    The selected seed line carries the gain; the probe arm also carries the
+    other seed lines unamplified. Losses after the cell are applied by the
+    plane being probed, only up to that plane.
+    """
+    if result.raw is None:
+        return None
+    gain_s, gain_c = result.gains
+    probe = conjugate = 0.0
+    for line in result.chain.seed.lines:
+        if abs(line.offset_hz - result.chain.seed_offset_hz) <= 1.0:
+            probe += line.power_w * gain_s
+            conjugate += line.power_w * gain_c
+        else:
+            probe += line.power_w
+    return {"probe": probe, "conjugate": conjugate}
+
+
 def _probe_key(part_key):
     return _key(f"probe_{part_key}")
 
@@ -776,6 +796,25 @@ def _axis_label(label, unit):
     return text.replace("µ", "u").replace("√", "sqrt").replace("²", "^2")
 
 
+def _power_rows(reading):
+    """Power at this plane, and for the twins the detector end and route total."""
+    record = getattr(reading, "power", None) or getattr(reading, "power_record", None)
+    if record is None or record.status in ("stage_state", "route_total_applied"):
+        rows = [("Power", f"{reading.beam.total_power_w * 1e3:.4g} mW")]
+        if record is not None and record.status == "route_total_applied":
+            rows[0] = ("Detector-end power", rows[0][1])
+        return rows
+    here = ("Undetermined" if record.power_w is None
+            else f"{record.power_w * 1e3:.4g} mW")
+    rows = [("Power here", here)]
+    if record.reference_power_w is not None and record.route_total_transmission is not None:
+        rows.append(("Detector-end power", f"{record.reference_power_w * record.route_total_transmission * 1e3:.4g} mW"))
+        rows.append(("Cell exit → detector", f"{record.route_total_transmission:.4f}"))
+    if record.leakage_w is not None:
+        rows.append(("Pump leakage (separate)", f"{record.leakage_w * 1e6:.4g} µW"))
+    return rows
+
+
 def _render_probe_panel(reading):
     if reading is None:
         st.caption("No beam there. Click a beam to probe it, or an optic to "
@@ -786,8 +825,9 @@ def _render_probe_panel(reading):
     plane = getattr(reading, "plane", None)
     distance = (plane.s_m if plane is not None else
                 reading.distance_along_m if link.path_m is not None else None)
+    record = getattr(reading, "power", None) or getattr(reading, "power_record", None)
     rows = [
-        ("Power", f"{reading.beam.total_power_w * 1e3:.4g} mW"),
+        *_power_rows(reading),
         ("1/e² radius", f"{reading.beam.mode.radius_m * 1e6:.4g} µm"),
         ("Along this segment",
          "Undetermined" if distance is None else f"{distance * 1e3:.4g} mm"),
@@ -801,14 +841,18 @@ def _render_probe_panel(reading):
     if plane is not None:
         rows.append(("Reference plane", plane.reference_plane.replace("_", " ")))
     st.markdown(_markdown_table(("Quantity", "Value"), rows))
+    if record is not None and record.scope and record.status not in ("stage_state",):
+        st.caption(f"Power: {record.scope}.")
 
 
-def _physical_probe(part, point, chain, *, twin, detection, calibration):
+def _physical_probe(part, point, chain, *, twin, detection, calibration,
+                    twin_reference=None):
     """Resolve the folded-view click through the BP1 branch/plane contract."""
     from sabes.sim_gold_gaussian import trace_sim_gold_gaussian
 
     choices = probe_candidates_at(part, *point, chain, twin_states=twin,
-                                  detection=detection, calibration=calibration)
+                                  detection=detection, calibration=calibration,
+                                  twin_reference_powers=twin_reference)
     selected = choices.selected
     if selected is None:
         return None
@@ -839,6 +883,7 @@ def _physical_probe(part, point, chain, *, twin, detection, calibration):
 def _render_table_tab(result, calibration, host, detection):
     settings, detection = _current()
     twin = _twin_states(result)
+    twin_reference = _twin_reference_powers(result)
     selected = st.session_state.get(_key("selected"))
 
     # A radio rather than nested tabs: Streamlit does not re-lay-out custom
@@ -924,11 +969,13 @@ def _render_table_tab(result, calibration, host, detection):
         if profiler_mode == "Gaussian optics":
             if probe and folded:
                 probed = _physical_probe(part, probe, result.chain, twin=twin,
-                                         detection=detection, calibration=calibration)
+                                         detection=detection, calibration=calibration,
+                                         twin_reference=twin_reference)
             elif probe:
                 probed = layout.beam_at(part, *probe, result.chain,
                                         twin_states=twin, detection=detection,
-                                        calibration=calibration)
+                                        calibration=calibration,
+                                        twin_reference_powers=twin_reference)
             _render_probe_panel(probed)
             if probed is not None:
                 scope = probed.plane.scope if folded else probed.mode_scope

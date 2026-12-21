@@ -68,15 +68,11 @@ def _post_cell_route(branch):
 def _route_total(branch, calibration, detection):
     """Reference-to-detector transmission and its unlocated part for one twin arm."""
     from ..calibration import default_calibration
-    from ..detection import DetectionSettings
-    from .parts import transmission_of
+    from ..detection import DetectionSettings, post_cell_arm_transmission
 
-    calibration = calibration or default_calibration()
-    detection = detection or DetectionSettings()
-    if detection.post_cell_transmission_override is not None:
-        return float(detection.post_cell_transmission_override), None, True
-    residual = calibration.value("loss_post_cell_residual")
-    return transmission_of(_post_cell_route(branch), calibration)*residual, residual, False
+    return post_cell_arm_transmission(_post_cell_route(branch),
+                                      calibration or default_calibration(),
+                                      detection or DetectionSettings())
 
 
 def post_cell_position_power(branch, *, reference_power_w, passed=(), at_detector=False,
@@ -168,10 +164,12 @@ def link_power_record(link, fraction, state, *, twin_states=None, twin_reference
                              reference_plane=TWIN_REFERENCE_PLANE, reference_power_w=reference,
                              scope="inside the cell the twin power is still building; "
                                    "only the cell exit is resolved")
+    from .parts import route_through
+
     if link.a == "cell_exit":
         passed = ()
     elif link.a in route:
-        passed = route[:route.index(link.a)+1]
+        passed = route_through(route, link.a)
     else:
         return PositionPower(branch_id=branch, status=POWER_UNAVAILABLE, power_w=None,
                              reference_plane=TWIN_REFERENCE_PLANE, reference_power_w=reference,

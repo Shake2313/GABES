@@ -186,6 +186,20 @@ def _propagate(mode, distance_m):
     return mode.propagated(distance_m)
 
 
+def post_cell_arm_transmission(route, calibration, detection):
+    """Cell-exit-to-detector transmission of one twin arm, and how it is known.
+
+    Returns ``(total, unlocated_factor, total_only)``. The located part is the
+    product of the calibrated optics on ``route``; the fitted post-cell
+    residual is known only for the route as a whole (``unlocated_factor``).
+    An override is a measured total with no location (``total_only``).
+    """
+    if detection.post_cell_transmission_override is not None:
+        return float(detection.post_cell_transmission_override), None, True
+    residual = calibration.value("loss_post_cell_residual")
+    return layout_parts.transmission_of(route, calibration) * residual, residual, False
+
+
 def geometry(chain, settings, detection=None, calibration=None, layout=None):
     """Beam sizes, separation, and the post-cell loss GABES should solve with.
 
@@ -217,7 +231,6 @@ def geometry(chain, settings, detection=None, calibration=None, layout=None):
     twin_separation = 2.0 * pump_separation
 
     lens_distance = layout_parts.cell_to_lens_m(layout) + half_cell
-    residual = c("loss_post_cell_residual")
     arm_specs = (
         ("probe", detection.probe_lens_focal_mm,
          layout_parts.ROUTE_POST_CELL_PROBE),
@@ -231,10 +244,7 @@ def geometry(chain, settings, detection=None, calibration=None, layout=None):
         focused = at_lens.through_thin_lens(focal_m)
         # Place the diode at the post-lens waist, then apply the defocus knob.
         at_pd = focused.propagated(-focused.z_m + detection.pd_defocus_mm * 1e-3)
-        transmission = (layout_parts.transmission_of(route, calibration)
-                        * residual)
-        if detection.post_cell_transmission_override is not None:
-            transmission = float(detection.post_cell_transmission_override)
+        transmission = post_cell_arm_transmission(route, calibration, detection)[0]
         arms.append(ArmGeometry(
             name=name,
             radius_at_dmirror_m=twin_at_dmirror.radius_m,

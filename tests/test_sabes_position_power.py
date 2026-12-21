@@ -104,3 +104,81 @@ def test_prefix_and_reference_checks():
                                         passed=("pbs_out", "dm_conj")).as_dict()
     assert record["applied_elements"] == ["pbs_out", "dm_conj"]
     assert math.isfinite(record["applied_transmission"])
+
+
+# R17b: the page supplies cell-exit powers; each plane applies the losses up to it.
+
+def _result(chain, gains=(15.0, 14.0)):
+    from types import SimpleNamespace
+
+    geom = D.geometry(chain, SetupSettings())
+    return SimpleNamespace(raw={}, gains=gains, chain=chain, geometry=geom)
+
+
+def test_fifteen_fourteen_example_gives_120_and_112_uW_at_the_exit():
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from gabes_ui.sabes import page
+
+    base = build_source_chain()
+    selected = next(l for l in base.seed.lines if abs(l.offset_hz-base.seed_offset_hz) <= 1.0)
+    seed = base.seed.with_lines([replace(selected, power_w=8e-6)])
+    chain = SimpleNamespace(seed=seed, seed_offset_hz=base.seed_offset_hz)
+    ref = page._twin_reference_powers(SimpleNamespace(raw={}, gains=(15.0, 14.0), chain=chain))
+    assert ref == pytest.approx({"probe": 120e-6, "conjugate": 112e-6}, rel=1e-15)
+    for branch in ("probe", "conjugate"):
+        exit_ = P.post_cell_position_power(branch, reference_power_w=ref[branch])
+        assert exit_.power_w == ref[branch]
+
+
+def test_detector_end_is_unchanged_and_intermediate_planes_accumulate(chain):
+    from gabes_ui.sabes import page
+
+    result = _result(chain)
+    twin = page._twin_states(result)
+    ref = page._twin_reference_powers(result)
+    cal = default_calibration()
+    for branch, dm in (("probe", "dm_probe"), ("conjugate", "dm_conj")):
+        lens = "lens_probe" if branch == "probe" else "lens_conj"
+        end = layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, lens, "bpd"), chain,
+                                           fraction=1.0, twin_states=twin,
+                                           twin_reference_powers=ref)
+        assert end.power.power_w == pytest.approx(twin[branch].total_power_w, rel=1e-14)
+        steps = [layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, a, b), chain,
+                                              fraction=.5, twin_states=twin,
+                                              twin_reference_powers=ref).power.power_w
+                 for a, b in (("pbs_out", dm), (dm, dm.replace("dm", "iris")))]
+        assert ref[branch] > steps[0] > steps[1] > end.power.power_w
+        assert steps[1]/steps[0] == pytest.approx(cal.value(f"t_{dm}"), rel=1e-14)
+
+
+def test_arm_transmission_has_one_implementation(chain):
+    cal = default_calibration()
+    geom = D.geometry(chain, SetupSettings())
+    for arm, route in zip(geom.arms, (parts.ROUTE_POST_CELL_PROBE, parts.ROUTE_POST_CELL_CONJUGATE)):
+        assert arm.optics_transmission == \
+            parts.transmission_of(route, cal)*cal.value("loss_post_cell_residual")
+        assert arm.optics_transmission == P._route_total(arm.name, cal, D.DetectionSettings())[0]
+    override = D.geometry(chain, SetupSettings(), D.DetectionSettings(post_cell_transmission_override=.9))
+    assert {arm.optics_transmission for arm in override.arms} == {.9}
+    assert parts.route_through(parts.ROUTE_POST_CELL_PROBE, "dm_probe") == ("pbs_out", "dm_probe")
+    with pytest.raises(KeyError):
+        parts.route_through(parts.ROUTE_POST_CELL_PROBE, "dm_conj")
+
+
+def test_probe_panel_rows_show_here_and_detector_end():
+    from types import SimpleNamespace
+
+    from gabes_ui.sabes import page
+
+    record = P.post_cell_position_power("probe", reference_power_w=120e-6, passed=("pbs_out",))
+    rows = dict(page._power_rows(SimpleNamespace(power=record, beam=None)))
+    assert rows["Power here"] == f"{120e-6*default_calibration().value('t_pbs_out')*1e3:.4g} mW"
+    assert rows["Detector-end power"] == \
+        f"{120e-6*record.route_total_transmission*1e3:.4g} mW"
+    unknown = P.post_cell_position_power(
+        "probe", reference_power_w=120e-6, passed=("pbs_out",),
+        detection=D.DetectionSettings(post_cell_transmission_override=.9))
+    assert dict(page._power_rows(SimpleNamespace(power=unknown, beam=None)))["Power here"] == \
+        "Undetermined"
