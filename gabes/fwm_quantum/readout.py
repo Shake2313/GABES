@@ -153,3 +153,149 @@ def inputs_from_beta_contract(contract):
         if data[key]["unit"] != unit:
             raise ValueError(f"{key}: contract unit {data[key]['unit']} is not {unit}")
     return ReducedPowerInputs(**{key: data[key]["value"] for key in INPUT_UNITS})
+
+
+# A13: the conditional thermal (velocity-resolved) option of the beta readout
+# at one selected point. Geometry is validated before any solve; no selector
+# and no default use this.
+
+GEOMETRY_NOT_CLOSED = "GEOMETRY_NOT_CLOSED"
+NOT_CONVERGED = "NOT_CONVERGED"
+ZERO_DOPPLER_WIDTH = "zero Doppler width: one class at v=0 (exact single-velocity limit)"
+THERMAL_GAIN_RTOL = 1e-3
+THERMAL_DB_ATOL = 0.01
+
+
+def longitudinal_maxwell_quadrature(temperature_K, order, *, cutoff_sigma=5.0):
+    """Velocity classes along z for collinear carriers; vx, vy integrated out.
+
+    ``temperature_K == 0`` declares zero Doppler width (one class at rest).
+    """
+    from ..doppler import maxwell_legendre_grid
+    from .kinetic import VelocityQuadrature
+
+    temperature = float(temperature_K)
+    if not np.isfinite(temperature) or temperature < 0:
+        raise ValueError("finite nonnegative kinetic temperature required")
+    if temperature == 0:
+        return VelocityQuadrature(np.zeros((1, 3)), np.ones(1), ZERO_DOPPLER_WIDTH, 0.0, (0, 1))
+    if isinstance(order, bool) or int(order) != order or order < 2:
+        raise ValueError("integer quadrature order >= 2 required")
+    vz, weights = maxwell_legendre_grid(temperature, order=int(order), cutoff_sigma=cutoff_sigma)
+    from math import erf, sqrt
+    return VelocityQuadrature(np.column_stack([np.zeros(len(vz)), np.zeros(len(vz)), vz]),
+                              weights/weights.sum(),
+                              f"Maxwell vz, Gauss-Legendre order {int(order)}, cutoff {cutoff_sigma:g} sigma; "
+                              "vx, vy integrated for collinear carriers",
+                              1-erf(float(cutoff_sigma)/sqrt(2)), (0, 1))
+
+
+def _thermal_summary(result):
+    record = result["spectrum"].detection_record()
+    return {"probe_power_gain": result["probe_power_gain"],
+            "conjugate_power_gain": result["conjugate_power_gain"],
+            "quantum_db": record["quantum_db"]}
+
+
+def selected_point_thermal_detection(inputs, detector, *, temperature_K, order=16,
+                                     refined_order=None, probe_angle_rad=0.0,
+                                     conjugate_angle_rad=0.0, convention="uniform-zeeman-rms",
+                                     unsupported=(), seed_brightness_min=SEED_BRIGHTNESS_MIN,
+                                     gain_rtol=THERMAL_GAIN_RTOL, db_atol=THERMAL_DB_ATOL):
+    """Thermal (Doppler-resolved) beta detection at one point, or the reason it is refused.
+
+    Order of checks, none of which solves anything: the A11 contract (other
+    unsupported inputs), a scalar mismatch combined with explicit wavevectors,
+    then vector momentum closure of the declared vacuum beams. A noncollinear
+    or otherwise unclosed geometry is refused with its mismatch; it is never
+    replaced by a collinear solve. Then the pump-state thermal cell
+    (:func:`gabes.fwm_quantum.kinetic.thermal_pump_cell`) is solved at
+    ``order`` and ``refined_order`` (default ``2*order``) velocity classes;
+    independent class covariances are summed (never amplitudes). The point is
+    refused (``NOT_CONVERGED``) unless both gains agree to ``gain_rtol`` and
+    the quantum dB to ``db_atol``. Values are those of the refined grid.
+    """
+    from types import SimpleNamespace
+
+    from .inputs import ReducedPowerInputs, beta_contract, signed_rf_axis
+    from .kinetic import CarrierGeometry, thermal_pump_cell
+
+    if not isinstance(inputs, ReducedPowerInputs):
+        raise TypeError("ReducedPowerInputs required")
+    threshold = float(seed_brightness_min)
+    if not np.isfinite(threshold) or threshold <= 0:
+        raise ValueError("finite positive seed brightness threshold required")
+    temperature = float(temperature_K)
+    analysis_axis = signed_rf_axis(detector.analysis_axis.frequency_hz)
+    contract = beta_contract(inputs, analysis_axis, detector, convention=convention,
+                             unsupported=unsupported)
+    base = {"contract": contract, "option": "thermal (velocity-resolved pump-state cell)",
+            "selector": "none (opt-in function; not a product default)",
+            "temperature_K": temperature,
+            "assumption_overrides": {
+                "single velocity class; no Doppler or thermal average":
+                    "independent ballistic velocity classes along z (Maxwell), covariances summed"},
+            "seed_condition": {"conjugate_input": "vacuum", "seed_power_W": inputs.seed_power_W,
+                               "seed_phase_rad": inputs.seed_phase_rad, "threshold": threshold},
+            "experimental_validation": False}
+    if contract["status"] != "CONTRACT_COMPLETE":
+        return {**base, "available": False, "status": UNSUPPORTED_INPUTS,
+                "reasons": sorted(contract["unsupported_controls"])}
+    if inputs.phase_mismatch_rad_m != 0:
+        return {**base, "available": False, "status": UNSUPPORTED_INPUTS,
+                "reasons": ["scalar_mismatch_with_explicit_wavevectors"]}
+    geometry = CarrierGeometry.vacuum_beams(inputs, probe_angle_rad=probe_angle_rad,
+                                            conjugate_angle_rad=conjugate_angle_rad)
+    closure = geometry.closure_audit(temperature_K=temperature if temperature > 0 else None,
+                                     length_m=inputs.length_m)
+    base["geometry"] = {"probe_angle_rad": float(probe_angle_rad),
+                        "conjugate_angle_rad": float(conjugate_angle_rad), "closure": closure}
+    if not closure["passed"]:
+        return {**base, "available": False, "status": GEOMETRY_NOT_CLOSED,
+                "reasons": ["noncollinear_geometry: vector momentum closure fails; "
+                            "no collinear substitute is solved"]}
+    if refined_order is None:
+        refined_order = 2*int(order)
+    grids, runs = [], []
+    for n in ((1,) if temperature == 0 else (order, refined_order)):
+        quadrature = longitudinal_maxwell_quadrature(temperature, n)
+        grids.append({"order": int(n), "classes": len(quadrature.probabilities),
+                      "omitted_probability": quadrature.omitted_probability,
+                      "source": quadrature.source})
+        runs.append(thermal_pump_cell(inputs, geometry, quadrature, detector, convention=convention))
+    final = runs[-1]
+    convergence = {"grids": grids, "gain_rtol": gain_rtol, "db_atol": db_atol}
+    if len(runs) == 2:
+        coarse, fine = (_thermal_summary(r) for r in runs)
+        gain_change = max(abs(coarse[k]-fine[k])/max(abs(fine[k]), np.finfo(float).tiny)
+                          for k in ("probe_power_gain", "conjugate_power_gain"))
+        db_change = float(np.max(np.abs(np.subtract(coarse["quantum_db"], fine["quantum_db"]))))
+        convergence.update(coarse=coarse, refined=fine, max_gain_relative_change=gain_change,
+                           max_quantum_db_change=db_change,
+                           passed=bool(gain_change <= gain_rtol and db_change <= db_atol))
+    else:
+        convergence.update(passed=True, note="single exact class; no refinement needed")
+    base["convergence"] = convergence
+    if not convergence["passed"]:
+        return {**base, "available": False, "status": NOT_CONVERGED,
+                "reasons": ["velocity refinement changed gains or noise beyond tolerance"]}
+    brightness = seed_brightness(
+        SimpleNamespace(main_transfer=final["transfer"],
+                        output_carrier_amplitudes_sqrt_flux=final["output_carriers_sqrt_flux"]),
+        analysis_axis)
+    base["seed_condition"].update(brightness)
+    if min(brightness["ratio"]) < threshold:
+        return {**base, "available": False, "status": SEED_NOT_BRIGHT,
+                "reasons": ["seed carrier not bright against spontaneous photons in the band"]}
+    return {**base, "available": True, "status": DETECTED_AT_SELECTED_POINT,
+            "detection": final["spectrum"].detection_record(),
+            "probe_power_gain": final["probe_power_gain"],
+            "conjugate_power_gain": final["conjugate_power_gain"],
+            "output_coherent_powers_W": final["output_powers_W"].tolist(),
+            "velocity_classes": grids[-1]["classes"],
+            "class_commutator_relative_residual":
+                final["local"]["maximum_class_commutator_relative_residual"],
+            "transfer_commutator_relative_residual":
+                final["transfer"].audit()["maximum_commutator_relative_residual"],
+            "minimum_channel_cp_eigenvalue": final["minimum_channel_cp_eigenvalue"],
+            "scope": final["scope"]}
