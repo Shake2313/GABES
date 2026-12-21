@@ -617,6 +617,86 @@ def _attach_noise_sources(curve, point, params, *, gain_source, gain_basis,
         available=point["available"], reason=reason, **common)
 
 
+# A07: the noise channel that matches the gain actually selected. The
+# effective Jasperse inverse stays the displayed estimate under its own model
+# ID; it never stands in for a matched channel that is unavailable.
+MATCHED_CHANNEL_VERSION = 1
+CHANNEL_NONE_CALIBRATED = "NO_CHANNEL_FOR_CALIBRATED_GAIN"
+CHANNEL_NONE_ZEEMAN24 = "NO_CHANNEL_FOR_ZEEMAN24_GAIN"
+CHANNEL_WITHHELD_GAIN = "WITHHELD_GAIN_INPUT"
+CHANNEL_FALLBACK_POLICY = (
+    "The effective Jasperse inverse is shown as its own labelled estimate. It is not "
+    "a noise channel of the selected gain and never fills an unavailable matched channel.")
+_CHANNEL_REASON_TEXT = {
+    CHANNEL_NONE_CALIBRATED: ("Calibrated gains act on gains, not on a covariance; no noise "
+                              "channel has these gains as its transfer."),
+    CHANNEL_NONE_ZEEMAN24: ("Zeeman24 gains have no ordered noise channel in this product; "
+                            "their transfer is not propagated with a bath."),
+    CHANNEL_WITHHELD_GAIN: "The gain model withheld this input.",
+    UNAVAILABLE_OUTSIDE_GAIN_AXIS: "The selected detuning lies outside the gain axis.",
+    "NOT_PASSIVE_VACUUM": ("The selected row has an active or nonreciprocal segment; "
+                           "no validated channel exists for it yet."),
+    "NOT_A_SOLVED_ROW": ("The selected point is interpolated; a channel is only built from "
+                         "the solved row itself."),
+    "UNAVAILABLE_NO_PROPAGATION_SNAPSHOT": ("This solve keeps no per-row propagation record "
+                                            "(for example focused readout rows)."),
+}
+
+
+def matched_noise_channel(source, params, *, gain_source, probe_GHz, inside_axis,
+                          input_gains, calibration=None):
+    """Noise channel for the selected gain at the selected point, or why there is none.
+
+    Only uncalibrated lumped (atomic) gains have a matching channel: the ordered
+    passive channel of the same solved row (A05/A06), when that row is passive
+    eligible. Calibrated and Zeeman24 gains have none. Interpolated points,
+    rows without a propagation record and ineligible rows are unavailable with
+    their reason. Nothing falls back to the effective inverse.
+    """
+    from ...fwm_experiment_noise import PASSIVE_MODEL_ID, passive_bright_seed_readout
+    from ...fwm_quantum.passive_noise import production_row_passive_noise
+
+    record = {"version": MATCHED_CHANNEL_VERSION, "gain_source": str(gain_source),
+              "channel_id": None, "displayed_model": NOISE_EXPERIMENTAL_JASPERSE,
+              "displayed_is_matched_channel": False, "fallback_policy": CHANNEL_FALLBACK_POLICY,
+              "available": False}
+
+    def refuse(reason, **extra):
+        return dict(record, reason=reason, reason_text=_CHANNEL_REASON_TEXT.get(reason), **extra)
+
+    if not inside_axis:
+        return refuse(UNAVAILABLE_OUTSIDE_GAIN_AXIS)
+    if not np.all(np.isfinite(np.asarray(input_gains, float))):
+        return refuse(CHANNEL_WITHHELD_GAIN)
+    if str(gain_source).startswith(GAIN_SOURCE_CALIBRATED):
+        scope = {}
+        if calibration is not None:
+            scope = {key: calibration[key] for key in ("calibration_model", "status",
+                                                       "context_changed") if key in calibration}
+            point = calibration.get("selected_point") or {}
+            scope.update({f"selected_{key}": point[key] for key in (
+                "within_measured_support", "status") if key in point})
+        return refuse(CHANNEL_NONE_CALIBRATED, calibration=scope)
+    if gain_source == GAIN_SOURCE_ZEEMAN24:
+        return refuse(CHANNEL_NONE_ZEEMAN24)
+    record["channel_id"] = PASSIVE_MODEL_ID
+    passive = production_row_passive_noise(source, probe_GHz)
+    if not passive["available"]:
+        return refuse(passive["status"], passive_reasons=passive.get("reasons"))
+    readout = passive_bright_seed_readout(passive, source, params)
+    if not readout["available"]:
+        return refuse(readout["reason"])
+    return dict(record, available=True, reason=None, reason_text=None,
+                NF=float(readout["NF"][0]), NF_dB=float(readout["NF_dB"][0]),
+                probe_photon_flux_gain=readout["probe_photon_flux_gain"],
+                conjugate_photon_flux_gain=readout["conjugate_photon_flux_gain"],
+                detection_efficiency_ledger=dict(
+                    readout["detection_efficiency_ledger"],
+                    effective_arm_efficiencies=list(
+                        readout["detection_efficiency_ledger"]["effective_arm_efficiencies"])),
+                scope=readout["scope"])
+
+
 def seeded_operating_readout(raw, params):
     """Resolve FWM gain and NF selections without figures or absorption solves."""
     tpd = params["tpd"]
@@ -753,6 +833,13 @@ def seeded_operating_readout(raw, params):
                      else GAIN_SOURCE_LUMPED),
         gain_basis=gain_point["gain_basis"], coordinate_status=coordinate_status,
         calibration=experimental_gain if gain_active else None)
+    matched = matched_noise_channel(
+        source, params,
+        gain_source=noise_point["noise_source"]["gain_source"],
+        probe_GHz=float(op["probe_GHz"]),
+        inside_axis=noise_point["noise_coordinates"] != UNAVAILABLE_OUTSIDE_GAIN_AXIS,
+        input_gains=(noise_point["input_G_s"], noise_point["input_G_c"]),
+        calibration=experimental_gain if gain_active else None)
     peak = None
     if np.isfinite(displayed_gs).any():
         i = int(np.nanargmax(np.where(np.isfinite(displayed_gs), displayed_gs, np.nan)))
@@ -779,6 +866,7 @@ def seeded_operating_readout(raw, params):
            if automatic_coordinates and "response_estimator" in source else {}),
         "readout_certification_scope": certification,
         "noise_operating_point": noise_point,
+        "matched_noise_channel": matched,
         "jasperse_readout": experimental_noise,
         "experimental_jasperse_readout": experimental_noise,
     }
