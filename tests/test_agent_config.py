@@ -307,3 +307,96 @@ def test_h1_action_kinds_cover_the_three_clients():
     assert hooks.action_kind("view_file") == "other"
     assert hooks._relative(str(ROOT / "tests" / "x.py")) == "tests/x.py"
     assert hooks._relative("/elsewhere/x.py") == "/elsewhere/x.py"
+
+
+# H2: structured decisions with reason codes, the HOLD list and re-decision.
+
+@pytest.mark.parametrize("name,tool_input,code,reason", [
+    ("Edit", {"file_path": "tests/baseline_focused.npz"}, "DENY", "DENY_PROTECTED_WRITE"),
+    ("Bash", {"command": "rm tests/fixtures/atomic_qrt.py"}, "DENY", "DENY_PROTECTED_SHELL"),
+    ("Bash", {"command": "git push -f"}, "DENY", "DENY_FORCE_PUSH"),
+    ("Bash", {"command": "bash -c 'git push --force origin main'"}, "DENY", "DENY_FORCE_PUSH"),
+    ("Bash", {"command": "env GIT_TRACE=1 git push origin +main"}, "DENY", "DENY_FORCE_PUSH"),
+    ("Bash", {"command": "python tests/capture_baseline.py"}, "REQUEST_APPROVAL",
+     "REQUEST_BASELINE_CAPTURE"),
+    ("PowerShell", {"command": "Set-Content a.md '한글'"}, "RETRY_UTF8", "RETRY_UTF8_POWERSHELL"),
+    # Quoted material is data, not a call (before: DENY by word match).
+    ("Bash", {"command": "echo 'never run git push -f here' > note.md"}, "ALLOW", "ALLOW"),
+    ("Bash", {"command": "grep -n 'git push --force' AGENTS.md"}, "ALLOW", "ALLOW"),
+    ("Bash", {"command": "git commit -m 'explain why git push -f is blocked'"}, "ALLOW", "ALLOW"),
+    ("Bash", {"command": "git push origin main"}, "ALLOW", "ALLOW"),
+    ("Bash", {"command": "ls -la"}, "ALLOW", "ALLOW"),
+    ("Edit", {"file_path": "gabes/core.py"}, "ALLOW", "ALLOW"),
+    # H01: a structured write without a usable target.
+    ("Edit", {"file_path": ""}, "HOLD", "H01"),
+    ("write_to_file", {}, "HOLD", "H01"),
+    ("apply_patch", {"command": "*** Begin Patch\n*** End Patch\n"}, "HOLD", "H01"),
+    # H02: a real push whose force form cannot be read.
+    ("Bash", {"command": "git push origin $REFSPEC"}, "HOLD", "H02"),
+    ("Bash", {"command": "git push origin \"main"}, "HOLD", "H02"),
+    ("Bash", {"command": "echo \"git push $X\""}, "ALLOW", "ALLOW"),
+])
+def test_h2_decisions_and_reason_codes(name, tool_input, code, reason, monkeypatch):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+    decision = hooks.decide(name, tool_input)
+    assert (decision.code, decision.reason_code) == (code, reason)
+    if code != "ALLOW":
+        assert decision.message
+    if code == "HOLD":
+        assert decision.missing and decision.reason_code in decision.message
+
+
+def test_h01_relative_target_without_a_base_and_its_release(monkeypatch):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+    held = hooks.decide("Edit", {"file_path": "fixtures/atomic_qrt.py"}, cwd="tests")
+    assert (held.code, held.reason_code, held.target) == ("HOLD", "H01", "fixtures/atomic_qrt.py")
+    released = hooks.decide("Edit", {"file_path": "fixtures/atomic_qrt.py"}, cwd=str(ROOT / "tests"))
+    assert released.code == "DENY"   # decided again once the base is known
+    assert hooks.decide("Edit", {"file_path": "notes.md"}, cwd="tests").code == "ALLOW"
+
+
+def test_h02_release_by_writing_the_refspec_out(monkeypatch):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+    assert hooks.decide("Bash", {"command": "git push origin $REFSPEC"}).code == "HOLD"
+    assert hooks.decide("Bash", {"command": "git push origin main"}).code == "ALLOW"
+    assert hooks.decide("Bash", {"command": "git push origin +main"}).code == "DENY"
+
+
+def test_h03_lookup_failure_holds_only_that_target(monkeypatch):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+
+    def broken(rel):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(hooks, "_exists_casefold", broken)
+    held = hooks.decide("Edit", {"file_path": "tests/fixtures/atomic_qrt.py"})
+    assert (held.code, held.reason_code) == ("HOLD", "H03")
+    assert held.target == "tests/fixtures/atomic_qrt.py" and "PermissionError" in held.missing
+    # A confirmed violation in the same call still wins over the hold.
+    both = hooks.decide("apply_patch", {"command": "*** Begin Patch\n*** Update File: "
+                                                   "tests/fixtures/atomic_qrt.py\n*** Update File: "
+                                                   "tests/baseline_focused.npz\n"})
+    assert both.reason_code == "DENY_PROTECTED_WRITE"
+    # Files that need no lookup are not held.
+    assert hooks.decide("Edit", {"file_path": "gabes/core.py"}).code == "ALLOW"
+
+
+def test_hold_priority_and_escape(monkeypatch):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+    first = hooks.decide("Bash", {"command": "git push origin $A; git push origin \"b"})
+    assert first.reason_code == "H02"
+    monkeypatch.setenv("GABES_HOOK_ALLOW", "protected")
+    assert hooks.decide("Bash", {"command": "git push -f"}).code == "ALLOW"
+    assert hooks.decide("Bash", {"command": "python tests/capture_baseline.py"}).code == "ALLOW"
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
+def test_hold_reply_blocks_with_its_code_in_every_client(agent):
+    event = _client_event(agent, "shell", "git push origin $REFSPEC")
+    assert _decision(agent, event) == "DENY"   # the hook's blocking reply
+    proc = subprocess.run([sys.executable, str(HOOK), "pre-tool", "--agent", agent],
+                          input=json.dumps(event).encode("utf-8"), capture_output=True,
+                          cwd=ROOT, timeout=60)
+    text = proc.stdout.decode("utf-8") + proc.stderr.decode("utf-8")
+    assert "[H02]" in text and "HOLD H02" in text
+

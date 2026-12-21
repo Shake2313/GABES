@@ -155,13 +155,12 @@ def _exists_casefold(rel: str) -> bool:
     current = ROOT
     for part in [p for p in rel.split("/") if p]:
         exact = current / part
+        if not current.is_dir():
+            return False
         if exact.exists():
             current = exact
             continue
-        try:
-            match = next((c for c in current.iterdir() if c.name.casefold() == part.casefold()), None)
-        except OSError:
-            return False
+        match = next((c for c in current.iterdir() if c.name.casefold() == part.casefold()), None)
         if match is None:
             return False
         current = match
@@ -175,14 +174,12 @@ def _protected_under(rel: str) -> list[str]:
     found = [path for path in PROTECTED_FILES if path.casefold().startswith(prefix)]
     fixtures = ROOT / FIXTURE_DIR
     if FIXTURE_DIR.casefold().startswith(prefix) or prefix.startswith(FIXTURE_DIR.casefold()):
-        try:
-            for item in fixtures.rglob("*"):
-                path = item.relative_to(ROOT).as_posix()
-                if (item.is_file() and path != FIXTURE_DIR + "README.md"
-                        and path.casefold().startswith(prefix)):
-                    found.append(path)
-        except OSError:
-            pass
+        # An I/O error here propagates: the caller turns it into HOLD H03.
+        for item in fixtures.rglob("*"):
+            path = item.relative_to(ROOT).as_posix()
+            if (item.is_file() and path != FIXTURE_DIR + "README.md"
+                    and path.casefold().startswith(prefix)):
+                found.append(path)
     return found
 
 
@@ -293,52 +290,262 @@ def _is_powershell(name: str, command: str) -> bool:
     return name == "PowerShell" or bool(POWERSHELL_HEAD.search(command))
 
 
-def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | None:
-    """Return the reason to block this tool call, or None to let it run."""
-    allow_protected = os.environ.get("GABES_HOOK_ALLOW", "") == "protected"
-    if name in WRITE_TOOLS and not allow_protected:
-        for rel, adds in _write_targets(name, tool_input, cwd):
-            if _protected(rel, adds):
-                return (f"{rel} is a sealed record or the FWM compatibility baseline. "
+# ---------------------------------------------------------------- decisions (H2)
+
+DENY, REQUEST_APPROVAL, RETRY_UTF8, ALLOW, HOLD = (
+    "DENY", "REQUEST_APPROVAL", "RETRY_UTF8", "ALLOW", "HOLD")
+HOLD_CODES = ("H01", "H02", "H03")
+
+_MSG_PROTECTED_WRITE = ("{target} is a sealed record or the FWM compatibility baseline. "
                         "Changing it is a value change that needs a user decision recorded in "
                         "docs/checklist.json (AGENTS.md -> Unified engine). Ask the user; they "
                         "can run it themselves or set GABES_HOOK_ALLOW=protected.")
-    if name in SHELL_TOOLS:
-        command = _command_text(tool_input)
-        if not command:
-            return None
-        shell_text = command if _is_powershell(name, command) else _strip_heredocs(command)
-        if not allow_protected:
-            for path, scoped in _shell_target_scopes(shell_text):
-                rel = _relative(path, cwd)
-                if ("baseline_focused" in rel.casefold() or _protected(rel, adds=False)
-                        or (scoped and _protected_under(rel))):
-                    return ("This command may change the FWM baseline or a sealed test fixture. "
-                            "Ask the user first (AGENTS.md -> Unified engine).")
-            if FORCE_PUSH.search(shell_text):
-                return ("Force push rewrites shared history and cannot be undone here. "
-                        "Ask the user; --force-with-lease is allowed.")
-        if _is_powershell(name, command):
-            writes = PS_TEXT_WRITE.search(command) or PS_REDIRECT.search(command)
-            if writes and NON_ASCII.search(_strip_known_paths(command, cwd)):
-                return ("PowerShell writes CP949 here and breaks non-ASCII text. Write the text "
-                        "with Python and encoding='utf-8' instead (AGENTS.md -> Text encoding).")
-    return None
-
-
-def approval_reason(name: str, tool_input: dict) -> str | None:
-    """Return why this tool call needs the user's approval, or None."""
-    if name not in SHELL_TOOLS or os.environ.get("GABES_HOOK_ALLOW", "") == "protected":
-        return None
-    command = _command_text(tool_input)
-    if not command:
-        return None
-    shell_text = command if _is_powershell(name, command) else _strip_heredocs(command)
-    if BASELINE_RUN.search(shell_text):
-        return ("tests/capture_baseline.py rewrites the FWM compatibility baseline. Approve "
+_MSG_PROTECTED_SHELL = ("This command may change the FWM baseline or a sealed test fixture "
+                        "({target}). Ask the user first (AGENTS.md -> Unified engine).")
+_MSG_FORCE_PUSH = ("Force push rewrites shared history and cannot be undone here. "
+                   "Ask the user; --force-with-lease is allowed.")
+_MSG_UTF8 = ("PowerShell writes CP949 here and breaks non-ASCII text. Write the text "
+             "with Python and encoding='utf-8' instead (AGENTS.md -> Text encoding).")
+_MSG_CAPTURE = ("tests/capture_baseline.py rewrites the FWM compatibility baseline. Approve "
                 "only for a value change the user has decided; record the decision in "
                 "docs/checklist.json and commit the new baseline with that change.")
-    return None
+_HOLD_TEXT = {
+    "H01": ("HOLD H01: the write's target is missing, damaged or relative without a base, "
+            "so the protected-path check cannot be decided. Missing: {missing}. Send the call "
+            "again with the target path (or an absolute working folder); it is decided again."),
+    "H02": ("HOLD H02: this git push cannot be read for a forced update ({missing}). "
+            "Send it again with the options and refspec written out; it is decided again."),
+    "H03": ("HOLD H03: the protection lookup for {target} failed ({missing}). Only that "
+            "lookup is retried when the call is sent again."),
+}
+
+
+class Decision:
+    """One structured hook decision: result, reason code, target, missing information."""
+
+    __slots__ = ("code", "reason_code", "message", "target", "missing")
+
+    def __init__(self, code, reason_code, message=None, target=None, missing=None):
+        self.code, self.reason_code, self.message = code, reason_code, message
+        self.target, self.missing = target, missing
+
+    def as_dict(self):
+        return {key: getattr(self, key) for key in self.__slots__}
+
+    def __repr__(self):
+        return f"Decision({self.code}, {self.reason_code}, target={self.target!r})"
+
+
+class _LookupFailure(Exception):
+    def __init__(self, target, detail):
+        super().__init__(detail)
+        self.target, self.detail = target, detail
+
+
+def _checked_protected(rel: str, adds: bool) -> bool:
+    try:
+        return _protected(rel, adds)
+    except OSError as exc:
+        raise _LookupFailure(rel, f"{type(exc).__name__}: {exc}") from exc
+
+
+_SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell", "pwsh.exe", "powershell.exe",
+           "cmd", "cmd.exe"}
+_WRAPPERS = {"sudo", "command", "env", "time", "nice", "nohup", "exec", "xargs", "&"}
+_DATA_VERBS = {"echo", "printf", "grep", "rg", "findstr", "select-string", "write-output",
+               "write-host"}
+_EXPANSION = re.compile(r"\$|`")
+
+
+def _segment_words(segment: str) -> list[str]:
+    try:
+        import shlex
+        words = shlex.split(segment, posix=True)
+    except ValueError:
+        return None  # unbalanced quotes: the arguments cannot be read
+    while words and ("=" in words[0].split("/")[0] and not words[0].startswith("-")
+                     or words[0].lower() in _WRAPPERS):
+        words.pop(0)
+    return words
+
+
+def _git_push_calls(text: str, depth: int = 0):
+    """Yield (args or None, raw segment) for each real git push invocation.
+
+    A shell called with -c / -Command is read recursively. Words inside a
+    quoted argument of another command are data, not a call. ``None`` args
+    mean the segment's quoting could not be read.
+    """
+    for segment in _SEGMENT.split(text):
+        if not re.search(r"\bgit\b", segment) or not re.search(r"\bpush\b", segment):
+            continue
+        words = _segment_words(segment)
+        if words is None:
+            if re.match(r"\s*(\w+=\S*\s+)*(sudo\s+)?git\b", segment):
+                yield None, segment
+            continue
+        if not words:
+            continue
+        verb = words[0].lower().rsplit("/", 1)[-1]
+        if verb in _SHELLS and depth < 3:
+            for i, word in enumerate(words[1:-1], start=1):
+                if word.lower() in ("-c", "-command", "/c"):
+                    yield from _git_push_calls(words[i + 1], depth + 1)
+                    break
+            continue
+        if verb != "git":
+            continue
+        rest, i = [], 1
+        while i < len(words):
+            if words[i] in _GIT_OPTION_WITH_VALUE:
+                i += 2
+                continue
+            rest.append(words[i])
+            i += 1
+        if rest and rest[0] == "push":
+            yield rest[1:], segment
+
+
+def _is_force(args) -> bool:
+    for arg in args:
+        if arg == "--force" or arg.startswith("--force=") or arg == "--force-if-includes":
+            if arg == "--force-if-includes":
+                continue
+            return True
+        if re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", arg):
+            return True
+        if arg.startswith("+") and len(arg) > 1:
+            return True
+    return False
+
+
+def _quoted_data_only(shell_text: str) -> bool:
+    """Every segment that mentions git push is a data command (echo, grep, ...)."""
+    found = False
+    for segment in _SEGMENT.split(shell_text):
+        if not (re.search(r"\bgit\b", segment) and re.search(r"\bpush\b", segment)):
+            continue
+        found = True
+        words = _segment_words(segment)
+        if not words:
+            return False
+        verb = words[0].lower()
+        if verb in _DATA_VERBS:
+            continue
+        if verb == "git":
+            # A git subcommand other than push (commit -m, tag -m, log --grep):
+            # the push words sit inside one of its arguments.
+            rest = [w for w in words[1:] if not w.startswith("-")]
+            if rest and rest[0] != "push":
+                continue
+        return False
+    return found
+
+
+def decide(name: str, tool_input: dict, cwd: str | None = None) -> Decision:
+    """The B14 decision for one tool call (H2).
+
+    Order: confirmed protection violations (DENY); then the baseline capture
+    approval (REQUEST_APPROVAL) and the PowerShell UTF-8 retry (RETRY_UTF8);
+    then only the defined holds H01 -> H02 -> H03; otherwise ALLOW. An ALLOW
+    grants no permission of its own.
+    """
+    allow_protected = os.environ.get("GABES_HOOK_ALLOW", "") == "protected"
+    holds = []
+    try:
+        return _decide(name, tool_input, cwd, allow_protected, holds)
+    except _LookupFailure as failure:
+        holds.append(Decision(HOLD, "H03", None, failure.target, failure.detail))
+    holds.sort(key=lambda d: HOLD_CODES.index(d.reason_code))
+    hold = holds[0]
+    hold.message = _HOLD_TEXT[hold.reason_code].format(target=hold.target, missing=hold.missing)
+    return hold
+
+
+def _decide(name, tool_input, cwd, allow_protected, holds):
+    kind = action_kind(name)
+    if kind == "write" and not allow_protected:
+        targets = _write_targets(name, tool_input, cwd)
+        for rel, adds in targets:
+            try:
+                hit = _checked_protected(rel, adds)
+            except _LookupFailure as failure:
+                holds.append(Decision(HOLD, "H03", None, failure.target, failure.detail))
+                continue
+            if hit:
+                return Decision(DENY, "DENY_PROTECTED_WRITE",
+                                _MSG_PROTECTED_WRITE.format(target=rel), rel)
+        if not targets:
+            holds.append(Decision(HOLD, "H01", None, None,
+                                  "no target path in " + (", ".join(PATH_KEYS)
+                                                          if name != "apply_patch"
+                                                          else "the patch's File lines")))
+        elif cwd and not Path(str(cwd).replace("\\", "/")).is_absolute():
+            for key in PATH_KEYS:
+                value = tool_input.get(key)
+                if (isinstance(value, str) and not Path(value.replace("\\", "/")).is_absolute()
+                        and re.search(r"baseline_focused|fixtures", value, re.I)):
+                    holds.append(Decision(HOLD, "H01", None, value,
+                                          f"absolute working folder (event cwd {cwd!r})"))
+    if kind == "shell":
+        command = _command_text(tool_input)
+        if command:
+            powershell = _is_powershell(name, command)
+            shell_text = command if powershell else _strip_heredocs(command)
+            if not allow_protected:
+                for path, scoped in _shell_target_scopes(shell_text):
+                    rel = _relative(path, cwd)
+                    try:
+                        hit = ("baseline_focused" in rel.casefold() or _protected(rel, adds=False)
+                               or (scoped and _protected_under(rel)))
+                    except OSError as exc:
+                        holds.append(Decision(HOLD, "H03", None, rel,
+                                              f"{type(exc).__name__}: {exc}"))
+                        continue
+                    if hit:
+                        return Decision(DENY, "DENY_PROTECTED_SHELL",
+                                        _MSG_PROTECTED_SHELL.format(target=rel), rel)
+                calls = list(_git_push_calls(shell_text))
+                for args, segment in calls:
+                    if args is not None and _is_force(args):
+                        return Decision(DENY, "DENY_FORCE_PUSH", _MSG_FORCE_PUSH, "git push")
+                if FORCE_PUSH.search(shell_text) and not _quoted_data_only(shell_text) and not any(
+                        args is not None for args, _ in calls):
+                    # A force flag next to git push that is not plain quoted data and
+                    # not a readable call keeps the previous block.
+                    return Decision(DENY, "DENY_FORCE_PUSH", _MSG_FORCE_PUSH, "git push")
+                for args, segment in calls:
+                    if args is None:
+                        holds.append(Decision(HOLD, "H02", None, "git push",
+                                              "unbalanced quotes or a truncated command"))
+                    elif any(_EXPANSION.search(arg) for arg in args) or segment.rstrip().endswith("\\"):
+                        holds.append(Decision(HOLD, "H02", None, "git push",
+                                              "unresolved expansion in the options or refspec"))
+                if BASELINE_RUN.search(shell_text):
+                    return Decision(REQUEST_APPROVAL, "REQUEST_BASELINE_CAPTURE", _MSG_CAPTURE,
+                                    "tests/capture_baseline.py")
+            if powershell:
+                writes = PS_TEXT_WRITE.search(command) or PS_REDIRECT.search(command)
+                if writes and NON_ASCII.search(_strip_known_paths(command, cwd)):
+                    return Decision(RETRY_UTF8, "RETRY_UTF8_POWERSHELL", _MSG_UTF8)
+    if holds:
+        holds.sort(key=lambda d: HOLD_CODES.index(d.reason_code))
+        hold = holds[0]
+        hold.message = _HOLD_TEXT[hold.reason_code].format(target=hold.target, missing=hold.missing)
+        return hold
+    return Decision(ALLOW, "ALLOW")
+
+
+def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | None:
+    """Return the reason to block this tool call, or None to let it run."""
+    decision = decide(name, tool_input, cwd)
+    return decision.message if decision.code in (DENY, RETRY_UTF8, HOLD) else None
+
+
+def approval_reason(name: str, tool_input: dict, cwd: str | None = None) -> str | None:
+    """Return why this tool call needs the user's approval, or None."""
+    decision = decide(name, tool_input, cwd)
+    return decision.message if decision.code == REQUEST_APPROVAL else None
 
 
 # ---------------------------------------------------------------- stop
@@ -509,8 +716,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.event == "pre-tool":
             name, tool_input = tool_call(event, args.agent)
-            reason = check_tool(name, tool_input, event.get("cwd"))
-            ask = None if reason else approval_reason(name, tool_input)
+            decision = decide(name, tool_input, event.get("cwd"))
+            reason = (f"[{decision.reason_code}] {decision.message}"
+                      if decision.code in (DENY, RETRY_UTF8, HOLD) else None)
+            ask = decision.message if decision.code == REQUEST_APPROVAL else None
         else:
             reason = run_stop(event, args.agent)
     except Exception as exc:  # a broken hook must not block work
