@@ -630,3 +630,103 @@ def row_status_counts(readout):
     """Count each per-row NF status of a scan readout."""
     values, counts = np.unique(np.asarray(readout["status"]).ravel(), return_counts=True)
     return dict(zip(values.tolist(), counts.tolist()))
+
+
+# A06: bright-seed intensity difference of an ordered passive channel (A05).
+PASSIVE_MODEL_ID = "ordered_passive_vacuum_bright_seed_v1"
+UNAVAILABLE_NOT_PASSIVE = "NOT_PASSIVE_VACUUM"
+UNAVAILABLE_INVALID_CHANNEL = "INVALID_CHANNEL"
+_UNAVAILABLE_TEXT.update({
+    UNAVAILABLE_NOT_PASSIVE: ("The row has an active or nonreciprocal segment, so no ordered "
+                              "passive vacuum channel exists; no noise is substituted."),
+    UNAVAILABLE_INVALID_CHANNEL: ("The channel or its detected PSD failed the commutator, "
+                                  "positivity or SQL check; nothing is clipped."),
+})
+
+
+def _row_scalar(value, index):
+    array = np.asarray(value, dtype=float)
+    if array.ndim == 0:
+        return float(array)
+    return float(array.reshape(-1)[0 if index is None else int(index)])
+
+
+def passive_bright_seed_readout(passive, raw, params, *, rf_hz=(1e6,)):
+    """Detected intensity-difference NF of a bright seed through an ordered passive channel.
+
+    ``passive`` is the record of
+    :func:`gabes.fwm_quantum.passive_noise.production_row_passive_noise` (or an
+    equivalent record with ``flux_transfer``, ``noise_greater``, ``noise_lesser``).
+    The seed power, carrier and classical RIN are read like
+    :func:`experimental_jasperse_readout`; the external efficiency comes from
+    the same ledger and is applied once per arm at the detector. In-cell
+    absorption is already in the channel and the fitted common loss of the
+    effective inverse (``jasperse_loss_pct``) is not used. NF is the detected
+    difference PSD over the detected two-arm shot PSD (unit balance, no
+    electronics), as in the Jasperse reference. Unavailable rows carry a reason
+    and no values.
+    """
+    from .quantum.contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis
+    from .quantum.readout import DetectorResponse, bright_seed_intensity_difference
+    from .quantum.traveling import NambuTransfer
+
+    base = {"model_id": PASSIVE_MODEL_ID, "detection_plane": DETECTION_PLANE,
+            "fitted_common_loss_applied": False}
+    if not passive.get("available", False):
+        reason = (UNAVAILABLE_NOT_PASSIVE if passive.get("status") == UNAVAILABLE_NOT_PASSIVE
+                  else str(passive.get("status") or UNAVAILABLE_NOT_PASSIVE))
+        return dict(base, available=False, status=reason, reason=reason,
+                    reason_text=_UNAVAILABLE_TEXT.get(reason),
+                    passive_reasons=passive.get("reasons"))
+    index = passive.get("row_index")
+    power = _row_scalar(raw.get("input_seed_power_W",
+                                float(params.get("probe_uw", 8.0)) * 1e-6), index)
+    omega = _row_scalar(raw.get("omega_probe_rad_s", constants.OMEGA_D1), index)
+    seed = seed_noise_components(
+        power, omega, classical_rin_per_Hz=float(params.get("seed_classical_rin_scaled", 0.0)) * 1e-14)
+    eta, optical_transmission, qe, efficiency_mode = _external_efficiency_inputs(raw, params)
+    ledger = {
+        "location": "one thinning operation per arm at the detector, after the ordered cell channel",
+        "mode": efficiency_mode,
+        "effective_arm_efficiencies": (float(eta), float(eta)),
+        "optical_transmission_applied_in_product": optical_transmission,
+        "quantum_efficiency_applied_in_product": qe,
+        "in_cell_absorption": "inside the channel; not applied again",
+    }
+    base.update(seed_noise=seed, eta_after_cell_QE=float(eta), detection_efficiency_ledger=ledger)
+    if float(eta) <= 0.0:
+        return dict(base, available=False, status=UNAVAILABLE_DARK, reason=UNAVAILABLE_DARK,
+                    reason_text=_UNAVAILABLE_TEXT[UNAVAILABLE_DARK])
+    rf = np.asarray(rf_hz, dtype=float).reshape(-1)
+    try:
+        static = NambuTransfer(
+            GeneratorFrequencyAxis(np.zeros(1), "static mean-field drift (no RF dispersion)"),
+            np.array([1, -1]), ("probe", "conjugate"),
+            np.asarray(passive["flux_transfer"], complex)[None],
+            np.asarray(passive["noise_greater"], complex)[None],
+            np.asarray(passive["noise_lesser"], complex)[None])
+        detector = DetectorResponse(AnalysisFrequencyAxis.from_hz(rf), np.array([eta, eta], float),
+                                    np.ones((rf.size, 2), complex), 1.0, np.zeros(rf.size),
+                                    "unit-response balanced detector; external efficiency ledger")
+        alpha = math.sqrt(power / (constants.HBAR * omega))
+        spectrum, carriers = bright_seed_intensity_difference(
+            static, alpha, detector, seed_fano=float(seed["seed_fano"]))
+    except ValueError as error:
+        dark = "SQL" in str(error)
+        reason = UNAVAILABLE_DARK if dark else UNAVAILABLE_INVALID_CHANNEL
+        return dict(base, available=False, status=reason, reason=reason,
+                    reason_text=_UNAVAILABLE_TEXT[reason], error=str(error))
+    gains = np.abs(np.asarray(carriers)) ** 2 / alpha ** 2
+    nf = np.asarray(spectrum.quantum_ratio)
+    return dict(
+        base, available=True, status="PASSIVE_VACUUM_BRIGHT_SEED", reason=None,
+        rf_hz=rf, NF=nf, NF_dB=10.0 * np.log10(nf),
+        probe_photon_flux_gain=float(gains[0]), conjugate_photon_flux_gain=float(gains[1]),
+        detected_probe_gain=float(eta * gains[0]), detected_conjugate_gain=float(eta * gains[1]),
+        flux_transfer=np.asarray(passive["flux_transfer"]),
+        minimum_covariance_uncertainty_eigenvalue=spectrum.minimum_covariance_uncertainty_eigenvalue,
+        maximum_readout_commutator_absolute=spectrum.maximum_readout_commutator_absolute,
+        detection=spectrum.detection_record(),
+        scope=("ordered passive vacuum channel (A05) with a bright coherent seed and the declared "
+               "classical amplitude RIN; static transfer repeated at each RF (narrowband limit); "
+               "no active or correlated atomic noise; not a default product readout"))

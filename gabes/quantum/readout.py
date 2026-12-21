@@ -11,8 +11,8 @@ import numpy as np
 
 from ..constants import ELEMENTARY_CHARGE
 from .channels import GaussianChannel, canonical_commutator, covariance_uncertainty_minimum
-from .contracts import AnalysisFrequencyAxis, readonly_array
-from .sidebands import SIDEBAND_MODES
+from .contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis, readonly_array
+from .sidebands import SIDEBAND_MODES, sideband_channels
 from .traveling import NambuTransfer
 
 
@@ -179,3 +179,89 @@ def intensity_difference_spectrum(sideband_covariances, output_carrier_amplitude
         detector.analysis_axis, quantum, sql, detector.electronics_difference_psd_A2_Hz,
         quantum/sql, (quantum+detector.electronics_difference_psd_A2_Hz)/sql,
         flux, float(min(uncertainty)), float(max(commutators)), detector.source)
+
+
+STATIC_SIDEBAND_FRAME = "static transfer sampled unchanged at +/-RF (narrowband limit)"
+# Accepted labels of the same (a, b^dagger) coordinates; the pair is relabelled
+# to the sideband convention ("probe", "conjugate").
+STATIC_MODE_LABELS = (("probe", "conjugate"), ("probe a", "conjugate b^dagger"))
+
+
+def static_sideband_pair(static, rf_hz):
+    """Main/companion transfers that repeat one static flux transfer at +/-RF and DC.
+
+    ``static`` is a one-frequency probe/conjugate :class:`NambuTransfer` in
+    ``(a, b^dagger)`` coordinates, e.g. an ordered passive channel. The same
+    transfer and orderings are used at every RF sample: this declares a
+    bandwidth much wider than the analysis RF; it is not an RF-dispersion model.
+    Returns ``(main, companion, axis)`` with the full signed axis including 0.
+    """
+    if not isinstance(static, NambuTransfer) or static.mode_labels not in STATIC_MODE_LABELS \
+            or not np.array_equal(static.signs, [1, -1]):
+        raise ValueError("probe/conjugate (a, b^dagger) static transfer required")
+    if len(static.transfer) != 1 or not static.audit()["passed"]:
+        raise ValueError("one valid static transfer sample required")
+    rf = readonly_array(rf_hz, real=True)
+    if rf.ndim != 1 or not rf.size or np.any(rf <= 0) or np.any(np.diff(rf) <= 0):
+        raise ValueError("strictly increasing positive RF frequencies required")
+    omega = 2*np.pi*np.concatenate([-rf[::-1], [0.0], rf])
+    n = len(omega)
+    t, greater, lesser = (np.repeat(np.asarray(m)[:1], n, axis=0) for m in (
+        static.transfer, static.noise_greater, static.noise_lesser))
+    labels = ("probe", "conjugate")
+    main = NambuTransfer(GeneratorFrequencyAxis(omega, STATIC_SIDEBAND_FRAME), static.signs,
+                         labels, t, greater, lesser)
+    companion = NambuTransfer(GeneratorFrequencyAxis(omega, STATIC_SIDEBAND_FRAME), -static.signs,
+                              labels, t.conj(), lesser.conj(), greater.conj())
+    return main, companion, AnalysisFrequencyAxis(omega)
+
+
+def bright_seed_input_covariance(seed_amplitude_sqrt_flux, seed_fano=1.0):
+    """Four-sideband input covariance of a bright seed with classical amplitude noise.
+
+    Vacuum ``I/2`` on every sideband, plus excess along the seed amplitude
+    (intensity) direction so that the input intensity PSD is ``seed_fano`` times
+    its shot noise. The conjugate input is vacuum. The excess follows the carrier
+    phase, so a common phase of the seed changes nothing detected.
+    """
+    alpha = complex(seed_amplitude_sqrt_flux)
+    fano = float(seed_fano)
+    if not np.isfinite(fano) or fano < 1:
+        raise ValueError("seed Fano factor >= 1 required (sub-shot seeds are not modelled)")
+    v = np.eye(8)/2
+    if fano == 1 or alpha == 0:
+        return readonly_array(v, real=True)
+    phi = np.angle(alpha)
+    c, s = np.cos(phi), np.sin(phi)
+    # Real modulation eps(t): a(+W) ~ e^{i phi} eps, a(-W) ~ e^{i phi} eps*.
+    # Modes probe:+ -> (0,1), probe:- -> (4,5).
+    real_part, imag_part = np.zeros(8), np.zeros(8)
+    real_part[[0, 1, 4, 5]] = c, s, c, s
+    imag_part[[0, 1, 4, 5]] = -s, c, s, -c
+    excess = np.outer(real_part, real_part)+np.outer(imag_part, imag_part)
+    row = np.zeros(8, complex)
+    row[[0, 4]] = alpha.conjugate()/np.sqrt(2), alpha/np.sqrt(2)
+    row[[1, 5]] = 1j*alpha.conjugate()/np.sqrt(2), -1j*alpha/np.sqrt(2)
+    scale = (fano-1)*(row@v@row.conj()).real/(row@excess@row.conj()).real
+    return readonly_array(v+scale*excess, real=True)
+
+
+def bright_seed_intensity_difference(static, seed_amplitude_sqrt_flux, detector, *,
+                                     seed_fano=1.0):
+    """Detected intensity-difference PSD of a bright seed through a static channel.
+
+    The seed enters the probe, the conjugate input is vacuum. Carriers come from
+    the RF=0 sample of the same transfer; sidebands from the declared static
+    repetition (:func:`static_sideband_pair`). Detector loss is applied once,
+    in :func:`intensity_difference_spectrum`. Losses already inside ``static``
+    are not applied again.
+    """
+    if not isinstance(detector, DetectorResponse):
+        raise TypeError("explicit detector response required")
+    main, companion, axis = static_sideband_pair(static, detector.analysis_axis.frequency_hz)
+    carriers = coherent_carrier_output(main, axis, [complex(seed_amplitude_sqrt_flux), 0j])
+    channels = sideband_channels(main, companion, axis)
+    v_in = bright_seed_input_covariance(seed_amplitude_sqrt_flux, seed_fano)
+    outputs = [channel.apply_covariance(v_in) for channel in channels.channels]
+    return intensity_difference_spectrum(outputs, carriers, detector, mode_labels=SIDEBAND_MODES,
+                                         analysis_axis=channels.analysis_axis), carriers
