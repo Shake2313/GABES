@@ -141,6 +141,32 @@
         "value_changes": "Default product path and FWM baseline unchanged (Duet: 1119 default arrays and 468 FWM readout arrays bit-identical to 4ba421b, Numba on and off). A11f renames the beta two-photon input as GABES delta with the lab sign; no value flipped. I1 adds an isotope-resolved option; default composition unchanged (switch is I2). A08 adds the Readout control noise_channel (default Effective inverse, recompute=False). A06/A07/A10/A13/A15 add opt-in readouts with refusal reasons.",
         "findings": "A07: default product point has no matched channel (no propagation snapshot); solved production rows are NOT_PASSIVE_VACUUM. A15 stationary-centre model: +/-0.32 deg geometry gives -0.61 dB vs -1.21 dB collinear; hot-vapour statement needs moving-atom transport not yet modelled.",
         "not_done": "All default-switch, selection and retirement rows (A17, I2, ...); A14 UI selector and A16 lab comparison; C4+ and refits; B7 SABES; B14 hooks; moving-atom noncollinear transport"
+      },
+      "wave_5": {
+        "implemented_by": "Claude Duet (format-patch via runs/agent_hub attachments, 13 patches; trees 6ef6fdb (tiers 1-2) and 4b59859 (all) matched)",
+        "verified_by": "claude-coord, Windows full suite on all 13 patches 4511 passed, 1 skipped, 0 failed",
+        "base": "d4aa644bbbaa4dcade2ef5c9abb72e66078062ea",
+        "main_commit": "e67add7b90436def3fe82aa5aa3c4c9c92cdae1a",
+        "main_commit_tiers_1_2": "a1de50c564d8856ac9a40b79008bf824a7b16b52",
+        "pushed": "2026-12-22",
+        "nodes_done": [
+          "A14",
+          "A16",
+          "P0",
+          "P1",
+          "R17a",
+          "R17b",
+          "R18a",
+          "R18b",
+          "R18c",
+          "H0",
+          "H1",
+          "H2",
+          "H3"
+        ],
+        "value_changes": "Defaults and FWM baseline unchanged (Duet: 3789 FWM snapshot arrays bit-identical). A14 adds noise_channel option Microscopic beta and beta_option (Uniform/Thermal, recompute=False); refuses the 0.32 deg product geometry. A16 adds gabes_lab.tools.beta_validation. B7 SABES: profiler composition import on request, position power accumulated to the probed plane, live incident Gaussian option checked against ABCD at 0.1 %; fixed trace bit-identical. B14 hooks: 39 existing rows unchanged; 21 intended changes (case/alias/.. paths and folder removal DENY, quoted force-push text ALLOW, missing or unreadable targets HOLD H01/H02); stop-hook outcomes VERIFIED/FAIL/N/A/UNVERIFIED, UNVERIFIED never recorded as pass. Settings wiring and GABES_HOOK_* meaning unchanged.",
+        "findings": "A14 collinear counterpart Uniform NF -5.009 dB. Duet container-only failures (5) pass on Windows.",
+        "not_done": "All default-switch, selection and retirement rows (A17, I2, ...); C4-C6; P2; R18d; XG, XP, XHk; moving-atom noncollinear transport; FWM generalization DAG (_fwm_generalization_dag_2026_12_21) awaits user approval"
       }
     }
   },
