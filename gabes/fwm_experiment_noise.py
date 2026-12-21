@@ -652,7 +652,17 @@ def _row_scalar(value, index):
 
 
 def passive_bright_seed_readout(passive, raw, params, *, rf_hz=(1e6,)):
-    """Detected intensity-difference NF of a bright seed through an ordered passive channel.
+    """Detected NF of a bright seed through an ordered passive channel (A06).
+
+    See :func:`ordered_channel_bright_seed_readout`; model ID
+    ``ordered_passive_vacuum_bright_seed_v1``.
+    """
+    return ordered_channel_bright_seed_readout(passive, raw, params, model_id=PASSIVE_MODEL_ID,
+                                               rf_hz=rf_hz)
+
+
+def ordered_channel_bright_seed_readout(passive, raw, params, *, model_id, rf_hz=(1e6,)):
+    """Detected intensity-difference NF of a bright seed through an ordered channel.
 
     ``passive`` is the record of
     :func:`gabes.fwm_quantum.passive_noise.production_row_passive_noise` (or an
@@ -670,7 +680,7 @@ def passive_bright_seed_readout(passive, raw, params, *, rf_hz=(1e6,)):
     from .quantum.readout import DetectorResponse, bright_seed_intensity_difference
     from .quantum.traveling import NambuTransfer
 
-    base = {"model_id": PASSIVE_MODEL_ID, "detection_plane": DETECTION_PLANE,
+    base = {"model_id": str(model_id), "detection_plane": DETECTION_PLANE,
             "fitted_common_loss_applied": False}
     if not passive.get("available", False):
         reason = (UNAVAILABLE_NOT_PASSIVE if passive.get("status") == UNAVAILABLE_NOT_PASSIVE
@@ -727,6 +737,9 @@ def passive_bright_seed_readout(passive, raw, params, *, rf_hz=(1e6,)):
         minimum_covariance_uncertainty_eigenvalue=spectrum.minimum_covariance_uncertainty_eigenvalue,
         maximum_readout_commutator_absolute=spectrum.maximum_readout_commutator_absolute,
         detection=spectrum.detection_record(),
-        scope=("ordered passive vacuum channel (A05) with a bright coherent seed and the declared "
-               "classical amplitude RIN; static transfer repeated at each RF (narrowband limit); "
-               "no active or correlated atomic noise; not a default product readout"))
+        scope=(("ordered passive vacuum channel (A05)" if model_id == PASSIVE_MODEL_ID
+                else f"ordered channel {model_id}")
+               + " with a bright coherent seed and the declared classical amplitude RIN; static "
+               "transfer repeated at each RF (narrowband limit); not a default product readout"
+               + ("; no active or correlated atomic noise" if model_id == PASSIVE_MODEL_ID
+                  else "")))

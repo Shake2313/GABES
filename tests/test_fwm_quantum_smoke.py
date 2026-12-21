@@ -48,8 +48,8 @@ def detector(eta=1.0):
                             1., np.zeros(2), "ideal unit detector (test)")
 
 
-def test_package_lists_all_seventeen_modules():
-    assert len(MODULES) == 17
+def test_package_lists_all_eighteen_modules():
+    assert len(MODULES) == 18
 
 
 @pytest.mark.parametrize("name", MODULES)

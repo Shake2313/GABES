@@ -728,7 +728,9 @@ def matched_noise_channel(source, params, *, gain_source, probe_GHz, inside_axis
     record["channel_id"] = PASSIVE_MODEL_ID
     passive = production_row_passive_noise(source, probe_GHz)
     if not passive["available"]:
-        return refuse(passive["status"], passive_reasons=passive.get("reasons"))
+        if passive["status"] != "NOT_PASSIVE_VACUUM":
+            return refuse(passive["status"], passive_reasons=passive.get("reasons"))
+        return _active_or_refuse(source, params, probe_GHz, record, refuse, passive)
     readout = passive_bright_seed_readout(passive, source, params)
     if not readout["available"]:
         return refuse(readout["reason"])
@@ -740,6 +742,44 @@ def matched_noise_channel(source, params, *, gain_source, probe_GHz, inside_axis
                     readout["detection_efficiency_ledger"],
                     effective_arm_efficiencies=list(
                         readout["detection_efficiency_ledger"]["effective_arm_efficiencies"])),
+                scope=readout["scope"])
+
+
+# A10: a verified active channel, linked only under its own model ID.
+ACTIVE_CHANNEL_RECORD_KEY = "active_noise_channel"
+
+
+def _active_or_refuse(source, params, probe_GHz, record, refuse, passive):
+    """After a passive refusal: link a verified active channel of the same row, or refuse."""
+    from ...fwm_experiment_noise import ordered_channel_bright_seed_readout
+    from ...fwm_quantum.active_channel import (
+        ACTIVE_MODEL_ID, NO_VERIFIED_ACTIVE_SOURCE, production_row_active_noise)
+
+    active_record = source.get(ACTIVE_CHANNEL_RECORD_KEY)
+    active = production_row_active_noise(source, probe_GHz, active_record)
+    summary = {key: active.get(key) for key in (
+        "status", "reasons", "reason_text", "convergence", "validated_probe_GHz", "provenance")
+        if active.get(key) is not None}
+    summary["model_id"] = ACTIVE_MODEL_ID
+    if not active["available"]:
+        if active["status"] == NO_VERIFIED_ACTIVE_SOURCE and not active_record:
+            return refuse(passive["status"], passive_reasons=passive.get("reasons"),
+                          active_channel=summary)
+        return dict(refuse(active["status"], passive_reasons=passive.get("reasons"),
+                           active_channel=summary), channel_id=ACTIVE_MODEL_ID,
+                    reason_text=active.get("reason_text"))
+    readout = ordered_channel_bright_seed_readout(active, source, params, model_id=ACTIVE_MODEL_ID)
+    if not readout["available"]:
+        return dict(refuse(readout["reason"], active_channel=summary), channel_id=ACTIVE_MODEL_ID)
+    return dict(record, channel_id=ACTIVE_MODEL_ID, available=True, reason=None, reason_text=None,
+                NF=float(readout["NF"][0]), NF_dB=float(readout["NF_dB"][0]),
+                probe_photon_flux_gain=readout["probe_photon_flux_gain"],
+                conjugate_photon_flux_gain=readout["conjugate_photon_flux_gain"],
+                detection_efficiency_ledger=dict(
+                    readout["detection_efficiency_ledger"],
+                    effective_arm_efficiencies=list(
+                        readout["detection_efficiency_ledger"]["effective_arm_efficiencies"])),
+                passive_reasons=passive.get("reasons"), active_channel=summary,
                 scope=readout["scope"])
 
 
