@@ -871,10 +871,16 @@ def _physical_probe(part, point, chain, *, twin, detection, calibration,
                                format_func=route_label, key=key)
         selected = by_id[segment]
     if selected.plane.branch_id in ("pump", "seed"):
+        from gabes_ui.sabes.sim_gold import FIXED_INCIDENT_DISPLAY
+
         trace = trace_sim_gold_gaussian(selected.plane.branch_id)
         sample = trace.at_plane(selected.plane)
         if sample is not None:
-            inferred = replace(selected.plane, scope=trace.launch_provenance)
+            # R18a: this reading is the fixed back-propagated display, not a
+            # live propagation of the current incident beam and lenses.
+            inferred = replace(selected.plane, scope=(
+                f"{trace.launch_provenance}; fixed incident display "
+                f"[{FIXED_INCIDENT_DISPLAY['id']}]: does not follow lens or input edits"))
             selected = replace(selected, plane=inferred,
                                beam=selected.beam.with_mode(sample.mode))
     return selected

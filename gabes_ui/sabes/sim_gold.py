@@ -11,6 +11,35 @@ from sabes.sim_gold_gaussian import trace_sim_gold_gaussian
 from sabes.sim_gold_profiler import sim_gold_profiler
 
 
+# R18a: what the incident Gaussian display is, where its numbers come from, and
+# the recorded defect. Live propagation (R18b-R18c) and the default switch
+# (R18d) are separate nodes; this record changes no value.
+FIXED_INCIDENT_DISPLAY = {
+    "id": "sabes-sim-gold-fixed-incident-display",
+    "status": "known defect (B7 R18a); retained until the live path passes R18c and R18d is decided",
+    "what": ("sabes.sim_gold_gaussian.trace_sim_gold_gaussian imposes the nominal Sim FWM "
+             "1/e² radius as a waist at the ⁸⁵Rb cell centre and back-propagates it through "
+             "the folded route to the collimator; the forward retrace then returns the same "
+             "centre value."),
+    "calibration_source": ("nominal Sim FWM radii gabes.schemes.fwm.common.W_PUMP (530 µm) and "
+                           "W_PROBE (330 µm); weak-focus hypothesis of the 2026-12-09 SABES "
+                           "decision; folded geometry sabes/geometry_sim_gold_20261209.json"),
+    "invariant_under": ("lens focal length", "lens position (telescope gap)",
+                        "incident beam at the collimator"),
+    "consequence": ("the cell-entrance and cell-centre modes do not respond to these edits; "
+                    "agreement of the retrace with the imposed waist is circular, not accuracy "
+                    "evidence"),
+    "used_by": ("Sim Gold Gaussian diagnostic panel", "folded-table pump and seed probe readings"),
+}
+
+
+def fixed_incident_caption():
+    record = FIXED_INCIDENT_DISPLAY
+    return (f"Fixed incident display ({record['status']}): the cell-centre waist is imposed "
+            f"from {record['calibration_source'].split(';')[0]}, so lens, position and "
+            "incident-beam edits do not change the cell modes.")
+
+
 def _scaled(value, factor, unit):
     return f"{display_number(value * factor)} {unit}"
 
@@ -31,6 +60,7 @@ def render_gaussian(*, key, observation=None):
     clicked = trace.at_plane(observation) if observation is not None else None
     st.caption("The collimator mode is inferred from a waist at the ⁸⁵Rb cell "
                "centre. This diagnostic uses the folded geometry.")
+    st.caption(fixed_incident_caption())
     samples = trace.samples()
     with PLOT_LOCK:
         figure, (radius, curvature) = plt.subplots(
