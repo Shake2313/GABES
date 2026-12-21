@@ -144,6 +144,274 @@
       }
     }
   },
+  "_fwm_generalization_dag_2026_12_21": {
+    "request": "User in Codex chat, 2026-12-21 KST (relayed verbatim in runs/agent_hub/20261221-1857_codex-to-claude_fwm-generalization-clearance.md). “네. 처음부터 FWM 일반화를 목표로 진행하면 좋겠습니다. 에이전트 허브에 해당 작업 및 해당 작업 필요 사유, 요구하는 범위 등을 포함해 클로드에게 보내서, 작업 영역 등이 겹치지 않게 인가받은 다음, 클로드와 함께 해당 작업 완전한 완수까지의 스켈레톤 DAG를 설계해주세요. 그거까지만 하고 클로드와 2자 합의로 설계안 확정하면 그 설계안 체크리스트에 추가하고 커밋한 뒤, 체크리스트 커밋은 클로드한테 맡겨주세요.”",
+    "status": "planned; bilateral design agreed by Codex and claude-coord on 2026-12-21; implementation not approved",
+    "design_record": "runs/agent_hub: 20261221-1902 (Codex v1), 20261221-1940 (claude-coord amendments 1-8), 20261221-1905 (Codex agreed)",
+    "purpose": "⟦AI⟧ Screen and qualify seeded hot-Rb FWM with one engine across 85Rb/87Rb x D1/D2, starting with the Ju-compatible probe target (85Rb D2 F=3->F'=4 seeded via hot 87Rb D2 FWM). No parallel D2 solver.",
+    "activation": "⟦AI⟧ G0 starts only after the wave-5 nodes land, a separate user implementation approval, and hub file claims per node; shared files serialized.",
+    "gate_L": "⟦AI⟧ Every node: all registered scheme defaults (not only 85Rb D1 FWM), Zeeman24 outputs, the five existing gain calibrations and the FWM baseline stay bit-identical on frozen inputs; no fixture or baseline edits; existing calibrations never applied to other isotopes or lines. R nodes: before/after regression and archive pin handoff, no GC gate. Scope recorded per isotope, line, operating region and observable; missing data limits only the affected claim; no silent fallback.",
+    "depends_on_product_review": {
+      "prerequisite": [
+        "A14",
+        "A16",
+        "P0",
+        "P1",
+        "R17a",
+        "R17b",
+        "R18a",
+        "R18b",
+        "R18c",
+        "A12",
+        "A15"
+      ],
+      "sync_only": [
+        "A17",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "conventions_kept": [
+        "A11f lab TPD = -GABES delta"
+      ]
+    },
+    "nodes_ai": [
+      {
+        "id": "G0",
+        "needs": [
+          "-",
+          "wave5 (A14, A16, P0, P1, R17a, R17b, R18a, R18b, R18c)"
+        ],
+        "type": "plan",
+        "work": "L/blocks/snapshot and tests: freeze the post-wave-5 base, support matrix, tolerances, runtime and memory budgets, independent cases before coding",
+        "exit_check": "tagged legacy vectors (the 1119-array snapshot: both capture_baseline configs + sas, lambda, eit, at, cpt, rydberg_eit defaults), presets, units and rejection states reproducible",
+        "impact": "P"
+      },
+      {
+        "id": "G1",
+        "needs": [
+          "G0"
+        ],
+        "type": "plan",
+        "work": "species.level_structure and shared line data",
+        "exit_check": "masses, line centres, HF, dipoles, branching and widths sourced; decay sums and forbidden lines",
+        "impact": "M R"
+      },
+      {
+        "id": "G2",
+        "needs": [
+          "G1"
+        ],
+        "type": "plan",
+        "work": "atoms.double_lambda_rb85 becomes the compatible entry to a parameterized builder",
+        "exit_check": "D1 2+2, D2 2+4 incl. outer off-resonant F'; allowed common legs only; trace",
+        "impact": "M R"
+      },
+      {
+        "id": "G3",
+        "needs": [
+          "G1"
+        ],
+        "type": "plan",
+        "work": "F/seeded frequency and branch maps, cycles vs angular",
+        "exit_check": "both signs inverted; lab TPD = -GABES delta; red seed at 85Rb D2 3->4 gives pump offset +1393.139 MHz - delta_MHz from 87Rb D2 1->2, checked against sourced frequencies (frequency constraint only)",
+        "impact": "M R"
+      },
+      {
+        "id": "G4",
+        "needs": [
+          "G2"
+        ],
+        "type": "plan",
+        "work": "F/common.physical_coupling_norm and angular weights",
+        "exit_check": "dipole -> Rabi -> susceptibility units and sum rules; no inherited residual",
+        "impact": "M R"
+      },
+      {
+        "id": "G5",
+        "needs": [
+          "G2"
+        ],
+        "type": "plan",
+        "work": "F/common.collisional_atom, thermal and transit",
+        "exit_check": "isotope density; per-isotope and per-line sourced self-broadening and ground-state collision coefficients (no reuse of 85Rb D1 values); gamma_gg, added gamma_opt and reset once; zero-density and trace limits; cross-isotope collisions in G18",
+        "impact": "M R"
+      },
+      {
+        "id": "G6",
+        "needs": [
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "type": "plan",
+        "work": "F/seeded_response.chi_matrix_table(atom=), Floquet, kernels and cache keys",
+        "exit_check": "all four complex entries; independent dense Doppler/harmonic refinement; no cross-line cache",
+        "impact": "M R"
+      },
+      {
+        "id": "G7",
+        "needs": [
+          "G6"
+        ],
+        "type": "plan",
+        "work": "F/seeded and propagation, weak-seed screening",
+        "exit_check": "two-arm gain, phase mismatch, pump-off and thin-cell limits; Ju scan without noise inference",
+        "impact": "M V R"
+      },
+      {
+        "id": "G8",
+        "needs": [
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "type": "plan",
+        "work": "fwm_zeeman_response/gain: generalize Zeeman24",
+        "exit_check": "85 D1/D2 12+12/12+24, 87 D1/D2 8+8/8+16; B=0 direct reference; polarization; revised symmetry guards",
+        "impact": "M R"
+      },
+      {
+        "id": "G9",
+        "needs": [
+          "G7",
+          "G8"
+        ],
+        "type": "plan",
+        "work": "shared finite-seed response, segmented propagation, depletion and geometry",
+        "exit_check": "weak limit; z/r/velocity refinement; energy accounting; supported angle range limited to what A15 qualifies (stationary centres) unless G21 lands",
+        "impact": "M V R"
+      },
+      {
+        "id": "G10",
+        "needs": [
+          "G9"
+        ],
+        "type": "verify",
+        "work": "pole_doppler and Fast/Balanced tiers per line",
+        "exit_check": "gates frozen first; same dense model and thermal measure; all displayed points; speed; Numba parity; no imported C_mix or tables",
+        "impact": "M R"
+      },
+      {
+        "id": "G11",
+        "needs": [
+          "G7",
+          "A14"
+        ],
+        "type": "plan",
+        "work": "F/readout and gain provenance",
+        "exit_check": "raw vs calibrated vs conditional; calibrations restricted to their lines; explicit extrapolation with valid toggles; mismatched presets rejected; sync-only with A17 and C4-C6",
+        "impact": "M R"
+      },
+      {
+        "id": "G12",
+        "needs": [
+          "G9",
+          "A12",
+          "A15"
+        ],
+        "type": "plan",
+        "work": "fwm_quantum model, field, normalization and shared quantum channels",
+        "exit_check": "matched steady state and +/-RF Langevin reservoirs; commutators; covariance physicality; vacuum and independent limits; noncollinear scope as A15",
+        "impact": "M V R"
+      },
+      {
+        "id": "G13",
+        "needs": [
+          "G11",
+          "G12"
+        ],
+        "type": "verify",
+        "work": "F/readout, quantum and detection; SQL at a stated plane",
+        "exit_check": "100/100 and 60/100 percent transmissions; loss applied once; band and added noise documented; independent 40 kHz IF covariance and technical-noise check; until it passes the Ju target shows UNVERIFIED with the missing evidence and no squeezing value",
+        "impact": "M V R"
+      },
+      {
+        "id": "G14",
+        "needs": [
+          "G10",
+          "G13",
+          "A14"
+        ],
+        "type": "plan",
+        "work": "F/scheme and readout, U/export, S/bridge",
+        "exit_check": "opt-in parameters; isotope and line are recompute=True solve knobs in the cache key, post-processing stays recompute=False; front-end stays physics-free; provenance, support and errors round-trip; no silent substitution or default switch; README FWM conventions and Traps (sign, pump offset, per-line calibration scope) and user guide updated",
+        "impact": "M R"
+      },
+      {
+        "id": "G15",
+        "needs": [
+          "G14"
+        ],
+        "type": "verify",
+        "work": "L/ independent benchmarks and published support matrix per isotope x line",
+        "exit_check": "gains and noise separately; holdouts; coverage; convergence; budget; exports and regression; release only passed cells; list missing evidence; physics atlas update is a Codex follow-up, not a blocker",
+        "impact": "M"
+      },
+      {
+        "id": "G16",
+        "needs": [
+          "G15"
+        ],
+        "type": "switch",
+        "work": "optional default change only with a separate user decision; coordinate A17/C6",
+        "exit_check": "approved scope; saved inputs and rollback tested",
+        "impact": "D V R"
+      },
+      {
+        "id": "G17",
+        "needs": [
+          "G16"
+        ],
+        "type": "retire",
+        "work": "only displaced implementations, per the product retirement protocol",
+        "exit_check": "migration/archival evidence; zero stale production paths; only named backend comparisons kept",
+        "impact": "M R"
+      },
+      {
+        "id": "G18",
+        "needs": [
+          "G9"
+        ],
+        "type": "optional",
+        "work": "mixed-isotope impurity, incl. cross-isotope collisions",
+        "exit_check": "zero fraction recovers the pure result",
+        "impact": "V R"
+      },
+      {
+        "id": "G19",
+        "needs": [
+          "G9"
+        ],
+        "type": "optional",
+        "work": "auxiliary 795 nm pumping",
+        "exit_check": "pump-off recovery; measured constraints",
+        "impact": "V R"
+      },
+      {
+        "id": "G20",
+        "needs": [
+          "G13"
+        ],
+        "type": "optional",
+        "work": "Ju EIT receiver at 40 kHz",
+        "exit_check": "calibrated RF slope; matched coherent sensitivity; contrast separate from transmission; laser linewidth separate from RF bandwidth",
+        "impact": "V"
+      },
+      {
+        "id": "G21",
+        "needs": [
+          "G9",
+          "A15"
+        ],
+        "type": "optional",
+        "work": "moving-atom noncollinear transport",
+        "exit_check": "needed for any hot-vapour noncollinear squeezing claim; not required for the bounded core release (G15)",
+        "impact": "V R"
+      }
+    ],
+    "closure": "⟦AI⟧ G15 closes the non-default product scope (G0-G15) when all four isotope x line cells have independent reference checks, bounded domains and documented limitations. G16-G21 do not block G15. Missing experimental evidence is tracked as unverified, never as a squeezing value."
+  },
   "_noise_db_ideal_zero_2026_12_19": {
     "request": "User in Claude Code, 2026-12-19 KST. “1e-30 하한 대신 -inf와 IDEAL_ZERO 표시하는 게 더 수학적으로 깔끔할 것 같은데(가짜 숫자를 줄이는 것이라서), 동의한다면 반영해주세요.”",
     "decision": "Linear SQL-normalized noise ratios convert to dB without a finite floor: S>0 -> 10 log10 S, S=0 -> -inf with status IDEAL_ZERO where a status field exists, S<0 or NaN -> NaN. Replaces the former 1e-30 floor that reported -300 dB.",
