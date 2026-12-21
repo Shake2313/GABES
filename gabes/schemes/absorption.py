@@ -371,24 +371,68 @@ def _medium_from_params(params, default_temp_c=50.0):
         return medium
 
     comps = species.SPECIES.get(key, species.SPECIES["Rb (natural)"])
+    density_mode = _isotope_density_mode(params)
     iso_ref = max(comps, key=lambda item: item[1])[0]
     Je, nu0, gamma_mhz, _, _ = iso_ref.line(line)
     gamma = gamma_mhz * MHZ
     lam = constants.C_LIGHT / nu0
     total_weight = sum(weight for _, weight in comps)
-    N = sum(species.number_density(iso, T) * weight for iso, weight in comps)
-    mass = sum(iso.mass * weight for iso, weight in comps) / max(total_weight, 1e-30)
+    if density_mode == species.ISOTOPE_DENSITY_CELL:
+        N = sum(species.number_density(iso, T) * weight for iso, weight in comps)
+        mass = sum(iso.mass * weight for iso, weight in comps) / max(total_weight, 1e-30)
+    else:
+        # I1 selected density: the isotope's natural share of the vapour only.
+        comps = [(iso, iso.abundance) for iso, _ in comps]
+        N = sum(density for _, density in species.isotope_densities(
+            species.isotope_key(iso_ref) if len(comps) == 1 else key, T, density=density_mode))
+        mass = (sum(iso.mass * weight for iso, weight in comps)
+                / max(sum(weight for _, weight in comps), 1e-30))
     dipole = np.sqrt(species.reduced_dipole_sq(gamma, lam, iso_ref.Jg, Je))
     return dict(
         key=key, label=key, line=line, T=T, N=N, gamma=gamma,
         gamma_mhz=gamma_mhz, k_vec=2 * np.pi / lam, omega0=2 * np.pi * nu0,
         dipole=dipole, mass=mass,
         ground_hf_hz=(iso_ref.I + 0.5) * iso_ref.A_S * 1e6,
-        disclosure=_medium_disclosure(key, line, T, N, comps, iso_ref, mass),
+        disclosure=_medium_disclosure(key, line, T, N, comps, iso_ref, mass,
+                                      density_mode=density_mode),
     )
 
 
-def _medium_disclosure(key, line, T, N, comps, iso_ref, mass, *, generic=False):
+ISOTOPE_MODEL_EFFECTIVE = "effective"
+ISOTOPE_MODEL_RESOLVED = "resolved"
+ISOTOPE_MODELS = (ISOTOPE_MODEL_EFFECTIVE, ISOTOPE_MODEL_RESOLVED)
+
+
+def _isotope_density_mode(params):
+    mode = params.get("isotope_density", species.ISOTOPE_DENSITY_CELL)
+    if mode not in species.ISOTOPE_DENSITY_MODES:
+        raise ValueError(f"isotope_density must be one of {species.ISOTOPE_DENSITY_MODES}")
+    return mode
+
+
+def _isotope_model(params):
+    model = params.get("isotope_model", ISOTOPE_MODEL_EFFECTIVE)
+    if model not in ISOTOPE_MODELS:
+        raise ValueError(f"isotope_model must be one of {ISOTOPE_MODELS}")
+    return model
+
+
+def _isotope_medium(iso, density_m3, line, T):
+    """Scalar Λ medium of one isotope with its own constants and density (I1)."""
+    Je, nu0, gamma_mhz, _, _ = iso.line(line)
+    gamma = gamma_mhz * MHZ
+    lam = constants.C_LIGHT / nu0
+    key = species.isotope_key(iso)
+    return dict(
+        key=key, label=key, line=line, T=T, N=float(density_m3), gamma=gamma,
+        gamma_mhz=gamma_mhz, k_vec=2 * np.pi / lam, omega0=2 * np.pi * nu0,
+        dipole=np.sqrt(species.reduced_dipole_sq(gamma, lam, iso.Jg, Je)), mass=iso.mass,
+        ground_hf_hz=species.ground_splitting_hz(iso), isotope=iso,
+    )
+
+
+def _medium_disclosure(key, line, T, N, comps, iso_ref, mass, *, generic=False,
+                       density_mode=species.ISOTOPE_DENSITY_CELL):
     """What the scalar Λ medium's density, mass and transition stand for (DAG I0).
 
     Display only: the returned record describes the values already in use.
@@ -410,6 +454,11 @@ def _medium_disclosure(key, line, T, N, comps, iso_ref, mass, *, generic=False):
         mass_basis = "abundance-weighted mean mass"
         target = (f"{iso_ref.label} {line} constants (dominant isotope); the other "
                   "isotopes' lines are not modelled separately")
+    elif density_mode == species.ISOTOPE_DENSITY_NATURAL_SHARE:
+        density_basis = (f"selected {iso_ref.label} share of natural vapour (natural "
+                         "abundance × vapour density); other isotopes not counted")
+        mass_basis = f"{iso_ref.label} mass"
+        target = f"{iso_ref.label} {line} constants"
     else:
         density_basis = f"isotopically pure {iso_ref.label} cell (full vapour density)"
         mass_basis = f"{iso_ref.label} mass"
@@ -785,21 +834,29 @@ class LambdaScheme(Scheme):
     def compute(self, params):
         return self._solve(params)
 
-    def _solve(self, params, scan=None):
+    def _solve(self, params, scan=None, *, _medium=None, _oc_mhz=None, _dc_shift_mhz=0.0):
         """Native solve; an explicit probe `scan` [rad/s] replaces the default grid.
 
         Each scan point is solved independently (stationary or the guarded
         per-row Maxwell mean), so a supplied grid evaluates the same model at
         those detunings. Joint Maxwell convergence is judged over the whole
-        grid and is not available for supplied grids.
+        grid and is not available for supplied grids. ``isotope_model=
+        "resolved"`` sums isotope responses (:meth:`_solve_resolved`); the
+        private keywords are that sum's per-isotope medium, Rabi and coupling
+        detuning shift.
         """
-        medium = _medium_from_params(params)
+        if (_medium is None and _isotope_model(params) == ISOTOPE_MODEL_RESOLVED
+                and params.get("species", "Rb (natural)") != LAMBDA_GENERIC):
+            return self._solve_resolved(params, scan)
+        medium = _medium_from_params(params) if _medium is None else _medium
         gamma = medium["gamma"]
         gamma_mhz = medium["gamma_mhz"]
         mode = self._mode(params)
-        Oc_mhz = self._coupling_rabi_from_params(
-            params, gamma_mhz, self._DEF[mode]["oc_mhz"])
+        Oc_mhz = (self._coupling_rabi_from_params(params, gamma_mhz, self._DEF[mode]["oc_mhz"])
+                  if _oc_mhz is None else _oc_mhz)
         Dc_mhz = _mkey(params, "coupling_detuning_mhz", "coupling_detuning", gamma_mhz, 0.0)
+        if _dc_shift_mhz:
+            Dc_mhz = Dc_mhz + _dc_shift_mhz
         gg_khz = self._ground_relax_khz(params, medium, mode)
         angle_mrad = float(params.get("beam_angle_mrad", 0.0))
         doppler_on = params.get("doppler", "off") == "on"
@@ -883,6 +940,89 @@ class LambdaScheme(Scheme):
                 raw["joint_doppler"]["scalar_reference_fallback"] = fallback
             else:
                 raw["doppler_fallback"] = fallback
+        return raw
+
+    def _solve_resolved(self, params, scan=None):
+        """Isotope-resolved Λ sum (DAG I1): each isotope with its own line and density.
+
+        Every isotope is solved as its own scalar Λ (Γ, dipole, mass, ground
+        splitting, Ne coefficients, transit) at the detunings that the
+        reference isotope's probe and coupling lasers have for it. Physical
+        susceptibilities add, χ = Σ N_j d_j² χ̄_j/(ε0 ħ), and are read with the
+        single probe wavenumber of the reference isotope. A single-isotope
+        species reduces to the effective model. Angled joint Maxwell averaging
+        is not offered here.
+        """
+        key = params.get("species", "Rb (natural)")
+        reference = _medium_from_params(params)
+        density_mode = _isotope_density_mode(params)
+        if (self._joint_selected(params) and params.get("doppler", "off") == "on"
+                and float(params.get("beam_angle_mrad", 0.0)) != 0.0):
+            raise ValueError("Isotope-resolved sum supports collinear beams or the scalar angle "
+                             "model only; joint Maxwell averaging is not offered.")
+        comps = species.isotope_densities(key, reference["T"], density=density_mode)
+        iso_ref = max(species.SPECIES[key], key=lambda item: item[1])[0]
+        line = reference["line"]
+        mode = self._mode(params)
+        if scan is None:
+            scan = self._scan(params, medium=reference, mode=mode)
+        manual = params.get("coupling_rabi_source", RABI_FROM_BEAM) == RABI_MANUAL or (
+            "coupling_rabi" in params and "coupling_rabi_mhz" not in params)
+        total = sum(density for _, density in comps)
+        chi = np.zeros(len(scan), complex)
+        template, components, fallback = None, [], []
+        for iso, density in comps:
+            medium = _isotope_medium(iso, density, line, reference["T"])
+            probe_offset, coupling_offset = species.lambda_isotope_offsets_rad_s(iso, iso_ref, line)
+            if manual:
+                oc_mhz = self._coupling_rabi_from_params(params, medium["gamma_mhz"],
+                                                         self._DEF[mode]["oc_mhz"])
+            else:
+                p = float(params.get("coupling_power_mw", LAMBDA_COUPLING_POWER_REF_MW))
+                d = float(params.get("coupling_diameter_mm", LAMBDA_COUPLING_DIAMETER_REF_MM))
+                oc_mhz = float(species.pump_rabi_from_power(
+                    p, 0.5 * d, medium["gamma"], iso=iso, line=line)) / MHZ
+            raw_j = self._solve(params, scan - probe_offset, _medium=medium, _oc_mhz=oc_mhz,
+                                _dc_shift_mhz=-coupling_offset / MHZ)
+            weight = (density * medium["dipole"] ** 2) / (total * reference["dipole"] ** 2)
+            chi = chi + weight * raw_j["chi_bar"]
+            if iso is iso_ref:
+                template = raw_j
+            for row in raw_j.get("doppler_fallback", []):
+                fallback.append(dict(row, isotope=iso.label))
+            components.append(dict(
+                isotope=iso.label, density_m3=float(density), mass_u=float(
+                    iso.mass / constants.ATOMIC_MASS_UNIT),
+                probe_offset_mhz=float(probe_offset / MHZ),
+                coupling_detuning_mhz=float(raw_j["Dc"] / MHZ),
+                coupling_rabi_mhz=float(raw_j["coupling_rabi_mhz"]),
+                ground_relax_khz=float(raw_j["buffer_ground_relax_khz"]),
+                chi_weight=float(weight)))
+        raw = dict(template, scan=scan, chi_bar=chi, N=float(total), dipole=reference["dipole"],
+                   k_vec=reference["k_vec"], omega0=reference["omega0"],
+                   gamma=reference["gamma"], gamma_mhz=reference["gamma_mhz"],
+                   Dc=template["Dc"], medium_label=key)
+        raw.pop("doppler_fallback", None)
+        if fallback:
+            raw["doppler_fallback"] = fallback
+        disclosure = dict(reference["disclosure"], density_m3=float(total),
+                          isotope_density_m3={c["isotope"]: c["density_m3"] for c in components})
+        if len(comps) > 1:
+            disclosure.update(
+                density_basis=("isotope-resolved sum: each isotope at its own density, line, "
+                               "mass and ground splitting; susceptibilities added"),
+                mass_basis="per-isotope masses", transition_target=(
+                    f"each isotope's {line} constants; detunings referenced to "
+                    f"{iso_ref.label}"))
+        disclosure["density_over_natural_rb85"] = (
+            float(total / disclosure["natural_rb85_density_m3"])
+            if disclosure["natural_rb85_density_m3"] > 0 else float("nan"))
+        raw["medium_disclosure"] = disclosure
+        raw["isotope_resolved"] = dict(
+            model=ISOTOPE_MODEL_RESOLVED, density=density_mode, reference_isotope=iso_ref.label,
+            components=components,
+            composite=("chi_bar = sum_j N_j d_j^2 chi_bar_j / (N d_ref^2), read with the "
+                       "reference probe wavenumber"))
         return raw
 
     @classmethod

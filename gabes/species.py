@@ -257,6 +257,58 @@ def number_density(iso, T):
     return _density_from_logP(logP, T)
 
 
+# Isotope-resolved densities (DAG I1). "cell" is the current menu meaning: a
+# natural key at natural abundance, a single-isotope key as an isotopically
+# pure cell (full vapour density). "natural_share" selects an isotope inside
+# natural vapour: only its natural fraction of the vapour density.
+ISOTOPE_DENSITY_CELL = "cell"
+ISOTOPE_DENSITY_NATURAL_SHARE = "natural_share"
+ISOTOPE_DENSITY_MODES = (ISOTOPE_DENSITY_CELL, ISOTOPE_DENSITY_NATURAL_SHARE)
+
+
+def isotope_densities(species_key, T, *, density=ISOTOPE_DENSITY_CELL):
+    """((isotope, number density [/m³]), ...) of a species menu entry at T [K].
+
+    The density terms are the same products the scalar Λ medium sums
+    (``number_density(iso, T) * weight``), so their sum is that medium's N.
+    """
+    if density not in ISOTOPE_DENSITY_MODES:
+        raise ValueError(f"isotope density must be one of {ISOTOPE_DENSITY_MODES}")
+    if species_key not in SPECIES:
+        raise ValueError(f"unknown species {species_key!r}")
+    comps = SPECIES[species_key]
+    if density == ISOTOPE_DENSITY_NATURAL_SHARE:
+        comps = [(iso, iso.abundance) for iso, _ in comps]
+    return tuple((iso, number_density(iso, T) * weight) for iso, weight in comps)
+
+
+def isotope_key(iso):
+    """Species menu key of a single isotope (its pure-cell entry)."""
+    for key, comps in SPECIES.items():
+        if len(comps) == 1 and comps[0][0] is iso:
+            return key
+    raise ValueError(f"no single-isotope species entry for {iso.name}")
+
+
+def ground_splitting_hz(iso):
+    """Ground hyperfine splitting (I+1/2)·A_S [Hz], as the scalar Λ medium uses it."""
+    return (iso.I + 0.5) * iso.A_S * 1e6
+
+
+def lambda_isotope_offsets_rad_s(iso, reference, line):
+    """Resonance offsets of a centroid Λ of ``iso`` relative to ``reference`` [rad/s].
+
+    Returns ``(probe, coupling)``: the probe resonance is the line centroid,
+    the coupling resonance the centroid less the ground splitting (the probe
+    addresses the lower ground level). A laser tuned for ``reference`` sees
+    ``iso`` detuned by minus these offsets.
+    """
+    nu, nu_ref = iso.line(line)[1], reference.line(line)[1]
+    probe = 2 * np.pi * (nu - nu_ref)
+    coupling = probe - 2 * np.pi * (ground_splitting_hz(iso) - ground_splitting_hz(reference))
+    return probe, coupling
+
+
 def rb85_natural_density(T):
     """85Rb density in natural Rb vapor using the shared CRC pressure fit."""
     return RB85.abundance * number_density(RB85, T)
