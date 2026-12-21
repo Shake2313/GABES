@@ -939,10 +939,11 @@ def _render_table_tab(result, calibration, host, detection):
                        "and a free-space camera plane.")
 
     if choice == "Beam profiler" and profiler_mode == "Rb single-beam":
-        from gabes_ui.sabes.beam_profiler import render_profiler
+        from gabes_ui.sabes.beam_profiler import cell_composition_source, render_profiler
         st.divider()
         render_profiler(result.chain, temperature_c=settings.cell_temp_c,
-                        cell_length_m=calibration.value("cell_length_mm")*1e-3)
+                        cell_length_m=calibration.value("cell_length_mm")*1e-3,
+                        cell_composition=cell_composition_source(default_apparatus()))
         return
 
     if choice == "Beam profiler" and folded:

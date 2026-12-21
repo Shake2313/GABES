@@ -39,6 +39,9 @@ NATURAL_RB85_PERCENT = 100.*species.RB85.abundance
 COMPOSITION_DEFAULT = "profiler_default"
 COMPOSITION_NATURAL = "natural"
 COMPOSITION_USER = "user_set"
+# P1: a composition imported from the connected cell (only when one is recorded).
+COMPOSITION_CELL = "cell"
+CELL_EQUIPMENT_ID = "fwm_cell"
 COMPOSITION_CHOICES = ("Pure \u2078\u2077Rb", "Natural Rb", "User-set")
 _CHOICE_ORIGIN = dict(zip(COMPOSITION_CHOICES, (COMPOSITION_DEFAULT, COMPOSITION_NATURAL,
                                                 COMPOSITION_USER)))
@@ -64,7 +67,7 @@ def composition_state(rb85_percent):
 
 def composition_record(rb85_percent, origin, cell_source=None):
     """What composition the profiler uses and where it came from."""
-    if origin not in _ORIGIN_TEXT and origin != "cell":
+    if origin not in _ORIGIN_TEXT and origin != COMPOSITION_CELL:
         raise ValueError(f"unknown composition origin: {origin!r}")
     value = float(rb85_percent)
     provenance = (_ORIGIN_TEXT[origin] if origin in _ORIGIN_TEXT
@@ -74,6 +77,41 @@ def composition_record(rb85_percent, origin, cell_source=None):
                 cell_source=None if cell_source is None else dict(cell_source))
 
 
+def cell_composition_source(apparatus):
+    """The connected cell's recorded composition, or why there is none.
+
+    Reads only the cell equipment record (``rb85_percent`` attribute). A cell
+    without that record is reported as missing; nothing is inferred from the
+    cell label, the FWM model or the profiler default.
+    """
+    try:
+        cell = apparatus.get_equipment(CELL_EQUIPMENT_ID)
+    except (KeyError, LookupError, ValueError):
+        return dict(available=False, label=CELL_EQUIPMENT_ID,
+                    reason="no cell equipment record in the apparatus")
+    value = (cell.attributes or {}).get("rb85_percent")
+    base = dict(label=cell.label, source=f"apparatus {CELL_EQUIPMENT_ID}, status {cell.status}")
+    if value is None:
+        return dict(base, available=False,
+                    reason=f"{cell.label} has no recorded composition (rb85_percent)")
+    value = float(value)
+    if not 0. <= value <= 100.:
+        return dict(base, available=False, reason=f"{cell.label} composition {value} % is out of range")
+    return dict(base, available=True, rb85_percent=value)
+
+
+def _import_cell_composition(source):
+    if source and source.get("available"):
+        st.session_state[key("rb85_percent")] = float(source["rb85_percent"])
+        st.session_state[key("composition_origin")] = COMPOSITION_CELL
+        st.session_state[key("composition_cell_source")] = dict(source)
+        st.session_state[key("composition")] = COMPOSITION_CHOICES[2]
+        st.session_state[key("composition_import_message")] = None
+    else:
+        st.session_state[key("composition_import_message")] = (
+            (source or {}).get("reason") or "the connected cell has no recorded composition")
+
+
 def _composition_choice_changed():
     origin = _CHOICE_ORIGIN[st.session_state[key("composition")]]
     if origin == COMPOSITION_DEFAULT:
@@ -81,11 +119,14 @@ def _composition_choice_changed():
     elif origin == COMPOSITION_NATURAL:
         st.session_state[key("rb85_percent")] = NATURAL_RB85_PERCENT
     st.session_state[key("composition_origin")] = origin
+    st.session_state[key("composition_cell_source")] = None
 
 
 def _composition_edited():
+    # A user edit wins over an earlier import and is kept on re-entry.
     st.session_state[key("composition_origin")] = COMPOSITION_USER
     st.session_state[key("composition")] = COMPOSITION_CHOICES[2]
+    st.session_state[key("composition_cell_source")] = None
 
 
 def _preset(sign):
@@ -107,7 +148,8 @@ PERSISTED_DEFAULTS = dict(line="D1", reference="rb87_d1_upper_ground_centroid", 
     power_mw=5.02654824574367, radius_mm=.4, planar=True, curvature_m=1.,
     window_mm=2.4, samples=128, steps=80, order=6, cutoff=6., ceiling_factor=4.,
     max_nodes=129, refine=True, source=INPUTS[0], camera_mm=500., view="Camera profile",
-    composition=COMPOSITION_CHOICES[0], composition_origin=COMPOSITION_DEFAULT)
+    composition=COMPOSITION_CHOICES[0], composition_origin=COMPOSITION_DEFAULT,
+    composition_cell_source=None)
 
 
 def _seed():
@@ -127,11 +169,15 @@ def _seed():
 def _reconcile_composition():
     """A value that no longer matches its named origin is a user setting."""
     origin = st.session_state[key("composition_origin")]
-    state = composition_state(st.session_state[key("rb85_percent")])
+    value = st.session_state[key("rb85_percent")]
+    state = composition_state(value)
+    cell = st.session_state.get(key("composition_cell_source"))
     if ((origin == COMPOSITION_DEFAULT and state != "pure_rb87")
-            or (origin == COMPOSITION_NATURAL and state != "natural")):
+            or (origin == COMPOSITION_NATURAL and state != "natural")
+            or (origin == COMPOSITION_CELL and (not cell or cell.get("rb85_percent") != value))):
         st.session_state[key("composition_origin")] = COMPOSITION_USER
         st.session_state[key("composition")] = COMPOSITION_CHOICES[2]
+        st.session_state[key("composition_cell_source")] = None
 
 
 def _remember_inputs():
@@ -199,7 +245,7 @@ def _cached_camera(cell_key, distance, version, _cell):
     return model.profile_at_distance(_cell, distance)
 
 
-def _controls(chain, temperature_c, cell_length_m):
+def _controls(chain, temperature_c, cell_length_m, cell_composition=None):
     source = st.selectbox("Input beam", INPUTS, key=key("source"))
     imported = source != INPUTS[0]
     previous_source = st.session_state[key("last_source")]
@@ -256,6 +302,15 @@ def _controls(chain, temperature_c, cell_length_m):
         st.number_input("\u2078\u2075Rb fraction (%)", min_value=0., max_value=100., step=.1,
             key=key("rb85_percent"), on_change=_composition_edited,
             help="Independent profiler composition; 0% is pure Rb87, 100% is pure Rb85.")
+        if cell_composition is not None:
+            st.button("Use cell composition", key=key("import_composition"),
+                      on_click=_import_cell_composition, args=(cell_composition,),
+                      help="Copies the connected cell's recorded composition once. A later "
+                           "edit here wins and is kept.")
+            message = st.session_state.get(key("composition_import_message"))
+            if message:
+                st.warning(f"Cell composition unavailable: {message}. Set the composition "
+                           "directly; the current value is kept.")
         st.number_input("Vapour temperature (\u00b0C)", min_value=0., max_value=200., step=1.,
                         key=key("temp_c"), disabled=imported)
         st.number_input("Cell length (mm)", min_value=.01, max_value=1000., step=1.,
@@ -294,7 +349,8 @@ def _controls(chain, temperature_c, cell_length_m):
         power, radius, curvature = beam_input.power_w, beam_input.radius_m, beam_input.curvature_radius_m
         metadata = beam_input.as_dict()
     composition = composition_record(st.session_state[key("rb85_percent")],
-                                     st.session_state[key("composition_origin")])
+                                     st.session_state[key("composition_origin")],
+                                     st.session_state.get(key("composition_cell_source")))
     metadata = dict(metadata, displayed_frequency_reference=_reference().as_dict(),
                     displayed_detuning_mhz=st.session_state[key("detuning_mhz")],
                     composition=composition)
@@ -371,13 +427,13 @@ def _plots(cell, camera, view):
             raise
 
 
-def render_profiler(chain, *, temperature_c=100., cell_length_m=.05):
+def render_profiler(chain, *, temperature_c=100., cell_length_m=.05, cell_composition=None):
     """Render a standalone/chain-fed profiler even without a canvas probe."""
     _seed()
     st.markdown("###### Rb single-beam profiler")
     st.caption(MODEL_SCOPE)
     try:
-        arguments, metadata = _controls(chain, temperature_c, cell_length_m)
+        arguments, metadata = _controls(chain, temperature_c, cell_length_m, cell_composition)
     except (ValueError, TypeError, KeyError) as error:
         _remember_inputs()
         st.error(f"Cannot use this input: {error}. Choose Custom single beam or adjust the source.")
