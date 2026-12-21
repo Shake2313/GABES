@@ -524,6 +524,24 @@ def build_source_chain(settings=None, calibration=None):
         stages=tuple(stages), warnings=tuple(warnings), carrier_frequency=carrier_frequency)
 
 
+def incident_collimator_beam(chain, arm):
+    """The current pump or seed beam at its collimator exit (R18b launch plane)."""
+    if arm not in ("pump", "seed"):
+        raise ValueError("arm must be 'pump' or 'seed'")
+    return next(
+        stage.beam for stage in chain.stages if (stage.path, stage.name) == (arm, "collimator"))
+
+
+def telescope_focals_m(settings, arm):
+    """The set telescope focal lengths (f1, f2) in metres for the pump or seed."""
+    settings = settings or SetupSettings()
+    if arm == "pump":
+        return settings.pump_telescope_f1_mm * 1e-3, settings.pump_telescope_f2_mm * 1e-3
+    if arm == "seed":
+        return settings.seed_telescope_f1_mm * 1e-3, settings.seed_telescope_f2_mm * 1e-3
+    raise ValueError("arm must be 'pump' or 'seed'")
+
+
 # ---------------------------------------------------------------------------
 # Knob inversion: "what angle gives me X?"
 #
