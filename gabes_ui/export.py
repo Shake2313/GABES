@@ -295,6 +295,9 @@ def build_export_payload(*, scheme, raw, params, view, plot_payloads,
             "noise_source": to_json_primitive(
                 (view.get("noise_operating_point") or {}).get("noise_source")),
             "noise_model": view.get("noise_model"),
+            **{key: to_json_primitive(view[key]) for key in (
+                "noise_channel_selection", "matched_noise_channel",
+                "effective_noise_operating_point") if key in view},
             "measured_gain_reference": to_json_primitive(view.get("measured_gain_reference")),
             "dressed_cell_absorption": to_json_primitive(view.get("dressed_cell_absorption")),
             **({"seeded_normalization_audit": to_json_primitive(view["seeded_normalization_audit"])}

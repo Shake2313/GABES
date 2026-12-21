@@ -257,7 +257,8 @@ class FWMScheme(Scheme):
                                if params["seed_classical_rin_scaled"] else "a 0 Hz⁻¹")),
             detection_conditions(params, extra=("jasperse_loss_pct",),
                                  readouts=("eta_probe_pct", "eta_conjugate_pct")),
-            dict(title="Readout", fields=("squeezing_view",), summary=("squeezing_view",)),
+            dict(title="Readout", fields=("squeezing_view", "noise_channel"),
+                 summary=("squeezing_view",)),
             dict(title="Numerics", fields=("exact_readout_coordinates",), advanced=True),
         )
 
@@ -267,6 +268,9 @@ class FWMScheme(Scheme):
         model = params.get("seeded_gain_model", SEEDED_GAIN_LUMPED)
         if model not in SEEDED_GAIN_MODELS:
             raise ValueError(f"Unknown uncalibrated FWM gain model: {model!r}")
+        if params.get("noise_channel", "Effective inverse") not in ("Effective inverse",
+                                                                  "Matched channel"):
+            raise ValueError(f"Unknown FWM noise channel: {params['noise_channel']!r}")
         return dict(params, seeded_gain_model=model, gain_calibration_model=normalize_model(
             params.get("gain_calibration_model", MODEL_LAB_CURRENT)))
 
@@ -305,6 +309,13 @@ class FWMScheme(Scheme):
                       help="Intensity difference scans detuning. Quadrature phase scan rotates "
                            "both homodyne LO phases together at the selected detuning, using "
                            "the effective Jasperse model with shot-noise seed phase. Gain stays fixed."),
+            ParamSpec("noise_channel", "Noise channel", "Readout", "Effective inverse",
+                      choices=("Effective inverse", "Matched channel"), recompute=False,
+                      visible_if=seeded, advanced=True,
+                      help="Effective inverse infers a Jasperse medium from the two gains. "
+                           "Matched channel shows only a noise channel whose transfer is the "
+                           "selected gain, at the selected solved row; otherwise it is "
+                           "unavailable with its reason and nothing is substituted."),
             ParamSpec("topology", "Topology", "Model", TOPOLOGY_RB87_TELECOM,
                       choices=(TOPOLOGY_RB87_TELECOM, TOPOLOGY_CS_BTW, TOPOLOGY_DIAMOND),
                       choice_labels=TOPOLOGY_LABELS,
@@ -933,7 +944,10 @@ class FWMScheme(Scheme):
         noise_model = selected["noise_model"]
         experimental_noise = selected["experimental_jasperse_readout"]
         noise_point = selected["noise_operating_point"]
-        noise_db = experimental_noise["NF_dB"]
+        channel_selection = selected["noise_channel_selection"]
+        matched_selected = channel_selection["selected"] == fwm.NOISE_CHANNEL_MATCHED
+        displayed_curve = selected.get("displayed_noise_curve", experimental_noise)
+        noise_db = displayed_curve["NF_dB"]
         selected_noise_db = noise_point["NF_dB"]
         noise_help = (
             "10 log10(NF) from an effective Jasperse distributed gain/loss model with both vacuum reservoirs. "
@@ -959,10 +973,23 @@ class FWMScheme(Scheme):
         if selected["readout_certification_scope"] == "FLOQUET_UNCONVERGED":
             noise_delta += "; Floquet convergence failed"
         noise_source = noise_point.get("noise_source") or {}
+        if matched_selected:
+            noise_help = (
+                "10 log10(NF) of the noise channel whose transfer is the selected gain: the "
+                "ordered passive vacuum channel of the selected solved row. No other model is "
+                "substituted when it is unavailable.")
+            noise_delta = "matched channel"
         if not noise_point["available"] and noise_source.get("reason_text"):
             noise_delta += "; unavailable: " + noise_source["reason_text"]
-        phase_scan = (experimental_quadrature_phase_scan(*selected["phase_readout_input"], tpd)
-                      if phase_view else None)
+        if not phase_view:
+            phase_scan = None
+        elif selected["phase_readout_input"] is None:
+            from ...fwm_quadrature import excluded_quadrature_phase_scan
+            phase_scan = excluded_quadrature_phase_scan(
+                tpd, status=fwm.NO_PHASE_COVARIANCE,
+                reason="The matched channel record has no phase covariance.")
+        else:
+            phase_scan = experimental_quadrature_phase_scan(*selected["phase_readout_input"], tpd)
         fig = None
         if include_figures and phase_view:
             from ...plot_style import PALETTE
@@ -1287,6 +1314,7 @@ class FWMScheme(Scheme):
         axis = raw["raman_center_minus_GHz"] + 1e-3 * experimental_noise["internal_delta_mhz"]
         at_point = lambda value: float(np.interp(op["probe_GHz"], axis, value))
         noise_rows = (
+            f"| Noise channel | {channel_selection['selected']} |\n"
             f"| Noise model | {noise_model} |\n"
             f"| NF | {noise_point['NF']:.6g} |\n"
             f"| {'Intensity-difference squeezing' if phase_view else 'Squeezing'} [dB] = 10 log10(NF) | {selected_noise_db:.6g} |\n"
@@ -1477,6 +1505,10 @@ class FWMScheme(Scheme):
             "experimental_gain_calibration": experimental_gain,
             "noise_operating_point": noise_point,
             "noise_model": noise_model,
+            "noise_channel_selection": channel_selection,
+            "matched_noise_channel": selected["matched_noise_channel"],
+            **({"effective_noise_operating_point": selected["effective_noise_operating_point"]}
+               if "effective_noise_operating_point" in selected else {}),
             "readout_coordinate_status": selected["readout_coordinate_status"],
             "readout_certification_scope": selected["readout_certification_scope"],
             **({"readout_source_provenance": source_provenance} if source_provenance else {}),

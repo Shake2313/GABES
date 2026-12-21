@@ -140,7 +140,14 @@ class SabesResult:
         gain_point = view["gain_operating_point"]
         experimental = view.get("experimental_jasperse_readout")
         source = noise.get("noise_source")
-        if experimental is not None:
+        selection = view.get("noise_channel_selection") or {}
+        matched_selected = selection.get("selected") == fwm.NOISE_CHANNEL_MATCHED
+        if matched_selected:
+            matched = view.get("matched_noise_channel") or {}
+            noise_scope = matched.get("scope") or matched.get("reason_text") or ""
+            status = "MATCHED_CHANNEL" if noise.get("available") else "UNAVAILABLE_AT_SELECTED_DETUNING"
+            noise_class = "model_prediction"
+        elif experimental is not None:
             noise_scope = experimental["scope"]
             status = ("EFFECTIVE_JASPERSE_GAIN_APPROXIMATION"
                       if noise["inference_approximate"] else "EFFECTIVE_JASPERSE_ESTIMATE")
@@ -157,7 +164,9 @@ class SabesResult:
             "noise": {
                 "evidence_class": noise_class, "status": status, "scope": noise_scope,
                 "common_cell_loss_pct": (self.params.get("jasperse_loss_pct", 0.0)
-                                         if experimental is not None else None),
+                                         if experimental is not None and not matched_selected
+                                         else None),
+                "noise_channel": selection.get("selected"),
                 "operating_point": noise or None,
                 # The NF is already at the detector: GABES applies the
                 # after-cell transmission and QE once; SABES must not again.

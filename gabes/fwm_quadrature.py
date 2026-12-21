@@ -152,3 +152,17 @@ def experimental_quadrature_phase_scan(
         crossing_variance=crossing, crossing_db=float(10*np.log10(crossing)),
         minimum_uncertainty_eigenvalue=float(np.linalg.eigvalsh(covariance+1j*commutator)[0]))
     return result
+
+
+def excluded_quadrature_phase_scan(selected_delta_mhz, *, status, reason, phase_degrees=None):
+    """Unavailable phase scan for a noise source with no phase covariance (A08).
+
+    Same keys as :func:`experimental_quadrature_phase_scan`; every value is
+    NaN and no curve is drawn from another model.
+    """
+    selected = float(selected_delta_mhz)
+    result = experimental_quadrature_phase_scan(
+        {}, np.array([selected+1.0, selected+2.0]), selected, phase_degrees=phase_degrees)
+    result.update(status=str(status), reason=str(reason), scan_support_mhz=None,
+                  scope="Excluded: the selected noise channel carries no phase covariance.")
+    return result

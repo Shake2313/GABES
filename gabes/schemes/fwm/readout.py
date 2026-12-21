@@ -643,6 +643,52 @@ _CHANNEL_REASON_TEXT = {
 }
 
 
+# A08: versioned opt-in selector of the displayed noise channel. The default
+# keeps the effective Jasperse inverse; the retired ``noise_model`` key stays retired.
+NOISE_CHANNEL_KEY = "noise_channel"
+NOISE_CHANNEL_SELECTOR_VERSION = 1
+NOISE_CHANNEL_EFFECTIVE = "Effective inverse"
+NOISE_CHANNEL_MATCHED = "Matched channel"
+NOISE_CHANNELS = (NOISE_CHANNEL_EFFECTIVE, NOISE_CHANNEL_MATCHED)
+NOISE_MATCHED_CHANNEL = "Matched channel (ordered passive vacuum)"
+MATCHED_POINT_ONLY = "MATCHED_CHANNEL_POINT_ONLY"
+NO_PHASE_COVARIANCE = "NO_PHASE_COVARIANCE_FOR_MATCHED_CHANNEL"
+
+
+def noise_channel_selection(params):
+    selection = params.get(NOISE_CHANNEL_KEY, NOISE_CHANNEL_EFFECTIVE)
+    if selection not in NOISE_CHANNELS:
+        raise ValueError(f"Unknown FWM noise channel: {selection!r}")
+    return selection
+
+
+def _matched_display_point(noise_point, matched):
+    """The selected-point record shown when the matched channel is selected."""
+    point = {key: (float("nan") if isinstance(value, float) else value)
+             for key, value in noise_point.items() if key != "noise_source"}
+    available = bool(matched["available"])
+    nf = matched["NF"] if available else float("nan")
+    point.update(
+        NF=nf, NF_dB=matched["NF_dB"] if available else float("nan"), available=available,
+        model=NOISE_MATCHED_CHANNEL, noise_coordinates="DIRECT_SELECTED_ROW",
+        inference_approximate=False, input_G_s=noise_point["input_G_s"],
+        input_G_c=noise_point["input_G_c"],
+        unavailable_reason=None if available else matched["reason"],
+        noise_source={"version": MATCHED_CHANNEL_VERSION, "kind": "selected_point",
+                      "model_id": matched["channel_id"], "gain_source": matched["gain_source"],
+                      "detection_plane": (matched.get("detection_efficiency_ledger") or {}),
+                      "available": available, "reason": matched.get("reason"),
+                      "reason_text": matched.get("reason_text")})
+    return point
+
+
+def _matched_display_curve(curve):
+    """The scan curve: the matched channel exists at the selected row only."""
+    nan = np.full(np.shape(curve["NF"]), np.nan)
+    return {"internal_delta_mhz": curve["internal_delta_mhz"], "NF": nan, "NF_dB": nan.copy(),
+            "status": np.full(nan.shape, MATCHED_POINT_ONLY), "model": NOISE_MATCHED_CHANNEL}
+
+
 def matched_noise_channel(source, params, *, gain_source, probe_GHz, inside_axis,
                           input_gains, calibration=None):
     """Noise channel for the selected gain at the selected point, or why there is none.
@@ -844,7 +890,8 @@ def seeded_operating_readout(raw, params):
     if np.isfinite(displayed_gs).any():
         i = int(np.nanargmax(np.where(np.isfinite(displayed_gs), displayed_gs, np.nan)))
         peak = {"G_s": float(displayed_gs[i]), "two_photon_detuning_mhz": float(gain_axis[i])}
-    return {
+    selection = noise_channel_selection(params)
+    result = {
         "phase_readout_input": (phase_noise, phase_axis),
         "atomic_operating_point": op,
         "gain_operating_point": gain_point,
@@ -870,6 +917,22 @@ def seeded_operating_readout(raw, params):
         "jasperse_readout": experimental_noise,
         "experimental_jasperse_readout": experimental_noise,
     }
+    result["noise_channel_selection"] = {
+        "version": NOISE_CHANNEL_SELECTOR_VERSION, "key": NOISE_CHANNEL_KEY,
+        "selected": selection,
+        "displayed_model": (NOISE_MATCHED_CHANNEL if selection == NOISE_CHANNEL_MATCHED
+                            else NOISE_EXPERIMENTAL_JASPERSE),
+        "matched_available": bool(matched["available"]),
+        "phase_scan": ("excluded: " + NO_PHASE_COVARIANCE
+                       if selection == NOISE_CHANNEL_MATCHED else "effective Jasperse covariance"),
+    }
+    if selection == NOISE_CHANNEL_MATCHED:
+        result.update(
+            noise_operating_point=_matched_display_point(noise_point, matched),
+            effective_noise_operating_point=noise_point,
+            displayed_noise_curve=_matched_display_curve(experimental_noise),
+            noise_model=NOISE_MATCHED_CHANNEL, phase_readout_input=None)
+    return result
 
 
 def _plot_reference(axis, value, label):

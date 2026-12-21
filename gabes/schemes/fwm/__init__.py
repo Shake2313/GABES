@@ -113,6 +113,8 @@ _PACKAGE_EXPORTS = (
         "SQUEEZING_INTENSITY_DIFFERENCE", "SQUEEZING_QUADRATURE_PHASE", "_power_gain_metric",
         "_experimental_noise_selected", "_focused_readout_reference", "_focused_readout_source",
         "_seeded_readout_rows", "seeded_operating_readout", "_plot_reference", "_label_noise_axis",
+        "NOISE_CHANNEL_EFFECTIVE", "NOISE_CHANNEL_MATCHED", "NOISE_CHANNELS",
+        "NOISE_MATCHED_CHANNEL", "NO_PHASE_COVARIANCE",
     )),
     (".scheme", None, ("FWMScheme",)),
 )

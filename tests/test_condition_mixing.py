@@ -74,7 +74,7 @@ def test_fwm_seeded_groups_keep_readouts_and_hide_inactive_controls(calibration,
     original = params.copy()
     groups, claimed = _groups(scheme, params)
     assert params == original
-    assert groups["Readout"][0] == ("squeezing_view",)
+    assert groups["Readout"][0] == ("squeezing_view", "noise_channel")  # A08 selector
     assert groups["Pump Beam"][0] == ("pump_mw", "pump_waist_um")
     assert groups["Seed Beam"][0] == ("probe_uw", "probe_waist_um")
     assert groups["Seed noise"][0] == ("seed_classical_rin_scaled", "seed_shot_noise_b")
