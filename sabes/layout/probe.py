@@ -11,7 +11,7 @@ The mode is propagated to the probe point rather than reported at the segment's
 start, so a beam profiler dropped halfway down a long arm reads the size the beam
 actually has there. That is the difference between a diagram and a simulator.
 """
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Optional
 
 from ..beamstate import BeamState
@@ -21,6 +21,165 @@ from .table import GEOMETRIC_CENTERLINE, Layout, Link, polyline_length, polyline
 #: it. Generous on purpose: the drawn stroke is a visual encoding rather than the
 #: beam's true width, so demanding pixel accuracy would just be annoying.
 PICK_TOLERANCE = 14.0
+
+
+# R17a: the power at a position is not the route's total transmission.
+POWER_AT_POSITION = "power_at_position"
+POWER_STAGE_STATE = "stage_state"
+POWER_ROUTE_TOTAL_APPLIED = "route_total_applied"
+POWER_UNKNOWN_TOTAL_ONLY = "unknown_total_only"
+POWER_UNAVAILABLE = "unavailable"
+TWIN_REFERENCE_PLANE = "cell exit (parametric gain plane)"
+
+
+@dataclass(frozen=True)
+class PositionPower:
+    """Power at one plane, kept apart from the route's end-to-end transmission.
+
+    ``power_w`` is None when the position cannot be resolved (only a route total
+    is known). ``applied_*`` list the known transmissions between the reference
+    plane and this plane; ``route_total_transmission`` is the reference-to-
+    detector product including any factor not located on an optic.
+    """
+    branch_id: str
+    status: str
+    power_w: Optional[float]
+    reference_plane: str
+    reference_power_w: Optional[float] = None
+    applied_elements: tuple = ()
+    applied_transmission: Optional[float] = None
+    route_total_transmission: Optional[float] = None
+    unlocated_factor: Optional[float] = None
+    leakage_w: Optional[float] = None
+    scope: str = ""
+
+    def as_dict(self):
+        data = asdict(self)
+        data["applied_elements"] = list(self.applied_elements)
+        return data
+
+
+def _post_cell_route(branch):
+    from .parts import ROUTE_POST_CELL_CONJUGATE, ROUTE_POST_CELL_PROBE
+
+    return {"probe": ROUTE_POST_CELL_PROBE, "conjugate": ROUTE_POST_CELL_CONJUGATE}[branch]
+
+
+def _route_total(branch, calibration, detection):
+    """Reference-to-detector transmission and its unlocated part for one twin arm."""
+    from ..calibration import default_calibration
+    from ..detection import DetectionSettings
+    from .parts import transmission_of
+
+    calibration = calibration or default_calibration()
+    detection = detection or DetectionSettings()
+    if detection.post_cell_transmission_override is not None:
+        return float(detection.post_cell_transmission_override), None, True
+    residual = calibration.value("loss_post_cell_residual")
+    return transmission_of(_post_cell_route(branch), calibration)*residual, residual, False
+
+
+def post_cell_position_power(branch, *, reference_power_w, passed=(), at_detector=False,
+                             calibration=None, detection=None):
+    """Twin power after the optics in ``passed`` (in route order), from the cell exit.
+
+    Known per-optic transmissions apply where the optic sits. A factor known
+    only for the whole route (the fitted post-cell residual) applies at the
+    detector only. When only a route total is known (a transmission override),
+    intermediate positions are unknown, not scaled by the total.
+    """
+    from ..calibration import default_calibration
+    from ..detection import DetectionSettings
+    from .parts import transmission_of
+
+    calibration = calibration or default_calibration()
+    detection = detection or DetectionSettings()
+    route = _post_cell_route(branch)
+    passed = tuple(passed)
+    if passed != route[:len(passed)]:
+        raise ValueError(f"{branch}: optics {passed} are not a prefix of the route {route}")
+    total, unlocated, total_only = _route_total(branch, calibration, detection)
+    reference = None if reference_power_w is None else float(reference_power_w)
+    leakage = (1e-3*10.0**(detection.pump_leakage_dbm/10.0) if at_detector else None)
+    common = dict(branch_id=branch, reference_plane=TWIN_REFERENCE_PLANE,
+                  reference_power_w=reference, route_total_transmission=total,
+                  unlocated_factor=unlocated, leakage_w=leakage)
+    if reference is None:
+        return PositionPower(status=POWER_UNAVAILABLE, power_w=None,
+                             scope="no reference power at the cell exit", **common)
+    if at_detector:
+        elements = route
+        return PositionPower(status=POWER_AT_POSITION, power_w=reference*total,
+                             applied_elements=elements, applied_transmission=total,
+                             scope=("detector: whole route" + (" total (override)" if total_only else
+                                    ", including the unlocated post-cell factor")
+                                    + "; pump leakage is reported separately"), **common)
+    if total_only and passed:
+        return PositionPower(status=POWER_UNKNOWN_TOTAL_ONLY, power_w=None,
+                             applied_elements=(), applied_transmission=None,
+                             scope="only the route total is known; the power here is undetermined",
+                             **common)
+    known = transmission_of(passed, calibration) if passed else 1.0
+    return PositionPower(status=POWER_AT_POSITION, power_w=reference*known,
+                         applied_elements=passed, applied_transmission=known,
+                         scope=("cell exit" if not passed else
+                                "known optics up to here; the unlocated post-cell factor "
+                                "is applied at the detector only"), **common)
+
+
+def stage_power(branch, state):
+    """Power of a chain stage state (pump, seed, common, reference) where it is drawn."""
+    return PositionPower(branch_id=branch, status=POWER_STAGE_STATE,
+                         power_w=None if state is None else float(state.total_power_w),
+                         reference_plane="source chain stage",
+                         scope="stage power of the source chain at this route")
+
+
+def twin_state_power(branch, state, *, calibration=None, detection=None):
+    """Label a twin state that already carries the whole route transmission."""
+    total, unlocated, _ = _route_total(branch, calibration, detection)
+    return PositionPower(branch_id=branch, status=POWER_ROUTE_TOTAL_APPLIED,
+                         power_w=None if state is None else float(state.total_power_w),
+                         reference_plane="detector end", route_total_transmission=total,
+                         unlocated_factor=unlocated,
+                         scope="twin state scaled by the whole post-cell route; this is the "
+                               "detector-end power, not the power at this position")
+
+
+def link_power_record(link, fraction, state, *, twin_states=None, twin_reference_powers=None,
+                      calibration=None, detection=None, edge_tol=1e-6):
+    """Power record at a point on a drawn link, with its basis stated."""
+    branch = link.beam
+    if branch not in ("probe", "conjugate"):
+        return stage_power(branch, state)
+    if twin_reference_powers is None or branch not in twin_reference_powers:
+        if twin_states and branch in twin_states:
+            return twin_state_power(branch, state, calibration=calibration, detection=detection)
+        return PositionPower(branch_id=branch, status=POWER_UNAVAILABLE, power_w=None,
+                             reference_plane="none",
+                             scope="no solved twin state; the seed mode is shown without twin power")
+    reference = twin_reference_powers[branch]
+    route = _post_cell_route(branch)
+    if link.a == "cell":
+        if fraction >= 1.0-edge_tol:
+            return post_cell_position_power(branch, reference_power_w=reference,
+                                            calibration=calibration, detection=detection)
+        return PositionPower(branch_id=branch, status=POWER_UNAVAILABLE, power_w=None,
+                             reference_plane=TWIN_REFERENCE_PLANE, reference_power_w=reference,
+                             scope="inside the cell the twin power is still building; "
+                                   "only the cell exit is resolved")
+    if link.a == "cell_exit":
+        passed = ()
+    elif link.a in route:
+        passed = route[:route.index(link.a)+1]
+    else:
+        return PositionPower(branch_id=branch, status=POWER_UNAVAILABLE, power_w=None,
+                             reference_plane=TWIN_REFERENCE_PLANE, reference_power_w=reference,
+                             scope=f"{link.a} is not on the {branch} post-cell route")
+    at_detector = link.b == route[-1] and fraction >= 1.0-edge_tol
+    return post_cell_position_power(branch, reference_power_w=reference, passed=passed,
+                                    at_detector=at_detector, calibration=calibration,
+                                    detection=detection)
 
 
 @dataclass(frozen=True)
@@ -33,6 +192,7 @@ class ProbeReading:
     display_point: tuple
     pick_distance: float
     mode_scope: str = ""
+    power_record: Optional[PositionPower] = None
 
     @property
     def beam_name(self):
@@ -127,7 +287,7 @@ def _post_cell_mode(layout, link, beam, fraction, detection, calibration):
 
 def beam_at(layout: Layout, x, y, chain, *, twin_states=None,
             detection=None, calibration=None,
-            tolerance=PICK_TOLERANCE) -> Optional[ProbeReading]:
+            tolerance=PICK_TOLERANCE, twin_reference_powers=None) -> Optional[ProbeReading]:
     """Nearest beam to a display point, with its mode propagated to that point.
 
     Returns None when the click is not on any beam -- which is a legitimate
@@ -166,9 +326,12 @@ def beam_at(layout: Layout, x, y, chain, *, twin_states=None,
             state = state.with_mode(state.mode.propagated(along_m))
         scope = ""
 
+    power = link_power_record(link, fraction, state, twin_states=twin_states,
+                              twin_reference_powers=twin_reference_powers,
+                              calibration=calibration, detection=detection)
     return ProbeReading(link=link, beam=state, distance_along_m=along_m,
                         fraction_along=fraction, display_point=closest,
-                        pick_distance=distance, mode_scope=scope)
+                        pick_distance=distance, mode_scope=scope, power_record=power)
 
 
 def optic_at(layout: Layout, x, y):

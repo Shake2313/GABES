@@ -13,9 +13,13 @@ from typing import Optional, Tuple
 from ..beamstate import BeamState
 from .probe import (
     PICK_TOLERANCE,
+    PositionPower,
     _post_cell_mode,
+    link_power_record,
     optic_at,
+    post_cell_position_power,
     resolve_link_beam,
+    stage_power,
 )
 from .table import (
     BEAM_COMMON,
@@ -143,6 +147,7 @@ class PlaneResolution:
     pick_distance: Optional[float]
     physical_frequency_hz: Optional[float]
     geometry_wavelength_m: Optional[float]
+    power: Optional[PositionPower] = None
 
 
 @dataclass(frozen=True)
@@ -233,6 +238,7 @@ def resolve_segment_plane(
     twin_states=None,
     detection=None,
     calibration=None,
+    twin_reference_powers=None,
 ) -> PlaneResolution:
     """Resolve one Link + position into an ObservationPlane and propagated BeamState.
 
@@ -262,6 +268,10 @@ def resolve_segment_plane(
 
     state = resolve_link_beam(chain, link, twin_states)
     seg_id = segment_id(layout.key, link)
+    power = (None if state is None and link.beam not in (BEAM_PROBE, BEAM_CONJUGATE)
+             else link_power_record(link, frac, state, twin_states=twin_states,
+                                    twin_reference_powers=twin_reference_powers,
+                                    calibration=calibration, detection=detection))
 
     physical = link.length_kind == GEOMETRIC_CENTERLINE
     post_cell = (
@@ -310,6 +320,7 @@ def resolve_segment_plane(
             pick_distance=pick_distance,
             physical_frequency_hz=freq_hz,
             geometry_wavelength_m=geom_wl,
+            power=power,
         )
 
     if link.path_m is not None:
@@ -362,6 +373,7 @@ def resolve_segment_plane(
         pick_distance=pick_distance,
         physical_frequency_hz=freq_hz,
         geometry_wavelength_m=geom_wl,
+        power=power,
     )
 
 
@@ -376,6 +388,7 @@ def resolve_element_plane(
     twin_states=None,
     detection=None,
     calibration=None,
+    twin_reference_powers=None,
 ) -> PlaneResolution:
     """Resolve an observation plane at an optic boundary or inside the vapor cell.
 
@@ -429,6 +442,19 @@ def resolve_element_plane(
             scope="nominal cell-centre Gaussian propagated by s_from_entrance - L/2",
         )
         freq_hz, geom_wl = _physical_freq_and_geom_wavelength(chain, propagated)
+        if arm in (BEAM_PUMP, BEAM_SEED):
+            power = stage_power(arm, base_state)
+        elif (twin_reference_powers is not None and arm in twin_reference_powers
+              and side == SIDE_CELL_EXIT):
+            power = post_cell_position_power(arm, reference_power_w=twin_reference_powers[arm],
+                                             calibration=calibration, detection=detection)
+        else:
+            power = PositionPower(
+                branch_id=arm, status="unavailable", power_w=None,
+                reference_plane="cell exit (parametric gain plane)",
+                scope=("the twin power is defined at the cell exit; at the entrance or "
+                       "inside it is still building" if side != SIDE_CELL_EXIT
+                       else "no reference twin power supplied"))
         return PlaneResolution(
             plane=plane,
             beam=propagated,
@@ -438,6 +464,7 @@ def resolve_element_plane(
             pick_distance=0.0,
             physical_frequency_hz=freq_hz,
             geometry_wavelength_m=geom_wl,
+            power=power,
         )
 
     if side not in (SIDE_BEFORE, SIDE_AFTER):
@@ -462,6 +489,7 @@ def resolve_element_plane(
         layout, chosen, chain,
         fraction=frac, side=side, element_id=element_id,
         twin_states=twin_states, detection=detection, calibration=calibration,
+        twin_reference_powers=twin_reference_powers,
     )
 
 
@@ -484,6 +512,7 @@ def probe_candidates_at(
     tolerance: float = PICK_TOLERANCE,
     preferred_branch: Optional[str] = None,
     preferred_segment_id: Optional[str] = None,
+    twin_reference_powers=None,
 ) -> OverlapSelection:
     """Return all beam routes within `tolerance` of `(x, y)` with deterministic selection."""
     hits = []
@@ -500,6 +529,7 @@ def probe_candidates_at(
             twin_states=twin_states,
             detection=detection,
             calibration=calibration,
+            twin_reference_powers=twin_reference_powers,
         )
         if res.beam is None:
             continue
@@ -558,6 +588,7 @@ def resolve_table_click(
     tolerance: float = PICK_TOLERANCE,
     preferred_branch: Optional[str] = None,
     preferred_segment_id: Optional[str] = None,
+    twin_reference_powers=None,
 ) -> TableClickResolution:
     """Resolve click collisions between optic editing and beam-route probing."""
     if tool_mode not in (TOOL_INSPECT, TOOL_BEAM_PROBE):
@@ -568,6 +599,7 @@ def resolve_table_click(
         twin_states=twin_states, detection=detection, calibration=calibration,
         tolerance=tolerance, preferred_branch=preferred_branch,
         preferred_segment_id=preferred_segment_id,
+        twin_reference_powers=twin_reference_powers,
     )
     if tool_mode == TOOL_INSPECT:
         if hit_optic is not None and hit_optic.clickable:
