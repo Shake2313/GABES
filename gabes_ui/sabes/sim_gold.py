@@ -48,7 +48,44 @@ def _uncertainty(value, factor, unit):
     return "Unspecified" if value is None else "±" + _scaled(value, factor, unit)
 
 
-def render_gaussian(*, key, observation=None):
+# R18c: the live forward propagation is an option beside the fixed display.
+INCIDENT_FIXED = "Fixed display"
+INCIDENT_LIVE = "Live propagation"
+INCIDENT_MODELS = (INCIDENT_FIXED, INCIDENT_LIVE)
+
+
+def plane_rows(trace, clicked=None):
+    """The rows shown and exported for one trace: one per named plane, same IDs."""
+    def entry(sample, label):
+        q = sample.mode.q
+        return {"plane": label,
+                "plane_id": None if sample.plane is None else sample.plane.plane_id,
+                "z_m": sample.z_m, "radius_m": sample.radius_m,
+                "curvature_m": sample.curvature_m, "q_real_m": q.real, "q_imag_m": q.imag}
+
+    named = {0: "Collimator exit", len(trace.planes)-2: "⁸⁵Rb atomic entrance",
+             len(trace.planes)-1: "⁸⁵Rb cell centre"}
+    rows = [entry(sample, named.get(i, sample.plane.reference_plane.replace("_", " ")))
+            for i, sample in enumerate(trace.planes)]
+    if clicked is not None:
+        rows.append(entry(clicked, "Canvas probe"))
+    return rows
+
+
+def export_planes(trace, model, rows):
+    """Strict JSON of exactly the displayed planes and the model that made them."""
+    import json
+
+    return json.dumps({"model": model, "arm": trace.arm,
+                       "launch_provenance": trace.launch_provenance,
+                       "waist_provenance": trace.waist_provenance,
+                       "planes": [{**row, "curvature_m": (None if math.isinf(row["curvature_m"])
+                                                         else row["curvature_m"])}
+                                  for row in rows]},
+                      ensure_ascii=False, allow_nan=False, indent=1)
+
+
+def render_gaussian(*, key, observation=None, chain=None, settings=None):
     """Plot the calibrated-waist hypothesis on the incoming physical routes."""
     import matplotlib.pyplot as plt
 
@@ -56,11 +93,24 @@ def render_gaussian(*, key, observation=None):
     initial = "Probe" if observation and observation.branch_id == "seed" else "Pump"
     arm = st.radio("Incoming arm", tuple(arms), index=tuple(arms).index(initial),
                    horizontal=True, key=f"{key}_arm")
-    trace = trace_sim_gold_gaussian(arms[arm])
+    model = st.radio("Incident model", INCIDENT_MODELS, horizontal=True, key=f"{key}_model",
+                     help="Fixed display imposes the nominal waist at the cell centre "
+                          "(default). Live propagation starts from the current collimator "
+                          "beam and the set telescope lenses.")
+    if model == INCIDENT_LIVE and chain is None:
+        st.warning("Live propagation needs the current source chain; showing the fixed display.")
+        model = INCIDENT_FIXED
+    if model == INCIDENT_LIVE:
+        from sabes.sim_gold_gaussian import live_sim_gold_gaussian
+
+        trace = live_sim_gold_gaussian(arms[arm], chain, settings)
+        st.caption(f"{trace.launch_provenance}. {trace.waist_provenance}.")
+    else:
+        trace = trace_sim_gold_gaussian(arms[arm])
+        st.caption("The collimator mode is inferred from a waist at the ⁸⁵Rb cell "
+                   "centre. This diagnostic uses the folded geometry.")
+        st.caption(fixed_incident_caption())
     clicked = trace.at_plane(observation) if observation is not None else None
-    st.caption("The collimator mode is inferred from a waist at the ⁸⁵Rb cell "
-               "centre. This diagnostic uses the folded geometry.")
-    st.caption(fixed_incident_caption())
     samples = trace.samples()
     with PLOT_LOCK:
         figure, (radius, curvature) = plt.subplots(
@@ -92,7 +142,12 @@ def render_gaussian(*, key, observation=None):
     if clicked is not None:
         rows.append(row(clicked, "Canvas probe"))
     rows.append(row(trace.entrance, "⁸⁵Rb atomic entrance"))
+    if model == INCIDENT_LIVE:
+        rows.append(row(trace.cell_centre, "⁸⁵Rb cell centre"))
     st.dataframe(rows, hide_index=True, width="stretch")
+    st.download_button("Download planes", export_planes(trace, model, plane_rows(trace, clicked)),
+                       file_name=f"sabes_gaussian_{trace.arm}.json", mime="application/json",
+                       key=f"{key}_export")
 
     with st.expander("Plane and uncertainty details"):
         st.caption(trace.launch_provenance)

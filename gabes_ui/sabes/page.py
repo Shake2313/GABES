@@ -1006,7 +1006,7 @@ def _render_table_tab(result, calibration, host, detection):
         if profiler_mode == "Sim Gold appearance":
             render_appearance(key=_key("sim_gold_camera"))
             return
-        render_gaussian(key=_key("sim_gold_gaussian"),
+        render_gaussian(key=_key("sim_gold_gaussian"), chain=result.chain, settings=settings,
                         observation=probed.plane if probed is not None else None)
 
     if probed is not None:
