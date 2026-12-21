@@ -130,15 +130,10 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
     """
     from ...fwm_quantum.inputs import ReducedPowerInputs, beta_contract, signed_rf_axis
     from ...quantum.contracts import AnalysisFrequencyAxis
-    from ...quantum.readout import DetectorResponse
 
     detector_axis = AnalysisFrequencyAxis.from_hz(np.sort(np.asarray(rf_frequencies_hz, float)))
     analysis_axis = signed_rf_axis(rf_frequencies_hz)
-    eta = _detection_efficiency_from_params(params)
-    detector = DetectorResponse(
-        detector_axis, (eta, eta), np.ones((detector_axis.omega_rad_s.size, 2), complex), 1.0,
-        np.zeros(detector_axis.omega_rad_s.size),
-        "declared: product after-cell transmission x QE per arm, flat unit response, no electronics")
+    detector = _beta_detector(params, detector_axis)
     inputs = ReducedPowerInputs(
         pump_power_W=raw["input_pump_power_W"], pump_waist_m=raw["w_pump_m"],
         number_density_m3=raw["N_atoms"],
@@ -186,6 +181,17 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
         "relation": "lab TPD = f_EOM - nu_HF = -delta; beta consumes 2 pi x delta",
     }
     return contract
+
+
+def _beta_detector(params, detector_axis):
+    """The declared product detector of the beta contract on the positive RF axis."""
+    from ...quantum.readout import DetectorResponse
+
+    eta = _detection_efficiency_from_params(params)
+    return DetectorResponse(
+        detector_axis, (eta, eta), np.ones((detector_axis.omega_rad_s.size, 2), complex), 1.0,
+        np.zeros(detector_axis.omega_rad_s.size),
+        "declared: product after-cell transmission x QE per arm, flat unit response, no electronics")
 
 
 def post_cell_loss_pct(params):
@@ -649,10 +655,28 @@ NOISE_CHANNEL_KEY = "noise_channel"
 NOISE_CHANNEL_SELECTOR_VERSION = 1
 NOISE_CHANNEL_EFFECTIVE = "Effective inverse"
 NOISE_CHANNEL_MATCHED = "Matched channel"
-NOISE_CHANNELS = (NOISE_CHANNEL_EFFECTIVE, NOISE_CHANNEL_MATCHED)
+# A14: the microscopic (beta) option. Opt-in; the default stays the effective inverse.
+NOISE_CHANNEL_BETA = "Microscopic beta"
+NOISE_CHANNELS = (NOISE_CHANNEL_EFFECTIVE, NOISE_CHANNEL_MATCHED, NOISE_CHANNEL_BETA)
 NOISE_MATCHED_CHANNEL = "Matched channel (ordered passive vacuum)"
 MATCHED_POINT_ONLY = "MATCHED_CHANNEL_POINT_ONLY"
 NO_PHASE_COVARIANCE = "NO_PHASE_COVARIANCE_FOR_MATCHED_CHANNEL"
+
+BETA_OPTION_KEY = "beta_option"
+BETA_OPTION_UNIFORM = "Uniform"
+BETA_OPTION_THERMAL = "Thermal"
+BETA_OPTIONS = (BETA_OPTION_UNIFORM, BETA_OPTION_THERMAL)
+BETA_SELECTION_VERSION = 1
+BETA_MODEL_IDS = {
+    BETA_OPTION_UNIFORM: "fwm_quantum.readout.selected_point_detection (A12, single velocity class)",
+    BETA_OPTION_THERMAL: "fwm_quantum.readout.selected_point_thermal_detection (A13, Maxwell vz classes)",
+}
+NOISE_MICROSCOPIC_BETA = "Microscopic beta (reduced cell, selected point)"
+BETA_POINT_ONLY = "MICROSCOPIC_BETA_POINT_ONLY"
+NO_PHASE_COVARIANCE_BETA = "NO_PHASE_COVARIANCE_FOR_MICROSCOPIC_BETA"
+BETA_RF_HZ = (1e6,)
+BETA_FALLBACK_POLICY = ("none: an unavailable beta point stays unavailable with its reasons; "
+                        "no other model, geometry or option is solved in its place")
 
 
 def noise_channel_selection(params):
@@ -660,6 +684,111 @@ def noise_channel_selection(params):
     if selection not in NOISE_CHANNELS:
         raise ValueError(f"Unknown FWM noise channel: {selection!r}")
     return selection
+
+
+def beta_option_selection(params):
+    option = params.get(BETA_OPTION_KEY, BETA_OPTION_UNIFORM)
+    if option not in BETA_OPTIONS:
+        raise ValueError(f"Unknown FWM beta option: {option!r}")
+    return option
+
+
+def microscopic_beta_readout(raw, params, *, option=BETA_OPTION_UNIFORM, rf_hz=BETA_RF_HZ,
+                             convention=BETA_DEFAULT_CONVENTION):
+    """The selected microscopic (beta) point with its model, RF, geometry and exclusions.
+
+    Maps the solved row through :func:`microscopic_beta_contract`, then runs
+    exactly one model: ``Uniform`` (A12, the contract's collinear geometry;
+    a pump-seed angle is unsupported) or ``Thermal`` (A13; the product angle
+    is mapped to probe +theta, conjugate -theta and must pass vector momentum
+    closure). Any other unsupported product control refuses the point. A
+    refusal is returned with its reasons; nothing else is solved instead.
+    """
+    from ...fwm_quantum.readout import (
+        inputs_from_beta_contract, selected_point_detection, selected_point_thermal_detection)
+    from ...quantum.contracts import AnalysisFrequencyAxis
+
+    if option not in BETA_OPTIONS:
+        raise ValueError(f"Unknown FWM beta option: {option!r}")
+    contract = microscopic_beta_contract(raw, params, rf_hz, convention=convention)
+    detector = _beta_detector(params, AnalysisFrequencyAxis.from_hz(np.sort(np.asarray(rf_hz, float))))
+    inputs = inputs_from_beta_contract(contract)
+    angle_deg = float(contract["geometry"]["angle_deg"])
+    others = [key for key in contract["unsupported_controls"] if key != "noncollinear_geometry"]
+    if option == BETA_OPTION_UNIFORM:
+        geometry = {"mapping": "collinear only; a nonzero pump-seed angle is unsupported",
+                    "pump_seed_angle_deg": angle_deg,
+                    "status": "supported" if angle_deg == 0.0 else "unsupported"}
+        solved = selected_point_detection(inputs, detector, convention=convention,
+                                          geometry_angle_deg=angle_deg, unsupported=others)
+    else:
+        theta = float(np.deg2rad(angle_deg))
+        geometry = {"mapping": "probe +theta, conjugate -theta about the pump (x-z plane); "
+                               "vector momentum closure required",
+                    "pump_seed_angle_deg": angle_deg, "probe_angle_rad": theta,
+                    "conjugate_angle_rad": -theta}
+        solved = selected_point_thermal_detection(
+            inputs, detector, temperature_K=float(raw["temperature_K"]), probe_angle_rad=theta,
+            conjugate_angle_rad=-theta, convention=convention, unsupported=others)
+        closure = (solved.get("geometry") or {}).get("closure")
+        geometry["status"] = ("not evaluated" if closure is None
+                              else "closed" if closure.get("passed") else "not closed")
+        if closure is not None:
+            geometry["closure_passed"] = bool(closure.get("passed"))
+    available = bool(solved["available"])
+    detection = solved.get("detection") if available else None
+    record = {
+        "version": BETA_SELECTION_VERSION, "option": option, "model_id": BETA_MODEL_IDS[option],
+        "available": available, "status": solved["status"],
+        "reasons": list(solved.get("reasons") or []),
+        "rf": {"detector_rf_hz": [float(f) for f in rf_hz],
+               "signed_axis_rad_s": contract["rf"]["beta_axis_rad_s"],
+               "supported": "both RF sidebands of each detector frequency on the signed beta axis"},
+        "geometry": geometry,
+        "exclusions": dict(contract["unsupported_controls"]),
+        "selected_two_photon": contract["two_photon_sign"],
+        "fallback_policy": BETA_FALLBACK_POLICY,
+        "gain_basis": "beta own coherent power gains; the displayed gain curve stays the product model",
+        "contract": contract, "experimental_validation": False,
+    }
+    if available:
+        record.update(
+            NF=float(detection["quantum_ratio"][0]), NF_dB=float(detection["quantum_db"][0]),
+            probe_power_gain=float(solved["probe_power_gain"]),
+            conjugate_power_gain=float(solved["conjugate_power_gain"]), detection=detection)
+    for key in ("convergence", "seed_condition", "velocity_classes", "temperature_K"):
+        if key in solved:
+            record[key] = solved[key]
+    return record
+
+
+def _beta_display_point(noise_point, beta):
+    """The selected-point record shown when the microscopic beta option is selected."""
+    point = {key: (float("nan") if isinstance(value, float) else value)
+             for key, value in noise_point.items() if key != "noise_source"}
+    available = bool(beta["available"])
+    nan = float("nan")
+    reason = None if available else beta["status"]
+    point.update(
+        NF=beta["NF"] if available else nan, NF_dB=beta["NF_dB"] if available else nan,
+        available=available, model=NOISE_MICROSCOPIC_BETA, noise_coordinates="DIRECT_SELECTED_POINT",
+        inference_approximate=False,
+        input_G_s=beta["probe_power_gain"] if available else nan,
+        input_G_c=beta["conjugate_power_gain"] if available else nan,
+        unavailable_reason=reason,
+        noise_source={"version": BETA_SELECTION_VERSION, "kind": "selected_point",
+                      "model_id": beta["model_id"], "gain_source": "microscopic beta (own gains)",
+                      "detection_plane": beta["contract"]["detection"], "available": available,
+                      "reason": reason,
+                      "reason_text": "; ".join(beta["reasons"]) if beta["reasons"] else None})
+    return point
+
+
+def _beta_display_curve(curve):
+    """The scan curve: the beta option is solved at the selected point only."""
+    nan = np.full(np.shape(curve["NF"]), np.nan)
+    return {"internal_delta_mhz": curve["internal_delta_mhz"], "NF": nan, "NF_dB": nan.copy(),
+            "status": np.full(nan.shape, BETA_POINT_ONLY), "model": NOISE_MICROSCOPIC_BETA}
 
 
 def _matched_display_point(noise_point, matched):
@@ -961,10 +1090,12 @@ def seeded_operating_readout(raw, params):
         "version": NOISE_CHANNEL_SELECTOR_VERSION, "key": NOISE_CHANNEL_KEY,
         "selected": selection,
         "displayed_model": (NOISE_MATCHED_CHANNEL if selection == NOISE_CHANNEL_MATCHED
+                            else NOISE_MICROSCOPIC_BETA if selection == NOISE_CHANNEL_BETA
                             else NOISE_EXPERIMENTAL_JASPERSE),
         "matched_available": bool(matched["available"]),
-        "phase_scan": ("excluded: " + NO_PHASE_COVARIANCE
-                       if selection == NOISE_CHANNEL_MATCHED else "effective Jasperse covariance"),
+        "phase_scan": ("excluded: " + NO_PHASE_COVARIANCE if selection == NOISE_CHANNEL_MATCHED
+                       else "excluded: " + NO_PHASE_COVARIANCE_BETA if selection == NOISE_CHANNEL_BETA
+                       else "effective Jasperse covariance"),
     }
     if selection == NOISE_CHANNEL_MATCHED:
         result.update(
@@ -972,6 +1103,17 @@ def seeded_operating_readout(raw, params):
             effective_noise_operating_point=noise_point,
             displayed_noise_curve=_matched_display_curve(experimental_noise),
             noise_model=NOISE_MATCHED_CHANNEL, phase_readout_input=None)
+    elif selection == NOISE_CHANNEL_BETA:
+        beta = microscopic_beta_readout(raw, params, option=beta_option_selection(params))
+        result["noise_channel_selection"].update(
+            beta_option=beta["option"], beta_model_id=beta["model_id"],
+            beta_available=beta["available"])
+        result.update(
+            microscopic_beta=beta,
+            noise_operating_point=_beta_display_point(noise_point, beta),
+            effective_noise_operating_point=noise_point,
+            displayed_noise_curve=_beta_display_curve(experimental_noise),
+            noise_model=NOISE_MICROSCOPIC_BETA, phase_readout_input=None)
     return result
 
 

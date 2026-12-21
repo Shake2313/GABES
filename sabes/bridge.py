@@ -142,7 +142,15 @@ class SabesResult:
         source = noise.get("noise_source")
         selection = view.get("noise_channel_selection") or {}
         matched_selected = selection.get("selected") == fwm.NOISE_CHANNEL_MATCHED
-        if matched_selected:
+        beta_selected = selection.get("selected") == fwm.NOISE_CHANNEL_BETA
+        beta = view.get("microscopic_beta") or {}
+        if beta_selected:
+            noise_scope = "; ".join(beta.get("reasons") or []) or (
+                f"microscopic beta {beta.get('option', '').lower()} at the selected point; "
+                "no experimental validation")
+            status = "MICROSCOPIC_BETA" if noise.get("available") else "MICROSCOPIC_BETA_UNAVAILABLE"
+            noise_class = "model_prediction"
+        elif matched_selected:
             matched = view.get("matched_noise_channel") or {}
             noise_scope = matched.get("scope") or matched.get("reason_text") or ""
             status = "MATCHED_CHANNEL" if noise.get("available") else "UNAVAILABLE_AT_SELECTED_DETUNING"
@@ -165,8 +173,11 @@ class SabesResult:
                 "evidence_class": noise_class, "status": status, "scope": noise_scope,
                 "common_cell_loss_pct": (self.params.get("jasperse_loss_pct", 0.0)
                                          if experimental is not None and not matched_selected
-                                         else None),
+                                         and not beta_selected else None),
                 "noise_channel": selection.get("selected"),
+                **({"microscopic_beta": {key: beta.get(key) for key in (
+                    "option", "model_id", "status", "available", "reasons", "rf", "geometry",
+                    "exclusions", "fallback_policy")}} if beta_selected else {}),
                 "operating_point": noise or None,
                 # The NF is already at the detector: GABES applies the
                 # after-cell transmission and QE once; SABES must not again.

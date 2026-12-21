@@ -131,7 +131,10 @@ def test_unsupported_product_controls_are_listed(default_case, change, control):
 def test_contract_adds_no_selector_or_default(default_case):
     scheme, params, raw = default_case
     names = {spec.name for spec in scheme.param_schema()}
-    assert not any("beta" in name or "microscopic" in name for name in names | set(params))
+    # The contract adds no control; A14 owns the only beta control and keeps the default.
+    assert {name for name in names | set(params)
+            if "beta" in name or "microscopic" in name} == {"beta_option"}
+    assert params["noise_channel"] == fwm.NOISE_CHANNEL_EFFECTIVE
     selected = fwm.seeded_operating_readout(raw, params)
     assert not any("beta" in key for key in selected)
 

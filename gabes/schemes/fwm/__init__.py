@@ -115,6 +115,8 @@ _PACKAGE_EXPORTS = (
         "_seeded_readout_rows", "seeded_operating_readout", "_plot_reference", "_label_noise_axis",
         "NOISE_CHANNEL_EFFECTIVE", "NOISE_CHANNEL_MATCHED", "NOISE_CHANNELS",
         "NOISE_MATCHED_CHANNEL", "NO_PHASE_COVARIANCE",
+        "NOISE_CHANNEL_BETA", "NOISE_MICROSCOPIC_BETA", "NO_PHASE_COVARIANCE_BETA",
+        "BETA_OPTIONS", "BETA_OPTION_UNIFORM", "BETA_OPTION_THERMAL", "microscopic_beta_readout",
     )),
     (".scheme", None, ("FWMScheme",)),
 )
