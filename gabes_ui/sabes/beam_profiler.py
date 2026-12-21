@@ -14,6 +14,7 @@ import scipy
 import streamlit as st
 
 from gabes import single_beam_profile as model
+from gabes import species
 from gabes.beam import peak_intensity
 from gabes.optical_frequency import RbOpticalFrequency
 from gabes.plot_style import PALETTE, apply_gabes_plot_style
@@ -33,6 +34,60 @@ def key(name):
     return PREFIX + name
 
 
+# P0: the profiler composition is its own setting, independent of any cell.
+NATURAL_RB85_PERCENT = 100.*species.RB85.abundance
+COMPOSITION_DEFAULT = "profiler_default"
+COMPOSITION_NATURAL = "natural"
+COMPOSITION_USER = "user_set"
+COMPOSITION_CHOICES = ("Pure \u2078\u2077Rb", "Natural Rb", "User-set")
+_CHOICE_ORIGIN = dict(zip(COMPOSITION_CHOICES, (COMPOSITION_DEFAULT, COMPOSITION_NATURAL,
+                                                COMPOSITION_USER)))
+_ORIGIN_TEXT = {
+    COMPOSITION_DEFAULT: "independent profiler default (pure \u2078\u2077Rb); not taken from the cell",
+    COMPOSITION_NATURAL: ("natural abundance chosen in the profiler "
+                          f"(\u2078\u2075Rb {NATURAL_RB85_PERCENT:.2f} %); not taken from the cell"),
+    COMPOSITION_USER: "set by the user in the profiler; not taken from the cell",
+}
+
+
+def composition_state(rb85_percent):
+    """Classify a profiler Rb85 fraction: pure Rb87, pure Rb85, natural or other."""
+    value = float(rb85_percent)
+    if value == 0.:
+        return "pure_rb87"
+    if value == 100.:
+        return "pure_rb85"
+    if abs(value-NATURAL_RB85_PERCENT) <= 1e-9:
+        return "natural"
+    return "user_set"
+
+
+def composition_record(rb85_percent, origin, cell_source=None):
+    """What composition the profiler uses and where it came from."""
+    if origin not in _ORIGIN_TEXT and origin != "cell":
+        raise ValueError(f"unknown composition origin: {origin!r}")
+    value = float(rb85_percent)
+    provenance = (_ORIGIN_TEXT[origin] if origin in _ORIGIN_TEXT
+                  else f"imported from {cell_source['label']} ({cell_source['source']})")
+    return dict(rb85_percent=value, rb87_percent=100.-value, state=composition_state(value),
+                origin=origin, provenance=provenance,
+                cell_source=None if cell_source is None else dict(cell_source))
+
+
+def _composition_choice_changed():
+    origin = _CHOICE_ORIGIN[st.session_state[key("composition")]]
+    if origin == COMPOSITION_DEFAULT:
+        st.session_state[key("rb85_percent")] = 0.
+    elif origin == COMPOSITION_NATURAL:
+        st.session_state[key("rb85_percent")] = NATURAL_RB85_PERCENT
+    st.session_state[key("composition_origin")] = origin
+
+
+def _composition_edited():
+    st.session_state[key("composition_origin")] = COMPOSITION_USER
+    st.session_state[key("composition")] = COMPOSITION_CHOICES[2]
+
+
 def _preset(sign):
     values = dict(line="D1", reference="rb87_d1_upper_ground_centroid", detuning_mhz=sign*1500.,
         rb85_percent=0., temp_c=100., length_mm=50., reset_rate=5e5,
@@ -41,6 +96,8 @@ def _preset(sign):
         ceiling_factor=4., max_nodes=129, refine=True)
     for name, value in values.items():
         st.session_state[key(name)] = value
+    st.session_state[key("composition_origin")] = COMPOSITION_DEFAULT
+    st.session_state[key("composition")] = COMPOSITION_CHOICES[0]
     st.session_state[key("frequency")] = RbOpticalFrequency.from_detuning(
         "Rb87", "D1", sign*1500e6, reference="upper_ground_centroid")
 
@@ -49,7 +106,8 @@ PERSISTED_DEFAULTS = dict(line="D1", reference="rb87_d1_upper_ground_centroid", 
     rb85_percent=0., temp_c=100., length_mm=50., reset_rate=5e5,
     power_mw=5.02654824574367, radius_mm=.4, planar=True, curvature_m=1.,
     window_mm=2.4, samples=128, steps=80, order=6, cutoff=6., ceiling_factor=4.,
-    max_nodes=129, refine=True, source=INPUTS[0], camera_mm=500., view="Camera profile")
+    max_nodes=129, refine=True, source=INPUTS[0], camera_mm=500., view="Camera profile",
+    composition=COMPOSITION_CHOICES[0], composition_origin=COMPOSITION_DEFAULT)
 
 
 def _seed():
@@ -63,6 +121,17 @@ def _seed():
     if "seed_offset" in saved:
         st.session_state[key("seed_offset")] = st.session_state.get(key("seed_offset"), saved["seed_offset"])
     st.session_state.setdefault(key("last_source"), st.session_state[key("source")])
+    _reconcile_composition()
+
+
+def _reconcile_composition():
+    """A value that no longer matches its named origin is a user setting."""
+    origin = st.session_state[key("composition_origin")]
+    state = composition_state(st.session_state[key("rb85_percent")])
+    if ((origin == COMPOSITION_DEFAULT and state != "pure_rb87")
+            or (origin == COMPOSITION_NATURAL and state != "natural")):
+        st.session_state[key("composition_origin")] = COMPOSITION_USER
+        st.session_state[key("composition")] = COMPOSITION_CHOICES[2]
 
 
 def _remember_inputs():
@@ -180,8 +249,13 @@ def _controls(chain, temperature_c, cell_length_m):
         st.number_input("Detuning (MHz)", key=key("detuning_mhz"), step=10.,
             format="%.6f", disabled=imported, on_change=_detuning_changed,
             help="Laser minus the selected reference. Changing the reference preserves the laser frequency.")
+        st.selectbox("Composition", COMPOSITION_CHOICES, key=key("composition"),
+                     on_change=_composition_choice_changed,
+                     help="The profiler's own vapour composition. It is not read from the "
+                          "cell; the default is pure Rb87.")
         st.number_input("\u2078\u2075Rb fraction (%)", min_value=0., max_value=100., step=.1,
-            key=key("rb85_percent"), help="Independent profiler composition; 0% is pure Rb87, 100% is pure Rb85.")
+            key=key("rb85_percent"), on_change=_composition_edited,
+            help="Independent profiler composition; 0% is pure Rb87, 100% is pure Rb85.")
         st.number_input("Vapour temperature (\u00b0C)", min_value=0., max_value=200., step=1.,
                         key=key("temp_c"), disabled=imported)
         st.number_input("Cell length (mm)", min_value=.01, max_value=1000., step=1.,
@@ -219,8 +293,11 @@ def _controls(chain, temperature_c, cell_length_m):
     else:
         power, radius, curvature = beam_input.power_w, beam_input.radius_m, beam_input.curvature_radius_m
         metadata = beam_input.as_dict()
+    composition = composition_record(st.session_state[key("rb85_percent")],
+                                     st.session_state[key("composition_origin")])
     metadata = dict(metadata, displayed_frequency_reference=_reference().as_dict(),
-                    displayed_detuning_mhz=st.session_state[key("detuning_mhz")])
+                    displayed_detuning_mhz=st.session_state[key("detuning_mhz")],
+                    composition=composition)
     settings = model.AtomicSettings(frequency,
         rb85_fraction=st.session_state[key("rb85_percent")]/100.,
         temp_c=st.session_state[key("temp_c")], ground_relaxation_hz=st.session_state[key("reset_rate")],
@@ -232,6 +309,7 @@ def _controls(chain, temperature_c, cell_length_m):
     st.caption(f"{frequency.absolute_hz/1e12:.9f} THz | {frequency.wavelength_m*1e9:.6f} nm | "
                f"{power*1e3:.6g} mW | entrance radius {radius*1e3:.5g} mm | "
                f"Rb85 {100*settings.rb85_fraction:.4g}% | {settings.temp_c:g} \u00b0C | {length*1e3:g} mm")
+    st.caption(f"Composition: {composition['provenance']}.")
     if beam_input is not None:
         st.caption("Isolated pre-cell component. Nominal cell-centre mode is propagated back to the entrance; "
                    "actual waist position is unmeasured. Other drives are absent from this calculation.")
