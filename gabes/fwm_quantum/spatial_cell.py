@@ -181,3 +181,99 @@ def stationary_spatial_cell(medium, detector, *, propagation_rtol=2e-9):
         'minimum_channel_cp_eigenvalue': min(cp), 'quantum_propagation': propagation,
         'mean_ode_evaluations': trajectory.nfev,
         'scope': 'conditional stationary atomic centers, fixed pump and two normalized transverse profiles; no thermal transport or mode-completeness claim'}
+
+
+# A15: qualification of a real noncollinear geometry. Stationary atomic
+# centers only; a moving-atom (thermal) noncollinear solve is not available
+# and is never replaced by the collinear one.
+
+QUALIFIED_STATIONARY_ONLY = "QUALIFIED_STATIONARY_CENTERS_ONLY"
+NOT_QUALIFIED = "NOT_QUALIFIED"
+THERMAL_NONCOLLINEAR_UNAVAILABLE = (
+    "moving atoms with an unclosed carrier geometry need spatial grating transport between "
+    "slices and apertures; kinetic.py requires vector closure and this model stationary centers")
+
+
+def _summary(result):
+    return {'probe_power_gain': result['probe_power_gain'],
+            'conjugate_power_gain': result['conjugate_power_gain'],
+            'quantum_db': [float(v) for v in result['spectrum'].quantum_db]}
+
+
+def _change(a, b):
+    gain = max(abs(a[k]-b[k])/max(abs(b[k]), np.finfo(float).tiny)
+               for k in ('probe_power_gain', 'conjugate_power_gain'))
+    return gain, float(np.max(np.abs(np.subtract(a['quantum_db'], b['quantum_db']))))
+
+
+def qualify_noncollinear_geometry(inputs, detector, *, probe_angle_rad, conjugate_angle_rad,
+                                  temperature_K=None, aperture_order=1, propagation_rtol=2e-9,
+                                  gain_rtol=1e-6, db_atol=1e-4, closed_limit_rtol=1e-3,
+                                  convention='uniform-zeeman-rms'):
+    """Qualify one noncollinear geometry in the stationary-center spatial model.
+
+    Checks, all reported: (1) the collinear limit of the same model agrees
+    with the uniform single-velocity beta readout (A12) to
+    ``closed_limit_rtol``; (2) the signed mismatch and its mirror
+    (:func:`kinetic.signed_geometry_audit`) and that mirrored angles give the
+    same gains and noise; (3) refinement of the aperture quadrature (2x
+    order) and of the longitudinal propagation (rtol/10) changes gains by at
+    most ``gain_rtol`` and quantum dB by ``db_atol``. A velocity refinement is
+    not available for an unclosed geometry and is reported as such; the
+    result is never a thermal-vapour qualification and never a collinear
+    substitute. Values are those of the refined runs.
+    """
+    from ..quantum.spatial_modes import TransverseModeGrid
+    from .kinetic import signed_geometry_audit
+    from .readout import selected_point_detection
+
+    signs = signed_geometry_audit(inputs, probe_angle_rad=probe_angle_rad,
+                                  conjugate_angle_rad=conjugate_angle_rad,
+                                  temperature_K=temperature_K)
+    side = np.sqrt(inputs.uniform_area_m2)
+
+    def solve(probe, conjugate, order, rtol):
+        geometry = CarrierGeometry.vacuum_beams(inputs, probe_angle_rad=probe,
+                                                conjugate_angle_rad=conjugate)
+        grid = TransverseModeGrid.rectangle(side, side, order_x=order)
+        medium = StationarySpatialMedium(inputs, geometry, grid, convention=convention)
+        return _summary(stationary_spatial_cell(medium, detector, propagation_rtol=rtol))
+
+    reasons = []
+    collinear = solve(0.0, 0.0, aperture_order, propagation_rtol)
+    uniform = selected_point_detection(inputs, detector, convention=convention)
+    if not uniform['available']:
+        closed = {'passed': False, 'reference_status': uniform['status']}
+    else:
+        ref = {'probe_power_gain': uniform['probe_power_gain'],
+               'conjugate_power_gain': uniform['conjugate_power_gain'],
+               'quantum_db': uniform['detection']['quantum_db']}
+        gain_change, db_change = _change(collinear, ref)
+        closed = {'passed': bool(gain_change <= closed_limit_rtol and db_change <= 10*closed_limit_rtol),
+                  'max_gain_relative_difference': gain_change, 'max_quantum_db_difference': db_change,
+                  'stationary_collinear': collinear, 'uniform_beta': ref}
+    if not closed['passed']:
+        reasons.append('collinear limit disagrees with the uniform beta readout')
+    base = solve(probe_angle_rad, conjugate_angle_rad, aperture_order, propagation_rtol)
+    aperture = solve(probe_angle_rad, conjugate_angle_rad, 2*aperture_order, propagation_rtol)
+    longitudinal = solve(probe_angle_rad, conjugate_angle_rad, 2*aperture_order, propagation_rtol/10)
+    mirror = solve(-probe_angle_rad, -conjugate_angle_rad, 2*aperture_order, propagation_rtol/10)
+    refinement = {}
+    for name, (a, b) in (('aperture', (base, aperture)), ('longitudinal', (aperture, longitudinal)),
+                         ('mirror', (mirror, longitudinal))):
+        gain_change, db_change = _change(a, b)
+        refinement[name] = {'max_gain_relative_change': gain_change, 'max_quantum_db_change': db_change,
+                            'passed': bool(gain_change <= gain_rtol and db_change <= db_atol)}
+        if not refinement[name]['passed']:
+            reasons.append(f'{name} check exceeded tolerance')
+    if not signs['mirror_flips_transverse']:
+        reasons.append('mirrored geometry does not flip the transverse mismatch')
+    return {'status': NOT_QUALIFIED if reasons else QUALIFIED_STATIONARY_ONLY, 'reasons': reasons,
+            'geometry': signs, 'closed_limit': closed, 'refinement': refinement,
+            'values': longitudinal, 'velocity_refinement': {'available': False,
+                                                            'reason': THERMAL_NONCOLLINEAR_UNAVAILABLE},
+            'thermal_vapor_qualified': False, 'collinear_substitute': None,
+            'tolerances': {'gain_rtol': gain_rtol, 'db_atol': db_atol,
+                           'closed_limit_rtol': closed_limit_rtol},
+            'scope': ('stationary atomic centers, fixed pump, coextensive top-hat profiles; '
+                      'not a hot-vapour or matched Sim Gold claim')}

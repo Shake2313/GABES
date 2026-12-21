@@ -281,3 +281,24 @@ def thermal_pump_cell(inputs, geometry, quadrature, detector, *, convention='uni
         'conjugate_power_gain': float(powers[1]/inputs.seed_power_W),
         'minimum_channel_cp_eigenvalue': min(a.minimum_cp_eigenvalue for a in channel_audits),
         'scope': 'uniform classical pump, thermal pump-state weak-field mean, bright detector, closed carrier wavevectors'}
+
+
+def signed_geometry_audit(inputs, *, probe_angle_rad, conjugate_angle_rad, temperature_K=None):
+    """Signed carrier mismatch of declared vacuum beams and of their mirror image (A15).
+
+    Mirroring both angles (x -> -x) must flip the transverse mismatch and keep
+    the axial one; an unclosed geometry stays unclosed (never made collinear).
+    """
+    geometry = CarrierGeometry.vacuum_beams(inputs, probe_angle_rad=probe_angle_rad,
+                                            conjugate_angle_rad=conjugate_angle_rad)
+    mirror = CarrierGeometry.vacuum_beams(inputs, probe_angle_rad=-probe_angle_rad,
+                                          conjugate_angle_rad=-conjugate_angle_rad)
+    audit = geometry.closure_audit(temperature_K=temperature_K, length_m=inputs.length_m)
+    mirrored = mirror.closure_audit(temperature_K=temperature_K, length_m=inputs.length_m)
+    q, qm = np.asarray(audit['mismatch_rad_m']), np.asarray(mirrored['mismatch_rad_m'])
+    scale = max(float(np.linalg.norm(q)), np.finfo(float).tiny)
+    return {'probe_angle_rad': float(probe_angle_rad), 'conjugate_angle_rad': float(conjugate_angle_rad),
+            'closure': audit, 'mirror_closure': mirrored,
+            'axial_mismatch_rad_m': float(q[2]), 'transverse_mismatch_rad_m': float(q[0]),
+            'mirror_flips_transverse': bool(abs(q[0]+qm[0]) <= 1e-12*scale and abs(q[2]-qm[2]) <= 1e-12*scale),
+            'convention': 'Delta k = 2 k_pump - k_probe - k_conjugate; pump along +z, angles in the x-z plane'}
