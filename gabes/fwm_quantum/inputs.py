@@ -219,6 +219,8 @@ def beta_contract(inputs, analysis_axis, detector, *, convention="uniform-zeeman
         "derived": {
             "one_photon_hz": inputs.one_photon_rad_s/(2*np.pi),
             "two_photon_hz": inputs.two_photon_rad_s/(2*np.pi),
+            "two_photon_convention": ("GABES internal delta: probe = pump - omega_HF + 2 pi delta; "
+                                     "lab TPD = f_EOM - nu_HF = -delta"),
             "pump_rabi_rad_s": float(coupling.pump_rabi_rad_s(inputs.pump_power_W, inputs.pump_waist_m)),
             "optical_carriers_rad_s": [float(value) for value in carriers],
             "seed_carrier_phase_rad": inputs.seed_phase_rad,

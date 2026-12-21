@@ -120,7 +120,10 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
 
     Contract only: no beta solve, selector or default. SI conversions use the
     solved physical metadata (W, m, m^-3, rad/s); the selected detunings use
-    2 pi x D [GHz] x 1e9 and 2 pi x TPD [MHz] x 1e6 as declared inputs. The
+    2 pi x D [GHz] x 1e9 and 2 pi x delta [MHz] x 1e6 as declared inputs, where
+    delta = params["tpd"] is the GABES internal two-photon detuning. The lab
+    TPD has the opposite sign (lab TPD = f_EOM - nu_HF = -delta); the contract
+    records both in ``two_photon_sign`` and never flips the consumed value. The
     detector is the product's after-cell transmission x QE on both arms with
     a flat unit response and no electronics. Product controls without a beta
     counterpart are listed as unsupported, never mapped.
@@ -166,11 +169,21 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
         "number_density_m3": "solved density N_atoms",
         "uniform_area_m2": "pi w_probe^2 / 2 of the solved probe radius",
         "length_m": "solved cell length", "seed_power_W": "solved input seed power",
-        "one_photon_rad_s": "2 pi x D [GHz] x 1e9", "two_photon_rad_s": "2 pi x TPD [MHz] x 1e6",
+        "one_photon_rad_s": "2 pi x D [GHz] x 1e9",
+        "two_photon_rad_s": ("2 pi x delta [MHz] x 1e6, delta = params['tpd'] (GABES internal "
+                             "two-photon detuning; lab TPD = -delta)"),
         "transit_rate_s_inverse": "solved transit reset rate (rad/s value used as s^-1)",
         "phase_mismatch_rad_m": "not mapped: 0 (product mismatch belongs to its own geometry)",
         "seed_phase_rad": "not mapped: 0 (reference phase)",
         "detector_transmissions": "after-cell transmission x QE, both arms",
+    }
+    delta_mhz = float(params["tpd"])
+    contract["two_photon_sign"] = {
+        "source_control": "tpd",
+        "gabes_delta_mhz": delta_mhz,
+        "lab_tpd_mhz": -delta_mhz,
+        "lab_eom_mhz": float(fwm_measured_gain.eom_mhz_from_internal_delta(delta_mhz)),
+        "relation": "lab TPD = f_EOM - nu_HF = -delta; beta consumes 2 pi x delta",
     }
     return contract
 

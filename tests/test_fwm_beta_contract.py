@@ -14,6 +14,7 @@ from gabes.fwm_quantum.inputs import (
 )
 from gabes.quantum.contracts import AnalysisFrequencyAxis
 from gabes.quantum.readout import DetectorResponse
+from gabes import constants as c
 from gabes.schemes import fwm
 from gabes.schemes.fwm.readout import microscopic_beta_contract
 
@@ -133,3 +134,21 @@ def test_contract_adds_no_selector_or_default(default_case):
     assert not any("beta" in name or "microscopic" in name for name in names | set(params))
     selected = fwm.seeded_operating_readout(raw, params)
     assert not any("beta" in key for key in selected)
+
+
+@pytest.mark.parametrize("delta_mhz", [8.0, -8.0, 30.0])
+def test_two_photon_label_is_gabes_delta_and_lab_tpd_is_its_negative(default_case, delta_mhz):
+    """A11f: the consumed value stays 2 pi x params['tpd']; only labels change."""
+    scheme, params, raw = default_case
+    contract = microscopic_beta_contract(raw, dict(params, tpd=delta_mhz), RF_HZ)
+    assert contract["data_inputs"]["two_photon_rad_s"]["value"] == pytest.approx(
+        TWO_PI * delta_mhz * 1e6, rel=1e-15)
+    mapping = contract["product_mapping"]["two_photon_rad_s"]
+    assert "delta" in mapping and "lab TPD = -delta" in mapping and "x TPD [MHz]" not in mapping
+    sign = contract["two_photon_sign"]
+    assert sign["gabes_delta_mhz"] == delta_mhz and sign["lab_tpd_mhz"] == -delta_mhz
+    hf_mhz = c.OMEGA_HF / TWO_PI / 1e6
+    assert sign["lab_eom_mhz"] - hf_mhz == pytest.approx(-delta_mhz, abs=1e-6)
+    carriers = contract["derived"]["optical_carriers_rad_s"]
+    assert (carriers[0] - carriers[1]) / TWO_PI / 1e6 == pytest.approx(sign["lab_eom_mhz"], abs=1e-3)
+    assert "lab TPD" in contract["derived"]["two_photon_convention"]
