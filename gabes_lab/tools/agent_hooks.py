@@ -36,6 +36,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -106,38 +107,110 @@ def _command_text(tool_input: dict) -> str:
     return "\n".join(_strings(tool_input))
 
 
-def _relative(path: str) -> str:
+def _relative(path: str, cwd: str | None = None) -> str:
+    """Repository-relative POSIX path of a tool target (H1).
+
+    Backslashes, ``./``, repeated slashes and ``..`` are normalised. A relative
+    path is taken from the event's working folder when one is given (an
+    Antigravity hook runs from ``.agents``); otherwise from the repository root.
+    Paths outside the repository are returned as given (never protected).
+    """
     text = path.replace("\\", "/")
     try:
-        candidate = Path(path)
+        candidate = Path(text)
+        if not candidate.is_absolute() and cwd:
+            base = Path(str(cwd).replace("\\", "/"))
+            if base.is_absolute():
+                candidate = base / candidate
         if candidate.is_absolute():
-            text = candidate.resolve().relative_to(ROOT.resolve()).as_posix()
+            resolved = Path(os.path.normpath(str(candidate)))
+            root = Path(os.path.normpath(str(ROOT.resolve())))
+            try:
+                text = resolved.relative_to(root).as_posix()
+            except ValueError:
+                folded = str(resolved).replace("\\", "/").casefold()
+                prefix = str(root).replace("\\", "/").casefold().rstrip("/") + "/"
+                text = (str(resolved).replace("\\", "/")[len(prefix):]
+                        if folded.startswith(prefix) else resolved.as_posix())
     except (ValueError, OSError):
         pass
-    return text[2:] if text.startswith("./") else text
+    text = posixpath.normpath(text) if text else text
+    return "" if text == "." else text
 
 
-def _write_targets(name: str, tool_input: dict) -> list[tuple[str, bool]]:
+ACTION_KINDS = ("write", "shell", "other")
+
+
+def action_kind(name: str) -> str:
+    """One action kind for the tool aliases of the three clients."""
+    if name in WRITE_TOOLS:
+        return "write"
+    if name in SHELL_TOOLS:
+        return "shell"
+    return "other"
+
+
+def _exists_casefold(rel: str) -> bool:
+    """Does ``rel`` exist under ROOT, matching each segment without case (Windows)."""
+    current = ROOT
+    for part in [p for p in rel.split("/") if p]:
+        exact = current / part
+        if exact.exists():
+            current = exact
+            continue
+        try:
+            match = next((c for c in current.iterdir() if c.name.casefold() == part.casefold()), None)
+        except OSError:
+            return False
+        if match is None:
+            return False
+        current = match
+    return current != ROOT
+
+
+def _protected_under(rel: str) -> list[str]:
+    """Protected files inside a folder target (parent scope), for removals and moves."""
+    folded = rel.casefold().rstrip("/")
+    prefix = "" if folded in ("", ".") else folded + "/"
+    found = [path for path in PROTECTED_FILES if path.casefold().startswith(prefix)]
+    fixtures = ROOT / FIXTURE_DIR
+    if FIXTURE_DIR.casefold().startswith(prefix) or prefix.startswith(FIXTURE_DIR.casefold()):
+        try:
+            for item in fixtures.rglob("*"):
+                path = item.relative_to(ROOT).as_posix()
+                if (item.is_file() and path != FIXTURE_DIR + "README.md"
+                        and path.casefold().startswith(prefix)):
+                    found.append(path)
+        except OSError:
+            pass
+    return found
+
+
+def _write_targets(name: str, tool_input: dict, cwd: str | None = None) -> list[tuple[str, bool]]:
     """(repository-relative path, adds a new file) for each file a write touches."""
     targets = []
     for key in PATH_KEYS:
         value = tool_input.get(key)
         if isinstance(value, str) and value:
-            targets.append((_relative(value), False))
+            targets.append((_relative(value, cwd), False))
     if name == "apply_patch" or not targets:
         for text in _strings(tool_input):
             for verb, path in re.findall(r"^\*\*\* (Add|Update|Delete) File: (.+)$", text, re.M):
-                targets.append((_relative(path.strip()), verb == "Add"))
+                targets.append((_relative(path.strip(), cwd), verb == "Add"))
+            for path in re.findall(r"^\*\*\* Move to: (.+)$", text, re.M):
+                targets.append((_relative(path.strip(), cwd), False))
     return targets
 
 
 # ---------------------------------------------------------------- rules
 
 def _protected(rel: str, adds: bool) -> bool:
-    if rel in PROTECTED_FILES:
+    """Baseline files, or an existing fixture other than its README (case-insensitive)."""
+    folded = rel.casefold()
+    if folded in {path.casefold() for path in PROTECTED_FILES}:
         return True
-    if rel.startswith(FIXTURE_DIR) and rel != FIXTURE_DIR + "README.md":
-        return not adds and (ROOT / rel).exists()
+    if folded.startswith(FIXTURE_DIR.casefold()) and folded != (FIXTURE_DIR + "README.md").casefold():
+        return not adds and _exists_casefold(rel)
     return False
 
 
@@ -170,9 +243,21 @@ _GIT_OPTION_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree"}
 
 def _shell_targets(text: str) -> list[str]:
     """Paths a shell command writes, moves or removes (a copy's source is only read)."""
+    return [path for path, _ in _shell_target_scopes(text)]
+
+
+def _shell_target_scopes(text: str) -> list[tuple[str, bool]]:
+    """(path, folder scope applies) for each shell target.
+
+    Folder scope (H1) applies to paths that a command removes or moves away
+    (rm, del, mv sources, git rm, git mv sources): naming a folder there touches
+    every file inside it. A copy or redirect destination and a
+    move destination only add files and keep the file-level rule.
+    """
     targets = []
     for segment in _SEGMENT.split(text.replace("\\", "/")):
-        targets += re.findall(r">{1,2}\s*[\"']?([^\s\"';&|>]+)", segment)
+        targets += [(path, False) for path in
+                    re.findall(r">{1,2}\s*[\"']?([^\s\"';&|>]+)", segment)]
         words = [w.strip("\"'") for w in re.sub(r">{1,2}\s*\S+", " ", segment).split()]
         while words and ("=" in words[0] or words[0] in {"sudo", "command", "&"}):
             words.pop(0)
@@ -189,13 +274,18 @@ def _shell_targets(text: str) -> list[str]:
                 i += 1
             rest = [w for w in rest if not w.startswith("-")]
             if rest and rest[0] in _GIT_WRITERS:
-                targets += rest[1:]
+                # A checkout/restore returns committed bytes; only rm and mv sources
+                # take folder scope.
+                scoped = (rest[1:-1] if rest[0] == "mv" else rest[1:] if rest[0] == "rm"
+                          else [])
+                targets += [(w, w in scoped) for w in rest[1:]]
             continue
         args = [w for w in words[1:] if not w.startswith("-")]
         if verb in _REMOVERS:
-            targets += args
+            sources = args[:-1] if verb in ("mv", "move-item") else args
+            targets += [(w, w in sources) for w in args]
         elif verb in _COPIERS and args:
-            targets.append(args[-1])
+            targets.append((args[-1], False))
     return targets
 
 
@@ -207,7 +297,7 @@ def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | Non
     """Return the reason to block this tool call, or None to let it run."""
     allow_protected = os.environ.get("GABES_HOOK_ALLOW", "") == "protected"
     if name in WRITE_TOOLS and not allow_protected:
-        for rel, adds in _write_targets(name, tool_input):
+        for rel, adds in _write_targets(name, tool_input, cwd):
             if _protected(rel, adds):
                 return (f"{rel} is a sealed record or the FWM compatibility baseline. "
                         "Changing it is a value change that needs a user decision recorded in "
@@ -219,8 +309,10 @@ def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | Non
             return None
         shell_text = command if _is_powershell(name, command) else _strip_heredocs(command)
         if not allow_protected:
-            for rel in map(_relative, _shell_targets(shell_text)):
-                if "baseline_focused" in rel or _protected(rel, adds=False):
+            for path, scoped in _shell_target_scopes(shell_text):
+                rel = _relative(path, cwd)
+                if ("baseline_focused" in rel.casefold() or _protected(rel, adds=False)
+                        or (scoped and _protected_under(rel))):
                     return ("This command may change the FWM baseline or a sealed test fixture. "
                             "Ask the user first (AGENTS.md -> Unified engine).")
             if FORCE_PUSH.search(shell_text):

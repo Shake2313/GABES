@@ -272,3 +272,38 @@ def test_b14_user_escape_keeps_its_semantics():
         event = _client_event(agent, "write", "tests/baseline_focused.npz")
         assert _decision(agent, event) == "DENY"
         assert _decision(agent, event, env={"GABES_HOOK_ALLOW": "protected"}) == "ALLOW"
+
+
+# H1: working folder, target and action kind are normalised before deciding.
+
+@pytest.mark.parametrize("name,tool_input,cwd,blocked", [
+    ("Edit", {"file_path": "TESTS/Baseline_Focused.NPZ"}, None, True),          # case
+    ("Edit", {"file_path": "tests\\fixtures\\ATOMIC_QRT.py"}, None, True),      # alias, case
+    ("Edit", {"file_path": "tests/../tests/baseline_focused.npz"}, None, True),  # dot segments
+    ("Edit", {"file_path": "fixtures/atomic_qrt.py"}, "tests", True),            # event cwd
+    ("write_to_file", {"TargetFile": "../tests/baseline_focused.npz"}, ".agents", True),
+    ("Edit", {"file_path": "fixtures/atomic_qrt.py"}, None, False),              # no such file
+    ("Bash", {"command": "rm -r tests/fixtures"}, None, True),                   # parent scope
+    ("Bash", {"command": "rm -rf tests"}, None, True),
+    ("Bash", {"command": "mv tests/fixtures /tmp/old"}, None, True),
+    ("Bash", {"command": "git rm -r tests/fixtures"}, None, True),
+    ("Bash", {"command": "cp new.json tests/fixtures/"}, None, False),           # adds only
+    ("Bash", {"command": "mv new.json tests/fixtures/"}, None, False),
+    ("Bash", {"command": "git checkout main"}, None, False),
+    ("Bash", {"command": "rm -r runs/tmp"}, None, False),
+    ("Write", {"file_path": "tests/fixtures/NEW_record.json"}, None, False),     # new file
+    ("apply_patch", {"command": "*** Begin Patch\n*** Update File: x.py\n*** Move to: "
+                                "tests/fixtures/atomic_qrt.py\n"}, None, True),
+])
+def test_h1_normalised_targets(name, tool_input, cwd, blocked, monkeypatch):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+    base = None if cwd is None else str(ROOT / cwd)
+    assert (hooks.check_tool(name, tool_input, base) is not None) is blocked
+
+
+def test_h1_action_kinds_cover_the_three_clients():
+    assert {hooks.action_kind(n) for n in ("Edit", "apply_patch", "write_to_file")} == {"write"}
+    assert {hooks.action_kind(n) for n in ("Bash", "PowerShell", "run_command")} == {"shell"}
+    assert hooks.action_kind("view_file") == "other"
+    assert hooks._relative(str(ROOT / "tests" / "x.py")) == "tests/x.py"
+    assert hooks._relative("/elsewhere/x.py") == "/elsewhere/x.py"
