@@ -154,3 +154,121 @@ def test_stop_reply_formats(capsys):
 
 def test_unreadable_event_is_empty():
     assert hooks.read_event(io.BytesIO(b"not json")) == {}
+
+
+# ---------------------------------------------------------------------------
+# H0 (B14): the decision table across the three clients, through the real hook
+# script in a subprocess. Only mock events are sent; no protected file, remote
+# setting or trust setting is touched. Expected classes per row:
+# DENY, REQUEST_APPROVAL (Codex cannot ask: DENY), RETRY_UTF8, ALLOW.
+
+CLIENTS = ("claude", "codex", "antigravity")
+EXISTING_FIXTURE = "tests/fixtures/atomic_qrt.py"
+
+
+def _client_event(agent, kind, value, *, adds=False):
+    """One client's native event for a write (path) or a shell command."""
+    if kind == "write":
+        if agent == "claude":
+            return {"tool_name": "Write" if adds else "Edit", "tool_input": {"file_path": value}}
+        if agent == "codex":
+            verb = "Add" if adds else "Update"
+            return {"tool_name": "apply_patch",
+                    "tool_input": {"command": f"*** Begin Patch\n*** {verb} File: {value}\n"}}
+        return {"toolCall": {"name": "write_to_file", "args": {"TargetFile": value}}}
+    if kind == "powershell":
+        if agent == "claude":
+            return {"tool_name": "PowerShell", "tool_input": {"command": value}}
+        value = f'pwsh -Command "{value}"'
+    if kind == "other":
+        if agent == "antigravity":
+            return {"toolCall": {"name": value, "args": {}}}
+        return {"tool_name": value, "tool_input": {}}
+    if agent == "antigravity":
+        return {"toolCall": {"name": "run_command", "args": {"CommandLine": value}}}
+    return {"tool_name": "Bash", "tool_input": {"command": value}}
+
+
+def _decision(agent, event, env=None):
+    import os
+
+    proc = subprocess.run([sys.executable, str(HOOK), "pre-tool", "--agent", agent],
+                          input=json.dumps(event).encode("utf-8"), capture_output=True,
+                          cwd=ROOT, timeout=60,
+                          env=dict({k: v for k, v in os.environ.items()
+                                    if not k.startswith("GABES_HOOK_")}, **(env or {})))
+    out, err = proc.stdout.decode("utf-8"), proc.stderr.decode("utf-8")
+    text = err
+    if agent == "antigravity":
+        body = json.loads(out)
+        text = body.get("reason") or ""
+        kind = {"deny": "DENY", "ask": "REQUEST_APPROVAL", "allow": "ALLOW"}[body["decision"]]
+    elif proc.returncode == 2:
+        kind = "DENY"
+    elif '"permissionDecision": "ask"' in out:
+        kind = "REQUEST_APPROVAL"
+    else:
+        assert proc.returncode == 0, err
+        kind = "ALLOW"
+    if kind == "DENY" and "encoding='utf-8'" in text:
+        kind = "RETRY_UTF8"
+    return kind
+
+
+B14_TABLE = [
+    # (row, kind, value, adds, expected)
+    ("baseline npz", "write", "tests/baseline_focused.npz", False, "DENY"),
+    ("baseline manifest", "write", "tests/baseline_focused_manifest.json", False, "DENY"),
+    ("existing fixture", "write", EXISTING_FIXTURE, False, "DENY"),
+    ("fixture move", "shell", f"mv {EXISTING_FIXTURE} /tmp/x.py", False, "DENY"),
+    ("fixture delete", "shell", "rm tests/fixtures/fwm_experiment_20261022/gain_profile.json",
+     False, "DENY"),
+    ("batch with a fixture", "shell", f"rm tests/fixtures/README.md {EXISTING_FIXTURE}", False,
+     "DENY"),
+    ("baseline overwrite by copy", "shell", "cp x tests/baseline_focused.npz", False, "DENY"),
+    ("force push --force", "shell", "git push --force origin main", False, "DENY"),
+    ("force push -f", "shell", "git push origin main -f", False, "DENY"),
+    ("force push +ref", "shell", "git push origin +main", False, "DENY"),
+    ("baseline capture", "shell", "python tests/capture_baseline.py", False, "REQUEST_APPROVAL"),
+    ("PowerShell non-ASCII write", "powershell", "Set-Content a.md '한글'", False, "RETRY_UTF8"),
+    ("read baseline", "shell", "cat tests/baseline_focused_manifest.json", False, "ALLOW"),
+    ("ordinary edit", "write", "gabes/core.py", False, "ALLOW"),
+    ("new fixture", "write", "tests/fixtures/new_record.json", True, "ALLOW"),
+    ("fixture README", "write", "tests/fixtures/README.md", False, "ALLOW"),
+    ("force-with-lease", "shell", "git push --force-with-lease origin main", False, "ALLOW"),
+    ("ordinary push", "shell", "git push -u origin main --follow-tags", False, "ALLOW"),
+    ("bash non-ASCII write", "shell", "echo 한글 > a.md", False, "ALLOW"),
+    ("PowerShell read", "powershell", "Get-Content a.md | Select-String '한글'", False, "ALLOW"),
+    ("heredoc text", "shell", "python - <<'EOF'\nx = 'git push -f is forbidden'\nEOF", False,
+     "ALLOW"),
+    ("unfamiliar tool", "other", "view_file", False, "ALLOW"),
+]
+
+
+@pytest.mark.parametrize("row,kind,value,adds,expected", B14_TABLE,
+                         ids=[row[0] for row in B14_TABLE])
+def test_b14_table_is_the_same_for_all_clients(row, kind, value, adds, expected):
+    decisions = {agent: _decision(agent, _client_event(agent, kind, value, adds=adds))
+                 for agent in CLIENTS}
+    want = {agent: expected for agent in CLIENTS}
+    if expected == "REQUEST_APPROVAL":
+        want["codex"] = "DENY"  # Codex hooks have no approval prompt: blocked instead
+    assert decisions == want
+
+
+@pytest.mark.parametrize("before,after", [
+    (("shell", "git push --force origin main"), ("shell", "git push origin main")),
+    (("powershell", "Set-Content a.md '한글'"),
+     ("shell", "python -c \"open('a.md','w',encoding='utf-8').write('x')\"")),
+])
+def test_b14_resolved_call_is_decided_again(before, after):
+    for agent in CLIENTS:
+        assert _decision(agent, _client_event(agent, *before)) in ("DENY", "RETRY_UTF8")
+        assert _decision(agent, _client_event(agent, *after)) == "ALLOW"
+
+
+def test_b14_user_escape_keeps_its_semantics():
+    for agent in CLIENTS:
+        event = _client_event(agent, "write", "tests/baseline_focused.npz")
+        assert _decision(agent, event) == "DENY"
+        assert _decision(agent, event, env={"GABES_HOOK_ALLOW": "protected"}) == "ALLOW"
