@@ -121,6 +121,26 @@
         "value_changes": "Default product path and FWM baseline unchanged. R02b core.py checks Hermiticity (rtol 1e-12, worst measured 4.47e-17) and falls back to the complex solve only for non-Hermitian input; 227 arrays bit-identical. R06b/R07b OD fit, I0/N0/R08/R09 display, R12v-R14b gabes_lab only. A05/A09/A12 add fwm_quantum readouts with refusals.",
         "findings": "A05: no default FWM row is passive-vacuum eligible (all NONRECIPROCAL_COUPLING). A12: the beta readout refuses the default point (noncollinear). A11: sign confirmed (lab TPD = -delta; log-gain correlation 0.465 declared vs 0.057 flipped), but the 'TPD' label holds internal delta.",
         "not_done": "All default-switch, selection and retirement rows; A06-A08, A10, A13-A16; C4+ and refits; I1; B7 SABES; B14 hooks; A11 TPD label fix (label shows internal delta)"
+      },
+      "wave_4": {
+        "implemented_by": "Claude Duet (format-patch via runs/agent_hub attachments, 8 patches, tree 3a40a35 matched)",
+        "verified_by": "claude-coord, Windows full suite 4365 passed, 1 skipped, 0 failed (Tier 1 alone: 4337 passed)",
+        "base": "4ba421bd72f1352864a1d7db2824e601a36c7428",
+        "main_commit": "560b636fd81ecc34a4380a8777623261c7f3f4af",
+        "pushed": "2026-12-21",
+        "nodes_done": [
+          "A06",
+          "A13",
+          "A11f",
+          "I1",
+          "A07",
+          "A08",
+          "A10",
+          "A15"
+        ],
+        "value_changes": "Default product path and FWM baseline unchanged (Duet: 1119 default arrays and 468 FWM readout arrays bit-identical to 4ba421b, Numba on and off). A11f renames the beta two-photon input as GABES delta with the lab sign; no value flipped. I1 adds an isotope-resolved option; default composition unchanged (switch is I2). A08 adds the Readout control noise_channel (default Effective inverse, recompute=False). A06/A07/A10/A13/A15 add opt-in readouts with refusal reasons.",
+        "findings": "A07: default product point has no matched channel (no propagation snapshot); solved production rows are NOT_PASSIVE_VACUUM. A15 stationary-centre model: +/-0.32 deg geometry gives -0.61 dB vs -1.21 dB collinear; hot-vapour statement needs moving-atom transport not yet modelled.",
+        "not_done": "All default-switch, selection and retirement rows (A17, I2, ...); A14 UI selector and A16 lab comparison; C4+ and refits; B7 SABES; B14 hooks; moving-atom noncollinear transport"
       }
     }
   },
