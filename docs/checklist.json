@@ -558,6 +558,13 @@
       "quote": "SA 출력 그래프 외형은 Sim 논문에 있는 Originlab-like 모양에다가 컬러는 GABES의 테마 컬러를 넣은 모양으로, 디폴트 Span, VBW, RBW, SWT 등도 Sim의 것을 따라가도록 해주세요.",
       "settings_ai": "⟦AI⟧ Sim et al., Sci. Rep. 15, 7727 (2025), Fig. 3(a) and p. 3: 0-4 MHz, RBW 30 kHz, VBW 300 Hz, marker 150 kHz. The paper gives no sweep time; Auto = 2.5 x span/(RBW x VBW) = 1.11 s."
     },
+    "bench_wiring": {
+      "date": "2026-12-22",
+      "source": "user chat with claude-coord",
+      "quote": "PDB450A는 DSA875랑 SMA->BNC->N으로 바로 연결돼 있습니다. 커넥터만 있고 다른 소자는 없다는 뜻.",
+      "consequence_ai": "⟦AI⟧ The PDB450A manual quotes transimpedance for a high-impedance load and halves it for 50 ohm, so the 1e5 V/A setting gives 5e4 V/A at the analyser and dBm levels 6.02 dB below the existing view. Check: 220 uW and 30 kHz give -72.2 dBm, against about -73 dBm in Sim Fig. 3(a). The bench view uses the 50 ohm value. The existing view is unchanged and needs a user decision with SA02F.",
+      "open": "Input attenuation and preamplifier state of the DSA875 on the bench."
+    },
     "design_record": "⟦AI⟧ docs/sabes_spectrum_analyser/design.md and dag.json. Designed by Codex (gpt-6.3-astra, ultra) and reviewed over four rounds by claude-coord on 2026-12-22. Approved by the user on 2026-12-22.",
     "scope": "⟦AI⟧ The DAG has 19 work nodes and a separate dormant SA17 switch. SA02F and SA06D are the two decision-gated work nodes. SA06B is internal calculation and tests. SA06D, SA07 and SA08 each need SA06B alone. The bound cannot activate or close the parked RF spectrum item. SA11 contributes to G13 after G11/G12. G20 consumes the IF record only after G13. G21 gates hot noncollinear claims. See design.md Appendix F for the full decision table.",
     "decision_required": [
