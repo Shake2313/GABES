@@ -262,8 +262,8 @@ rule to extend is the structure one, by a recorded decision.
 passed, 2 failed, both `test_gate_l_portable`). Both failures were roundoff that
 the rules of section 2.5 did not cover. The two rules below came from that run;
 they are general rules of the tool and name no case. claude-coord asked for
-them; widening the G0 rules is recorded here as a decision still to be
-confirmed by the user.
+them, and the user approved both rules on 2026-12-22 (checklist
+`gate_l_rules_2026_12_22`).
 
 ⟦AI⟧ Nulls (NULL_RULE). A list of numbers that also holds None is one float
 leaf with NaN at the nulls, so its kind does not depend on whether one element

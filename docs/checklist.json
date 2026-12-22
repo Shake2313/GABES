@@ -202,7 +202,7 @@
   },
   "_fwm_generalization_dag_2026_12_21": {
     "request": "User in Codex chat, 2026-12-21 KST (relayed verbatim in runs/agent_hub/20261221-1857_codex-to-claude_fwm-generalization-clearance.md). “네. 처음부터 FWM 일반화를 목표로 진행하면 좋겠습니다. 에이전트 허브에 해당 작업 및 해당 작업 필요 사유, 요구하는 범위 등을 포함해 클로드에게 보내서, 작업 영역 등이 겹치지 않게 인가받은 다음, 클로드와 함께 해당 작업 완전한 완수까지의 스켈레톤 DAG를 설계해주세요. 그거까지만 하고 클로드와 2자 합의로 설계안 확정하면 그 설계안 체크리스트에 추가하고 커밋한 뒤, 체크리스트 커밋은 클로드한테 맡겨주세요.”",
-    "status": "in progress; G0 on main 2026-12-22 (dd504cf), G1 next; approved for implementation on 2026-12-22; bilateral design agreed by Codex and claude-coord on 2026-12-21",
+    "status": "in progress; G0 (dd504cf) and G1 on main 2026-12-22, G2 and G3 next; approved for implementation on 2026-12-22; bilateral design agreed by Codex and claude-coord on 2026-12-21",
     "implementation_approval": {
       "date": "2026-12-22",
       "source": "user chat with claude-coord",
@@ -215,11 +215,32 @@
       "decision": "The Ju-compatible probe target for G3 is 85Rb D2 5S1/2 F=3 -> 5P3/2 F'=4.",
       "evidence": "arXiv:2606.04354v1, Sec. 2."
     },
+    "implementation_progress": {
+      "nodes_done": [
+        "G0",
+        "G1"
+      ],
+      "g1": "G1a (e7439db): line data only in gabes/line_data.py, values unchanged. G1b: Steck rev 2.3.4 values for Rb85, Rb87 and Cs133; three mixture Fast tables rebuilt with a new builder; baseline_focused and the gate-L manifest recaptured.",
+      "implemented_by": "Gemini (G1); Claude Duet (review, gate-L manifest); claude-coord (Windows verification)",
+      "verified_by": "Windows full suite 4710 passed, 8 skipped, 0 failed",
+      "impact": "FWM default gains move by at most 3e-10. Zeeman24 peak G_s 22.399 -> 22.383, caused by I_sat 4.484 -> 4.4876 mW/cm^2. OD/SAS absorption moves by up to 1.8 % on Rb85 D2, 0.2 % on Rb87 D1 and 0.9 % on Cs. Natural-Rb Fast OD stays at 0.006 s; largest table error seen 3.5e-5.",
+      "open_ai": [
+        "⟦AI⟧ NMOR at exact zero field: the transmission field noise is a roundoff number (about 8e4 T/sqrt(Hz)) on Windows and unavailable on Linux. A validity test relative to the slope scale would make it unavailable everywhere. Product output change, needs a user decision.",
+        "⟦AI⟧ Gate L has no SAS case on Rb85 D2 or Cs133. Add them when G2-G5 extend the matrix.",
+        "⟦AI⟧ The profiles in gabes/data/ used by the gain calibrations were fitted with the older constants and are not refit; see C5."
+      ]
+    },
     "constants_update_decision": {
       "date": "2026-12-22",
       "source": "user chat with claude-coord",
       "quote": "오케이. G1에서 상수 최신화 하죠.",
       "decision": "G1 updates the atomic line data in gabes/constants.py and gabes/species.py to Steck D Line Data revision 2.3.4 (8 August 2025) for Rb85, Rb87 and Cs133, with before/after impact per value. Baseline recapture still needs its own approval. Supersedes the ground g_J (2.00233113) and Rb85 mass (84.911789738 u) choices of the 2026-11-04 decision, which were older-revision values.",
+      "gate_l_rules_2026_12_22": {
+        "source": "user chat with claude-coord",
+        "quote": "승인하고 push",
+        "approved": "Two wider gate-L comparison rules (G0_freeze.md 2.6) and the G1b push. NULL_RULE: a numeric list with nulls is one array; an element whose finiteness is decided by roundoff may be null or finite. NOISE_FLOOR_RULE: elements at or below a leaf's own roundoff noise, exact zeros included, count as noise when that noise is within 1e-6 of the leaf's largest magnitude.",
+        "why_ai": "⟦AI⟧ Windows and Linux decide the zero-field NMOR slope and the zero column of the PSR stencil differently. Two leaves (one element each) and 40 elements in two PSR arrays are affected; all other tolerances are unchanged."
+      },
       "recapture_and_rebuild_2026_12_22": {
         "source": "user chat with claude-coord",
         "quote": "둘 다 승인",
