@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from scipy.linalg import expm
 
-from gabes import constants, kernels, species
+from gabes import ballistic_pumping, constants, kernels, species
 from gabes.ballistic_atom import BallisticProbe
 from gabes.ballistic_pumping import BallisticProbe85D1, TrajectoryGrid
 
@@ -36,26 +36,47 @@ def test_thermal_atom_recovers_hyperfine_lorentzian_absorption(atom):
     assert atom.width == 0.5 * (m.gamma + species.self_broadening(m.iso, density, m.line, per_line=True))
 
 
-def test_native_history_matches_dense_and_constant_light_propagator(atom):
+def _constant_light(atom):
     intensity = 60.0
     duration = 0.32e-6
     steps = 200
     drive = np.full(steps, intensity)
-    m = atom.manifold
-    detuning = m.omega[-1] + 0.5 * atom.width
-    native = atom.path(detuning, drive, drive, duration / steps)
-    if kernels.NUMBA_AVAILABLE:
-        # Without Numba both calls run the same dense fallback, so comparing
-        # them proves nothing; test_accelerated_and_dense_dispatch covers parity.
-        dense = atom.path(detuning, drive, drive, duration / steps, accelerated=False)
-        np.testing.assert_allclose(native.populations, dense.populations, atol=1e-13, rtol=0)
-        np.testing.assert_allclose(native.absorbed_photons_per_step, dense.absorbed_photons_per_step,
-                                   rtol=2e-12, atol=0)
+    detuning = atom.manifold.omega[-1] + 0.5 * atom.width
+    return intensity, duration, steps, drive, detuning
 
+
+def test_native_history_matches_dense(atom, monkeypatch):
+    """In-process parity only when both branches are shown to run (DAG XT).
+
+    test_accelerated_and_dense_dispatch checks the same in separate processes."""
+    _, duration, steps, drive, detuning = _constant_light(atom)
+    used = []
+    for name in ("integrate_native", "_integrate_dense"):
+        original = getattr(ballistic_pumping, name)
+
+        def recorder(*args, _original=original, _name=name, **kwargs):
+            used.append(_name)
+            return _original(*args, **kwargs)
+        monkeypatch.setattr(ballistic_pumping, name, recorder)
+    native = atom.path(detuning, drive, drive, duration / steps)
+    ran_native, used[:] = set(used), []
+    dense = atom.path(detuning, drive, drive, duration / steps, accelerated=False)
+    assert set(used) == {"_integrate_dense"}
+    if ran_native != {"integrate_native"}:
+        assert ran_native == {"_integrate_dense"}
+        pytest.skip("not run: Numba is unavailable, so both calls ran the dense fallback")
+    np.testing.assert_allclose(native.populations, dense.populations, atol=1e-13, rtol=0)
+    np.testing.assert_allclose(native.absorbed_photons_per_step, dense.absorbed_photons_per_step,
+                               rtol=2e-12, atol=0)
+
+
+def test_constant_light_propagator(atom):
+    intensity, duration, steps, drive, detuning = _constant_light(atom)
+    path = atom.path(detuning, drive, drive, duration / steps)
     rate, _ = atom._drive(detuning)
     exact = expm(duration * (atom._free + intensity * rate)) @ atom.thermal
-    np.testing.assert_allclose(native.populations[-1], exact, atol=2e-6, rtol=0)
-    np.testing.assert_allclose(native.populations.sum(axis=-1), 1, atol=2e-13, rtol=0)
+    np.testing.assert_allclose(path.populations[-1], exact, atol=2e-6, rtol=0)
+    np.testing.assert_allclose(path.populations.sum(axis=-1), 1, atol=2e-13, rtol=0)
     np.testing.assert_array_equal(atom._free @ atom.thermal, 0)
 
 
