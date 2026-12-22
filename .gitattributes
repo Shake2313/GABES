@@ -87,3 +87,6 @@ analysis/fwm_literature_calibration_20261023/*.svg whitespace=-blank-at-eol,blan
 
 # Shared agent writing contract and reproducible publication sources.
 /docs/ai_documentation.md text eol=lf
+
+# Gate-L manifest of the FWM generalization (G0): README records byte hashes.
+tests/fixtures/fwm_gate_l/** -text
