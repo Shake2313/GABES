@@ -552,14 +552,16 @@ def fit_hanle_calibration(data_b_ut: np.ndarray, data_signal: np.ndarray,
                           min_common_fraction: float = 0.5) -> dict:
     """Grid-search the B map and an affine signal map onto the model Hanle curve.
 
-    The chosen mapping is still the lowest RMS on its own overlap (R14a scores
-    it on that support). Because candidates overlap the model on different
-    samples, the result also reports the common sample of every compared
-    candidate and ranks them all on it (DAG R14b). The calibration is
-    ``adopted`` only when the common sample holds at least
+    Every candidate mapping is scored on one sample: the measured points that all
+    compared mappings place inside the model B range (the common sample, DAG
+    R14b). The mapping with the lowest RMS there is chosen, and its residual,
+    RMS, R² and span use that same mask. The calibration is ``adopted`` only
+    when the common sample holds at least
     ``max(min_common_points, ceil(min_common_fraction·n))`` points and the
-    chosen mapping is the unique best on it; otherwise ``adoption_reason``
-    says why.
+    lowest RMS is unique; otherwise ``adoption_reason`` says why and no mapping
+    is chosen (B map and signal map are NaN). The earlier selection, the lowest
+    RMS on each candidate's own overlap, let a mapping win by dropping a point;
+    it was removed (DAG XH). Reports written before XH keep their numbers.
     """
     data_b_ut = np.asarray(data_b_ut, dtype=float)
     data_signal = np.asarray(data_signal, dtype=float)
@@ -579,95 +581,82 @@ def fit_hanle_calibration(data_b_ut: np.ndarray, data_signal: np.ndarray,
                           max(int(offset_points), 1))
     scales = np.linspace(1.0 - abs(scale_span), 1.0 + abs(scale_span),
                          max(int(scale_points), 1))
-    best = None
-    best_model = None
     candidates = []
     for scale in scales:
         for offset in offsets:
             x = scale * data_b_ut + offset
             model_at_data = np.interp(x, model_b_ut, model_signal,
                                       left=np.nan, right=np.nan)
-            valid = np.isfinite(model_at_data)
-            if np.count_nonzero(valid) < 3:
+            if np.count_nonzero(np.isfinite(model_at_data)) < 3:
                 continue
             candidates.append((float(scale), float(offset), model_at_data))
-            y0, yscale, rms = _fit_affine_model(
-                model_at_data[valid], data_signal[valid])
-            if best is None or rms < best["rms"]:
-                fitted = y0 + yscale * model_at_data
-                best = dict(
-                    b_scale=float(scale),
-                    b_offset_ut=float(offset),
-                    signal_offset=float(y0),
-                    signal_scale=float(yscale),
-                    rms=float(rms),
-                    n_fit_points=int(np.count_nonzero(valid)),
-                )
-                best_model = fitted
-                best_mask = valid
-    if best is None:
+    if not candidates:
         raise ValueError("measured Hanle data do not overlap model B scan")
-    # Every score uses the samples the model covers at the chosen mapping:
-    # residual, total sum of squares and span share one support. Samples
-    # outside the model B range are reported, not silently dropped.
-    resid = data_signal - best_model
-    fitted_data = data_signal[best_mask]
-    y_centered = fitted_data - float(np.mean(fitted_data))
-    sst = float(np.sum(y_centered * y_centered))
-    sse = float(np.sum(resid[best_mask] ** 2))
-    best["r2"] = float(1.0 - sse / sst) if sst > 0.0 else float("nan")
-    span = float(np.ptp(fitted_data))
-    best["normalized_rms"] = float(best["rms"] / span) if span > 0.0 else float("nan")
-    best["score_support"] = "model-covered measured points (n_fit_points)"
-    best["n_excluded_points"] = int(data_signal.size - np.count_nonzero(best_mask))
-    best["fit_mask"] = best_mask
-    best["fitted_signal"] = best_model
-    best["residual"] = resid
-    best["model_b_at_data_ut"] = best["b_scale"] * data_b_ut \
-        + best["b_offset_ut"]
-    best["excluded_b_ut"] = data_b_ut[~best_mask]
-    best.update(_common_support_comparison(
-        candidates, data_signal, best, min_common_points=min_common_points,
-        min_common_fraction=min_common_fraction))
-    return best
+    return _common_support_selection(candidates, data_b_ut, data_signal,
+                                     min_common_points=min_common_points,
+                                     min_common_fraction=min_common_fraction)
 
 
-def _common_support_comparison(candidates, data_signal, best, *, min_common_points,
-                               min_common_fraction):
-    """Rank every compared candidate on the samples all of them cover (DAG R14b)."""
+def _scores_on(mask, model_at_data, data_signal):
+    """Affine fit and its scores, all on one mask."""
+    y0, yscale, rms = _fit_affine_model(model_at_data[mask], data_signal[mask])
+    fitted = y0 + yscale * model_at_data
+    supported = data_signal[mask]
+    centered = supported - float(np.mean(supported))
+    sst = float(np.sum(centered * centered))
+    sse = float(np.sum((supported - fitted[mask]) ** 2))
+    span = float(np.ptp(supported))
+    return dict(signal_offset=float(y0), signal_scale=float(yscale), rms=float(rms),
+                r2=float(1.0 - sse / sst) if sst > 0.0 else float("nan"),
+                normalized_rms=float(rms / span) if span > 0.0 else float("nan"),
+                fitted=fitted)
+
+
+def _common_support_selection(candidates, data_b_ut, data_signal, *, min_common_points,
+                              min_common_fraction):
+    """Choose the mapping on the samples every compared candidate covers (DAG R14b, XH)."""
     common = np.logical_and.reduce([np.isfinite(model) for _s, _o, model in candidates])
     n_common = int(np.count_nonzero(common))
     required = max(int(min_common_points), int(np.ceil(float(min_common_fraction) * data_signal.size)))
-    record = dict(common_mask=common, n_common_points=n_common,
-                  n_candidates_compared=len(candidates), min_common_points_required=required,
-                  common_support_rms=float("nan"), common_best_b_scale=float("nan"),
-                  common_best_b_offset_ut=float("nan"), common_best_rms=float("nan"),
-                  n_common_ties=0, selection_agrees_on_common_support=False)
+    nan_array = np.full(data_signal.shape, np.nan)
+    record = dict(
+        b_scale=float("nan"), b_offset_ut=float("nan"), signal_offset=float("nan"),
+        signal_scale=float("nan"), rms=float("nan"), r2=float("nan"),
+        normalized_rms=float("nan"), n_fit_points=n_common,
+        n_excluded_points=int(data_signal.size - n_common),
+        score_support="common sample of every compared mapping (n_common_points)",
+        fit_mask=common, fitted_signal=nan_array, residual=nan_array.copy(),
+        model_b_at_data_ut=nan_array.copy(), excluded_b_ut=data_b_ut[~common],
+        common_mask=common, n_common_points=n_common, n_candidates_compared=len(candidates),
+        min_common_points_required=required, common_support_rms=float("nan"),
+        common_best_b_scale=float("nan"), common_best_b_offset_ut=float("nan"),
+        common_best_rms=float("nan"), n_common_ties=0,
+        selection_agrees_on_common_support=False)
     if n_common < max(required, 3):
         return dict(record, adopted=False, adoption_reason=(
             f"common sample of the {len(candidates)} compared mappings has {n_common} point(s); "
             f"{required} required"))
     scores = np.array([_fit_affine_model(model[common], data_signal[common])[2]
                        for _s, _o, model in candidates])
-    chosen = next(i for i, (scale, offset, _m) in enumerate(candidates)
-                  if scale == best["b_scale"] and offset == best["b_offset_ut"])
     low = float(np.min(scores))
     tolerance = 1e-9 * max(low, float(np.ptp(data_signal[common])), np.finfo(float).tiny)
     ties = np.flatnonzero(scores <= low + tolerance)
     first = int(ties[0])
-    record.update(common_support_rms=float(scores[chosen]),
-                  common_best_b_scale=candidates[first][0],
+    record.update(common_best_b_scale=candidates[first][0],
                   common_best_b_offset_ut=candidates[first][1],
                   common_best_rms=low, n_common_ties=int(ties.size))
-    if chosen not in ties:
-        return dict(record, adopted=False, adoption_reason=(
-            "the chosen mapping is not the best on the common sample; its RMS ranks "
-            "candidates on different overlaps"))
-    record["selection_agrees_on_common_support"] = True
     if ties.size > 1:
         return dict(record, adopted=False, adoption_reason=(
             f"{ties.size} mappings tie on the common sample; the B map is not determined "
             "by the points they share"))
+    scale, offset, model_at_data = candidates[first]
+    scored = _scores_on(common, model_at_data, data_signal)
+    fitted = scored.pop("fitted")
+    record.update(scored, b_scale=scale, b_offset_ut=offset, fitted_signal=fitted,
+                  residual=np.where(common, data_signal - fitted, np.nan),
+                  model_b_at_data_ut=scale * data_b_ut + offset,
+                  common_support_rms=scored["rms"],
+                  selection_agrees_on_common_support=True)
     return dict(record, adopted=True, adoption_reason="")
 
 
@@ -1213,12 +1202,12 @@ def write_report(results: list[dict], args: argparse.Namespace,
             f"| {fit['signal_scale']:.6g} | {fit['rms']:.6g} "
             f"| {fit['normalized_rms']:.6g} | {fit['r2']:.6g} |",
             "",
-            f"RMS, normalized RMS and R^2 use the {fit['n_fit_points']} measured points the model "
-            f"B range covers; {fit['n_excluded_points']} point(s) fall outside it and are excluded.",
-            f"Common sample of the {fit['n_candidates_compared']} compared B maps: "
-            f"{fit['n_common_points']} point(s). "
+            f"Every B map is scored on the {fit['n_common_points']} measured point(s) that all "
+            f"{fit['n_candidates_compared']} compared maps place inside the model B range; "
+            f"RMS, normalized RMS and R^2 use the same points, and {fit['n_excluded_points']} "
+            "point(s) outside it are excluded. "
             + ("Calibration adopted: the chosen map is the unique best on it."
-               if fit["adopted"] else f"Calibration not adopted: {fit['adoption_reason']}."),
+               if fit["adopted"] else f"Calibration not adopted, no map chosen: {fit['adoption_reason']}."),
         ]
     lines += [
         "",

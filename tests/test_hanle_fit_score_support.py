@@ -1,4 +1,4 @@
-"""Hanle calibration scores share the residual's support (DAG R14a)."""
+"""Hanle calibration scores share the residual's support (DAG R14a, XH)."""
 import numpy as np
 import pytest
 
@@ -7,17 +7,17 @@ from gabes_lab.pipelines.squeezing import resonant_hanle_squeezing_reference as 
 AXIS = np.array([0., 1., 2., 3., 4.])
 
 
-def test_partial_overlap_counterexample_scores_on_the_fitted_points():
-    # Review case: the +1 µT offset leaves 4 of 5 points on the model axis.
+def test_partial_overlap_counterexample_scores_on_the_common_points():
+    # Review case: the +1 µT offset leaves 4 of 5 points on the model axis. Before
+    # XH it was chosen (R² 0.20 on its own 4 points); now the three offsets tie on
+    # the 3 points they share, and no mapping is chosen.
     fit = ref.fit_hanle_calibration(AXIS, np.array([0., 1., 0., 1., 20.]), AXIS, AXIS,
                                     offset_span_ut=1., offset_points=3,
                                     scale_span=0., scale_points=1)
-    assert fit["b_offset_ut"] == 1.0
-    assert fit["n_fit_points"] == 4 and fit["n_excluded_points"] == 1
-    np.testing.assert_array_equal(fit["fit_mask"], [True, True, True, True, False])
-    assert fit["r2"] == pytest.approx(0.20, abs=1e-12)          # was 0.997379
-    assert fit["normalized_rms"] == pytest.approx(0.447214, abs=1e-6)  # was 0.022361
-    assert np.isnan(fit["residual"][4])
+    assert fit["n_fit_points"] == 3 and fit["n_excluded_points"] == 2
+    np.testing.assert_array_equal(fit["fit_mask"], [False, True, True, True, False])
+    assert not fit["adopted"] and np.isnan(fit["r2"]) and np.isnan(fit["normalized_rms"])
+    assert np.isnan(fit["residual"]).all()
 
 
 def test_full_overlap_scores_are_unchanged():
