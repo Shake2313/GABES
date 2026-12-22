@@ -169,8 +169,12 @@ def test_result_export_separates_current_a_b_nf_from_cached_coherent_reference(p
     expected = fwm.experimental_jasperse_readout(passive_spectrum, params)
     np.testing.assert_allclose(payload["view"]["jasperse_readout"]["seed_noise"]["seed_fano"],
                                expected["seed_noise"]["seed_fano"])
-    assert payload["raw"]["seed_fano_input"] == [1.0]*3
-    assert payload["raw"]["NF_model"] == "Passive L1"
+    assert "seed_fano_input" not in payload["raw"]
+    assert "NF_model" not in payload["raw"]
+    assert not any(k.startswith("passive_l1_") for k in payload["raw"])
+    assert "NF_dB" not in payload["raw"] and "NF_formal" not in payload["raw"]
+    # Backend raw spectrum still keeps passive_l1_* leaves for explicit audits and G0 compatibility.
+    assert passive_spectrum["NF_model"] == "Passive L1"
     assert "noise_model" not in payload["params"]
     assert payload["view"]["noise_model"] == fwm.NOISE_EXPERIMENTAL_JASPERSE
     assert payload["view"]["noise_operating_point"]["NF"] == pytest.approx(
@@ -215,7 +219,8 @@ def test_raw_nf_aliases_are_namespaced_and_jasperse_is_separate():
     for alias, source in (("NF_dB", "passive_l1_noise_dB"), ("NF_formal", "passive_l1_S_det")):
         np.testing.assert_array_equal(raw[alias], expected[source])
     assert raw["NF_model"] == "Passive L1"
-    assert "Passive L1 only" in raw["noise_key_namespace"]["NF, NF_dB, NF_formal, NF_source, NF_model"]
+    assert "backend_audit_only" in raw["noise_key_namespace"]["NF, NF_dB, NF_formal, NF_source, NF_model"]
+    assert "backend_audit_only" in raw["noise_key_namespace"]["passive_l1_*"]
     view = fwm.seeded_operating_readout(raw, params)
     jasperse = view["experimental_jasperse_readout"]
     assert jasperse["model_id"] != raw["NF_model"]

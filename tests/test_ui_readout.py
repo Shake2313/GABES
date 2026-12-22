@@ -161,14 +161,16 @@ def test_noise_rounding_preserves_side_of_reference_and_missing_values(noise, ex
         assert shown["delta"] == f"{direction} · effective Jasperse model"
 
 
-def test_legacy_gain_heuristic_uses_a_diagnostic_reference():
+def test_retired_legacy_and_passive_l1_ui_branches_removed():
     metric = dict(label="Squeezing [dB]", numeric_value=-1.0, value="-1.00 dB",
                   quantity="intensity_difference_noise_db",
                   delta="legacy data; physical squeezing unavailable")
     shown, = present_metrics([metric], scheme_name="fwm")
-    assert shown["label"] == "Gain-referred noise diagnostic [dB]"
-    assert shown["delta"] == "below diagnostic 0 dB reference"
-    assert "physical squeezing unavailable" in shown["status"]["value"]
+    # DAG XL: retired "Legacy diagnostic" / passive-completion display labels are removed.
+    assert shown["label"] == "Intensity-difference noise [dB]"
+    assert shown["status"]["value"] == "NF unavailable · physical squeezing unavailable"
+    assert "Legacy diagnostic" not in shown["status"]["value"]
+    assert "conditional passive completion" not in shown["status"]["value"]
 
 
 def test_delta_becomes_a_subline():

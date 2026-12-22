@@ -163,10 +163,12 @@ class SabesResult:
                 status = "UNAVAILABLE_AT_SELECTED_DETUNING"
             noise_class = "model_prediction"
         else:
-            noise_scope = ("Static passive vacuum completion of the small-signal canonical "
-                           "transfer. The selected empirical gain does not modify this transfer.")
-            status = noise.get("passive_l1_status", "UNAVAILABLE_CANONICAL_TRANSFER")
-            noise_class = "mean_field_diagnostic"
+            noise_scope = (
+                "No active noise channel selected; retired Passive L1 completion is "
+                "restricted to backend audits (DAG XL)."
+            )
+            status = "UNAVAILABLE_NO_CURRENT_NOISE_MODEL"
+            noise_class = "unavailable"
         return {
             "provenance": "computed",
             "noise": {
@@ -204,12 +206,10 @@ class SabesResult:
         }
 
     def _current_noise_point(self):
-        view = self.observables or {}
-        if "noise_operating_point" in view:
-            return view["noise_operating_point"] or {}
-        if "passive_l1_operating_point" in view:
-            return view["passive_l1_operating_point"] or {}
-        return None
+        view = self.observables
+        if view is None:
+            return None
+        return view.get("noise_operating_point") or {}
 
     @property
     def gain_referred_noise_db(self):

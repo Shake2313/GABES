@@ -264,7 +264,7 @@ def test_masked_l1_exports_as_strict_json_with_null_and_preserved_status():
     assert json.loads(encoded)["passive_l1_status"] == payload["passive_l1_status"]
 
 
-def test_strict_result_bundle_preserves_historical_raw_l1_evidence():
+def test_strict_result_bundle_strips_retired_raw_l1_aliases():
     import json
 
     from gabes.schemes import fwm
@@ -282,10 +282,13 @@ def test_strict_result_bundle_preserves_historical_raw_l1_evidence():
         plot_payloads=[], comparison_payload=None,
         cache_version=scheme.cache_version, readout_cache_version="independent-test")
     decoded = json.loads(json.dumps(payload, allow_nan=False))
-    assert decoded["raw"]["seed_fano_input"] == [1.0] * 3
-    assert decoded["raw"]["passive_l1_noise_dB"][1] is None
-    assert not decoded["raw"]["passive_completion_valid"][1]
-    assert decoded["raw"]["passive_l1_status"][1] == raw["passive_l1_status"][1]
+    # DAG XL: user exports strip retired Passive L1 keys; backend audit retains them.
+    assert "seed_fano_input" not in decoded["raw"]
+    assert "NF_model" not in decoded["raw"]
+    assert not any(k.startswith("passive_l1_") for k in decoded["raw"])
+    assert np.isnan(raw["passive_l1_noise_dB"][1])
+    assert not raw["passive_completion_valid"][1]
+    assert raw["passive_l1_status"][1] == "L1_NO_BRIGHT_OUTPUT_OR_INVALID_VARIANCE"
 
 
 # R03: L1-only status, the creation-channel condition and namespaced aliases.

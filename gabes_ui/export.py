@@ -241,12 +241,29 @@ def app_revision():
         return "unavailable"
 
 
+_BACKEND_AUDIT_ONLY_FWM_RAW_KEYS = frozenset((
+    "NF", "NF_dB", "NF_formal", "NF_source", "NF_definition", "NF_model", "seed_fano_input",
+))
+
+
+def _export_raw(scheme_name, raw):
+    """Strip backend-audit-only Passive L1 aliases from user FWM exports (DAG XL)."""
+    if scheme_name != "fwm" or not isinstance(raw, dict):
+        return raw
+    return {
+        key: value for key, value in raw.items()
+        if key not in _BACKEND_AUDIT_ONLY_FWM_RAW_KEYS
+        and not str(key).startswith(("passive_l1_", "passive_completion_"))
+    }
+
+
 def build_export_payload(*, scheme, raw, params, view, plot_payloads,
                          comparison_payload, cache_version, readout_cache_version,
                          model_comparison=None, extra_view=None, include_quantitative=False):
     materialize = getattr(scheme, "materialize_raw", None)
     if callable(materialize):
         raw = materialize(raw, params)
+    raw = _export_raw(scheme.name, raw)
     optical = view.get("optical_readout")
     quantitative = getattr(scheme, "quantitative_export", None)
     if include_quantitative and quantitative is not None and optical is not None:

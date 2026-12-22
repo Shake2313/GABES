@@ -21,7 +21,6 @@ from ... import model_transition
 import functools
 import json
 import numpy as np
-from ...passive_readout import NOISE_PASSIVE_L1  # legacy settings label
 
 
 def _measured_gain_context(raw, seed_input_assumption=""):

@@ -513,7 +513,9 @@ def ideal_twin_beam_noise(G_s, G_c):
 
     Domain: the identity holds only for a lossless seeded transformation,
     i.e. G_s − G_c = 1 (see :func:`ideal_twin_beam_domain`). Outside it the
-    expression is algebra, not a noise prediction. The value is clipped to
+    expression is algebra, not a noise prediction. Backend-audit-only helper
+    for the lossless limit (DAG XL); never a general product prediction.
+    The value is clipped to
     [0, 1], but the clip does not make passive rows valid: pure attenuation
     (0.5, 0) still gives 0.5, i.e. −2.596 dB after η = 0.9 detection, which is
     not sub-SQL light; equal gains give exactly 0 and dark rows (0, 0) give 0

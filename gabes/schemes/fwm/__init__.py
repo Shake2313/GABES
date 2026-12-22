@@ -30,7 +30,7 @@ _PACKAGE_EXPORTS = (
     )),
     ("...lineshape", None, ("fwhm_interp",)),
     ("...biphoton_evidence", None, ("biphoton_output_evidence",)),
-    ("...passive_readout", None, ("passive_l1_from_spectrum",)),
+    ("...passive_readout", None, ("NOISE_PASSIVE_L1", "passive_l1_from_spectrum")),
     ("...jasperse", None, ("seed_noise_components",)),
     ("...fwm_gain_calibration", None, (
         "MODEL_LAB", "MODEL_LAB_REFIT", "MODEL_LAB_CURRENT", "MODEL_LITERATURE", "MODEL_CHI", "MODEL_STARK", "MODEL_ZEEMAN",
@@ -109,7 +109,7 @@ _PACKAGE_EXPORTS = (
         "_measured_gain_context", "_measured_gain_rf_roundoff", "_measured_gain_reference_readout",
         "_detection_efficiency_from_params", "_seeded_excess_noise", "_seeded_noise_caption",
         "_seeded_sidebar_readouts", "_seeded_absorption_readout",
-        "NOISE_PASSIVE_L1", "NOISE_EXPERIMENTAL_JASPERSE",
+        "NOISE_EXPERIMENTAL_JASPERSE",
         "SQUEEZING_INTENSITY_DIFFERENCE", "SQUEEZING_QUADRATURE_PHASE", "_power_gain_metric",
         "_experimental_noise_selected", "_focused_readout_reference", "_focused_readout_source",
         "_seeded_readout_rows", "seeded_operating_readout", "_plot_reference", "_label_noise_axis",

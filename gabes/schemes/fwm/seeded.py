@@ -948,8 +948,8 @@ def compute_spectrum(D_GHz, *,
     # diagnostic; state that next to them so no caller reads them as the
     # displayed Jasperse NF (which lives only in the readout view).
     spectrum["noise_key_namespace"] = {
-        "NF, NF_dB, NF_formal, NF_source, NF_model": "aliases of passive_l1_* (Passive L1 only)",
-        "passive_l1_*": "passive annihilation-only completion of T_canonical_small_signal",
+        "NF, NF_dB, NF_formal, NF_source, NF_model": "backend_audit_only aliases of passive_l1_* (Passive L1 only; stripped from user exports)",
+        "passive_l1_*": "backend_audit_only passive annihilation-only completion of T_canonical_small_signal (retained in raw for G0 frozen leaves)",
         "gain_referred_noise_dB, S_dB": "legacy gain diagnostic; see legacy_gain_diagnostic",
         "displayed NF": "effective Jasperse readout of the view, not stored in the spectrum",
     }

@@ -32,11 +32,9 @@ def present_metrics(metrics, *, scheme_name, raw=None):
         if metric.get("label") in {"Squeezing [dB]", "Squeezing Degree [dB]"} and metric.get("delta"):
             note = str(metric.pop("delta"))
             if "physical squeezing unavailable" in note:
-                scope = ("Conditional NF" if "conditional passive completion" in note else
-                         "NF unavailable" if "passive completion unavailable" in note else
-                         "Legacy diagnostic")
                 metric["status"] = dict(label="Noise interpretation",
-                                        value=f"{scope} · physical squeezing unavailable", help=note, tone="warn")
+                                        value="NF unavailable · physical squeezing unavailable",
+                                        help=note, tone="warn")
             else:
                 metric["delta"] = note
         atomic_gain = metric.get("label") in {
@@ -64,9 +62,6 @@ def present_metrics(metrics, *, scheme_name, raw=None):
 def _present_noise(metric):
     label = "Intensity-difference noise [dB]"
     reference = "shot noise"
-    if metric.get("status", {}).get("value", "").startswith("Legacy diagnostic"):
-        label = "Gain-referred noise diagnostic [dB]"
-        reference = "diagnostic 0 dB reference"
     metric["label"] = label
     noise = metric["numeric_value"]
     if noise is None or not math.isfinite(noise):

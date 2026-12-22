@@ -1,8 +1,11 @@
-"""Conditional passive noise diagnostics for a bright seeded FWM transfer.
+"""Backend-audit-only passive noise completion for a bright seeded FWM transfer.
 
 This module completes a canonical ``(a, b†)`` transfer with annihilation-only
 vacuum reservoirs. It does not derive atomic Langevin diffusion. A positive
 completion defect establishes endpoint feasibility, not a microscopic model.
+
+DAG XL: kept strictly for explicit backend passive-completion audits; not a
+general product prediction or UI/SABES/user-export noise model.
 """
 
 import numpy as np
