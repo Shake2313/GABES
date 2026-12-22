@@ -8,7 +8,7 @@ from gabes import constants, magneto_multilevel, species
 from gabes.optical_frequency import RbComposition, RbOpticalFrequency, reference_offset_hz
 
 
-@pytest.mark.parametrize("line,shift", [("D1", 77.690e6), ("D2", 78.095e6)])
+@pytest.mark.parametrize("line,shift", [("D1", 77.690e6), ("D2", 78.0955e6)])
 def test_isotope_shift_and_sub_hz_offsets_do_not_move_with_composition(line, shift):
     frequency = RbOpticalFrequency.from_detuning("Rb85", line, .001)
     assert frequency.offset_hz == .001
@@ -53,7 +53,7 @@ def test_component_centroids_match_existing_atomic_reference(line, isotope):
         frequency = RbOpticalFrequency.from_detuning(isotope, line, 1500e6, reference=reference)
         expected = magneto_multilevel.component_centroid_mhz(atom, ground_f)+1500.
         assert frequency.detuning_mhz(isotope) == pytest.approx(expected, rel=1e-15, abs=1e-12)
-        assert frequency.detuning_mhz(isotope, reference=reference) == 1500.
+        assert frequency.detuning_mhz(isotope, reference=reference) == pytest.approx(1500., rel=1e-14, abs=1e-12)
 
 
 def test_reference_transition_anchor_and_serialized_offset_are_explicit():

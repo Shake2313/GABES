@@ -1,8 +1,8 @@
 """B8 R04: pin the pump power, intensity and depletion conventions (tests only).
 
 Track-b R04: peak I = 2P/(pi w^2), Omega = Gamma sqrt(I/(2 Isat)) with
-Isat = 44.84 W/m^2; at 0.6 W and 530 um, I = 1359814.39 W/m^2 and
-Omega/2pi = 708.043 MHz. Depletion scales only the off-diagonal couplings by
+Isat = 44.876 W/m^2 (Steck rev. 2.3.4); at 0.6 W and 530 um, I = 1359814.39 W/m^2 and
+Omega/2pi = 707.759 MHz. Depletion scales only the off-diagonal couplings by
 sqrt(remaining/budget): a quarter of the pump power left gives one half.
 No factor is changed here.
 """
@@ -18,12 +18,12 @@ from gabes.schemes import fwm
 
 POWER, WAIST = .6, 530e-6
 PEAK = 1359814.39
-RABI_2PI_HZ = 708.043e6
+RABI_2PI_HZ = 707.759316e6
 
 
 def test_peak_intensity_and_rabi_frequency():
     assert beam.peak_intensity(POWER, WAIST) == pytest.approx(PEAK, rel=1e-8)
-    assert constants.I_SAT == pytest.approx(44.84)
+    assert constants.I_SAT == pytest.approx(44.876)
     rabi = constants.rabi_freq(POWER, WAIST)
     assert rabi == pytest.approx(constants.GAMMA * np.sqrt(PEAK / (2 * constants.I_SAT)), rel=1e-8)
     assert rabi / (2 * np.pi) == pytest.approx(RABI_2PI_HZ, rel=1e-6)

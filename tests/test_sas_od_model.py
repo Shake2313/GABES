@@ -113,7 +113,7 @@ def test_pure_rb87_display_axis_under_d20():
     evaluation = evaluate_od_display(ODConditions.from_params(p), raw["scan"])
     alpha, _chi, length = _collected_response(raw, p)
     np.testing.assert_array_equal(alpha * length, evaluation.optical_depth)
-    np.testing.assert_allclose(evaluation.offsets_hz, raw["scan"] / TWO_PI + 78.095e6, rtol=1e-15)
+    np.testing.assert_allclose(evaluation.offsets_hz, raw["scan"] / TWO_PI + 78.0955e6, rtol=1e-15)
 
 
 @pytest.mark.parametrize("probe_uw", [0.0, 100.0])

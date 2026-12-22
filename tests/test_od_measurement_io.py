@@ -166,7 +166,7 @@ def test_export_accepts_legacy_metadata_argument_without_deriving_native_origin(
     assert "axis_reference" not in legacy
     reopened = prepare_measurement_upload(exported).metadata
     assert (reopened["axis_reference"], reopened["contract_reference"]) == ("Rb87", "Rb85")
-    assert reopened["display_reference_offset_hz"] == pytest.approx(78_095_000.)
+    assert reopened["display_reference_offset_hz"] == pytest.approx(78_095_500.)
     assert "frequency_reference" not in reopened and "experiment_frequency_reference" not in reopened
 
 

@@ -5,7 +5,7 @@ Fundamental SI constants (CODATA 2018) live here. Per-isotope atomic line data
 for 85Rb, 87Rb and 133Cs (with per-value source, revision, table and printed
 uncertainty) live solely in the leaf module `gabes/line_data.py`
 (`LINE_DATA_PROVENANCE`). The 85Rb D1 module names below are assigned statically
-from it (zero numerical change in G1a).
+from it (values updated to Steck rev. 2.3.4 in G1b).
 
 References
   [1] Daniel A. Steck, "Rubidium 85 D Line Data," http://steck.us/alkalidata

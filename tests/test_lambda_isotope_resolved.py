@@ -58,7 +58,7 @@ def test_sum_equals_each_pure_isotope_at_its_own_detunings(regime):
     probe87, coupling87 = species.lambda_isotope_offsets_rad_s(species.RB87, species.RB85, "D1")
     assert comps["⁸⁷Rb"]["probe_offset_mhz"] == pytest.approx(
         (species.RB87.nu_D1 - species.RB85.nu_D1) / 1e6, rel=1e-12)
-    assert comps["⁸⁷Rb"]["mass_u"] == pytest.approx(86.909180527)
+    assert comps["⁸⁷Rb"]["mass_u"] == pytest.approx(86.909180520)
     pure85 = scheme._solve(dict(params, species="⁸⁵Rb"), scan)
     dc = params.get("coupling_detuning_mhz", 0.0)
     pure87 = scheme._solve(dict(params, species="⁸⁷Rb",

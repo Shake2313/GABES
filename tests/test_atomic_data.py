@@ -73,7 +73,7 @@ def test_steck_density_is_the_second_convention():
 
 
 def test_rubidium_ground_electronic_g_factors_match_steck():
-    assert species.RB85.gJ_S == species.RB87.gJ_S == 2.00233113
+    assert species.RB85.gJ_S == species.RB87.gJ_S == 2.002331070
 
 
 @pytest.mark.parametrize("legacy, record, deviation", [
@@ -111,11 +111,11 @@ CONSTANTS_FLOAT_HEX_PIN = {
     "GAMMA_GG": "0x1.32cbd0fba43a7p+19",
     "GAMMA_GG_2PI": "0x1.86a0000000000p+16",
     "HBAR": "0x1.185a7057c690dp-113",
-    "I_SAT": "0x1.66b851eb851ecp+5",
+    "I_SAT": "0x1.67020c49ba5e3p+5",
     "KB": "0x1.0b0e6d55e647cp-76",
     "K_VEC": "0x1.e265897b49166p+22",
     "LINE_STRENGTH_FACTOR": "0x1.0000000000000p+0",
-    "MASS_85RB": "0x1.5d18f39a5d0f5p-83",
+    "MASS_85RB": "0x1.5d18f399f31cep-83",
     "MU_B": "0x1.66c558e2727a4p-77",
     "NEON_BUFFER_BROADENING_MHZ_PER_TORR": "0x1.f47ae147ae148p+1",
     "NU_D1_85RB": "0x1.56fa27c427900p+48",
@@ -201,12 +201,9 @@ def test_g1a_provenance_covers_every_isotope_and_pump_isat_entry(name):
     assert set(required).issubset(table)
     for key in required:
         rec = table[key]
-        assert rec.revision in (species.STECK_REV_234, species.OLDER_UNIDENTIFIED), (name, key)
-        if rec.revision == species.STECK_REV_234:
-            assert rec.source.startswith("https://steck.us/alkalidata/"), (name, key)
-            assert rec.table and rec.printed, (name, key)
-        else:
-            assert rec.source == "" and rec.table == "" and rec.printed == "", (name, key)
+        assert rec.revision == species.STECK_REV_234, (name, key)
+        assert rec.source.startswith("https://steck.us/alkalidata/"), (name, key)
+        assert rec.table and rec.printed, (name, key)
     iso = species.ISOTOPES[name]
     assert iso.I == table["I"].value
     assert iso.mass == table["mass_u"].value * constants.ATOMIC_MASS_UNIT
@@ -219,6 +216,31 @@ def test_g1a_provenance_covers_every_isotope_and_pump_isat_entry(name):
     for line in ("D1", "D2"):
         assert (species.pump_saturation_intensity(iso, line)
                 == 10.0 * table[f"I_sat_det_eff_{line}_mw_cm2"].value)
+    if name == "Rb85":
+        assert constants.I_SAT == species.pump_saturation_intensity(iso, "D1")
+
+
+@pytest.mark.parametrize("name", ["Rb85", "Rb87", "Cs133"])
+@pytest.mark.parametrize("line", ["D1", "D2"])
+def test_g1b_reduced_dipole_matches_linewidth_and_frequency_within_uncertainty(name, line):
+    """Cross-table check linking Tables 3/4 (nu, Gamma) to Table 7 (dipole).
+
+    |<J||er||J'>|^2 = (2J'+1)/(2J+1) * 3 pi eps0 hbar c^3 Gamma / omega^3.
+    Under the pre-G1b Cs widths (4.5612, 5.2227 MHz) Cs D1 fails this bound;
+    under Steck rev. 2.3.4 (4.575, 5.234 MHz) all six lines pass.
+    """
+    iso = species.ISOTOPES[name]
+    Je, nu, gamma_mhz, _, _ = iso.line(line)
+    gamma = 2.0 * np.pi * gamma_mhz * 1e6
+    omega = 2.0 * np.pi * nu
+    d_implied = np.sqrt(
+        ((2 * Je + 1) / (2 * iso.Jg + 1))
+        * 3.0 * np.pi * constants.EPS_0 * constants.HBAR * (constants.C_LIGHT ** 3)
+        * gamma / (omega ** 3)
+    )
+    rec = species.LINE_DATA_PROVENANCE[name][f"dipole_{line}_c_m"]
+    unc = float(rec.uncertainty.split()[0])
+    assert abs(d_implied - rec.value) <= unc, (name, line, d_implied, rec.value, unc)
 
 
 def test_g1a_printed_strings_match_recorded_values_and_uncertainties():

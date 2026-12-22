@@ -22,7 +22,7 @@ def reference_at_current_ground_g(monkeypatch):
         ff = f * (f + 1)
         jj = iso.Jg * (iso.Jg + 1)
         ii = iso.I * (iso.I + 1)
-        return (2.00233113 * (ff + jj - ii) + iso.g_I * (ff + ii - jj)) / (2 * ff)
+        return (2.002331070 * (ff + jj - ii) + iso.g_I * (ff + ii - jj)) / (2 * ff)
 
     with monkeypatch.context() as patch:
         # The frozen solver retains its original input for historical replay.

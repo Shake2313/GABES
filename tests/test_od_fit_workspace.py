@@ -460,7 +460,7 @@ def test_reject_stale_result_and_keep_finite_power_overlay(workspace):
     assert app.session_state["sas__pump_power_mw"] == 1.5
 
 
-@pytest.mark.parametrize("line,expected", [("D1",-0.07769), ("D2",-0.078095)])
+@pytest.mark.parametrize("line,expected", [("D1",-0.07769), ("D2",-0.0780955)])
 def test_native_frequency_origin_is_independent_of_file_theory_metadata(line, expected):
     from gabes import species
     from gabes.schemes.sas import SASScheme
@@ -602,10 +602,10 @@ def test_legacy_replay_fits_recorded_model_and_converts_native_centroid_once(wor
     app.run()
     assert not app.exception and not app.error
     displayed = exports[-1]["comparison_payload"]
-    assert displayed["alignment"]["shift"] == pytest.approx(-.078095)
+    assert displayed["alignment"]["shift"] == pytest.approx(-.0780955)
     assert displayed["model"]["axis_reference"]["isotope"] == "Rb87"
     assert displayed["model"]["contract_reference"]["isotope"] == "Rb85"
-    assert displayed["model"]["display_reference_offset_hz"] == pytest.approx(78_095_000)
+    assert displayed["model"]["display_reference_offset_hz"] == pytest.approx(78_095_500)
     assert displayed["model"]["experiment_frequency_reference"]["isotope"] == "Rb85"
     assert displayed["model"]["model_id"] == exports[-1]["raw"]["probe_model"] == model_id
     assert app.session_state["sas__od_model"] == "d20_ntotal"
@@ -617,7 +617,7 @@ def test_legacy_replay_fits_recorded_model_and_converts_native_centroid_once(wor
     _run_fit_to_completion(app)
     result = exports[-1]["comparison_payload"]["physical_od_fit"]
     assert result["probe_model"] == model_id and result["identifiable"]
-    np.testing.assert_allclose(result["frequency_mhz"], (canonical - .078095)*1.e3, atol=1.e-10, rtol=0)
+    np.testing.assert_allclose(result["frequency_mhz"], (canonical - .0780955)*1.e3, atol=1.e-10, rtol=0)
     assert result["fit_residuals"]["rms"] < 1.e-12
     # A click from the previous waveform may arrive while a replacement file
     # is being chosen. Its fitted temperature belongs to the prior model/file.
@@ -1049,7 +1049,7 @@ def test_dialog_restores_declared_frequency_origin_when_the_transition_is_correc
     assert app.button(key="sas___csv_apply").disabled
     app.selectbox(key="sas_precise_base_line").set_value("D2").run()
     assert not app.exception and not app.error
-    assert app.number_input(key="sas___csv_x_shift").value == pytest.approx(-.078095)
+    assert app.number_input(key="sas___csv_x_shift").value == pytest.approx(-.0780955)
     app.number_input(key="sas___csv_x_shift").set_value(-.08).run()
     app.button(key="sas___csv_apply").click().run()
     assert not app.exception and not app.error
