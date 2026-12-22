@@ -552,6 +552,12 @@
       "scope": "The design, and implementation starting with SA01-SA04 (the opt-in bench view without an atomic model). SA02F (corrections to the existing view), SA06D (showing the lower bound) and SA17 (default view) still need their own decisions, as do value, calibration and default changes."
     },
     "base": "7d4a7fc",
+    "bench_view_appearance": {
+      "date": "2026-12-22",
+      "source": "user chat with claude-coord",
+      "quote": "SA 출력 그래프 외형은 Sim 논문에 있는 Originlab-like 모양에다가 컬러는 GABES의 테마 컬러를 넣은 모양으로, 디폴트 Span, VBW, RBW, SWT 등도 Sim의 것을 따라가도록 해주세요.",
+      "settings_ai": "⟦AI⟧ Sim et al., Sci. Rep. 15, 7727 (2025), Fig. 3(a) and p. 3: 0-4 MHz, RBW 30 kHz, VBW 300 Hz, marker 150 kHz. The paper gives no sweep time; Auto = 2.5 x span/(RBW x VBW) = 1.11 s."
+    },
     "design_record": "⟦AI⟧ docs/sabes_spectrum_analyser/design.md and dag.json. Designed by Codex (gpt-6.3-astra, ultra) and reviewed over four rounds by claude-coord on 2026-12-22. Approved by the user on 2026-12-22.",
     "scope": "⟦AI⟧ The DAG has 19 work nodes and a separate dormant SA17 switch. SA02F and SA06D are the two decision-gated work nodes. SA06B is internal calculation and tests. SA06D, SA07 and SA08 each need SA06B alone. The bound cannot activate or close the parked RF spectrum item. SA11 contributes to G13 after G11/G12. G20 consumes the IF record only after G13. G21 gates hot noncollinear claims. See design.md Appendix F for the full decision table.",
     "decision_required": [
