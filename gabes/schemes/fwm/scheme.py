@@ -1613,6 +1613,7 @@ class FWMScheme(Scheme):
             axG2.plot(stats["tau_axis_ns"], stats["g2_SI_tau"],
                       color="#1f77b4", lw=1.8)
             axG2.axhline(2.0, color="black", lw=0.7, ls=":")
+            axG2.set_xlabel("Delay tau [ns]")
             axG2.set_ylabel(r"$g^{(2)}_{SI}(\tau)$")
             rate_kind = evidence["observables"]["source_pair_rate_cps"]["origin"]
             title_tag = ("Reduced model" if predictive else "Reference model")

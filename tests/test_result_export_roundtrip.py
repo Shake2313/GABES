@@ -283,3 +283,67 @@ def test_scheme_figure_export_inherits_shared_axis_and_roundtrips_params(scheme_
     for key in named1:
         np.testing.assert_allclose(named2[key]["x_data"], named1[key]["x_data"], rtol=1e-12, atol=1e-15)
         np.testing.assert_allclose(named2[key]["y_data"], named1[key]["y_data"], rtol=1e-12, atol=1e-15)
+
+
+@pytest.mark.parametrize("case_id,scheme_name,overrides", [
+    ("fwm-seeded-intensity", "fwm", {"mode": "seeded", "squeezing_view": "intensity_difference"}),
+    ("fwm-seeded-quadrature", "fwm", {"mode": "seeded", "squeezing_view": "quadrature_phase"}),
+    ("fwm-biphoton", "fwm", {"mode": "biphoton"}),
+    ("rydberg-at-probe", "rydberg_eit", {"view": "AT electrometry", "scan_axis": "Probe detuning", "doppler": "off"}),
+    ("rydberg-at-coupling", "rydberg_eit", {"view": "AT electrometry", "scan_axis": "Coupling detuning", "doppler": "off"}),
+    ("magneto-opt-lin-noise-on", "magneto", {"scan_axis": "Optical detuning", "qwp_deg": 0.0, "show_shot_noise": True, "doppler": "off"}),
+    ("magneto-opt-lin-noise-off", "magneto", {"scan_axis": "Optical detuning", "qwp_deg": 0.0, "show_shot_noise": False, "doppler": "off"}),
+    ("magneto-opt-ellip", "magneto", {"scan_axis": "Optical detuning", "qwp_deg": 22.5, "show_shot_noise": True, "doppler": "off"}),
+    ("magneto-opt-circ", "magneto", {"scan_axis": "Optical detuning", "qwp_deg": 45.0, "show_shot_noise": False, "doppler": "off"}),
+])
+def test_multipanel_exports_carry_axis_labels_and_units_in_json_csv_and_zip(case_id, scheme_name, overrides):
+    """Multi-panel figures across FWM, Rydberg AT and Magneto must never emit 'Axis N X' or empty x_unit."""
+    import io
+    import zipfile
+    import matplotlib.pyplot as plt
+
+    scheme = get(scheme_name)
+    params = dict(scheme.defaults())
+    if scheme_name == "rydberg_eit":
+        params = dict(scheme.recommended_defaults(params)["AT electrometry"])
+    elif scheme_name == "fwm" and overrides.get("mode") == "biphoton":
+        from gabes.schemes.fwm.common import MODE_BIPHOTON, MODE_SEEDED
+        overrides = {"mode": MODE_BIPHOTON}
+    elif scheme_name == "fwm":
+        from gabes.schemes.fwm.common import (
+            MODE_SEEDED, SQUEEZING_INTENSITY_DIFFERENCE, SQUEEZING_QUADRATURE_PHASE,
+        )
+        sv = (SQUEEZING_QUADRATURE_PHASE
+              if overrides.get("squeezing_view") == "quadrature_phase"
+              else SQUEEZING_INTENSITY_DIFFERENCE)
+        overrides = {"mode": MODE_SEEDED, "squeezing_view": sv}
+    params.update(overrides)
+    if scheme_name == "fwm":
+        valid_keys = {sp.name for sp in scheme.param_schema()}
+        params = {k: v for k, v in params.items() if k in valid_keys}
+    with blas_single_thread():
+        raw = scheme.compute(params)
+        view = scheme.observables(raw, params, include_figures=True)
+        try:
+            payloads = export.collect_view_plot_payloads(view, view.get("figure"))
+        finally:
+            if view.get("figure") is not None:
+                plt.close(view["figure"])
+
+    assert payloads, case_id
+    all_traces = [tr for plot in payloads for tr in plot["traces"]]
+    assert all_traces, case_id
+    for tr in all_traces:
+        assert not tr["x_label"].startswith("Axis "), (case_id, tr["figure_curve_label"], tr["x_label"])
+        assert tr["x_unit"], (case_id, tr["figure_curve_label"], tr["x_label"], tr["x_unit"])
+        csv_hdr = export._curve_csv_bytes(tr).decode("utf-8").splitlines()[0]
+        assert not csv_hdr.startswith("Axis "), (case_id, csv_hdr)
+        assert f"[{tr['x_unit']}]" in csv_hdr.split(",", 1)[0], (case_id, csv_hdr)
+
+    zbytes = export._build_plot_zip_bytes(payloads)
+    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+        assert zf.namelist(), case_id
+        for name in zf.namelist():
+            hdr = zf.read(name).decode("utf-8").splitlines()[0]
+            assert not hdr.startswith("Axis "), (case_id, name, hdr)
+            assert "[" in hdr.split(",", 1)[0] and "]" in hdr.split(",", 1)[0], (case_id, name, hdr)
