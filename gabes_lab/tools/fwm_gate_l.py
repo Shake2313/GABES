@@ -127,6 +127,22 @@ NOISE_RULE = (
     "string, integer or boolean leaf that a run changes is decided by roundoff and "
     "leaves the strict set. The bit layer still compares every hash.")
 
+# Numeric lists with a null element (G1 recapture, Windows review, memo 1850).
+NULL_RULE = (
+    "A list of numbers that also holds None (null) is one float leaf with NaN at the "
+    "nulls, not one leaf per element, so that its kind does not depend on whether one "
+    "element came out null. An element whose finiteness a perturbation run changes "
+    "(null or NaN in one run, finite in another) is free: it may be null or finite and "
+    "is not checked; every other element keeps its NaN/inf position and its tolerance.")
+# Elements at the roundoff level of their own leaf that the perturbation did not move.
+NOISE_FLOOR_SHARE = 1e-6      # loud elements this small against the leaf mark its roundoff level
+NOISE_FLOOR_RULE = (
+    "When the roundoff-dominated elements of a float leaf (moved by the perturbation, not "
+    "conditioning) are all within 1e-6 of the leaf's largest finite magnitude, every "
+    "element whose frozen magnitude is at or below the largest of them (exact zeros "
+    "included) is at the leaf's roundoff level and is classified with them, even when "
+    "no run moved it.")
+
 # Leaves that are not functions of the inputs. Matched as path suffixes; the reason is
 # recorded in every manifest file.
 EXCLUDED_SUFFIXES = {
@@ -137,6 +153,13 @@ EXCLUDED_SUFFIXES = {
 # ---------------------------------------------------------------- canonical leaves
 def _is_number(value):
     return isinstance(value, (numbers.Number, np.number)) and not isinstance(value, (bool, np.bool_))
+
+
+def _is_null_numeric(values):
+    """A list of numbers and None with at least one None and one inexact number."""
+    return (any(v is None for v in values)
+            and any(isinstance(v, (float, complex, np.inexact)) for v in values)
+            and all(v is None or _is_number(v) for v in values))
 
 
 def _key(key):
@@ -160,6 +183,8 @@ def iter_leaves(obj, prefix=""):
     elif isinstance(obj, (list, tuple)):
         if obj and all(_is_number(v) for v in obj):
             yield prefix, list(obj)
+        elif _is_null_numeric(obj):       # NULL_RULE: one float leaf, NaN at the nulls
+            yield prefix, [float("nan") if v is None else v for v in obj]
         else:
             for index, value in enumerate(obj):
                 yield from iter_leaves(value, f"{prefix}[{index}]")
@@ -386,7 +411,8 @@ def noise_evaluation(value, entry):
     if x is None or x.size != entry["size"]:
         return None
     noisy, loud = _mask(entry["noisy"], x.size), _mask(entry["loud"], x.size)
-    return [_packed(x[~noisy]), _packed(x[noisy & ~loud]), _packed(x[loud]), _envelope(x[loud])]
+    checked = loud & ~_mask(entry.get("free", ()), x.size)     # free elements: NULL_RULE
+    return [_packed(x[~noisy]), _packed(x[noisy & ~loud]), _packed(x[checked]), _envelope(x[checked])]
 
 
 def _relative_change(x0, x1):
@@ -433,6 +459,7 @@ def classify_noise(base, perturbed_runs):
                     decided.append(path)
             continue
         rel = np.zeros(x0.shape)
+        free = np.zeros(x0.shape, dtype=bool)
         seen = [x0]
         for twin in twins:
             x1 = None if twin is missing else _float_view(twin)
@@ -440,6 +467,7 @@ def classify_noise(base, perturbed_runs):
                 rel[:] = np.inf
                 continue
             rel = np.maximum(rel, _relative_change(x0, x1))
+            free |= np.isfinite(x0) != np.isfinite(x1)          # NULL_RULE
             seen.append(x1)
         noisy = ~(rel <= NOISE_CUT)
         conditioning = conditioning_mask(path, x0)
@@ -448,14 +476,24 @@ def classify_noise(base, perturbed_runs):
         loud = noisy & ~(rel < NOISE_LOUD)
         if loud.sum() >= NOISE_WHOLE * loud.size:
             noisy = loud = np.ones_like(noisy)
+        elif loud.any():                                        # NOISE_FLOOR_RULE
+            level = max(_envelope(x[loud & ~free]) for x in seen)
+            scale = _envelope(x0)
+            if level <= NOISE_FLOOR_SHARE * scale:
+                with np.errstate(invalid="ignore"):
+                    floor = np.isfinite(x0) & (np.abs(x0) <= level)
+                noisy, loud = noisy | floor, loud | floor
         noisy, loud = noisy | conditioning, loud | conditioning
         quiet = noisy & ~loud
         tol = float(min(1.0, max(SUMMARY_RTOL, NOISE_TOL_FACTOR * rel[quiet].max()))) \
             if quiet.any() else None
+        checked = loud & ~free
         noise[path] = dict(size=int(x0.size), noisy=_ranges(noisy), loud=_ranges(loud), tol=tol,
-                           envelope=max(_envelope(x[loud]) for x in seen),
+                           envelope=max(_envelope(x[checked]) for x in seen),
                            clean=_packed(x0[~noisy]), quiet=_packed(x0[quiet]),
-                           loud_summary=_packed(x0[loud]))
+                           loud_summary=_packed(x0[checked]))
+        if free.any():
+            noise[path]["free"] = _ranges(free)
     return noise, sorted(decided)
 
 
@@ -882,7 +920,7 @@ def compare(stored_cases, frozen, *, bit=True, rtol=SUMMARY_RTOL, scope="all", i
                     elif bit or x[4] is None:
                         if x[3] != y[3] and not (path in noise and noise[path].get("structure_only")):
                             problems.append(f"{case_id}{path}: sha256 differs")
-                    elif x[4][0] != y[4][0]:
+                    elif x[4][0] != y[4][0] and not (path in noise and noise[path].get("free")):
                         problems.append(f"{case_id}{path}: NaN/inf positions differ")
                     elif path in roundoff:
                         continue
@@ -984,7 +1022,8 @@ def rules():
                 noise_cut=NOISE_CUT, noise_tol_factor=NOISE_TOL_FACTOR, noise_loud=NOISE_LOUD, noise_whole=NOISE_WHOLE,
                 noise_envelope_factor=NOISE_ENVELOPE_FACTOR, check_floor=CHECK_FLOOR,
                 check_floor_bound=CHECK_FLOOR_BOUND, check_words=list(CHECK_WORDS),
-                conditioning_words=list(CONDITIONING_WORDS), conditioning_min=CONDITIONING_MIN)
+                conditioning_words=list(CONDITIONING_WORDS), conditioning_min=CONDITIONING_MIN,
+                nulls=NULL_RULE, noise_floor=NOISE_FLOOR_RULE, noise_floor_share=NOISE_FLOOR_SHARE)
 
 
 def write_manifest(directory, frozen, timings, *, note=""):

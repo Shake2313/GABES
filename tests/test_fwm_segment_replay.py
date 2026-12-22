@@ -97,8 +97,11 @@ def test_selected_row_replay_reproduces_the_stored_gains(default_raw):
     for index in (0, axis.size // 3, axis.size // 2, axis.size - 1):
         replay = fwm.selected_row_segments(raw, axis[index])
         assert replay["available"] and replay["row_index"] == index
-        assert replay["G_s"] == raw["G_s"][index]
-        assert replay["G_c"] == raw["G_c"][index]
+        # One row replayed alone sums its segments in another order than the grid; with
+        # the G1 line data this can differ by one ulp on some platforms (Linux, NumPy
+        # 2.5), so compare within a few ulps instead of bit for bit.
+        np.testing.assert_allclose(replay["G_s"], raw["G_s"][index], rtol=1e-14, atol=0.0)
+        np.testing.assert_allclose(replay["G_c"], raw["G_c"][index], rtol=1e-14, atol=0.0)
         product = np.eye(2, dtype=complex)
         for step in replay["segment_transfer"]:
             product = step @ product

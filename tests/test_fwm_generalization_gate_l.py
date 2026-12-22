@@ -251,6 +251,52 @@ def test_classify_noise_marks_roundoff_dominated_elements():
     assert decided == ["/n"]
 
 
+def test_null_rule_one_leaf_and_free_elements():
+    import numpy as np
+
+    nan = float("nan")
+    record = gate.freeze_result({"asd": [1.0, None, 3.0], "codes": [1, None]})
+    assert set(record["arrays"]) == {"/asd"} and "/asd[1]" not in record["floats"]
+    assert record["arrays"]["/asd"][:3] == ["numlist", "list", [3]]
+    rest = [5.0, 6.0, 7.0, 8.0]
+    base = {"asd": [1.0, None, 3.0, 4.0] + rest}
+    runs = [{"asd": [1.0, 2.5e4, 3.0, 4.0] + rest}]   # one run: the null element came out finite
+    noise, decided = gate.classify_noise(base, runs)
+    assert noise["/asd"]["free"] == [[1, 2]] and not decided
+
+    def run(values):
+        return _gate(base, {"asd": values + rest}, noise=noise)[0]
+
+    assert not run([1.0, 8e4, 3.0, 4.0])              # the free element finite (another platform)
+    assert not run([1.0, None, 3.0, 4.0])
+    assert run([1.0, 8e4, 3.0, 4.0 * (1 + 1e-8)])     # other elements keep rtol 1e-9
+    assert run([1.0, 8e4, nan, 4.0])                  # and their NaN positions
+
+
+def test_noise_floor_rule_marks_unmoved_elements_at_the_leaf_roundoff_level():
+    import numpy as np
+
+    base = {"rate": np.array([1e-14, 0.0, 1e-5, -2e-5, 3e-5, 4e-5])}
+    moved = {"rate": np.array([-2e-14, 0.0, 1e-5, -2e-5, 3e-5, 4e-5])}
+    noise, _ = gate.classify_noise(base, [moved])
+    assert noise["/rate"]["loud"] == [[0, 2]]          # the exact zero joins the moved element
+
+    def run(**elements):
+        fresh = base["rate"].copy()
+        for index, value in elements.items():
+            fresh[int(index[1:])] = value
+        return _gate(base, {"rate": fresh}, noise=noise)[0]
+
+    assert not run(e1=3e-14)                           # Windows: roundoff instead of exact 0
+    assert run(e1=1e-12)                               # beyond 10x the level seen
+    assert run(e2=1e-5 * (1 + 1e-7))                   # real elements keep their tolerance
+    # loud elements not small against the leaf: no floor
+    tail = [0.5, 1.0, 2.0, 3.0, 4.0, 5.0]
+    big = {"x_error": np.array([0.3, 0.0] + tail)}
+    noise, _ = gate.classify_noise(big, [{"x_error": np.array([0.2, 0.0] + tail)}])
+    assert noise["/x_error"]["loud"] == [[0, 1]]
+
+
 @pytest.mark.parametrize("group", gate.GROUPS)
 def test_gate_l_portable(group):
     info = []

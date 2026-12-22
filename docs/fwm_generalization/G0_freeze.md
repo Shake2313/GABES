@@ -63,15 +63,16 @@ python -m gabes_lab.tools.fwm_gate_l --write tests/fixtures/fwm_gate_l --environ
   noise lists become elementwise values (2 arrays out, 244 floats in, element 61
   roundoff-decided). All six perturbed runs give a non-zero slope and the list
   form. This is the structure flip that section 2.5 saw under seed 13, now on the
-  committed side. A platform that gets a non-zero slope fails this case on the
-  missing elementwise leaves; the fix is the structure rule of section 2.5, by a
-  recorded decision.
+  committed side. The first Windows run of this manifest (claude-coord, memo
+  1850) got a slope of -1.35e-11 there (largest slope 9703) and failed on it;
+  section 2.6 gives the rule that replaced the elementwise form.
 - ⟦AI⟧ Leaves added since b39aefe, not from G1: the main commits between
   b39aefe and e7439db added `optical_excitation_pair` diagnostics to the magneto
   cases (d1c8531), finite-IF sample counts to rydberg_eit (67944f5) and two
   display leaves to the lambda, eit, at and cpt defaults. The old manifest reported them as
   added leaves (info); the new one freezes them. Counts: 51000 → 51333 leaves.
-- ⟦AI⟧ Marks, rebuilt from the new runs: 1086 noise entries, 33
+- ⟦AI⟧ Counts and marks after section 2.6 (the same day): 47821 leaves (the
+  null lists of section 2.6 count as one leaf each), 842 noise entries, 31
   roundoff-decided exact leaves, 226 environment-dependent leaves.
 
 ## 2. Gate L: frozen legacy outputs
@@ -86,13 +87,13 @@ rejection states.
 | Group | Cases | Leaves | Content |
 |---|---|---|---|
 | `legacy_1119` | 8 | 2562 | both `tests/capture_baseline.py` configs (full `compute_spectrum` result) + default raw and headless observables of sas, lambda, eit, at, cpt, rydberg_eit |
-| `scheme_defaults` | 6 | 14583 | default raw and observables of fwm, magneto, hanle, eia, nmor, psr |
+| `scheme_defaults` | 6 | 12779 | default raw and observables of fwm, magneto, hanle, eia, nmor, psr |
 | `zeeman24` | 2 | 1591 | FWM defaults with `seeded_gain_model = zeeman24_b0` (raw and observables); `fwm_zeeman_scan.map_scan` on OPD 0.9, 1.2 GHz × δ −30, −8, 8, 30 MHz |
 | `gain_calibrations` | 10 | 8468 | the five `fwm_gain_calibration.MODELS`, each at TPD 8 MHz (default) and −60 MHz (outside every measured interval): observables with the calibration on, plus `profile()` |
 | `presets_units` | 13 | 7901 | scheme registry, atom registry, isotope lists; per registered scheme: parameter schema (name, group, default, range, step, unit, recompute flag, choices, visibility, atom menu), defaults, presets, recompute keys |
-| `preset_runs` | 9 | 15204 | raw and observables of every preset of magneto, fwm, eit, at, cpt |
+| `preset_runs` | 9 | 13496 | raw and observables of every preset of magneto, fwm, eit, at, cpt |
 | `rejection_states` | 1 | 1024 | 16 refused inputs (exception type and message), FWM microscopic-beta readout at the product geometry (refused by design), `supports_map` states |
-| **Total** | **49** | **51333** | 3125 arrays, 9233 float scalars, 38975 string/integer/boolean/None leaves (at b39aefe: 51000) |
+| **Total** | **49** | **47821** | 3161 arrays, 8227 float scalars, 36433 string/integer/boolean/None leaves (at b39aefe: 51000; the drop is the null lists of section 2.6) |
 
 ⟦AI⟧ The historical "1119-array snapshot" (product review DAG waves 4-5)
 counted, in the `legacy_1119` cases, every ndarray (210), every real float
@@ -254,6 +255,51 @@ transmission-sensitivity leaf from one numeric list into elementwise values. One
 psr stencil leaf (`raw/stencil/azimuth_rate_per_m`) moves beyond 1e-9 on some
 elements. None of these was in the Windows run. If a platform shows them, the
 rule to extend is the structure one, by a recorded decision.
+
+### 2.6 Rules from the Windows run at G1 (2026-12-22, memo 1850)
+
+⟦AI⟧ claude-coord ran the recaptured manifest on Windows (full suite 4706
+passed, 2 failed, both `test_gate_l_portable`). Both failures were roundoff that
+the rules of section 2.5 did not cover. The two rules below came from that run;
+they are general rules of the tool and name no case. claude-coord asked for
+them; widening the G0 rules is recorded here as a decision still to be
+confirmed by the user.
+
+⟦AI⟧ Nulls (NULL_RULE). A list of numbers that also holds None is one float
+leaf with NaN at the nulls, so its kind does not depend on whether one element
+came out null. An element whose finiteness a perturbation run changes (null or
+NaN in one run, finite in another) is free: it may be null or finite and is not
+checked. Every other element keeps its NaN/inf position and tolerance. Cause:
+`preset/magneto/NMOR` element 61, where the scan has an exact zero field and the
+transmission slope must vanish by symmetry; Linux gives exactly 0 (null field
+noise), Windows -1.35e-11 (field noise 8e4 T/√Hz).
+
+⟦AI⟧ Noise floor (NOISE_FLOOR_RULE). When the roundoff-dominated elements of a
+float leaf (moved by the perturbation, not conditioning) are all within 1e-6 of
+the leaf's largest finite magnitude, every element at or below the largest of
+them, exact zeros included, is classified with them even if no run moved it.
+Cause: `default/psr` `/raw/stencil/azimuth_rate_per_m`: its first column is
+roundoff around zero (±2e-14 against a leaf scale of 3.6e-5); 66 of its 81
+elements moved under the six seeds, 15 stayed exactly 0 in every run and were
+checked as well-conditioned. On Windows they are ~1e-14, which moved the
+weighted sum by 3e-14 against a tolerance of 1.5e-14.
+
+⟦AI⟧ What the two rules relax (leaves of the recaptured manifest):
+
+| Rule | Case(s) | Leaves | Change |
+|---|---|---|---|
+| Nulls: form | magneto, hanle, nmor defaults; Hanle and NMOR presets (7 each); eia default (1) | 36 | `sensitivity`, `rotation_sensitivity`, `transmission_sensitivity` lists (`signal_to_noise_ratio`, `signal_linearity_relative_error`, `field_asd_t_per_sqrt_hz`, `field_rms_t`) become one numeric list each instead of one float per element; checked by the array summary rule instead of elementwise |
+| Nulls: free | `preset/magneto/NMOR` | 2 | element 61 of `transmission_sensitivity/field_asd_t_per_sqrt_hz` and `field_rms_t` |
+| Noise floor | `default/psr` | 2 | 15 elements of `/raw/stencil/azimuth_rate_per_m`, 25 of `/raw/stencil/ellipticity_rate_per_m`, now roundoff-dominated |
+
+⟦AI⟧ Two replay tests compared one replayed row to the stored grid byte for
+byte and failed by one ulp on Linux after G1 (`test_fwm_segment_replay` selected
+row, `test_squeezing_scanner_replay` frontier with historical replay); they now
+compare within rtol 1e-14, with the reason in a comment.
+
+⟦AI⟧ Seeds 7 and 13 (not used by `--write`) still change the 2026-10-13
+preset's Jasperse table length and the psr selected-point bracket (section 2.5);
+those stay structure changes, not relaxed here.
 
 ## 3. Support matrix: ⁸⁵Rb/⁸⁷Rb × D1/D2 at b39aefe
 
