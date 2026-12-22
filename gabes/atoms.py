@@ -7,7 +7,8 @@ dephasing channels, and which diagonal entries shift with velocity (Doppler).
 It precomputes the Lindblad super-operator and the velocity-shift super-operator
 once at construction.
 
-The registry contains the default 85Rb D1 double-Λ model. Factory functions also
+The registry contains the default 85Rb D1 double-Λ model; `double_lambda` builds
+the F-resolved double-Λ cell of 85Rb or 87Rb on D1 or D2. Factory functions also
 construct two-level, three-level Λ, and saturated-absorption models; the SAS
 species builder supplies isotope-specific hyperfine manifolds.
 """
@@ -165,9 +166,113 @@ class AtomModel:
         return comm_super(Dee)
 
 
+DOUBLE_LAMBDA_CELLS = (("Rb85", "D1"), ("Rb85", "D2"), ("Rb87", "D1"), ("Rb87", "D2"))
+
+
+@dataclass(frozen=True)
+class DoubleLambdaCell:
+    """F-resolved double-Λ level scheme of one isotope's D line (FWM generalization G2).
+
+    Levels follow `species.f_values`: both ground F, then every excited F of the
+    line, so `decay` is `species.hyperfine_decay` without remapping. Energies,
+    Γ and line strengths come from the isotope record; no collision, transit or
+    saturation value is built in (`gamma_gg` and `gamma_opt` are supplied).
+
+    `legs` are the allowed (ground level, excited level) pairs, `common_legs`
+    the excited levels that couple to both ground F (the two-photon legs) and
+    `off_resonant` the excited levels that couple to one ground F only (the
+    outer F' of D2); those stay in the model as off-resonant levels.
+    """
+    isotope: str
+    line: str
+    ground_f: tuple                  # ground F, level indices 0 … n_ground-1
+    excited_f: tuple                 # excited F, level indices n_ground …
+    ground_energy_rad_s: np.ndarray  # hyperfine shift of each ground F [rad/s]
+    excited_energy_rad_s: np.ndarray  # hyperfine shift of each excited F [rad/s]
+    gamma: float                     # natural Γ of the line [rad/s]
+    frequency_hz: float              # line centroid ν [Hz]
+    line_strength: np.ndarray        # S(F→F') per (ground F, excited F); rows sum to 1
+    legs: tuple                      # ((ground level, excited level), …) with S > 0
+    common_legs: tuple               # excited levels coupled to every ground F
+    off_resonant: tuple              # excited levels coupled to one ground F only
+    atom: AtomModel
+
+    @property
+    def ground(self):
+        return self.atom.ground
+
+    @property
+    def excited(self):
+        return self.atom.excited
+
+
+def _f_label(f):
+    return f"{f:g}"
+
+
+def double_lambda(isotope, line, *, gamma_gg, gamma_opt=0.0, name=None):
+    """Double-Λ cell for `isotope` ("Rb85", "Rb87" or the record) on `line` ("D1"/"D2").
+
+    `gamma_gg` [s⁻¹] relaxes the ground hyperfine coherence and must be given:
+    it is a transit/collision rate of the cell, not an atomic constant.
+    `gamma_opt` [s⁻¹] is an added collisional dephasing of every optical (g, e)
+    coherence (0: natural width only, carried by the decay channels). D1 has
+    2 + 2 levels; D2 has 2 + 4 with the outer F' kept as off-resonant levels.
+    """
+    key = isotope.name if isinstance(isotope, species.Isotope) else isotope
+    if (key, line) not in DOUBLE_LAMBDA_CELLS:
+        raise ValueError(f"double-Λ builder supports {DOUBLE_LAMBDA_CELLS}; "
+                         f"got isotope {key!r}, line {line!r}")
+    if gamma_gg is None:
+        raise ValueError("gamma_gg must be supplied for the cell (no default outside "
+                         "double_lambda_rb85)")
+    iso = species.ISOTOPES[key]
+    Je, nu0, gamma_mhz, A_e, B_e = iso.line(line)
+    fg = tuple(species.f_values(iso.I, iso.Jg))
+    fe = tuple(species.f_values(iso.I, Je))
+    ng, ne = len(fg), len(fe)
+    ground = tuple(range(ng))
+    excited = tuple(range(ng, ng + ne))
+    strength = np.array([[species.line_strength(g, e, iso.I, iso.Jg, Je) for e in fe]
+                         for g in fg])
+    legs = tuple((ig, ng + ie) for ig in range(ng) for ie in range(ne)
+                 if strength[ig, ie] > 0)
+    coupled = {e: {g for g, e2 in legs if e2 == e} for e in excited}
+    common = tuple(e for e in excited if len(coupled[e]) == ng)
+    off = tuple(e for e in excited if 0 < len(coupled[e]) < ng)
+
+    dephasing = [(0, 1, gamma_gg), (1, 0, gamma_gg)]
+    if gamma_opt:
+        for g in ground:
+            for e in excited:
+                dephasing.append((g, e, gamma_opt))
+                dephasing.append((e, g, gamma_opt))
+    atom = AtomModel(
+        name=name or f"double_lambda_{key.lower()}_{line.lower()}",
+        n_levels=ng + ne,
+        labels=tuple(f"F={_f_label(f)}" for f in fg) + tuple(f"F'={_f_label(f)}" for f in fe),
+        ground=ground,
+        excited=excited,
+        decay=species.hyperfine_decay(iso, line),
+        dephasing=tuple(dephasing),
+        doppler_levels=excited,
+    )
+    hz = species.MHZ
+    return DoubleLambdaCell(
+        isotope=key, line=line, ground_f=fg, excited_f=fe,
+        ground_energy_rad_s=np.array([species.hf_energy_mhz(iso.A_S, 0.0, iso.I, iso.Jg, f)
+                                      for f in fg]) * hz,
+        excited_energy_rad_s=np.array([species.hf_energy_mhz(A_e, B_e, iso.I, Je, f)
+                                       for f in fe]) * hz,
+        gamma=gamma_mhz * hz, frequency_hz=nu0, line_strength=strength,
+        legs=legs, common_legs=common, off_resonant=off, atom=atom)
+
+
 def double_lambda_rb85(gamma_gg=None, gamma_opt=0.0):
     """85Rb D1 4-level double-Λ: g₁=F2, g₂=F3, e₂=F'2, e₃=F'3 (indices 0,1,2,3).
 
+    Compatible entry to `double_lambda("Rb85", "D1", …)`: same name, labels,
+    level order and arrays as before G2.
     `gamma_gg` is the ground Raman-coherence relaxation rate (default
     `constants.GAMMA_GG`). `gamma_opt` is an optional *collisional* dephasing
     rate added to every optical (g,e) coherence — Rb self-broadening, the
@@ -179,25 +284,8 @@ def double_lambda_rb85(gamma_gg=None, gamma_opt=0.0):
     the AutoOD-validated `hyperfine.self_broadened_gamma`.
     """
     gamma_gg = constants.GAMMA_GG if gamma_gg is None else gamma_gg
-    ground = (0, 1)
-    excited = (2, 3)
-    decay = species.hyperfine_decay(species.RB85, "D1")   # f_values layout: F=2,3 then F'=2,3
-    dephasing = [(0, 1, gamma_gg), (1, 0, gamma_gg)]
-    if gamma_opt:
-        for g in ground:
-            for e in excited:
-                dephasing.append((g, e, gamma_opt))
-                dephasing.append((e, g, gamma_opt))
-    return AtomModel(
-        name="double_lambda_rb85",
-        n_levels=4,
-        labels=("F=2", "F=3", "F'=2", "F'=3"),
-        ground=ground,
-        excited=excited,
-        decay=decay,
-        dephasing=tuple(dephasing),
-        doppler_levels=excited,
-    )
+    return double_lambda("Rb85", "D1", gamma_gg=gamma_gg, gamma_opt=gamma_opt,
+                         name="double_lambda_rb85").atom
 
 
 def _double_lambda_rb85():
