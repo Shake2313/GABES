@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "artifact": "baseline_focused.npz",
-  "sha256": "015d56dd8bc57cf0a549a7902ebf46d43711df87adfb53224afa4ee47e3a97c0",
-  "classification": "full-model snapshot: dynamic pump depletion, Gaussian overlap, vacuum plus pump-index phase mismatch, converged-order finite-Floquet atomic response",
-  "change_reason": "The trace-normalized atomic density matrix already supplies the ground-manifold population, so the external macroscopic factor changed from p_F/12 to 1/12. The 100 kHz ground-coherence floor is now a trace-preserving thermal transit reset, while the density-dependent collision term remains pure dephasing. The atomic response changed from the fixed N_F=1 three-mode solve to N_F=3 with a full-scan N_F=2 comparison. No hidden refit of the inherited 0.74 residual was made. The exact SI Planck constant was adopted and the compatibility baseline recaptured. Adopt the Steck 85Rb D1 natural linewidth of 5.750 MHz. Adopt the Steck 85Rb isotope mass of 84.911789738 u. Adopt the Steck 85Rb D1 excited hyperfine splitting of 361.581 MHz. Adopt shared signed-dipole branching for the reduced 85Rb D1 model (2026-11-17 decision D1, V2). 2026-12-08 decision: the frozen-pump fixed-k compatibility path (legacy_mean_field_fixture) and the post-hoc Manley-Rowe pump cap were retired; the baseline now pins the only seeded model, with the pump refractive phase k_p Re(chi_pump) in the mismatch (300782a) and the inherited 0.74 residual replaced by the 1.0 default (7271fd9).",
+  "sha256": "438b74df25058f14d2e4161212f136c0468c095f01fa13e40b892b71699f071c",
+  "classification": "full-model snapshot updated to Steck D Line Data rev. 2.3.4 (8 August 2025) atomic constants",
+  "change_reason": "The trace-normalized atomic density matrix already supplies the ground-manifold population, so the external macroscopic factor changed from p_F/12 to 1/12. The 100 kHz ground-coherence floor is now a trace-preserving thermal transit reset, while the density-dependent collision term remains pure dephasing. The atomic response changed from the fixed N_F=1 three-mode solve to N_F=3 with a full-scan N_F=2 comparison. No hidden refit of the inherited 0.74 residual was made. The exact SI Planck constant was adopted and the compatibility baseline recaptured. Adopt the Steck 85Rb D1 natural linewidth of 5.750 MHz. Adopt the Steck 85Rb isotope mass of 84.911789738 u. Adopt the Steck 85Rb D1 excited hyperfine splitting of 361.581 MHz. Adopt shared signed-dipole branching for the reduced 85Rb D1 model (2026-11-17 decision D1, V2). 2026-12-08 decision: the frozen-pump fixed-k compatibility path (legacy_mean_field_fixture) and the post-hoc Manley-Rowe pump cap were retired; the baseline now pins the only seeded model, with the pump refractive phase k_p Re(chi_pump) in the mismatch (300782a) and the inherited 0.74 residual replaced by the 1.0 default (7271fd9). 2026-12-22 user decision: update Rb85, Rb87 and Cs133 line data and constants.I_SAT (4.484 -> 4.4876 mW/cm^2) to Steck rev. 2.3.4 and recapture GABES's own focused baseline.",
   "contracts_not_covered": [
     "Option-A mismatch sign",
     "canonical photon-flux Q normalization",
@@ -32,10 +32,10 @@
   "current_anchors": {
     "floquet_order": 3,
     "comparison_order": 2,
-    "sim_optimum_max_G_s": 253.50066341882106,
-    "sim_optimum_max_G_c": 255.6886828410186,
-    "detuned_max_G_s": 2.367859825656152,
-    "detuned_max_G_c": 1.390551012143009
+    "sim_optimum_max_G_s": 253.50066342422608,
+    "sim_optimum_max_G_c": 255.6886828464917,
+    "detuned_max_G_s": 2.3678598256644685,
+    "detuned_max_G_c": 1.3905510121514097
   },
   "pre_full_model_retirement_anchors": {
     "floquet_order": 3,
@@ -44,5 +44,13 @@
     "sim_optimum_max_G_c": 556.4303844613112,
     "detuned_max_G_s": 18.87077568545644,
     "detuned_max_G_c": 18.281415747485585
+  },
+  "pre_steck_rev_234_anchors": {
+    "floquet_order": 3,
+    "comparison_order": 2,
+    "sim_optimum_max_G_s": 253.50066341882106,
+    "sim_optimum_max_G_c": 255.6886828410186,
+    "detuned_max_G_s": 2.367859825656152,
+    "detuned_max_G_c": 1.390551012143009
   }
 }

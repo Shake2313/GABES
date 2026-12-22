@@ -239,9 +239,13 @@ def test_changed_atomic_control_labels_calibration_extrapolation(nominal_raw, co
 
 @pytest.mark.parametrize("model_id,historical", [(practical.REFIT_MODEL_ID, True),
                                                 (practical.CURRENT_MODEL_ID, False)])
-def test_refit_recovers_all_measured_points_on_direct_ultra_source_rows(model_id, historical):
+def test_refit_recovers_all_measured_points_on_direct_ultra_source_rows(monkeypatch, model_id, historical):
+    from gabes import constants
     from gabes.schemes import fwm
 
+    if historical:
+        # Retired v2 record was fitted with pre-G1b I_SAT = 4.484 mW/cm^2.
+        monkeypatch.setattr(constants, "I_SAT", 4.484e-3 * 1e4)
     scheme = fwm.FWMScheme()
     preset = next(p.values for p in scheme.presets() if p.name == "2026-10-13 experiment")
     raw = scheme.compute(dict(preset, resolution=fwm.FIDELITY_ULTRA, velocity_measure="exact",

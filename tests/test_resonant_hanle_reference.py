@@ -25,7 +25,8 @@ def test_oe_double_locked_source_places_both_modes_on_87rb_d1():
 
     assert np.isclose((probe - probe_target) * 1e3, 0.0, atol=1e-9)
     assert np.isclose((conj - conj_target) * 1e3, 0.0, atol=1e-9)
-    assert np.isclose(-cfg.delta_code_mhz, -25.631133, atol=1e-6)
+    # Shifted from -25.631133 by 87Rb A(5P1/2) 407.24 -> 407.25 MHz (Steck rev. 2.3.4).
+    assert np.isclose(-cfg.delta_code_mhz, -25.641134, atol=1e-6)
 
 
 def test_absolute_sensitivity_has_shot_noise_power_scaling():

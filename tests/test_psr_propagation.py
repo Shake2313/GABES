@@ -55,16 +55,17 @@ def test_actual_depletion_jones_change_and_longitudinal_convergence(elliptic_cas
     incident = jones_from_angles(.31, .17)
     assert abs(np.vdot(incident, result["output_jones_xy"]))**2 < .99
     assert .55 < result["carrier_phase_advance_rad"] < .57
-    # Independent DOP853 physical-laboratory field ODE, rtol=2e-9.
-    assert result["output_intensity_mw_cm2"] == pytest.approx(7.69358247976, rel=7e-6)
+    # Independent DOP853 physical-laboratory field ODE, rtol=2e-9 (Steck rev. 2.3.4;
+    # pre-G1b intensity 7.69358247976, noise [0.6121504807454617, 1.124004845801523]).
+    assert result["output_intensity_mw_cm2"] == pytest.approx(7.694197049217658, rel=7e-6)
     lab_field = (beam.field_amplitude(10*result["output_intensity_mw_cm2"])*result["output_jones_xy"]
                  *np.exp(1j*result["carrier_phase_advance_rad"]))
-    reference_field = np.array([207.56757748949113+109.59162846165461j,
-                                14.391970168506031+51.63682559357033j])
+    reference_field = np.array([207.4994174682821+109.74468926446708j,
+                                14.341381939699929+51.64460328009349j])
     np.testing.assert_allclose(lab_field, reference_field, rtol=5e-5)
     noise = psr_output_homodyne_readout(result["transfer"],result["output_jones_xy"],detection_efficiency=.9025)
     np.testing.assert_allclose([noise["minimum_db"][0],noise["maximum_db"][0]],
-                               [.6121504807454617,1.124004845801523],rtol=0,atol=1e-3)
+                               [0.6133071903567683, 1.1259323273515551],rtol=0,atol=1e-3)
     assert len(result["segment_diagnostics"]) == result["segments"]
     assert result["segment_diagnostics"][0]["intensity_mw_cm2"] > result["segment_diagnostics"][-1]["intensity_mw_cm2"]
     assert result["transfer"].audit()["passed"]

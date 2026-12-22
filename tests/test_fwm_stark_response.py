@@ -31,7 +31,8 @@ def pump_hamiltonian(power=1., waist=950e-6, *, scales=fwm.TRANSITION_DIPOLE_SCA
 
 @pytest.mark.parametrize(("scales", "shift", "corrected"), (
     (fwm.TRANSITION_DIPOLE_SCALE, -95.6497057295, -10.8242013838),
-    (fwm.LEGACY_TRANSITION_DIPOLE_SCALE, -176.7871477200, -23.1763323957),
+    # Steck rev. 2.3.4 I_SAT=44.876 (pre-G1b: -176.7871477200, -23.1763323957).
+    (fwm.LEGACY_TRANSITION_DIPOLE_SCALE, -176.6512745377, -23.1538924604),
 ))
 def test_ground_gap_assignment_and_counterterm_sign(scales, shift, corrected):
     h = pump_hamiltonian(scales=scales)

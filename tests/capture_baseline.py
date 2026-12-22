@@ -70,15 +70,12 @@ def main():
 
 # The value change this capture records; edit together with the physics change.
 CHANGE = dict(
-    key="pre_full_model_retirement_anchors",
-    classification="full-model snapshot: dynamic pump depletion, Gaussian overlap, "
-                   "vacuum plus pump-index phase mismatch, converged-order finite-Floquet "
-                   "atomic response",
-    reason=("2026-12-08 decision: the frozen-pump fixed-k compatibility path "
-            "(legacy_mean_field_fixture) and the post-hoc Manley-Rowe pump cap were "
-            "retired; the baseline now pins the only seeded model, with the pump "
-            "refractive phase k_p Re(chi_pump) in the mismatch (300782a) and the "
-            "inherited 0.74 residual replaced by the 1.0 default (7271fd9)."),
+    key="pre_steck_rev_234_anchors",
+    classification="full-model snapshot updated to Steck D Line Data rev. 2.3.4 "
+                   "(8 August 2025) atomic constants",
+    reason=("2026-12-22 user decision: update Rb85, Rb87 and Cs133 line data "
+            "and constants.I_SAT (4.484 -> 4.4876 mW/cm^2) to Steck rev. 2.3.4 "
+            "and recapture GABES's own focused baseline."),
 )
 
 

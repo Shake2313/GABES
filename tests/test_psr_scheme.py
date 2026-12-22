@@ -83,8 +83,9 @@ def test_default_conditional_reference_survives_shared_polarization_conventions(
     assert params["calculation"] == psr_scheme.CONDITIONAL
     raw = atomic_psr.compute_psr_response([params["detuning_mhz"]], velocity_order=6)
     view = scheme.headless_observables(raw, params)["psr_readout"]
-    assert view["selected_point"]["minimum_db"] == pytest.approx(-1.378237616, abs=3e-8)
-    assert view["selected_point"]["maximum_db"] == pytest.approx(1.479265415, abs=3e-8)
+    # Steck rev. 2.3.4 (pre-G1b: -1.378237616, 1.479265415).
+    assert view["selected_point"]["minimum_db"] == pytest.approx(-1.378303839527, abs=3e-8)
+    assert view["selected_point"]["maximum_db"] == pytest.approx(1.479345390405, abs=3e-8)
 
 
 def direct_response(raw, selected):

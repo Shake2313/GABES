@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
-
-
-from gabes import probe_saturation, schemes, species  # noqa: E402
+from gabes import constants, magneto_multilevel, od_model, probe_saturation, schemes, species  # noqa: E402
 from gabes.schemes.sas import GENERIC, LEGACY_WEAK_PROBE  # noqa: E402
 
 
@@ -255,6 +255,47 @@ def test_finite_probe_matches_supplied_autood_natural_rb_d2_anchor():
         high_natural_od.max(), 45.01534506251221, rtol=2e-4, atol=0.0)
 
 
+@pytest.fixture
+def autood_rb_constants(monkeypatch):
+    """Restore pre-G1b Rb constants for external AutoOD 0.2.2 endpoint checks."""
+    def clear():
+        species.level_structure.cache_clear()
+        species.hyperfine_decay.cache_clear()
+        species.build_manifold.cache_clear()
+        od_model._rate_model_spline.cache_clear()
+        od_model.native_od_spectrum.cache_clear()
+        magneto_multilevel.build_multilevel_atom.cache_clear()
+
+    old_rb85 = replace(
+        species.RB85,
+        mass=84.911_789_738 * constants.ATOMIC_MASS_UNIT,
+        A_P32=25.0020, B_P32=25.790, gJ_S=2.002_331_13, gJ_P32=1.3362,
+    )
+    old_rb87 = replace(
+        species.RB87,
+        mass=86.909_180_527 * constants.ATOMIC_MASS_UNIT,
+        nu_D2=384.230_484_468e12, A_S=3417.341_306, A_P12=407.24,
+        gJ_S=2.002_331_13, gJ_P32=1.3362,
+    )
+    old_isotopes = dict(species.ISOTOPES, Rb85=old_rb85, Rb87=old_rb87)
+    old_species = dict(species.SPECIES)
+    old_species["Rb (natural)"] = [(old_rb85, old_rb85.abundance), (old_rb87, old_rb87.abundance)]
+    old_species[old_rb85.label] = [(old_rb85, 1.0)]
+    old_species[old_rb87.label] = [(old_rb87, 1.0)]
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(species, "RB85", old_rb85)
+            patch.setattr(species, "RB87", old_rb87)
+            patch.setattr(species, "ISOTOPES", old_isotopes)
+            patch.setattr(species, "SPECIES", old_species)
+            patch.setattr(constants, "MASS_85RB", old_rb85.mass)
+            clear()
+            yield
+    finally:
+        clear()
+
+
 @pytest.mark.parametrize(
     ("ensemble", "reference_tmin", "reference_peak_od"),
     [
@@ -263,7 +304,7 @@ def test_finite_probe_matches_supplied_autood_natural_rb_d2_anchor():
     ],
 )
 def test_finite_probe_pure_rb_d2_matches_autood_isotope_endpoints(
-        ensemble, reference_tmin, reference_peak_od):
+        autood_rb_constants, ensemble, reference_tmin, reference_peak_od):
     params = _params(
         species=ensemble,
         line="D2",

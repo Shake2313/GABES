@@ -1187,7 +1187,8 @@ def test_rb85_legacy_and_cs_wing_counterexamples_from_track_b():
     # Former clamped values: 1.147446 and 0.546527 /m (−24.05 %, −34.33 %).
     for case, where_mhz, covered in (
         ("rb85_legacy_zero_probe", 2471.861, 1.510813),
-        ("cs_automatic_zero_probe", 6194.859, 0.832292),
+        # Steck rev. 2.3.4 Cs widths/HF (pre-G1b: 0.832292).
+        ("cs_automatic_zero_probe", 6194.859, 0.835455),
     ):
         raw = SAS.compute(_params(**_PUMP_TABLE_CASES[case]))
         index = int(np.argmin(np.abs(raw["scan"] / (2 * np.pi * 1e6) - where_mhz)))

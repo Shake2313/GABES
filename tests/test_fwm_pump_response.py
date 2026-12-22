@@ -11,6 +11,7 @@ def _historical_atomic_data(monkeypatch):
     """Restore the inputs of the stored pre-adoption response anchors."""
     monkeypatch.setattr(constants, "GAMMA", 2.0 * np.pi * 5.746e6)
     monkeypatch.setattr(constants, "MASS_85RB", 1.4100e-25)
+    monkeypatch.setattr(constants, "I_SAT", 4.484e-3 * 1e4)
     monkeypatch.setattr(fwm, "OMEGA_EXCITED_HF", 2.0 * np.pi * 361.58e6)
 
     # The stored anchors use the AutoOD line strengths and historical linewidth

@@ -426,8 +426,10 @@ _CALIBRATED_DEFAULT_POINTS = [
      1.1774858271393585, .2210465616745556, -1.394824730282328),
     ("Multi-paper pump/Stark + χ (experimental)",
      .9003269398122561, .019125659493042044, -.15938097162344556),
+    # Frozen Zeeman calibration evaluated on Steck rev. 2.3.4 constants (not refit);
+    # pre-G1b values were (18.170052834403304, 17.434777027178338, -8.205128654937479).
     ("Multi-paper Zeeman pump + χ (experimental)",
-     18.170052834403304, 17.434777027178338, -8.205128654937479),
+     18.162757540945684, 17.427467185351123, -8.204890514761125),
 ]
 
 
