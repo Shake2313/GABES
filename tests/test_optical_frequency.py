@@ -53,6 +53,7 @@ def test_component_centroids_match_existing_atomic_reference(line, isotope):
         frequency = RbOpticalFrequency.from_detuning(isotope, line, 1500e6, reference=reference)
         expected = magneto_multilevel.component_centroid_mhz(atom, ground_f)+1500.
         assert frequency.detuning_mhz(isotope) == pytest.approx(expected, rel=1e-15, abs=1e-12)
+        # The extra printed digit of 87Rb nu_D2 costs up to ~4.5e-13 MHz in the float round trip.
         assert frequency.detuning_mhz(isotope, reference=reference) == pytest.approx(1500., rel=1e-14, abs=1e-12)
 
 

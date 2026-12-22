@@ -217,6 +217,8 @@ def test_g1a_provenance_covers_every_isotope_and_pump_isat_entry(name):
         assert (species.pump_saturation_intensity(iso, line)
                 == 10.0 * table[f"I_sat_det_eff_{line}_mw_cm2"].value)
     if name == "Rb85":
+        assert (species.LINE_DATA_PROVENANCE["Rb85"]["fwm_I_sat_mw_cm2"]
+                is species.LINE_DATA_PROVENANCE["Rb85"]["I_sat_det_eff_D1_mw_cm2"])
         assert constants.I_SAT == species.pump_saturation_intensity(iso, "D1")
 
 

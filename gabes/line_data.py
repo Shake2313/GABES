@@ -31,6 +31,11 @@ _STECK_CS133 = "https://steck.us/alkalidata/cesiumnumbers.pdf"
 
 # Line-data provenance for 85Rb, 87Rb and 133Cs (updated to Steck rev. 2.3.4
 # printed values in G1b; EPS_0 remains CODATA 2018 in constants.py).
+_RB85_D1_ISAT = ConstantRecord(
+    4.4876, "mW/cm^2", _STECK_RB85, STECK_REV_234,
+    "Table 7", "4.4876(43) mW/cm^2", "0.0043 mW/cm^2",
+)
+
 LINE_DATA_PROVENANCE = {
     "Rb85": {
         "I": ConstantRecord(2.5, "1", _STECK_RB85, STECK_REV_234, "Table 2", "5/2", "exact"),
@@ -50,9 +55,9 @@ LINE_DATA_PROVENANCE = {
         "g_I": ConstantRecord(-0.000_293_640_00, "1", _STECK_RB85, STECK_REV_234, "Table 6", "-0.000 293 640 00(60)", "0.00000000060"),
         "dipole_D1_c_m": ConstantRecord(2.5377e-29, "C*m", _STECK_RB85, STECK_REV_234, "Table 7", "2.5377(12)e-29 C*m", "0.0012e-29 C*m"),
         "dipole_D2_c_m": ConstantRecord(3.58425e-29, "C*m", _STECK_RB85, STECK_REV_234, "Table 7", "3.584 25(52)e-29 C*m", "0.00052e-29 C*m"),
-        "I_sat_det_eff_D1_mw_cm2": ConstantRecord(4.4876, "mW/cm^2", _STECK_RB85, STECK_REV_234, "Table 7", "4.4876(43) mW/cm^2", "0.0043 mW/cm^2"),
+        "I_sat_det_eff_D1_mw_cm2": _RB85_D1_ISAT,
         "I_sat_det_eff_D2_mw_cm2": ConstantRecord(2.50399, "mW/cm^2", _STECK_RB85, STECK_REV_234, "Table 7", "2.503 99(73) mW/cm^2", "0.00073 mW/cm^2"),
-        "fwm_I_sat_mw_cm2": ConstantRecord(4.4876, "mW/cm^2", _STECK_RB85, STECK_REV_234, "Table 7", "4.4876(43) mW/cm^2", "0.0043 mW/cm^2"),
+        "fwm_I_sat_mw_cm2": _RB85_D1_ISAT,
     },
     "Rb87": {
         "I": ConstantRecord(1.5, "1", _STECK_RB87, STECK_REV_234, "Table 2", "3/2", "exact"),
