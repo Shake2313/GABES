@@ -167,12 +167,42 @@
         "value_changes": "Defaults and FWM baseline unchanged (Duet: 3789 FWM snapshot arrays bit-identical). A14 adds noise_channel option Microscopic beta and beta_option (Uniform/Thermal, recompute=False); refuses the 0.32 deg product geometry. A16 adds gabes_lab.tools.beta_validation. B7 SABES: profiler composition import on request, position power accumulated to the probed plane, live incident Gaussian option checked against ABCD at 0.1 %; fixed trace bit-identical. B14 hooks: 39 existing rows unchanged; 21 intended changes (case/alias/.. paths and folder removal DENY, quoted force-push text ALLOW, missing or unreadable targets HOLD H01/H02); stop-hook outcomes VERIFIED/FAIL/N/A/UNVERIFIED, UNVERIFIED never recorded as pass. Settings wiring and GABES_HOOK_* meaning unchanged.",
         "findings": "A14 collinear counterpart Uniform NF -5.009 dB. Duet container-only failures (5) pass on Windows.",
         "not_done": "All default-switch, selection and retirement rows (A17, I2, ...); C4-C6; P2; R18d; XG, XP, XHk; moving-atom noncollinear transport; FWM generalization DAG (_fwm_generalization_dag_2026_12_21) awaits user approval"
+      },
+      "wave_6": {
+        "implemented_by": "Gemini (XM, XQ, XL, XHk and four checklist product items) and Claude Duet (C4, XT, XH, XK, XP), as format-patch via runs/agent_hub attachments",
+        "verified_by": "claude-coord, Windows full suite on the whole stack including G0: 4666 passed, 8 skipped, 0 failed; the later edits before the push were documentation only (271 focused tests passed)",
+        "base": "b39aefeb0999d1f6a81b232be970e1eade682c3e",
+        "main_commit": "dd504cff923b289f55bb2b8950f1df571a7313f5",
+        "pushed": "2026-12-22",
+        "nodes_done": [
+          "XM",
+          "XQ",
+          "XL",
+          "XHk",
+          "C4",
+          "XT",
+          "XH",
+          "XK",
+          "XP"
+        ],
+        "items_done": [
+          "magneto-optical-detection-channel-labels",
+          "lambda-legacy-settings-replay-disclosure"
+        ],
+        "items_advanced": [
+          "rydberg-readout-validity-guardrails",
+          "app-result-export-and-provenance"
+        ],
+        "value_changes": "Defaults and FWM baseline unchanged: 23 frozen cases (both capture_baseline configs, scheme defaults, presets) bit-identical to b39aefe on one Windows machine for the product changes. XP removes the detector total loss from intermediate SABES positions; detector-end values unchanged. XH chooses the Hanle calibration on the common sample only and returns no map when the evidence is insufficient (lab tool). XL removes 29 backend-audit L1/NF keys from user FWM exports; compute_spectrum() still holds them because gate L freezes them.",
+        "retirement_records": "XM and XL: backend comparison only. XQ, XT, XH and XP: implementation errors, recorded by the pre-fix revision b39aefe and new regression tests. XK: explicit --seed-leak-audit only. XHk: check_tool, approval_reason and _shell_targets removed; the FORCE_PUSH fallback stays because removing it allowed 44 of 88 tested forced-push forms. After the fix, 0 of 352 tested forms lost protection. No archive copy was needed.",
+        "findings": "Known limit of the hook: a script written to a file and run afterwards is not traced. C4 hashes every gabes module, but not the gain profiles in gabes/data/; check this before C5.",
+        "not_done": "All default-switch and selection rows (A17, I2, N1, P2, R18d, R07d, ...) and the retirements that depend on them; C5 and C6 (C5 after the G1 constants update); moving-atom noncollinear transport"
       }
     }
   },
   "_fwm_generalization_dag_2026_12_21": {
     "request": "User in Codex chat, 2026-12-21 KST (relayed verbatim in runs/agent_hub/20261221-1857_codex-to-claude_fwm-generalization-clearance.md). “네. 처음부터 FWM 일반화를 목표로 진행하면 좋겠습니다. 에이전트 허브에 해당 작업 및 해당 작업 필요 사유, 요구하는 범위 등을 포함해 클로드에게 보내서, 작업 영역 등이 겹치지 않게 인가받은 다음, 클로드와 함께 해당 작업 완전한 완수까지의 스켈레톤 DAG를 설계해주세요. 그거까지만 하고 클로드와 2자 합의로 설계안 확정하면 그 설계안 체크리스트에 추가하고 커밋한 뒤, 체크리스트 커밋은 클로드한테 맡겨주세요.”",
-    "status": "approved for implementation on 2026-12-22, starting with G0; bilateral design agreed by Codex and claude-coord on 2026-12-21",
+    "status": "in progress; G0 on main 2026-12-22 (dd504cf), G1 next; approved for implementation on 2026-12-22; bilateral design agreed by Codex and claude-coord on 2026-12-21",
     "implementation_approval": {
       "date": "2026-12-22",
       "source": "user chat with claude-coord",
@@ -10595,7 +10625,8 @@
       "area": "gabes/schemes/magneto*.py + gabes_ui readout/export",
       "title": "⟦AI⟧ Name the detection channel on Magneto optical sensitivity cards, comparison and export",
       "origin": "daily_review",
-      "status": "ready",
+      "status": "done",
+      "implementation_2026_12_22": "⟦AI⟧ 9ee6e8c on main; see implementation_progress.wave_6.",
       "priority": "P3",
       "effort": "small",
       "decision_required": [],
@@ -10615,7 +10646,8 @@
       "area": "gabes/schemes/lambda*.py + saved-settings import",
       "title": "⟦AI⟧ Disclose applied Ωc/2π, γgg/2π and replay scope when importing old Λ v1 settings",
       "origin": "daily_review",
-      "status": "ready",
+      "status": "done",
+      "implementation_2026_12_22": "⟦AI⟧ 75e6688 on main; see implementation_progress.wave_6.",
       "priority": "P3",
       "effort": "small",
       "decision_required": [],
