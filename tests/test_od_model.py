@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gabes import observables, species
+from gabes import constants, magneto_multilevel, observables, od_model, species
 from gabes.od_model import (
     MODEL_KEY, TWO_PI, ODConditions, ODUnsupportedError, display_reference_offset_hz,
     evaluate_od, od_fit_conditions, od_unavailable,
@@ -164,7 +164,58 @@ def autood_conditions(settings, entry, model_id):
     )
 
 
-def test_ported_rate_model_reproduces_every_autood_spectrum():
+def _clear_od_atomic_caches():
+    species.level_structure.cache_clear()
+    species.hyperfine_decay.cache_clear()
+    species.build_manifold.cache_clear()
+    od_model._rate_model_spline.cache_clear()
+    od_model.native_od_spectrum.cache_clear()
+    magneto_multilevel.build_multilevel_atom.cache_clear()
+
+
+@pytest.fixture
+def autood_rb_constants(monkeypatch):
+    """Evaluate external AutoOD 0.2.2 baseline comparisons under its pre-G1b constants.
+
+    The AutoOD fixture is an external reference and is never recaptured from GABES.
+    """
+    old_rb85 = replace(
+        species.RB85,
+        mass=84.911_789_738 * constants.ATOMIC_MASS_UNIT,
+        A_P32=25.0020,
+        B_P32=25.790,
+        gJ_S=2.002_331_13,
+        gJ_P32=1.3362,
+    )
+    old_rb87 = replace(
+        species.RB87,
+        mass=86.909_180_527 * constants.ATOMIC_MASS_UNIT,
+        nu_D2=384.230_484_468e12,
+        A_S=3417.341_306,
+        A_P12=407.24,
+        gJ_S=2.002_331_13,
+        gJ_P32=1.3362,
+    )
+    old_isotopes = dict(species.ISOTOPES, Rb85=old_rb85, Rb87=old_rb87)
+    old_species = dict(species.SPECIES)
+    old_species["Rb (natural)"] = [(old_rb85, old_rb85.abundance), (old_rb87, old_rb87.abundance)]
+    old_species[old_rb85.label] = [(old_rb85, 1.0)]
+    old_species[old_rb87.label] = [(old_rb87, 1.0)]
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(species, "RB85", old_rb85)
+            patch.setattr(species, "RB87", old_rb87)
+            patch.setattr(species, "ISOTOPES", old_isotopes)
+            patch.setattr(species, "SPECIES", old_species)
+            patch.setattr(constants, "MASS_85RB", old_rb85.mass)
+            _clear_od_atomic_caches()
+            yield
+    finally:
+        _clear_od_atomic_caches()
+
+
+def test_ported_rate_model_reproduces_every_autood_spectrum(autood_rb_constants):
     """Step 1: AutoOD's algorithm in GABES. Bit-identical with Numba off;
     GABES's Numba kernels move transmission by <1e-13 here."""
     from gabes.od_model import _rate_model_on_axis, _rate_model_scan
@@ -194,7 +245,7 @@ def test_rate_model_rejects_conditions_outside_its_scope():
             _rate_model_scan(replace(base, **changes))
 
 
-def test_autood_weak_probe_equals_exact_voigt_plus_twice_the_transit_rate():
+def test_autood_weak_probe_equals_exact_voigt_plus_twice_the_transit_rate(autood_rb_constants):
     """AutoOD adds the transit rate to the optical HWHM; GABES Exact adds none (U1)."""
     data = np.load(FIXTURE)
     meta = json.loads(str(data["metadata"]))
@@ -241,7 +292,7 @@ def test_transit_model_is_the_exact_solve_with_twice_the_transit_rate():
     assert "does not apply" in od_unavailable(buffered)
 
 
-def test_transit_and_rate_models_reproduce_autood_through_evaluate_od():
+def test_transit_and_rate_models_reproduce_autood_through_evaluate_od(autood_rb_constants):
     data = np.load(FIXTURE)
     meta = json.loads(str(data["metadata"]))
     for name, case in meta["cases"].items():
@@ -329,7 +380,7 @@ def test_rate_model_documents_its_accuracy_against_the_full_obe():
     assert "1.85e-3" in RATE_MODEL_ACCURACY and "0.20 %" in RATE_MODEL_ACCURACY
 
 
-def test_public_native_axis_reproduces_autood_through_the_display_entry():
+def test_public_native_axis_reproduces_autood_through_the_display_entry(autood_rb_constants):
     from gabes.od_model import evaluate_od_display, rate_model_axis
 
     data = np.load(FIXTURE)

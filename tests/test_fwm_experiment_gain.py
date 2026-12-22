@@ -515,3 +515,34 @@ def test_zeeman_profile_discloses_residual_and_rebuilt_phase(as_is_lab_preset):
     assert not phase["supplied_total_used"] and phase["pump_index_applications"] == 1
     assert result["validation_status"] == "GROUPED_PREDICTION_NOT_ESTABLISHED"
     assert not result["profile"]["predictive_gate_passed"]
+
+
+def test_source_model_differences_uses_scale_safe_relative_tolerance(nominal_raw):
+    controls = dict(transit_reset_rate_rad_s=2 * np.pi * 100e3, line_strength_residual=0.74,
+                    mode_overlap_penalty=1.0, polarization_penalty=1.0,
+                    zeeman_participation_penalty=1.0)
+    profile = practical.profile()
+    frozen = profile["frozen_source_model"]
+    base_source = dict(frozen, phase_mismatch="vacuum",
+                       pump_depletion="dynamic plus post-hoc Manley-Rowe cap")
+
+    # ~7.07e-11 relative mass update (G1b Steck rev. 2.3.4) stays within rtol=1e-6.
+    tiny = dict(base_source, rb85_mass_kg=frozen["rb85_mass_kg"] * (1.0 - 7.066e-11))
+    res_tiny = practical.evaluate(dict(nominal_raw, **controls, gain_source_model=tiny),
+                                  np.array([0.0]))
+    assert res_tiny["source_model_differences"] == []
+    assert res_tiny["source_status"] == "SOURCE_MATCHES_TRAINING"
+
+    # A 1e-3 relative shift in rb85_mass_kg (~1.4e-28 kg << 1e-12 abs) must still flag.
+    real_mass = dict(base_source, rb85_mass_kg=frozen["rb85_mass_kg"] * (1.0 + 1e-3))
+    res_mass = practical.evaluate(dict(nominal_raw, **controls, gain_source_model=real_mass),
+                                  np.array([0.0]))
+    assert res_mass["source_model_differences"] == ["rb85_mass_kg"]
+    assert res_mass["source_status"] == "SOURCE_CHANGED"
+
+    # 5.746e6 vs 5.750e6 (~6.96e-4 relative) must still flag.
+    old_lw = dict(base_source, linewidth_hz=5.746e6)
+    res_lw = practical.evaluate(dict(nominal_raw, **controls, gain_source_model=old_lw),
+                                np.array([0.0]))
+    assert res_lw["source_model_differences"] == ["linewidth_hz"]
+    assert res_lw["source_status"] == "SOURCE_CHANGED"

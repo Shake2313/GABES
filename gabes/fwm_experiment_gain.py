@@ -6,6 +6,7 @@ they do not replace it with a measured lookup curve. Outside measured support,
 only the correction coefficient holds its boundary value: the model continues.
 """
 import copy
+import math
 from pathlib import Path
 
 import numpy as np
@@ -259,6 +260,21 @@ def source_detunings(delta_mhz, *, enabled=True, model_id=CURRENT_MODEL_ID):
     }
 
 
+def _source_value_matches(current, frozen, *, rtol=1e-6):
+    """Scale-safe equality for frozen source-model provenance comparisons.
+
+    Uses ``abs_tol=0.0`` so tiny physical scales (e.g. ``rb85_mass_kg`` ~1.4e-25 kg)
+    are compared strictly by relative tolerance instead of being masked by an
+    absolute floor.
+    """
+    if isinstance(current, bool) or isinstance(frozen, bool):
+        return type(current) is type(frozen) and current == frozen
+    if isinstance(current, (int, float, np.number)) and isinstance(frozen, (int, float, np.number)):
+        a, b = float(current), float(frozen)
+        return bool(np.isfinite(a) and np.isfinite(b) and math.isclose(a, b, rel_tol=rtol, abs_tol=0.0))
+    return current == frozen
+
+
 def evaluate(raw, delta_mhz, *, enabled=True, model_id=CURRENT_MODEL_ID):
     """Evaluate corrected gains at arbitrary internal detunings, including tails.
 
@@ -279,7 +295,7 @@ def evaluate(raw, delta_mhz, *, enabled=True, model_id=CURRENT_MODEL_ID):
     frozen_source = dict(_FROZEN_PHASE_DEFAULT, **calibration_profile["frozen_source_model"])
     source_model_differences = None if source_model is None else [
         key for key, frozen_value in frozen_source.items()
-        if key in source_model and source_model[key] != frozen_value
+        if key in source_model and not _source_value_matches(source_model[key], frozen_value)
         and not (model_id in (REFIT_MODEL_ID, CURRENT_MODEL_ID) and key == "scan_points"
                  and source_model[key] >= frozen_value)
     ]
