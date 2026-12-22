@@ -542,6 +542,195 @@
     ],
     "closure": "⟦AI⟧ G15 closes the non-default product scope (G0-G15) when all four isotope x line cells have independent reference checks, bounded domains and documented limitations. G16-G21 do not block G15. Missing experimental evidence is tracked as unverified, never as a squeezing value."
   },
+  "_sabes_sa_design_2026_12_22": {
+    "request": "User request relayed in chat, 2026-12-22 KST. Design a SABES spectrum analyser and frequency-resolved FWM noise, including long-term work.",
+    "status": "⟦AI⟧ Proposal for review only. No implementation or default change authorized by this record.",
+    "base": "7d4a7fc",
+    "design_record": "⟦AI⟧ docs/sabes_spectrum_analyser/design.md and dag.json. Designed by Codex (gpt-6.3-astra, ultra) and reviewed over four rounds by claude-coord on 2026-12-22. Not approved for implementation.",
+    "scope": "⟦AI⟧ The DAG has 19 work nodes and a separate dormant SA17 switch. SA02F and SA06D are the two decision-gated work nodes. SA06B is internal calculation and tests. SA06D, SA07 and SA08 each need SA06B alone. The bound cannot activate or close the parked RF spectrum item. SA11 contributes to G13 after G11/G12. G20 consumes the IF record only after G13. G21 gates hot noncollinear claims. See design.md Appendix F for the full decision table.",
+    "decision_required": [
+      "⟦AI⟧ SA02F. Approve the required correction to existing reference, clearance labels and signed warning values using Appendix B before changing the old view.",
+      "⟦AI⟧ SA06D. Decide whether to expose a separately labelled transfer lower bound, its reservoir assumptions and exclusions in the product and user exports under B8/XL. No Passive L1 restoration.",
+      "⟦AI⟧ SA17. Decide whether the tested bench view should open by default after reviewing coverage, shifts, timing, migration and rollback. Otherwise keep it opt-in.",
+      "⟦AI⟧ Adopted empirical profiles, calibrations, physical values, conventions and baseline recapture each need a separate decision. FWM defaults stay under A17/G16."
+    ],
+    "links_only": [
+      "sabes-virtual-instruments",
+      "sabes-mean-field-trust-boundary",
+      "sabes-calibration-trust-schema",
+      "sabes-calibration-campaign",
+      "sabes-optical-table-open-questions-and-pump-noise",
+      "fwm-balanced-readout-covariance-correction"
+    ],
+    "conditional_actions": [
+      {
+        "node_ai": "SA02F",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ SA02F. Approve the required correction to existing reference, clearance labels and signed warning values using Appendix B before changing the old view."
+      },
+      {
+        "node_ai": "SA06D",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ SA06D. Decide whether to expose a separately labelled transfer lower bound, its reservoir assumptions and exclusions in the product and user exports under B8/XL. No Passive L1 restoration."
+      },
+      {
+        "node_ai": "SA17",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ SA17. Decide whether the tested bench view should open by default after reviewing coverage, shifts, timing, migration and rollback. Otherwise keep it opt-in."
+      }
+    ],
+    "amendments_ai": [
+      {
+        "id": "sabes-spectrum-analyser-bench-workflow",
+        "area": "gabes/spectrum_analyzer.py + sabes/instruments + gabes_ui/sabes/page.py + sabes/session_export.py",
+        "title": "⟦AI⟧ Add a bench view and local trace comparison to the existing spectrum analyser",
+        "problem": "⟦AI⟧ The current detector-headroom overlay has one filter assumption, no independent dark trace or real trace comparison, and no way to separate reference matching from the analyser display. Declared currents suffice for internal tests before measured calibration or an atomic solution.",
+        "origin": "ai_proposal",
+        "priority": "P1",
+        "effort": "large",
+        "status": "needs_decision",
+        "depends_on": [
+          "sabes-virtual-instruments"
+        ],
+        "source_documents": [
+          "AGENTS.md",
+          "docs/product_review_dag.md",
+          "README.md"
+        ],
+        "nodes_ai": [
+          "SA01",
+          "SA02",
+          "SA03",
+          "SA04",
+          "SA05",
+          "SA06B",
+          "SA06D",
+          "SA10"
+        ],
+        "acceptance_criteria": [
+          "⟦AI⟧ Enable SA01–04 on explicit currents, a same-BPD bypass, dark, rectangular RBW, settled power averaging and VBW scatter. Open balanced mode with reference, dark and clearance only. Show no squeezing number. Preserve the current product default, three cards and optical scan. Defer advanced SA02/03 checks to SA10 before their controls ship.",
+          "⟦AI⟧ White 1 mA shot noise at loaded 10⁵ V/A into 50 Ω over rectangular 30 kHz is −57.16108 ± 0.001 dBm. Recover +3.0103 dB per power doubling and +10 dB per ENBW decade within 0.001 dB. Keep coherent lines, IF integration, VBW variance, averaging order and SA floor distinct.",
+          "⟦AI⟧ Import native CSV with settings. Record dark/reference IDs, prevent duplicate marker corrections and keep insufficiently documented traces overlay-only. A 0.5 shot ratio with common floor 0.1 gives −2.632414 dB raw and −3.010300 dB corrected within 0.00001 dB.",
+          "⟦AI⟧ SA06B runs internally after SA04 and SA06 without a decision. Require zero product display and user export changes. SA02F remains a separate required correction under the existing detector item.",
+          "⟦AI⟧ SA06D needs only SA06B and a dated B8/XL display and export decision. When enabled, preserve both reservoir labels, above-shot values and refused bins in 4/4 checks. When disabled, emit zero bound records to users. A bound supplies no NF, covariance, squeezing width or Passive L1 field. Postponement leaves SA07 and SA08 available.",
+          "⟦AI⟧ Markers, exports, unsupported bins and evidence agree at each RF sample. A scalar NF produces no physical RF trace. SA10 independently exercises analytic and published examples. Repeat the relevant tests per provider. Synthetic cases require no measurements.",
+          "⟦AI⟧ SA17 is a separate switch, inactive without a dated user decision. Preserve the three cards, original settings and optical scan. No calibration or baseline changes."
+        ],
+        "decision_required": [
+          "⟦AI⟧ Approve the design and start with SA01-SA04, the bench view without an atomic model."
+        ]
+      },
+      {
+        "id": "sabes-balanced-detection-and-sql-calibration",
+        "status": "blocked_external",
+        "priority": "P1",
+        "effort": "large",
+        "nodes_ai": [
+          "SA02",
+          "SA02F",
+          "SA06",
+          "SA11",
+          "SA12"
+        ],
+        "blocked_on": [
+          "Matched arm currents, efficiencies and complex RF response, weight, leakage/RIN, CMRR and cable evidence.",
+          "Dark, SQL and signal traces at common settings, source PSD or covariance, uncertainties and acquisition roles."
+        ],
+        "unblock_condition": "⟦AI⟧ A versioned package passes the SA05 metadata and coverage audit with independent calibration and verification IDs and a common RF band. Declared switching and injection tests can proceed now.",
+        "append_acceptance_criteria": [
+          "⟦AI⟧ Keep the confirmed same-BPD total-power procedure. Distinguish modelled equal splitting from measured delivery. Check available attenuation and weighted SQL. Q includes squared weight and unpaired optical shot. Never treat light leakage as dark or count measured output electronics twice.",
+          "⟦AI⟧ SA02F is a required existing-view correction after the value decision. Reproduce Appendix B at 100 kHz. Require all-light shot −57.1638 dBm, dark −70.1741 dBm, total clearance 13.0103 dB and wanted/background −0.4139 dB within 0.001 dB. Without leak, +6 and −6 dB offsets must give 16 and 4 dB margins respectively. Keep both signs in tests. This correction requires no measured campaign.",
+          "⟦AI⟧ SA06 recovers 1/3 and 21/55 for ideal bright G=2 unit-weight 100/100 and 60/100 cases to 1e−10. Pass this contract to G13. Until independent 40 kHz covariance and technical-noise checks pass show UNVERIFIED with no Ju squeezing value.",
+          "⟦AI⟧ Test common mode and complex delay on blind injections. Match independent SQL slope and dark intercept within two combined standard uncertainties. Retain invalid reference, calibration and nonpositive subtraction masks."
+        ]
+      },
+      {
+        "id": "fwm-rf-squeezing-spectrum-and-bandwidth",
+        "status": "parked",
+        "priority": "P1",
+        "effort": "large",
+        "nodes_ai": [
+          "SA06",
+          "SA06B",
+          "SA07",
+          "SA08",
+          "SA09",
+          "SA10",
+          "SA11"
+        ],
+        "activation_trigger": "⟦AI⟧ A typed physical or measured covariance provider and declared SQL/detector convention are available. Check A12/A13 against SA01 and SA06 at one supported point. Independently test extraction fixtures now. Keep parked pending that review.",
+        "append_acceptance_criteria": [
+          "⟦AI⟧ Reuse signed RF, four sidebands, detector projection and SpectralTrace. Preserve the full β vector and β currents. Distinguish empirical scenario, measured arm replay, measured SA trace and conditional microscopic result. No scalar-to-spectrum expansion, fallback or source claim from detector-only data.",
+          "⟦AI⟧ SA06B supplies SA07 transfer diagnostics and SA08’s independent commutator check. Require direct DC and δ ± Ω solves on both branches, or a qualified refined grid with off-grid direct errors ≤1e−7 for the scaled complex matrix and ≤1e−5 for the scaled bound. Exclude the preliminary Sim Gold scan from fixtures. Test ≥1000 independent port completions with no violation beyond 1e−10 scaled, both reservoir scopes, the gain-only envelope, unequal losses, delay and mismatch. Recover 1/3, 21/55 and the synthetic above-shot bound 2 within 1e−10.",
+          "⟦AI⟧ SA07 may initialize scale and delay from supported conversion power and seed modulation phase. Recover 2 MHz within 1 kHz and 20 ns within 0.1 ns. Recompute on pump, temperature and detuning edits. Report uncertainty, unsupported scale or phase, pinned overrides and changed conditions. Never infer depth or saturation from transfer.",
+          "⟦AI⟧ Explicit depth, scale, phase and domain permit the SA07 scenario. Require independent vacuum-mixture agreement within 1e−10. Preserve fit and holdout roles. A single difference cannot identify arm covariance.",
+          "⟦AI⟧ Test 1 and 3 MHz analytic crossings to 1 Hz, disconnected intervals, equality, invalid and unconverged holes. Separate source, detector and RBW-limited edges with uncertainty. A flat fixture has no intrinsic finite width.",
+          "⟦AI⟧ SA08 retains A11–A15 refusals. At every supported positive RF require Rβ ≥ B_PI,β − 1e−10 × max(1,Rβ,B_PI,β) at source and matched receiver before IF averaging. Build the bound from β’s own DC and signed canonical transfer independently of its Langevin covariance. Detect a one-bin 1e−6 scaled deficit. Refuse missing or mismatched β transfers. No SA06D decision is needed. SA11 consumes G12 through G13. Retain the microscopic-core and holdout gates for atomic certification."
+        ]
+      },
+      {
+        "id": "sabes-collected-mode-noise-and-filter-transfer",
+        "status": "parked",
+        "priority": "P2",
+        "effort": "research",
+        "nodes_ai": [
+          "SA13"
+        ],
+        "activation_trigger": "⟦AI⟧ A bounded mode covariance or justified physical model, measured geometry/overlap or transfer/leakage, and separate fit/holdout cases exist.",
+        "append_acceptance_criteria": [
+          "⟦AI⟧ SA13 replaces a scalar loss only over its own span. Project vacuum ports and one orthogonal mode. Suppress cross PSD below 1e−10 shot units for zero overlap and recover −5.66244 ± 0.00001 dB for the registered 90% transmission fixture. Filter-only changes trigger zero atomic solves."
+        ]
+      },
+      {
+        "id": "fwm-quantum-langevin-microscopic-core",
+        "status": "parked",
+        "priority": "P2",
+        "effort": "research",
+        "nodes_ai": [
+          "SA14"
+        ],
+        "activation_trigger": "⟦AI⟧ Existing mean-field and normalization prerequisites pass. Freeze one pumped state, collapse model, collection areas, physical ports, numerical budget and comparison domain.",
+        "append_acceptance_criteria": [
+          "⟦AI⟧ SA14 extends periodic and travelling-field calculations. Compare ordered diffusion with regression, resolve both RF signs and harmonic sectors, and reproduce independent z integration within 1e−7 relative. Preserve the registered <1e−10 local commutator criterion. A reduced β pass does not close this item.",
+          "⟦AI⟧ Consume G12 line/branch records for generalization. Use G21 for moving noncollinear media. Check weak seed, linearized counts, pump and geometry separately. No measured data required for analytic limits."
+        ]
+      },
+      {
+        "id": "fwm-noise-path-on-zeeman24-response",
+        "status": "parked",
+        "priority": "P1",
+        "effort": "research",
+        "nodes_ai": [
+          "SA15"
+        ],
+        "activation_trigger": "⟦AI⟧ Retain the existing trigger after fwm-zeeman24-b0-default-reference lands. The SA15 comparison then needs the G12 generator interface and an explicit reduced-limit witness.",
+        "append_acceptance_criteria": [
+          "⟦AI⟧ Bind ⁸⁵Rb D1 mean fields, jumps, projected ports and ±RF to the same Liouvillian. Compare two ordered spectra at ≥3 RF pairs against independent regression to 1e−7 relative. Verify the degenerate limit under matched assumptions. Report unresolved equivalence and keep switching separate. Do not label every isotope/line as 24-level."
+        ]
+      },
+      {
+        "id": "fwm-squeezing-spectrum-heldout-validation",
+        "status": "blocked_external",
+        "priority": "P1",
+        "effort": "large",
+        "nodes_ai": [
+          "SA10",
+          "SA12",
+          "SA16"
+        ],
+        "blocked_on": [
+          "Independent raw spectra over at least 0.1–4 MHz with gains, powers, optical conditions, RF calibration, dark convention and uncertainty.",
+          "A frozen split, matched measurement classes, feature windows and width definitions. Wider claims require corresponding coverage."
+        ],
+        "unblock_condition": "⟦AI⟧ A coverage manifest shows disjoint fit/holdout acquisitions, settings and uncertainties for every scored band. Freeze provider, mask, parameters and scoring rule before opening the holdout.",
+        "append_acceptance_criteria": [
+          "⟦AI⟧ SA16 scores the full trace, gains, minimum, low-frequency and 2 MHz windows and censored or resolved edges. Report direct, dark-subtracted and slope measurements separately. Proposed thresholds are reduced χ² ≤2 and each registered scalar within two combined standard uncertainties. Predeclare an alternative when covariance rank is insufficient.",
+          "⟦AI⟧ Public arithmetic and same-data fits cannot upgrade source evidence. Keep full atomic validation subject to the original core, calibrated detector, RF and independent input gates. No extrapolated or missing band receives a pass."
+        ]
+      }
+    ],
+    "amendments_note": "⟦AI⟧ Proposed additions to six existing items. The items themselves are unchanged until the user approves the design."
+  },
   "_noise_db_ideal_zero_2026_12_19": {
     "request": "User in Claude Code, 2026-12-19 KST. “1e-30 하한 대신 -inf와 IDEAL_ZERO 표시하는 게 더 수학적으로 깔끔할 것 같은데(가짜 숫자를 줄이는 것이라서), 동의한다면 반영해주세요.”",
     "decision": "Linear SQL-normalized noise ratios convert to dB without a finite floor: S>0 -> 10 log10 S, S=0 -> -inf with status IDEAL_ZERO where a status field exists, S<0 or NaN -> NaN. Replaces the former 1e-30 floor that reported -300 dB.",

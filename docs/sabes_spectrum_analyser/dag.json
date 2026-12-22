@@ -1,0 +1,403 @@
+{
+  "_proposal": "⟦AI⟧ 2026-12-22 KST · design only · origin/main 7d4a7fc. No values, calibrations or default switches approved.",
+  "_rules": "needs lists local predecessors. external_requires adds scoped gates. New files and tolerances are proposals. Preserve G0 gate L. Serialize shared files with their owner. SA02/03 exit_check is the SA04 minimum. Complete follow_up at SA10 before enabling the corresponding controls. Of 19 work nodes, SA02F and SA06D require separate decisions. SA06B is internal calculation and tests only. SA06D, SA07 and SA08 each need SA06B alone. The separate dormant SA17 switch is outside the 19. See design.md Appendix F for all decisions.",
+  "_legend": {
+    "impact": "P preserves results, M changes API, display or support, V adds calculation or verdict, D changes default, R requires shared FWM regression and archive handoff",
+    "size": "S 1 commit, M 2, L 3. Research size covers the first bounded study only."
+  },
+  "nodes": [
+    {
+      "id": "SA01",
+      "needs": [],
+      "type": "plan",
+      "files": [
+        "gabes/quantum/contracts.py",
+        "gabes/spectrum_analyzer.py",
+        "tests/test_sa_contract.py"
+      ],
+      "work": "⟦AI⟧ Freeze RF, plane, units, once-only transfers, evidence and trace payloads. Accept explicit currents with no Bloch solve. Snapshot legacy values, statuses and exports for gate L.",
+      "exit_check": "Independent unit table maps 1 MHz to 2π·10⁶ rad/s within 1e−14 relative. Round-trip both signs plus one DC. Reject 6/6 cases involving TPD as RF, duplicate RF, wrong plane, unknown units, repeated QE or missing mirror in a channel. No frozen values change.",
+      "impact": "P M",
+      "size": "S"
+    },
+    {
+      "id": "SA02",
+      "needs": [
+        "SA01"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/detection.py",
+        "gabes/spectrum_analyzer.py",
+        "sabes/detection.py",
+        "sabes/bridge.py",
+        "tests/test_sa_reference.py"
+      ],
+      "work": "⟦AI⟧ Accept explicit per-arm currents, simple same-BPD bypass attenuation, overload flags, optical backgrounds, shot and dark. Generate three power cases.",
+      "exit_check": "Essential for SA04. Against Poisson arithmetic 1 mA gives 3.204353268e−22 A²/Hz within 1e−12 relative. A 2 mW bypass matches 1 mW at T=0.5, refuses 3 mW. Both dark gives no ratio. Reject either overloaded arm and include an independent leakage current once.",
+      "impact": "M V",
+      "size": "M",
+      "follow_up": "SA06/10. Equal paths preserve shot to 1e−10 relative under 50/50 → 80/20 redistribution. With weight 2 recover 2.5 and 1.6 times unit-weight shot to 1e−10. Test wavelength-dependent delivery and arm metadata before enabling those modes."
+    },
+    {
+      "id": "SA02F",
+      "needs": [
+        "SA02"
+      ],
+      "type": "switch",
+      "files": [
+        "sabes/instruments/electrical.py",
+        "sabes/detection.py",
+        "gabes/spectrum_analyzer.py",
+        "gabes_ui/sabes/page.py",
+        "tests/test_sabes_instruments.py"
+      ],
+      "work": "⟦AI⟧ Correct the existing SA via SA02's shared ledger. Include aggregate leak shot in the light SQL once, separate dark, leak and RIN, name both clearances, and use signed signal margin. Preserve a distinct legacy comparison in tests. No default or calibration change.",
+      "exit_check": "At the Appendix B settings reproduce the old −60.1741 dBm shot, 10 dB clearance and false 4 dB warning. After approval require −57.1638 dBm shot, −70.1741 dBm dark, 13.0103 dB total clearance and −0.4139 dB wanted/background contrast within 0.001 dB. With leak off, +6 dB gives 16 dB and no warning. At −6 dB require 4 ± 0.001 dB and a warning. Count EOM shot once and give no ratio at zero current.",
+      "impact": "M V",
+      "size": "S",
+      "decision_required": [
+        "Approve the dated existing-view value and definition changes after checking the before/after table. Keep this required fix pending if undecided. It does not block SA04."
+      ]
+    },
+    {
+      "id": "SA03",
+      "needs": [
+        "SA02"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/spectrum_analyzer.py",
+        "sabes/instruments/electrical.py",
+        "tests/test_sa_analyzer.py"
+      ],
+      "work": "⟦AI⟧ First support rectangular RBW, loaded gain, declared flat input floor, settled linear-power averaging and one-pole VBW variance. Disable unsupported acquisition and filter controls until verified.",
+      "exit_check": "Essential for SA04. Loaded 1 mA, 10⁵ V/A, 50 Ω, rectangular 30 kHz gives −57.16108 ± 0.001 dBm. White noise gains 10 ± 0.001 dB per ENBW decade. Independent 16-look relative scatter = 0.25 ± 0.01. Unit-area video filter preserves constant mean within 1e−10 and matches independent time-domain variance within 2%.",
+      "impact": "M V",
+      "size": "M",
+      "follow_up": "SA10. Test Gaussian ENBW/RBW 1.06446701943 within 1e−8, centred tone shift <0.001 dB, 100000 exponential draws with mean log bias −2.5068 ± 0.04 dB, and a 10 dB pad raising an internal-only input-referred floor by 10 ± 0.001 dB. Keep unknown imported modes overlay-only."
+    },
+    {
+      "id": "SA04",
+      "needs": [
+        "SA03"
+      ],
+      "type": "plan",
+      "files": [
+        "sabes/instruments/base.py",
+        "sabes/instruments/electrical.py",
+        "gabes_ui/sabes/page.py",
+        "sabes/session_export.py",
+        "tests/test_sabes_instruments.py",
+        "tests/test_sabes_page.py"
+      ],
+      "work": "⟦AI⟧ Ship the opt-in bench view with SQL, dark, clearance, bypass, single-arm shot levels, power test, markers and export. Separate local taps from balanced detection.",
+      "exit_check": "Independent three-power table gives +3.01030 dB/doubling shot and +6.02060 fixed fractional noise alone within 0.001 dB. At Q/D=10 display 10 dB clearance. No physical difference or width from a scalar. Verify keyboard, 390 and 1440 px, both themes, 0 solves for 10 display edits and 3 unchanged summary cards.",
+      "impact": "M",
+      "size": "M",
+      "user_result": "Balanced mode opens on the reference, dark trace and marker clearance with a power test and no squeezing number."
+    },
+    {
+      "id": "SA05",
+      "needs": [
+        "SA04"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/spectrum_analyzer.py",
+        "sabes/instruments/sa_trace.py",
+        "sabes/session_export.py",
+        "gabes_ui/sabes/page.py",
+        "tests/test_sa_trace_io.py"
+      ],
+      "work": "⟦AI⟧ Import local CSV and metadata. Pair native bins, propagate uncertainty, compare raw, dark-corrected and slope ratios to forward-filtered simulations.",
+      "exit_check": "Independent W and dBm representations round-trip within 1e−9 relative. Q=1, S=0.5, D=0.1 gives −2.632414 raw and −3.010300 corrected within 1e−5 dB. Unequal intercepts and slope ratio 0.131 give −8.82729 ± 0.0001 dB. Reject quantitative misuse of unknown averaging, mismatched load, missing ENBW for density conversion, disjoint axes or invalid reference in 5/5 fixtures. Keep original data.",
+      "impact": "M V",
+      "size": "M",
+      "user_result": "Overlay local SA exports and compare direct, dark-corrected and power-slope ratios at compatible settings."
+    },
+    {
+      "id": "SA06",
+      "needs": [
+        "SA02"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/quantum/readout.py",
+        "gabes/detection.py",
+        "gabes/quantum/channels.py",
+        "sabes/noise.py",
+        "sabes/detection.py",
+        "tests/test_sa_arm_spectra.py"
+      ],
+      "work": "⟦AI⟧ Expose arm spectra from the existing quadrature projection. Accept declared or measured auto/cross PSDs at a named plane. Apply vacuum loss, correlated RIN, leakage, EOM terms, complex response, weight, delay and electronics once.",
+      "exit_check": "Independent binomial thinning at ideal bright G=2, unit weight gives R=1/3 at 100/100, 0.6 at 60/60 and 21/55 at 60/100 within 1e−10. Four projections recover complex cross PSD within 1e−10 relative to trace. Common RIN cancels for equal paths. A 0.01 amplitude mismatch leaves 1e−4 of one arm’s RIN power within 1e−10 absolute. Reject indefinite matrices and double counting.",
+      "impact": "M V R",
+      "size": "M"
+    },
+    {
+      "id": "SA06B",
+      "needs": [
+        "SA04",
+        "SA06"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/quantum/channels.py",
+        "gabes/quantum/readout.py",
+        "gabes/schemes/fwm/seeded_response.py",
+        "gabes/schemes/fwm/seeded.py",
+        "tests/test_sa_transfer_bound.py"
+      ],
+      "work": "⟦AI⟧ Compute and test the internal projected commutator bound from signed canonical matrices, explicit reservoir symmetry, unequal loss and complex weights. Provide the direct weak-response adapter for SA07 and accept provider-owned matrices for SA08. No product changes, public exports, display approval or new defaults.",
+      "exit_check": "Both branches at ±0.1, ±1 and ±4 MHz on a supported fixture agree with direct pump-frame solves within 1e−7 in relative matrix norm after propagation. Use direct DC and δ ± Ω solves. For any refined-grid shortcut, pass Appendix A off-grid matrix and bound checks at 1e−7 and 1e−5 scaled respectively or use direct values. Reject coarse-only interpolation. Compare against independent vacuum-port dilation and both noise orderings on ≥1000 complex fixtures. No ratio below its applicable floor by >1e−10 relative to max(1,R). Recover G=2 unit and 60/100 cases 1/3 and 21/55, and transparent limit 1 within 1e−10. Verify fixed-T counterexample 1.5 vs 1, squeezed-bath counterexample 0.625 vs 1, signed delay recovery to 0.1 ns and 0 false squeezing widths. Reject unmatched finite-seed scans. For the squeezed bath require the unrestricted bound 0.5 within 1e−10. Flag a matched synthetic 5σ violation and skip a mismatched plane. Recover B_PI=2 within 1e−10 on the independent sideband-amplifier fixture. Require 0 product readout or export changes. Reviewer scan numbers are excluded from fixtures.",
+      "impact": "P V R",
+      "size": "L",
+      "scope": "No user decision needed. Start after SA04 and SA06. SA06D alone controls public display and export."
+    },
+    {
+      "id": "SA06D",
+      "needs": [
+        "SA06B"
+      ],
+      "type": "switch",
+      "files": [
+        "gabes/schemes/fwm/readout.py",
+        "sabes/bridge.py",
+        "sabes/session_export.py",
+        "gabes_ui/sabes/page.py",
+        "tests/test_sabes_instruments.py",
+        "tests/test_sa_trace_io.py"
+      ],
+      "work": "⟦AI⟧ After approval, expose the qualified TRANSFER_LOWER_BOUND as an opt-in overlay and user export. Carry reservoir scope, transfer provenance, plane, uncertainty and per-bin validity. Preserve values above shot and keep NF, Passive L1, squeezing widths and defaults unchanged.",
+      "exit_check": "Require 1 dated B8/XL display and export decision. With the switch off, 0 visible or exported bound records. With it on, round-trip both reservoir scopes, a simulated above-shot bin and a refused bin in 4/4 cases. Relative linear error ≤1e−10 on valid values. Preserve refusal reasons and emit 0 NF values or squeezing widths from bounds. Rollback restores prior view and export.",
+      "impact": "M",
+      "size": "S",
+      "decision_required": [
+        "Approve the separate lower-bound display, export, reservoir labels and exclusions under B8/XL. Deferral keeps the bound internal and does not block SA07 or SA08."
+      ],
+      "user_result": "If approved, see a separate lower bound on the noise allowed by the specified transfer and reservoir symmetry, with no predicted squeezing or bandwidth."
+    },
+    {
+      "id": "SA07",
+      "needs": [
+        "SA06B"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/fwm_quantum/empirical.py",
+        "gabes/schemes/fwm/readout.py",
+        "sabes/bridge.py",
+        "gabes_ui/sabes/page.py",
+        "tests/test_sa_empirical.py"
+      ],
+      "work": "⟦AI⟧ Provide the declared covariance family in design.md and measured arm replay via SA06. Bind support, assumptions, fit, residuals and missing drives. Route through shared FWM observables and the SA. Seed the RF scale and delay from SA06B's qualified transfer when available. Refresh on pump power, temperature and detuning changes. Preserve labelled overrides. Fit depth independently.",
+      "exit_check": "At p₀=1 and f=f_b the aligned excess halves within 1e−12 in shot units. Independent two-mode squeezing and vacuum mixing reproduce covariance to 1e−10. At G=15, η=0.8694, 500 kHz recover +0.5 dB at 12.5574 ± 0.01 ns and undo it with opposite delay. Gains alone give 0 spectral points. Recover a synthetic 2 MHz mixing-power half width and 20 ns delay within 1 kHz and 0.1 ns. Three independent control changes refresh 3/3 automatic estimates. A pinned override survives all three with changed-condition flags. Missing crossings leave the scale unset.",
+      "impact": "M V",
+      "size": "M",
+      "user_result": "Explore a declared noise scenario with transfer-derived starting scale and delay, visible uncertainty and adjustable depth.",
+      "scope": "Reuse the transfer interface. Manual inputs and measured replay still work when the transfer is unavailable or its display has not been approved."
+    },
+    {
+      "id": "SA08",
+      "needs": [
+        "SA06B"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/fwm_quantum/inputs.py",
+        "gabes/fwm_quantum/readout.py",
+        "gabes/fwm_quantum/kinetic.py",
+        "gabes/schemes/fwm/readout.py",
+        "sabes/bridge.py",
+        "tests/test_fwm_selected_detection.py",
+        "tests/test_fwm_thermal_detection.py"
+      ],
+      "work": "⟦AI⟧ Expose opt-in reduced β at one operating point on requested ±RF and DC. Reuse A11–A14 gates and β carriers. Export pre-loss state for the common receiver. Serialize with G12. Independently evaluate B_PI from β’s own canonical DC and signed RF transfer, without using the Langevin covariance to construct the bound.",
+      "exit_check": "Compare both 1 and 2 MHz against A12 with unequal responses to 1e−9 relative. Constant segment vs independent covariance ODE ≤1e−7 relative. Zero density gives unity within 1e−12. Zero Doppler reproduces uniform within 1e−9 relative. Thermal refinement ≤0.01 dB and ≤1e−3 relative on both gains. Refuse unsupported controls, nonclosed geometry, dim seed and failed refinement in 4/4 cases. Before IF averaging, check 100% of supported positive RF bins for Rβ ≥ B_PI,β − 1e−10 × max(1,Rβ,B_PI,β) at the source and after matched receiver loss and weighting. Require zero violations, detect an injected 1e−6 scaled shortfall in one bin, and refuse an absent or mismatched β transfer. Keep existing gates.",
+      "impact": "M V R",
+      "size": "L",
+      "user_result": "See a conditional β noise trace from its own carriers, or an explicit reason why this operating point cannot be evaluated.",
+      "scope": "SA06B supplies the independent commutator test of β Langevin noise. Use β carriers, phase symmetry, mode order and SQL. No product-scan matrix, empirical fit or SA06D approval is required."
+    },
+    {
+      "id": "SA09",
+      "needs": [
+        "SA04"
+      ],
+      "type": "plan",
+      "files": [
+        "gabes/quantum/spectrum_analysis.py",
+        "gabes/quantum/uncertainty.py",
+        "gabes/schemes/fwm/readout.py",
+        "gabes_ui/sabes/page.py",
+        "sabes/session_export.py",
+        "tests/test_spectrum_band_threshold.py",
+        "tests/test_sa_bands.py"
+      ],
+      "work": "⟦AI⟧ Attach existing connected-band extraction and uncertainties to eligible traces. Begin with analytic fixtures. Separate source, detected and RBW-limited intervals, retaining all edge statuses in exports.",
+      "exit_check": "For x=f/MHz and R=0.75+(x−2)²/4 recover 1 and 3 MHz edges to 1 Hz with same-provider refinement. Moving the centre ±10 kHz shifts both edges equally within 2 Hz. An above-SQL peak splits the band. Invalid holes censor adjacent edges. Flat sub-SQL data yield 0 finite widths. Reject 100% of bound-only records as squeezing spectra.",
+      "impact": "M V",
+      "size": "M"
+    },
+    {
+      "id": "SA10",
+      "needs": [
+        "SA05",
+        "SA06",
+        "SA09"
+      ],
+      "type": "verify",
+      "files": [
+        "tests/test_sa_chain.py",
+        "tests/test_sa_trace_io.py",
+        "tests/test_sa_bands.py",
+        "gabes_lab/tools/beta_validation.py",
+        "gabes/spectrum_analyzer.py"
+      ],
+      "work": "⟦AI⟧ Check the instrument chain on blind analytic, time-domain and published inputs. Repeat applicable cards for each provider when available. Keep A16 point comparisons scoped. Complete the explicitly deferred SA02/03 checks, including advanced filter and averaging support. Cross-check transfer, empirical and β outputs only on shared assumptions.",
+      "exit_check": "Integrate the independent exponential-correlation PSD to 0.5% after grid and tail refinement. Recover signed phase within 0.001 rad. Both published arithmetic checks in design.md agree within 0.05 dB. Unresolved line and gap generate 0 unjustified intrinsic edges. No validation badge. Pass all SA02/03 follow-up tolerances before enabling those controls.",
+      "impact": "P",
+      "size": "M"
+    },
+    {
+      "id": "SA11",
+      "needs": [
+        "SA06",
+        "SA09"
+      ],
+      "type": "verify",
+      "files": [
+        "gabes/schemes/fwm/readout.py",
+        "gabes/quantum/readout.py",
+        "tests/test_sa_generalized.py"
+      ],
+      "work": "⟦AI⟧ Consume G12 state and G11 provenance within G13 verification. Add an exact 40 kHz bin and export the receiver input to optional G20.",
+      "exit_check": "Compare the 100/100 and 60/100 G=2 thinning results of SA06 within 1e−10. Map 40 kHz to 80000π rad/s within 1e−14 relative. Withhold Ju values in 3/3 cases missing covariance, technical-noise evidence or IF coverage. Require G13 sign-off for a value.",
+      "impact": "M R",
+      "size": "M",
+      "external_requires": [
+        "G11",
+        "G12"
+      ],
+      "scope": "Contributes to G13 without waiting for G13 or G20. G21 gates hot noncollinear claims."
+    },
+    {
+      "id": "SA12",
+      "needs": [
+        "SA05",
+        "SA06"
+      ],
+      "type": "verify",
+      "files": [
+        "sabes/calibration.py",
+        "sabes/session_export.py",
+        "gabes_lab/tools/sa_calibration.py",
+        "tests/test_sa_calibration.py"
+      ],
+      "work": "⟦AI⟧ Evaluate measured arm transfer, common drive, leakage, dark and SQL under the existing calibration item. Freeze acquisition IDs and propagate shared uncertainty.",
+      "exit_check": "An independent coherent sweep with ≥4 powers plus dark gives shot slope and dark intercept within 2 combined standard uncertainties each. Blind injections recover delay within 1 ns and 40 dB rejection within 0.2 dB. No overlapping acquisition IDs. Mask all uncalibrated bins.",
+      "impact": "M",
+      "size": "M",
+      "external_requires": [
+        "sabes-balanced-detection-and-sql-calibration evidence package with calibrated traces, transfer and uncertainty"
+      ]
+    },
+    {
+      "id": "SA13",
+      "needs": [
+        "SA06"
+      ],
+      "type": "long-term",
+      "files": [
+        "gabes/quantum/spatial_modes.py",
+        "gabes/quantum/channels.py",
+        "sabes/noise.py",
+        "tests/test_sa_collection.py"
+      ],
+      "work": "⟦AI⟧ First collected-mode study. Project one pair and one rejected mode through a measured filter with vacuum ports and explicit planes.",
+      "exit_check": "Independent thinning maps −7.2 dB at 90% transmission to −5.66244 ± 0.00001 dB. Orthogonal modes give cross term below 1e−10 shot units. Filter-only edits add 0 source solves.",
+      "impact": "V R",
+      "size": "M",
+      "activation_trigger": "The existing collected-mode item has mode covariance or a justified source, measured transfer and overlap, and separate fit and holdout cases."
+    },
+    {
+      "id": "SA14",
+      "needs": [
+        "SA06"
+      ],
+      "type": "long-term",
+      "files": [
+        "gabes/quantum/diffusion.py",
+        "gabes/quantum/periodic.py",
+        "gabes/quantum/periodic_field.py",
+        "gabes/fwm_quantum/periodic_cell.py",
+        "tests/test_quantum_periodic.py"
+      ],
+      "work": "⟦AI⟧ First microscopic-core study. Qualify one finite-seed two-band case with ordered reservoirs on one mean trajectory. Compare periodic and weak-drive limits and list omitted pump and spatial processes.",
+      "exit_check": "Over 0.1–4 MHz require local commutator residual <1e−10, scaled uncertainty defect ≤1e−10 and independent quadrature vs Van Loan within 1e−7 relative. Generated noise at zero length ≤1e−12 vacuum units. Double z segments and increase harmonic orders separately. Require ≤0.01 dB and ≤1e−3 relative gain shifts.",
+      "impact": "V R",
+      "size": "L",
+      "activation_trigger": "Meet the registered mean-field and normalization gates. Freeze pumped state, jumps, modes, ports and convergence/runtime budgets with the G12 owner."
+    },
+    {
+      "id": "SA15",
+      "needs": [
+        "SA06"
+      ],
+      "type": "long-term",
+      "files": [
+        "gabes/fwm_zeeman_response.py",
+        "gabes/fwm_quantum/model.py",
+        "gabes/fwm_quantum/field.py",
+        "tests/test_sa_zeeman_noise.py"
+      ],
+      "work": "⟦AI⟧ First Zeeman24 noise study under its existing owner. Couple one ⁸⁵Rb D1 case to jumps from the same generator through G12. Keep switching separate.",
+      "exit_check": "Compare both orderings to independent small-sector quantum regression at ≥3 RF pairs to 1e−7 relative. Require local commutator residual <1e−10. Recover a justified degenerate limit within 0.01 dB or withhold equivalence. No gain-only covariance.",
+      "impact": "V R",
+      "size": "L",
+      "activation_trigger": "fwm-zeeman24-b0-default-reference has landed, G12 provides a matching generator interface and the owner has specified a reduced-limit witness."
+    },
+    {
+      "id": "SA16",
+      "needs": [
+        "SA10",
+        "SA12"
+      ],
+      "type": "verify",
+      "files": [
+        "gabes_lab/tools/beta_validation.py",
+        "gabes_lab/tools/sa_holdout.py",
+        "tests/test_sa_holdout.py"
+      ],
+      "work": "⟦AI⟧ Evaluate one frozen holdout card per supported domain. Keep empirical, measured-source and microscopic verdicts distinct.",
+      "exit_check": "Require 0 fit/holdout overlap, 100% declared bins accounted for, both gains and full curve scored, both edges and feature windows reported. Proposed pass per observable requires reduced χ² ≤2 and each registered scalar within 2 combined standard uncertainties. Missing data or uncertainty gives 0 upgrades.",
+      "impact": "M",
+      "size": "M",
+      "external_requires": [
+        "fwm-squeezing-spectrum-heldout-validation raw data and frozen split",
+        "An eligible provider for the named claim. Full atomic validation additionally requires the microscopic core and applicable line and geometry gates."
+      ]
+    }
+  ],
+  "conditional_switch": {
+    "id": "SA17",
+    "needs": [
+      "SA10"
+    ],
+    "type": "switch",
+    "files": [
+      "sabes/instruments/electrical.py",
+      "gabes_ui/sabes/page.py",
+      "sabes/session_export.py",
+      "tests/test_sabes_instruments.py"
+    ],
+    "work": "⟦AI⟧ Only after a separate decision, change the initial SA view within the approved scope. This does not select a new FWM model or authorize calibration.",
+    "exit_check": "Record 1 dated decision and measured deltas. Replay ≥3 settings (legacy, supported, refused) with 0 silent substitutions or out-of-scope changes. Rollback restores all 3.",
+    "impact": "D M V R",
+    "size": "S",
+    "external_requires": [
+      "Explicit SA default decision after review of scope, shifts, timing and migration. FWM default promotion remains under A17/G16."
+    ]
+  }
+}
