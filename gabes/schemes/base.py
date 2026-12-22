@@ -185,6 +185,12 @@ class Scheme(ABC):
         """Read a previously saved parameter snapshot before schema validation."""
         return params
 
+    def default_import_disclosure(
+        self, raw_params: dict, params: dict, *, version: int = 1
+    ) -> dict | None:
+        """Optional disclosure shown when importing a saved parameter snapshot."""
+        return None
+
     def normalize_params(self, params: dict) -> dict:
         """Resolve declared dependent controls without changing solver inputs."""
         return params

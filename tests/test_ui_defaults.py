@@ -205,3 +205,39 @@ def test_browser_ack_selects_saved_name_when_values_match_a_builtin(monkeypatch)
     app.run()
     assert not app.exception
     assert app.selectbox(key="sample___named_default:1").value == "saved:Named reference"
+
+
+def test_lambda_v1_file_import_shows_replay_disclosure(state):
+    import json
+    from gabes.schemes.absorption import LambdaScheme
+
+    scheme = LambdaScheme()
+    legacy = {
+        "format": "gabes-default",
+        "version": 1,
+        "scheme": "lambda",
+        "name": "Old Lambda v1",
+        "params": {
+            "view": "EIT",
+            "lambda_compare": "Ground relaxation",
+            "coupling_power_mw": 1.0,
+            "coupling_diameter_mm": 1.0,
+            "coupling_rabi_mhz": 17.25,
+            "buffer_ground_relax_khz": 57.5,
+            "temp_c": 50.0,
+            "cell_mm": 10.0,
+            "doppler": "off",
+        },
+    }
+    upload_key = defaults._key(scheme, "import_default")
+    state[upload_key] = BytesIO(json.dumps(legacy).encode("utf-8"))
+    defaults._import(scheme, upload_key, defaults.builtin_defaults(scheme))
+    message, is_error = state[defaults._key(scheme, "defaults_notice")]
+    assert is_error is False
+    assert "Imported “Old Lambda v1”." in message
+    assert "Applied Ωc/2π" in message and "γgg/2π" in message
+    assert "superseded" in message and "Coupling power" in message
+    assert "exact historical replay requires the original engine revision and sampler" in message
+    disclosure = state[defaults._key(scheme, "defaults_import_disclosure")]
+    assert disclosure["replay_scope"] == "inputs_only"
+    assert state["lambda__lambda_compare"] == "Coupling power"

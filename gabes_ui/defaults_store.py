@@ -135,6 +135,39 @@ def _invalid_constant(value):
     raise DefaultValidationError(f"Non-finite JSON number: {value}.")
 
 
+def parse_default_with_disclosure(scheme, payload):
+    """Parse a default snapshot and return ``(record, disclosure_or_none)``."""
+    raw_payload = payload
+    if isinstance(raw_payload, (bytes, bytearray)):
+        if len(raw_payload) > MAX_PAYLOAD_BYTES:
+            raise DefaultValidationError("Default files must be 256 KiB or smaller.")
+        try:
+            raw_payload = bytes(raw_payload).decode("utf-8-sig")
+        except UnicodeError as exc:
+            raise DefaultValidationError("Default files must use UTF-8 JSON.") from exc
+    if isinstance(raw_payload, str):
+        try:
+            size = len(raw_payload.encode("utf-8"))
+        except UnicodeError as exc:
+            raise DefaultValidationError("Default files must use UTF-8 JSON.") from exc
+        if size > MAX_PAYLOAD_BYTES:
+            raise DefaultValidationError("Default files must be 256 KiB or smaller.")
+        try:
+            raw_payload = json.loads(raw_payload, object_pairs_hook=_unique_object,
+                                     parse_constant=_invalid_constant)
+        except DefaultValidationError:
+            raise
+        except (ValueError, RecursionError) as exc:
+            raise DefaultValidationError("This file is not valid default JSON.") from exc
+    record = parse_default(scheme, raw_payload)
+    disclose = getattr(scheme, "default_import_disclosure", None)
+    disclosure = None
+    if callable(disclose) and isinstance(raw_payload, dict) and isinstance(raw_payload.get("params"), dict):
+        disclosure = disclose(dict(raw_payload["params"]), dict(record["params"]),
+                              version=raw_payload["version"])
+    return record, disclosure
+
+
 def parse_default(scheme, payload):
     """Read UTF-8 JSON or a browser record and return validated input values."""
     if isinstance(payload, (bytes, bytearray)):

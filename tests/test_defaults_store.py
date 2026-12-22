@@ -199,3 +199,51 @@ def test_parser_does_not_mutate_browser_record(example):
 ])
 def test_download_filenames_are_portable(name, expected):
     assert default_filename(name) == expected
+
+
+def test_lambda_v1_import_disclosure_reports_applied_rates_and_replay_scope():
+    import json
+    from gabes_ui.defaults_store import parse_default_with_disclosure
+
+    scheme = schemes.get("lambda")
+    # Representative 2026-11-07 v1 Lambda snapshot missing source selectors.
+    legacy = {
+        "format": "gabes-default",
+        "version": 1,
+        "scheme": "lambda",
+        "name": "Lambda v1 2026-11-07",
+        "params": {
+            "view": "EIT",
+            "lambda_compare": "Ground relaxation",
+            "species": "Rb (natural)",
+            "line": "D1",
+            "coupling_detuning_mhz": 0.0,
+            "coupling_power_mw": 1.0,
+            "coupling_diameter_mm": 1.0,
+            "beam_angle_mrad": 0.0,
+            "coupling_rabi_mhz": 17.25,
+            "buffer_ground_relax_khz": 57.5,
+            "temp_c": 50.0,
+            "cell_mm": 10.0,
+            "line_strength": 1.0,
+            "doppler": "off",
+        },
+    }
+    raw_bytes = json.dumps(legacy).encode("utf-8")
+    # parse_default contract unchanged (returns exact migrated record dict).
+    parsed = parse_default(scheme, raw_bytes)
+    assert parsed["params"]["lambda_compare"] == "Coupling power"
+    assert parsed["params"]["coupling_rabi_source"] == "Beam power"
+    assert parsed["params"]["ground_relax_source"] == "Beam transit"
+    record, disclosure = parse_default_with_disclosure(scheme, raw_bytes)
+    assert record == parsed
+    assert disclosure is not None
+    assert disclosure["replay_scope"] == "inputs_only"
+    assert set(disclosure["legacy_missing_keys"]) == {"coupling_rabi_source", "ground_relax_source"}
+    assert disclosure["migrated_compare"] is True
+    assert "coupling_rabi_mhz" in disclosure["superseded"]
+    assert "buffer_ground_relax_khz" in disclosure["superseded"]
+    assert disclosure["superseded"]["coupling_rabi_mhz"]["saved"] == pytest.approx(17.25)
+    assert disclosure["superseded"]["buffer_ground_relax_khz"]["saved"] == pytest.approx(57.5)
+    assert "Ωc/2π" in disclosure["message"] and "γgg/2π" in disclosure["message"]
+    assert "original engine revision and sampler" in disclosure["message"]

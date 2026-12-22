@@ -7,7 +7,7 @@ from gabes_ui.controls import current_params
 from gabes_ui.defaults_browser import render_browser_store
 from gabes_ui.defaults_store import (
     DefaultMigrationError, DefaultValidationError, create_default,
-    default_filename, dump_default, parse_default,
+    default_filename, dump_default, parse_default, parse_default_with_disclosure,
 )
 
 
@@ -116,7 +116,7 @@ def _import(scheme, upload_key, builtins):
     if upload is None:
         return
     try:
-        record = parse_default(scheme, upload.getvalue())
+        record, disclosure = parse_default_with_disclosure(scheme, upload.getvalue())
         if record["name"] in {r["name"] for r in builtins.values()}:
             raise DefaultValidationError("The file uses a reserved built-in name.")
     except DefaultValidationError as exc:
@@ -126,7 +126,14 @@ def _import(scheme, upload_key, builtins):
     _apply(scheme, record)
     _activate(scheme, "saved:" + record["name"], refresh=True)
     st.session_state[_key(scheme, "default_name")] = record["name"]
-    _notice(scheme, f'Imported “{record["name"]}”. Save in browser to keep it after reload.')
+    message = f'Imported “{record["name"]}”. Save in browser to keep it after reload.'
+    if disclosure is not None:
+        st.session_state[_key(scheme, "defaults_import_disclosure")] = disclosure
+        if disclosure.get("message"):
+            message += " " + disclosure["message"]
+    else:
+        st.session_state.pop(_key(scheme, "defaults_import_disclosure"), None)
+    _notice(scheme, message)
 
 
 def render_defaults(container, scheme):

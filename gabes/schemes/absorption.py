@@ -624,6 +624,71 @@ class LambdaScheme(Scheme):
         from .lambda_comparison import comparison_key
         return tuple(dict.fromkeys(("coupling_power_mw", comparison_key(params))))
 
+    def migrate_default_params(self, params):
+        migrated = dict(params)
+        if migrated.get("lambda_compare") == "Ground relaxation":
+            migrated["lambda_compare"] = "Coupling power"
+        return migrated
+
+    def default_import_disclosure(self, raw_params, params, *, version=1):
+        mode = self._mode(params)
+        medium = _medium_from_params(params)
+        gamma_mhz = medium["gamma_mhz"]
+        applied_oc_mhz = self._coupling_rabi_from_params(
+            params, gamma_mhz, self._DEF[mode]["oc_mhz"])
+        applied_gg_khz = self._ground_relax_khz(params, medium, mode)
+        rabi_source = params.get("coupling_rabi_source", RABI_FROM_BEAM)
+        relax_source = params.get("ground_relax_source", GROUND_FROM_BEAM)
+        legacy_missing = [
+            key for key in ("coupling_rabi_source", "ground_relax_source")
+            if key not in raw_params
+        ]
+        superseded = {}
+        if "coupling_rabi_source" not in raw_params and "coupling_rabi_mhz" in raw_params:
+            saved_oc = float(raw_params["coupling_rabi_mhz"])
+            if abs(saved_oc - applied_oc_mhz) > 1e-9:
+                superseded["coupling_rabi_mhz"] = {"saved": saved_oc, "applied": float(applied_oc_mhz)}
+        if "ground_relax_source" not in raw_params and "buffer_ground_relax_khz" in raw_params:
+            saved_gg = float(raw_params["buffer_ground_relax_khz"])
+            if abs(saved_gg - applied_gg_khz) > 1e-9:
+                superseded["buffer_ground_relax_khz"] = {"saved": saved_gg, "applied": float(applied_gg_khz)}
+        migrated_compare = (
+            raw_params.get("lambda_compare") == "Ground relaxation"
+            and params.get("lambda_compare") == "Coupling power"
+        )
+        parts = [
+            f"Applied Ωc/2π = {applied_oc_mhz:.4g} MHz ({rabi_source}), "
+            f"γgg/2π = {applied_gg_khz:.4g} kHz ({relax_source})."
+        ]
+        if superseded:
+            notes = []
+            if "coupling_rabi_mhz" in superseded:
+                info = superseded["coupling_rabi_mhz"]
+                notes.append(f"saved Ωc/2π {info['saved']:.4g} MHz superseded by {info['applied']:.4g} MHz")
+            if "buffer_ground_relax_khz" in superseded:
+                info = superseded["buffer_ground_relax_khz"]
+                notes.append(f"saved γgg/2π {info['saved']:.4g} kHz superseded by {info['applied']:.4g} kHz")
+            parts.append("Legacy values superseded: " + "; ".join(notes) + ".")
+        if migrated_compare:
+            parts.append("Removed Compare choice 'Ground relaxation' mapped to 'Coupling power'.")
+        parts.append(
+            "Replay scope: inputs only on the current engine and grid; "
+            "exact historical replay requires the original engine revision and sampler."
+        )
+        return dict(
+            version=int(version),
+            legacy_missing_keys=legacy_missing,
+            applied_coupling_rabi_mhz=float(applied_oc_mhz),
+            applied_coupling_rabi_source=str(rabi_source),
+            applied_ground_relax_khz=float(applied_gg_khz),
+            applied_ground_relax_source=str(relax_source),
+            superseded=superseded,
+            migrated_compare=bool(migrated_compare),
+            replay_scope="inputs_only",
+            exact_replay_requires=("original_engine_revision", "original_sampler"),
+            message=" ".join(parts),
+        )
+
     def param_schema(self):
         d = self._DEF[self.mode or "eit"]
         specs = []
@@ -910,6 +975,7 @@ class LambdaScheme(Scheme):
                     medium_label=medium["label"], line=medium["line"],
                     medium_disclosure=medium.get("disclosure"),
                     coupling_rabi_mhz=Oc_mhz, buffer_ground_relax_khz=gg_khz,
+                    coupling_rabi_source=params.get("coupling_rabi_source", RABI_FROM_BEAM),
                     ground_relaxation_source=("Historical explicit rate"
                                               if self._uses_manual_ground_relaxation(params)
                                               else "Gaussian coupling-beam transit"),
@@ -1118,6 +1184,7 @@ class LambdaScheme(Scheme):
              else f"{raw.get('medium_label', '85Rb')} {raw.get('line', 'D1')}"),
             ("Γ / 2π", f"{raw.get('gamma_mhz', GAMMA_MHZ):.4f} MHz"),
             ("Ω_c / 2π", f"{raw['coupling_rabi_mhz']:.4f} MHz"),
+            ("Coupling Rabi source", raw.get("coupling_rabi_source", RABI_FROM_BEAM)),
             ("Coupling power", f"{raw['coupling_power_mw']:.3f} mW"),
             ("Coupling beam diameter", f"{raw['coupling_diameter_mm']:.3f} mm"),
             ("Beam angle mismatch", f"{raw.get('beam_angle_mrad', 0.0):.3f} mrad"),
@@ -1132,6 +1199,7 @@ class LambdaScheme(Scheme):
             x_mhz=x, transmission=T_trans, absorption_per_m=alpha,
             dispersion=np.real(xphys), center_mhz=float(center),
             coupling_rabi_mhz=float(raw["coupling_rabi_mhz"]),
+            coupling_rabi_source=raw.get("coupling_rabi_source", RABI_FROM_BEAM),
             coupling_power_mw=float(raw["coupling_power_mw"]),
             ground_relaxation_source=raw.get("ground_relaxation_source", "Unrecorded"),
             ground_relaxation_khz=float(raw["buffer_ground_relax_khz"]),
