@@ -49,18 +49,21 @@ Used by `tests/test_od_model.py`; the finite-power spectra serve the later rate-
 ⟦AI⟧ `fwm_gate_l/*.json` is the gate-L manifest of node G0 of the FWM generalization DAG
 (`docs/fwm_generalization/G0_freeze.md`). It is generated, not copied, at main `b39aefe`:
 `python -m gabes_lab.tools.fwm_gate_l --write tests/fixtures/fwm_gate_l --environment-from DIR`,
-where DIR is a `--full` freeze of the same cases with `GABES_DISABLE_NUMBA=1`. It stores per leaf
-the kind, dtype, shape and SHA-256 (arrays), the exact `float.hex` value (scalars) or one digest per
-case (strings, integers, booleans, None); no raw arrays. Used by
-`tests/test_fwm_generalization_gate_l.py`. Rewriting it is a recapture and needs a recorded user
-decision.
+where DIR is a `--full` freeze of the same cases with `GABES_DISABLE_NUMBA=1` (or `--marks-from`
+the previous manifest, which copies those marks). `--write` also reruns every case three times on
+inputs moved by a few ulps and records the roundoff-dominated elements (NOISE_RULE). It stores per
+leaf the kind, dtype, shape and SHA-256 (arrays), the exact `float.hex` value (scalars), a short hash
+per strict string, integer, boolean and None leaf (STRING_RULE) and one digest over display text;
+no raw arrays. Used by `tests/test_fwm_generalization_gate_l.py`. Rewriting it is a recapture and
+needs a recorded user decision. Schema `gabes.fwm_gate_l/2` (2026-12-22 revision) keeps every array
+and scalar entry of schema 1 unchanged and adds the strict map, the noise entries and the rules.
 
 | File | Cases | Leaves | SHA-256 |
 |---|---|---|---|
-| `fwm_gate_l/legacy_1119.json` | 8 | 2551 | `a22ad1b7e1f2faec…` |
-| `fwm_gate_l/scheme_defaults.json` | 6 | 14535 | `8a2b916c04bd2805…` |
-| `fwm_gate_l/zeeman24.json` | 2 | 1591 | `6ca28085f181c4fa…` |
-| `fwm_gate_l/gain_calibrations.json` | 10 | 8468 | `bfd8b7e8f524f41c…` |
-| `fwm_gate_l/presets_units.json` | 13 | 7901 | `6ee22128f45777c2…` |
-| `fwm_gate_l/preset_runs.json` | 9 | 14930 | `49c6eda0a73dde0c…` |
-| `fwm_gate_l/rejection_states.json` | 1 | 1024 | `d22186d1b348b8dc…` |
+| `fwm_gate_l/legacy_1119.json` | 8 | 2551 | `e91a32c5992a78a5…` |
+| `fwm_gate_l/scheme_defaults.json` | 6 | 14535 | `57793ae4cffa6158…` |
+| `fwm_gate_l/zeeman24.json` | 2 | 1591 | `496655374e7665d7…` |
+| `fwm_gate_l/gain_calibrations.json` | 10 | 8468 | `9e1dd564ddb15944…` |
+| `fwm_gate_l/presets_units.json` | 13 | 7901 | `e0e7c74cf5c47d05…` |
+| `fwm_gate_l/preset_runs.json` | 9 | 14930 | `8e1b74b8c3f0a059…` |
+| `fwm_gate_l/rejection_states.json` | 1 | 1024 | `048f3ad522ae42e3…` |

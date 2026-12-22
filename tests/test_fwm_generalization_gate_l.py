@@ -10,6 +10,13 @@ manifest in tests/fixtures/fwm_gate_l/ (docs/fwm_generalization/G0_freeze.md):
   measured interval; parameter schemas, units, defaults and presets; preset runs;
 - rejection states (refused inputs and readout refusals).
 
+Both layers fail on a missing numeric or strict leaf and on any changed number,
+unit, default, preset value, status or rejection code or model ID. Display text
+(labels, help, Markdown, prose) and leaves added after the freeze are reported, not
+failed (STRING_RULE). The portable layer compares roundoff-dominated elements
+(NOISE_RULE) and numerical checks at roundoff scale (FLOOR_RULE) by their own rules
+and every other float within SUMMARY_RTOL.
+
 The portable layer runs everywhere. The bit layer (every SHA-256 and every
 scalar bit) runs only in the environment that wrote the manifest; elsewhere
 freeze the base and compare the head with `python -m gabes_lab.tools.fwm_gate_l`
@@ -37,7 +44,7 @@ def _stored():
 
 @functools.lru_cache(maxsize=None)
 def _fresh(group):
-    frozen, _ = gate.freeze((group,))
+    frozen, _ = gate.freeze((group,), reference=_stored()[1])
     return frozen
 
 
@@ -55,6 +62,7 @@ def test_manifest_covers_every_group_and_the_1119_legacy_arrays():
         assert head["group"] == group
         assert head["summary_rtol"] == gate.SUMMARY_RTOL
         assert head["excluded"] == gate.EXCLUDED_SUFFIXES
+        assert head["rules"] == gate.rules()
     assert heads["legacy_1119"]["counts"]["legacy_1119"] == 1119
     assert set(stored) == set(gate.cases())
 
@@ -98,9 +106,121 @@ def test_canonical_encoding_separates_kind_dtype_and_shape():
     assert record["exact"]["n"] == 1
 
 
+# ---------------------------------------------------------------- rules on toy results
+def _gate(old, new, *, bit=False, noise=None):
+    stored = gate.freeze_result(old)
+    if noise is not None:
+        stored["noise"] = noise
+    fresh = gate.freeze_result(new, noise=noise)
+    info = []
+    problems = gate.compare({"toy": stored}, {"toy": fresh}, bit=bit, scope="gate", info=info)
+    return problems, info
+
+
+def _toy(**changes):
+    import numpy as np
+
+    result = {
+        "label": "Squeezing [dB]", "help": "10 log10(NF) from the effective model",
+        "tables": [{"markdown": "| a | b |\n|---|---|"}], "metric_value": "-1.10 dB",
+        "unit": "dB", "status": "AVAILABLE", "model_id": "zeeman24_b0",
+        "rejection": {"type": "ValueError", "message": "Unknown model: 'x'"},
+        "defaults": {"noise_channel": "Experimental Jasperse", "temp_c": 113.0},
+        "count": 3, "flags": [True, False], "gain": 1.25, "trace": np.linspace(0.0, 1.0, 5),
+    }
+    for key, value in changes.items():
+        if value is None:
+            result.pop(key)
+        else:
+            result[key] = value
+    return result
+
+
+def test_string_rule_by_shape_key_and_place():
+    cls = gate.string_class
+    assert cls("/observables/metrics[0]/label", "str", "Squeezing [dB]") == "display"
+    assert cls("/x/markdown", "str", "| a |") == "display"
+    assert cls("/x/value", "str", "1.11") == "display"
+    assert cls("/x/status", "str", "UNAVAILABLE") == "strict"
+    assert cls("/x/model_id", "str", "zeeman24_b0") == "strict"
+    assert cls("/x/unit", "str", "10⁻¹⁴ Hz⁻¹") == "strict"
+    assert cls("/defaults/noise_channel", "str", "Experimental Jasperse") == "strict"
+    assert cls("/param_schema[3]/choices[1]", "str", "Quadrature phase scan") == "strict"
+    assert cls("/param_schema[6]/group", "str", "Cell & beams") == "display"
+    assert cls("/x/n", "int", 3) == "strict"
+
+
+@pytest.mark.parametrize("change", [
+    dict(label="Squeezing degree [dB]"), dict(help="new help"),
+    dict(tables=[{"markdown": "| a | c |\n|---|---|"}]), dict(metric_value="-1.1 dB"),
+    dict(rejection={"type": "ValueError", "message": "Unknown gain model: 'x'"}),
+    dict(new_readout={"status": "OK", "value": 2.5, "label": "New"}),
+])
+def test_display_edits_and_added_leaves_pass_both_layers(change):
+    for bit in (False, True):
+        problems, info = _gate(_toy(), _toy(**change), bit=bit)
+        assert not problems, problems
+        assert info
+
+
+@pytest.mark.parametrize("change", [
+    dict(unit="mdB"), dict(status="UNAVAILABLE"), dict(model_id="zeeman24_b1"),
+    dict(rejection={"type": "KeyError", "message": "Unknown model: 'x'"}),
+    dict(defaults={"noise_channel": "Effective inverse", "temp_c": 113.0}),
+    dict(defaults={"noise_channel": "Experimental Jasperse", "temp_c": 114.0}),
+    dict(count=4), dict(flags=[True, True]), dict(gain=1.2500001), dict(gain=None),
+    dict(model_id=None), dict(trace=None),
+])
+def test_codes_units_defaults_numbers_and_missing_leaves_fail(change):
+    for bit in (False, True):
+        problems, _ = _gate(_toy(), _toy(**change), bit=bit)
+        assert problems, change
+
+
+def test_noise_rule_relaxes_only_the_marked_elements():
+    import numpy as np
+
+    base = np.array([1.0, 2.0, 1e-14, 4.0, 5.0])
+    noise = {"/x": dict(size=5, noisy=[[2, 4]], loud=[[2, 3]], tol=1e-6, envelope=2e-14,
+                        clean=gate._packed(base[[0, 1, 4]]), quiet=gate._packed(base[[3]]),
+                        loud_summary=gate._packed(base[[2]]))}
+
+    def run(**elements):
+        fresh = base.copy()
+        for index, value in elements.items():
+            fresh[int(index[1:])] = value
+        return _gate({"x": base}, {"x": fresh}, noise=noise)[0]
+
+    assert not run(e2=-1.7e-14, e3=4.0 * (1 + 1e-7))   # roundoff element and sensitive one
+    assert run(e2=1e-11)                                # roundoff element left its envelope
+    assert run(e3=4.0 * (1 + 1e-5))                     # sensitive element beyond its tolerance
+    assert run(e0=1.0 + 1e-8)                           # well-conditioned element beyond 1e-9
+    assert _gate({"x": base}, {"x": np.where(np.arange(5) == 2, -1.7e-14, base)})[0]  # unmarked
+
+
+def test_floor_rule_keeps_checks_at_roundoff_scale():
+    assert not _gate({"trace_error": 2.0 ** -51}, {"trace_error": 2.0 ** -52})[0]
+    assert _gate({"trace_error": 2.0 ** -51}, {"trace_error": 1e-9})[0]
+    assert _gate({"transmission": 2.0 ** -51}, {"transmission": 2.0 ** -52})[0]
+
+
+def test_classify_noise_marks_roundoff_dominated_elements():
+    import numpy as np
+
+    base = {"x": np.array([1.0, 1e-14, 3.0, 4.0, 5.0]), "y": np.array([1e-14, -2e-14]),
+            "s": "ok", "n": 2}
+    moved = {"x": np.array([1.0 + 1e-16, -3e-15, 3.0, 4.0, 5.0]), "y": np.array([3e-15, -2e-14]),
+             "s": "ok", "n": 3}
+    noise, decided = gate.classify_noise(base, [moved])
+    assert noise["/x"]["noisy"] == [[1, 2]] and noise["/x"]["loud"] == [[1, 2]]
+    assert noise["/y"]["loud"] == [[0, 2]]       # half the leaf: roundoff as a whole
+    assert decided == ["/n"]
+
+
 @pytest.mark.parametrize("group", gate.GROUPS)
 def test_gate_l_portable(group):
-    problems = gate.compare(_group_cases(group), _fresh(group), bit=False)
+    info = []
+    problems = gate.compare(_group_cases(group), _fresh(group), bit=False, scope="gate", info=info)
     assert not problems, "\n".join(problems[:40])
 
 
@@ -111,5 +231,5 @@ def test_gate_l_bit_identical(group):
     if recorded != gate.environment():
         pytest.skip(f"bit layer recorded in {recorded}; here {gate.environment()}. "
                     "Compare base and head locally with python -m gabes_lab.tools.fwm_gate_l.")
-    problems = gate.compare(_group_cases(group), _fresh(group), bit=True)
+    problems = gate.compare(_group_cases(group), _fresh(group), bit=True, scope="gate")
     assert not problems, "\n".join(problems[:40])

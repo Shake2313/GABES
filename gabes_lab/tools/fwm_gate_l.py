@@ -15,10 +15,19 @@ Two layers (tests/test_fwm_generalization_gate_l.py):
 - bit layer: every SHA-256 equal. Enforced only when the running environment
   fingerprint equals the manifest's; float roundoff differs between platforms,
   BLAS builds and the NumPy/Numba paths.
-- portable layer: kinds, dtypes, shapes, exact hashes of strings, integers and
-  booleans, NaN/inf positions and the float summaries within SUMMARY_RTOL.
-  Leaves whose summary differs between the Numba and NumPy paths of one machine
-  are marked `roundoff` and checked for structure only.
+- portable layer: kinds, dtypes, shapes, NaN/inf positions, the strict string,
+  integer and boolean leaves (STRING_RULE) and the float summaries within
+  SUMMARY_RTOL. Leaves whose summary differs between the Numba and NumPy paths of
+  one machine are marked `roundoff` and checked for structure only. Leaves and
+  elements that a few-ulp input perturbation moves by more than 1e-10
+  (NOISE_RULE: roundoff-scale values, ratios with a near-zero denominator,
+  solver residuals) are checked against a magnitude envelope instead of rtol, and
+  numerical checks already at roundoff scale only need to stay there (FLOOR_RULE).
+
+Both layers of the committed test (scope "gate") fail on a missing numeric or
+strict leaf and on any changed number, unit, default, preset value, code or model
+ID; display text (labels, help, Markdown, prose) and leaves added after the
+freeze are reported as information. --check reports everything (scope "all").
 
 On another machine, freeze the base and compare the head with --write/--check on
 git-ignored paths (for example runs/gate_l/<sha>.json): that is the bit-identical
@@ -31,6 +40,7 @@ import math
 import numbers
 import os
 import platform
+import re
 import struct
 import sys
 import time
@@ -40,7 +50,7 @@ import numpy as np
 
 from gabes_lab.blocks.provenance import sha256_bytes
 
-SCHEMA = "gabes.fwm_gate_l/1"
+SCHEMA = "gabes.fwm_gate_l/2"
 BASE_SHA = "b39aefe"
 SUMMARY_RTOL = 1e-9
 
@@ -62,6 +72,45 @@ EXTRAPOLATION_TPD_MHZ = -60.0   # outside every calibration's measured interval
 SCHEMA_FIELDS = ("name", "group", "default", "vmin", "vmax", "step", "unit", "recompute",
                  "choices", "hidden", "control", "visible_if", "applies_defaults",
                  "preserve_conditional_defaults", "atom_menu")
+
+# Which string leaves the committed gate holds exactly (see string_class).
+STRING_RULE = (
+    "Integer, boolean and None leaves are strict. A string leaf is strict when it is a "
+    "parameter value (under /defaults/, /presets[i]/values/ or a param_schema entry's "
+    "name, default, choices, visible_if, atom_menu or unit), when its key is unit/units "
+    "or ends in _unit/_units, or when it is one token: no whitespace, no '|' and not a "
+    "rendering of a number. Every other string (labels, help, Markdown, prose reasons) "
+    "is display text: changes are reported, not failed. Leaves added after the freeze "
+    "are reported; a missing strict or numeric leaf fails.")
+# Roundoff-dominated leaves, found by a perturbation run at --write --classify time.
+NOISE_PERTURBATION = 1e-15    # relative input change: a few ulps, like another platform's roundoff
+NOISE_SEEDS = (0, 1, 2, 3, 4, 5)  # sign patterns of the perturbation runs
+NOISE_CUT = 1e-10             # SUMMARY_RTOL / 10: larger output changes mark noise elements
+NOISE_TOL_FACTOR = 100.0      # noise elements are compared within 100x the change seen
+NOISE_LOUD = 1e-2             # elements that change more are checked by magnitude only
+NOISE_WHOLE = 0.25            # a leaf with this share of such elements is roundoff as a whole
+NOISE_ENVELOPE_FACTOR = 10.0  # portable bound on |noise elements| relative to the freeze
+# Numerical checks that sit at roundoff scale without moving under the perturbation.
+CHECK_FLOOR = 1e-10           # SUMMARY_RTOL / 10
+CHECK_WORDS = ("residual", "error", "difference", "defect")
+FLOOR_RULE = (
+    "A float leaf whose key ends in residual, error, difference or defect (a numerical "
+    "check) and whose every finite value is within 1e-10 of zero at the freeze is at "
+    "roundoff scale: the portable layer only requires the same NaN/inf positions and "
+    "every finite value within 1e-10 of zero again.")
+NOISE_RULE = (
+    "Each case is rerun six times with every nonzero float input multiplied by "
+    "1 +/- 1e-15 (a few ulps; six fixed sign patterns), which imitates the roundoff of "
+    "another platform. An element of a float leaf that moves by more than 1e-10 "
+    "relative in any run is a noise element (roundoff-scale values, ratios with a "
+    "near-zero denominator, solver residuals). The portable layer checks the other "
+    "elements within SUMMARY_RTOL. Noise elements that moved by less than 1e-2 are "
+    "checked within 100x the largest such change (at least SUMMARY_RTOL); those that "
+    "moved more are roundoff-dominated: same NaN/inf positions and magnitude within "
+    "10x the largest seen; when they are a quarter of the leaf or more, the whole leaf "
+    "is. A "
+    "string, integer or boolean leaf that a run changes is decided by roundoff and "
+    "leaves the strict set. The bit layer still compares every hash.")
 
 # Leaves that are not functions of the inputs. Matched as path suffixes; the reason is
 # recorded in every manifest file.
@@ -231,16 +280,170 @@ def parse_float_text(text):
     return kind, dtype, [float.fromhex(part) for part in body.split(",")]
 
 
-def freeze_result(result, *, legacy=False, full=False):
+_INDEX = re.compile(r"\[(\d+)\]$")
+_PARAMETER_VALUE = re.compile(
+    r"^/(defaults/|presets\[\d+\]/values/"
+    r"|param_schema\[\d+\]/(name|default|choices|visible_if|atom_menu|unit)(\b|\[|/))")
+
+
+def _last_key(path):
+    last = path.rsplit("/", 1)[-1]
+    while _INDEX.search(last):
+        last = _INDEX.sub("", last)
+    return last
+
+
+def _is_number_text(text):
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+def string_class(path, kind, value):
+    """'strict' or 'display' for a string, integer, boolean or None leaf (STRING_RULE)."""
+    if kind != "str":
+        return "strict"
+    if _PARAMETER_VALUE.search(path):
+        return "strict"
+    key = _last_key(path)
+    if key in ("unit", "units") or key.endswith(("_unit", "_units")):
+        return "strict"
+    if re.search(r"\s", value) or "|" in value or (value and _is_number_text(value)):
+        return "display"
+    return "strict"
+
+
+def _strict_key(path):
+    """Elements of one list share an entry, so a list is one line of the manifest."""
+    match = _INDEX.search(path)
+    return (path[:match.start()] + "[]", int(match.group(1))) if match else (path, None)
+
+
+def exact_gate(meta, excluded=()):
+    """(strict map, display digest) from (path, class, sha256) triples, leaving out paths
+    in `excluded` (roundoff-decided or environment-dependent leaves)."""
+    excluded = set(excluded)
+    grouped, display = {}, []
+    for path, cls, digest in meta:
+        if path in excluded:
+            continue
+        if cls == "display":
+            display.append(f"{path}\t{digest}")
+            continue
+        key, index = _strict_key(path)
+        grouped.setdefault(key, []).append(f"{index}:{digest}")
+    strict = {key: (lines[0].split(":", 1)[1][:16] if len(lines) == 1 and lines[0].startswith("None:")
+                    else hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()[:16])
+              for key, lines in sorted(grouped.items())}
+    return strict, hashlib.sha256("\n".join(sorted(display)).encode("utf-8")).hexdigest()
+
+
+def _ranges(mask):
+    """[[start, stop], ...] of the True runs of a flat boolean mask."""
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], mask.astype(np.int8), [0]])))
+    return [[int(edges[i]), int(edges[i + 1])] for i in range(0, len(edges), 2)]
+
+
+def _mask(ranges, size):
+    mask = np.zeros(size, dtype=bool)
+    for start, stop in ranges:
+        mask[start:stop] = True
+    return mask
+
+
+def _envelope(x):
+    finite = x[np.isfinite(x)] if x is not None and x.size else np.zeros(0)
+    return float(np.max(np.abs(finite))) if finite.size else 0.0
+
+
+def _packed(x):
+    if x is None or not x.size:
+        return None
+    summ = summary(x)
+    return [summ["mask"], summ["stats"]]
+
+
+def noise_evaluation(value, entry):
+    """[clean, quiet, loud summaries, loud envelope] of a fresh leaf, for compare()."""
+    x = _float_view(value)
+    if x is None or x.size != entry["size"]:
+        return None
+    noisy, loud = _mask(entry["noisy"], x.size), _mask(entry["loud"], x.size)
+    return [_packed(x[~noisy]), _packed(x[noisy & ~loud]), _packed(x[loud]), _envelope(x[loud])]
+
+
+def _relative_change(x0, x1):
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        scale = np.maximum(np.abs(x0), np.abs(x1))
+        rel = np.where(scale > 0, np.abs(x0 - x1) / np.where(scale > 0, scale, 1.0), 0.0)
+    both_nonfinite = ~np.isfinite(x0) & ~np.isfinite(x1)
+    same_nonfinite = both_nonfinite & ((np.isnan(x0) & np.isnan(x1)) | (x0 == x1))
+    rel = np.where(same_nonfinite, 0.0, rel)
+    return np.where(np.isfinite(x0) != np.isfinite(x1), np.inf, np.where(np.isnan(rel), np.inf, rel))
+
+
+def classify_noise(base, perturbed_runs):
+    """Noise entries and roundoff-decided exact leaves of one case (NOISE_RULE)."""
+    missing = object()
+    others = [dict(iter_leaves(run)) for run in perturbed_runs]
+    noise, decided = {}, []
+    for path, value in iter_leaves(base):
+        if any(path.endswith(suffix) for suffix in EXCLUDED_SUFFIXES):
+            continue
+        kind, dtype, shape, data = encode(value)
+        own = sha256(kind, dtype, shape, data)
+        twins = [other.get(path, missing) for other in others]
+        floating = kind in ("ndarray", "numlist") or kind in ("float", "complex") or (
+            kind == "npscalar" and dtype[1] in "fc")
+        x0 = _float_view(value) if floating else None
+        if x0 is None:
+            if any(t is missing or sha256(*encode(t)) != own for t in twins):
+                if floating:      # integer or boolean array: structure only
+                    noise[path] = dict(structure_only=True)
+                else:
+                    decided.append(path)
+            continue
+        rel = np.zeros(x0.shape)
+        seen = [x0]
+        for twin in twins:
+            x1 = None if twin is missing else _float_view(twin)
+            if x1 is None or x1.shape != x0.shape:
+                rel[:] = np.inf
+                continue
+            rel = np.maximum(rel, _relative_change(x0, x1))
+            seen.append(x1)
+        noisy = ~(rel <= NOISE_CUT)
+        if not noisy.any():
+            continue
+        loud = noisy & ~(rel < NOISE_LOUD)
+        if loud.sum() >= NOISE_WHOLE * loud.size:
+            noisy = loud = np.ones_like(noisy)
+        quiet = noisy & ~loud
+        tol = float(min(1.0, max(SUMMARY_RTOL, NOISE_TOL_FACTOR * rel[quiet].max()))) \
+            if quiet.any() else None
+        noise[path] = dict(size=int(x0.size), noisy=_ranges(noisy), loud=_ranges(loud), tol=tol,
+                           envelope=max(_envelope(x[loud]) for x in seen),
+                           clean=_packed(x0[~noisy]), quiet=_packed(x0[quiet]),
+                           loud_summary=_packed(x0[loud]))
+    return noise, sorted(decided)
+
+
+def freeze_result(result, *, legacy=False, full=False, noise=None):
     """Compact record of one case: arrays by hash and summary, scalars by exact value,
     and one digest over all string, integer, boolean and None leaves."""
-    arrays, floats, exact, legacy_paths = {}, {}, [], 0
+    arrays, floats, exact, meta, legacy_paths = {}, {}, [], [], 0
+    noise = noise or {}
+    noise_eval = {}
     for path, value in iter_leaves(result):
         if any(path.endswith(suffix) for suffix in EXCLUDED_SUFFIXES):
             continue
         kind, dtype, shape, data = encode(value)
         if legacy and legacy_counted(kind, value):
             legacy_paths += 1
+        if path in noise and not noise[path].get("structure_only"):
+            noise_eval[path] = noise_evaluation(value, noise[path])
         if kind in ("ndarray", "numlist"):
             entry = [kind, dtype, shape, sha256(kind, dtype, shape, data)]
             summ = summary(value)
@@ -249,13 +452,17 @@ def freeze_result(result, *, legacy=False, full=False):
         elif kind in ("float", "complex") or (kind == "npscalar" and dtype[1] in "fc"):
             floats[path] = _float_text(kind, dtype, value)
         else:
-            exact.append(f"{path}\t{kind}\t{dtype}\t{sha256(kind, dtype, shape, data)}")
+            leaf_sha = sha256(kind, dtype, shape, data)
+            exact.append(f"{path}\t{kind}\t{dtype}\t{leaf_sha}")
+            meta.append((path, string_class(path, kind, value), leaf_sha))
     exact.sort()
     digest = exact_digest(exact)
+    strict, display = exact_gate(meta)
     record = dict(arrays=arrays, floats=floats,
                   exact=dict(n=len(exact), sha256=digest, portable_sha256=digest,
-                             environment_dependent=[]),
-                  _exact_lines=exact)
+                             environment_dependent=[], roundoff_decided=[],
+                             strict=strict, display_sha256=display),
+                  _exact_lines=exact, _exact_meta=meta, _noise_eval=noise_eval)
     if full:
         record["exact"]["leaves"] = {line.split("\t")[0]: line.split("\t")[3][:16] for line in exact}
     if legacy:
@@ -264,6 +471,60 @@ def freeze_result(result, *, legacy=False, full=False):
 
 
 # ---------------------------------------------------------------- frozen cases
+_PERTURBATION = 0.0   # set only by perturbed(); 0 means the frozen inputs themselves
+
+
+class perturbed:
+    """Context in which every case runs on inputs moved by NOISE_PERTURBATION."""
+
+    def __init__(self, eps=NOISE_PERTURBATION, seed=0):
+        self.eps, self.seed = eps, seed
+
+    def __enter__(self):
+        global _PERTURBATION, _SEED
+        self._old = (_PERTURBATION, _SEED)
+        _PERTURBATION, _SEED = self.eps, self.seed
+        return self
+
+    def __exit__(self, *exc):
+        global _PERTURBATION, _SEED
+        _PERTURBATION, _SEED = self._old
+        return False
+
+
+_SEED = 0
+
+
+def _sign(key):
+    digest = hashlib.sha256(f"{_SEED}:{key}".encode()).digest()
+    return 1.0 if digest[0] % 2 == 0 else -1.0
+
+
+def _perturb(values, limits=None):
+    """Copy of a parameter mapping with every nonzero float moved by +/- _PERTURBATION,
+    kept inside its schema range (the sign flips at a bound)."""
+    if not _PERTURBATION:
+        return dict(values)
+    out = dict(values)
+    for key, value in values.items():
+        if type(value) is not float or value == 0.0 or not math.isfinite(value):
+            continue
+        moved = value * (1.0 + _sign(key) * _PERTURBATION)
+        lo, hi = (limits or {}).get(key, (None, None))
+        if (lo is not None and moved < lo) or (hi is not None and moved > hi):
+            moved = value * (1.0 - _sign(key) * _PERTURBATION)
+        out[key] = moved
+    return out
+
+
+def _perturb_array(values):
+    return np.asarray(values, dtype=np.float64) * (1.0 + _sign("array") * _PERTURBATION)
+
+
+def _limits(scheme):
+    return {spec.name: (spec.vmin, spec.vmax) for spec in scheme.param_schema()}
+
+
 def _scheme(name):
     from gabes import schemes
     return schemes.get(name)
@@ -273,13 +534,14 @@ def _defaults_run(name, overrides=None):
     scheme = _scheme(name)
     params = scheme.defaults()
     params.update(overrides or {})
-    params = scheme.normalize_params(params)
+    params = scheme.normalize_params(_perturb(params, _limits(scheme)))
     raw = scheme.compute(params)
     return dict(raw=raw, observables=scheme.headless_observables(raw, params))
 
 
 def _capture(config):
     from gabes.schemes import fwm
+    config = _perturb(config)
     center = fwm.branch_center_GHz(config["D_GHz"], -1)
     return fwm.compute_spectrum(
         config["D_GHz"], T=config["T"], P_pump=config["P_pump"], P_probe=config["P_probe"],
@@ -298,9 +560,10 @@ def _zeeman24_map():
     from gabes import fwm_zeeman_scan
     from gabes.schemes.fwm.common import SEEDED_GAIN_ZEEMAN24
     scheme = _scheme("fwm")
-    params = scheme.normalize_params(dict(scheme.defaults(), seeded_gain_model=SEEDED_GAIN_ZEEMAN24))
-    return fwm_zeeman_scan.map_scan(params, opd_ghz=np.array([0.9, 1.2]),
-                                    delta_mhz=np.array([-30.0, -8.0, 8.0, 30.0]))
+    params = scheme.normalize_params(_perturb(
+        dict(scheme.defaults(), seeded_gain_model=SEEDED_GAIN_ZEEMAN24), _limits(scheme)))
+    return fwm_zeeman_scan.map_scan(params, opd_ghz=_perturb_array([0.9, 1.2]),
+                                    delta_mhz=_perturb_array([-30.0, -8.0, 8.0, 30.0]))
 
 
 def _calibration(model, tpd):
@@ -433,16 +696,32 @@ def environment():
                 numba_disabled=os.environ.get("GABES_DISABLE_NUMBA", "") not in ("", "0"))
 
 
-def freeze(groups=GROUPS, *, full=False, progress=None):
-    """{case id: record}, {case id: seconds} for the selected groups."""
+def freeze(groups=GROUPS, *, full=False, progress=None, reference=None, classify=False):
+    """{case id: record}, {case id: seconds} for the selected groups.
+
+    reference: stored cases whose noise entries are evaluated on the fresh results.
+    classify: also run every case under perturbed() and record its noise entries and
+    roundoff-decided exact leaves (NOISE_RULE); used when writing a manifest."""
     frozen, timings = {}, {}
+    reference = reference or {}
     for case_id, (group, call) in cases().items():
         if group not in groups:
             continue
         start = time.perf_counter()
         result = call()
         timings[case_id] = round(time.perf_counter() - start, 3)
-        record = freeze_result(result, legacy=group == "legacy_1119", full=full)
+        noise, decided = {}, []
+        if classify:
+            runs = []
+            for seed in NOISE_SEEDS:
+                with perturbed(seed=seed):
+                    runs.append(call())
+            noise, decided = classify_noise(result, runs)
+        record = freeze_result(result, legacy=group == "legacy_1119", full=full,
+                               noise=noise or reference.get(case_id, {}).get("noise"))
+        if classify:
+            record["noise"] = noise
+            set_roundoff_decided(record, decided)
         record["group"] = group
         frozen[case_id] = record
         if progress:
@@ -470,46 +749,123 @@ def _floats_close(a, b, rtol):
                or (math.isnan(u) and math.isnan(v)) for u, v in zip(a, b))
 
 
-def compare(stored_cases, frozen, *, bit=True, rtol=SUMMARY_RTOL):
-    """Differences between stored records and a fresh freeze (bit or portable layer)."""
+def _compare_exact_gate(case_id, old, new, bit, problems, info):
+    """Strict string/int/bool/None leaves fail; display text and added leaves are info."""
+    if "strict" not in old["exact"]:
+        problems.append(f"{case_id}: manifest has no strict-leaf map (schema {SCHEMA} needed)")
+        return
+    skip = set(old["exact"].get("roundoff_decided", ()))
+    if not bit:
+        skip |= set(old["exact"].get("environment_dependent", ()))
+    if "_exact_meta" in new:
+        strict, display = exact_gate(new["_exact_meta"], skip)
+    else:
+        strict, display = new["exact"]["strict"], new["exact"]["display_sha256"]
+    a = old["exact"]["strict"]
+    for key in sorted(set(a) - set(strict)):
+        problems.append(f"{case_id}{key}: missing strict leaf")
+    for key in sorted(set(a) & set(strict)):
+        if a[key] != strict[key]:
+            problems.append(f"{case_id}{key}: strict leaf changed (unit, default, code, ID or count)")
+    added = sorted(set(strict) - set(a))
+    if added:
+        info.append(f"{case_id}: {len(added)} strict leaves added after the freeze "
+                    f"({', '.join(added[:6])}{' ...' if len(added) > 6 else ''})")
+    if old["exact"].get("display_sha256") != display:
+        info.append(f"{case_id}: display text changed (labels, help, Markdown or prose)")
+
+
+def is_check_key(path):
+    return _last_key(path).lower().endswith(CHECK_WORDS)
+
+
+def _at_floor(values):
+    return all(not math.isfinite(v) or abs(v) <= CHECK_FLOOR for v in values)
+
+
+def _noise_problem(entry, fresh_eval, rtol):
+    """Problem text for a noise leaf, or None (NOISE_RULE)."""
+    if fresh_eval is None:
+        return "noise leaf could not be evaluated"
+    clean, quiet, loud, envelope = fresh_eval
+    for name, stored, fresh, tol in (("well-conditioned", entry["clean"], clean, rtol),
+                                     ("sensitive", entry["quiet"], quiet, entry["tol"])):
+        if (stored is None) != (fresh is None):
+            return f"{name} elements differ in presence"
+        if stored is not None and not summaries_match(
+                dict(mask=stored[0], stats=stored[1]), dict(mask=fresh[0], stats=fresh[1]), tol):
+            return f"{name} elements outside {tol:.3g}"
+    stored = entry["loud_summary"]
+    if (stored is None) != (loud is None) or (stored is not None and stored[0] != loud[0]):
+        return "NaN/inf positions of roundoff-dominated elements differ"
+    bound = NOISE_ENVELOPE_FACTOR * entry["envelope"]
+    if envelope > bound:
+        return f"roundoff-dominated elements {envelope:.3g} above envelope {bound:.3g}"
+    return None
+
+
+def compare(stored_cases, frozen, *, bit=True, rtol=SUMMARY_RTOL, scope="all", info=None):
+    """Differences between stored records and a fresh freeze (bit or portable layer).
+
+    scope "all" (--check) reports every leaf. scope "gate" (the committed test) applies
+    STRING_RULE and NOISE_RULE: display text and added leaves go to `info`."""
+    gate = scope == "gate"
+    info = [] if info is None else info
     problems = [f"{case_id}: in manifest, not recomputed" for case_id in stored_cases
                 if case_id not in frozen]
     for case_id, new in frozen.items():
         old = stored_cases.get(case_id)
         if old is None:
-            problems.append(f"{case_id}: not in manifest")
+            (info if gate else problems).append(f"{case_id}: not in manifest")
             continue
         roundoff = set(old.get("roundoff", ()))
-        if bit:
-            same_exact = old["exact"]["sha256"] == new["exact"]["sha256"]
+        noise = old.get("noise", {}) if gate and not bit else {}
+        fresh_noise = new.get("_noise_eval", {})
+        if gate:
+            _compare_exact_gate(case_id, old, new, bit, problems, info)
         else:
-            skip = old["exact"].get("environment_dependent", ())
-            fresh = (exact_digest(new["_exact_lines"], skip) if "_exact_lines" in new
-                     else new["exact"]["portable_sha256"])
-            same_exact = old["exact"]["portable_sha256"] == fresh
-        if old["exact"]["n"] != new["exact"]["n"] or not same_exact:
-            detail = ""
-            if "leaves" in old["exact"] and "leaves" in new["exact"]:
-                a, b = old["exact"]["leaves"], new["exact"]["leaves"]
-                changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-                detail = f" ({', '.join(changed[:8])}{' ...' if len(changed) > 8 else ''})"
-            problems.append(f"{case_id}: string/int/bool/None leaves differ "
-                            f"({old['exact']['n']} -> {new['exact']['n']}){detail}")
+            if bit:
+                same_exact = old["exact"]["sha256"] == new["exact"]["sha256"]
+            else:
+                skip = old["exact"].get("environment_dependent", ())
+                fresh = (exact_digest(new["_exact_lines"], skip) if "_exact_lines" in new
+                         else new["exact"]["portable_sha256"])
+                same_exact = old["exact"]["portable_sha256"] == fresh
+            if old["exact"]["n"] != new["exact"]["n"] or not same_exact:
+                detail = ""
+                if "leaves" in old["exact"] and "leaves" in new["exact"]:
+                    a, b = old["exact"]["leaves"], new["exact"]["leaves"]
+                    changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+                    detail = f" ({', '.join(changed[:8])}{' ...' if len(changed) > 8 else ''})"
+                problems.append(f"{case_id}: string/int/bool/None leaves differ "
+                                f"({old['exact']['n']} -> {new['exact']['n']}){detail}")
         for table in ("arrays", "floats"):
             a, b = old[table], new[table]
-            for path in sorted(set(a) ^ set(b)):
-                problems.append(f"{case_id}{path}: {'missing' if path in a else 'new'} {table[:-1]}")
+            for path in sorted(set(a) - set(b)):
+                problems.append(f"{case_id}{path}: missing {table[:-1]}")
+            for path in sorted(set(b) - set(a)):
+                (info if gate else problems).append(f"{case_id}{path}: new {table[:-1]}")
             for path in sorted(set(a) & set(b)):
                 if table == "arrays":
                     x, y = a[path], b[path]
                     if x[:3] != y[:3]:
                         problems.append(f"{case_id}{path}: kind/dtype/shape {x[:3]} -> {y[:3]}")
                     elif bit or x[4] is None:
-                        if x[3] != y[3]:
+                        if x[3] != y[3] and not (path in noise and noise[path].get("structure_only")):
                             problems.append(f"{case_id}{path}: sha256 differs")
                     elif x[4][0] != y[4][0]:
                         problems.append(f"{case_id}{path}: NaN/inf positions differ")
-                    elif path not in roundoff and not summaries_match(
+                    elif path in roundoff:
+                        continue
+                    elif gate and is_check_key(path) and _at_floor(x[4][1][3:5]):
+                        if not _at_floor(y[4][1][3:5]):
+                            problems.append(f"{case_id}{path}: check left roundoff scale "
+                                            f"({y[4][1][3]:.3g}..{y[4][1][4]:.3g})")
+                    elif path in noise:
+                        text = _noise_problem(noise[path], fresh_noise.get(path), rtol)
+                        if text:
+                            problems.append(f"{case_id}{path}: {text}")
+                    elif not summaries_match(
                             dict(mask=x[4][0], stats=x[4][1]), dict(mask=y[4][0], stats=y[4][1]), rtol):
                         problems.append(f"{case_id}{path}: float summary outside rtol {rtol:g}")
                 else:
@@ -521,9 +877,18 @@ def compare(stored_cases, frozen, *, bit=True, rtol=SUMMARY_RTOL):
                         problems.append(f"{case_id}{path}: scalar type {ka},{da} -> {kb},{db}")
                     elif bit:
                         problems.append(f"{case_id}{path}: {a[path]} -> {b[path]}")
-                    elif path in roundoff:
+                    elif gate and is_check_key(path) and _at_floor(va):
+                        if [math.isfinite(v) for v in va] != [math.isfinite(v) for v in vb] \
+                                or not _at_floor(vb):
+                            problems.append(f"{case_id}{path}: check {va} -> {vb} left roundoff scale")
+                    elif path in roundoff or path in noise:
                         if [math.isfinite(v) for v in va] != [math.isfinite(v) for v in vb]:
                             problems.append(f"{case_id}{path}: finiteness differs")
+                        elif path in noise:
+                            text = _noise_problem(noise[path], noise_evaluation(
+                                np.asarray(vb, dtype=np.float64), noise[path]), rtol)
+                            if text:
+                                problems.append(f"{case_id}{path}: {va} -> {vb}: {text}")
                     elif not _floats_close(va, vb, rtol):
                         problems.append(f"{case_id}{path}: {va} -> {vb} outside rtol {rtol:g}")
     return problems
@@ -556,8 +921,39 @@ def mark_environment(frozen, other, *, rtol=SUMMARY_RTOL):
     return marked
 
 
+def set_roundoff_decided(record, decided):
+    """Record the roundoff-decided exact leaves and rebuild the strict map without them."""
+    record["exact"]["roundoff_decided"] = sorted(decided)
+    skip = set(decided) | set(record["exact"].get("environment_dependent", ()))
+    record["exact"]["strict"], record["exact"]["display_sha256"] = exact_gate(
+        record["_exact_meta"], skip)
+
+
+def keep_marks(frozen, stored):
+    """Copy the `roundoff` and environment-dependent marks of a committed manifest onto a
+    fresh freeze of the same cases (they come from a NumPy-path run, see mark_environment)."""
+    for case_id, record in frozen.items():
+        old = stored.get(case_id)
+        if old is None:
+            continue
+        if old.get("roundoff"):
+            record["roundoff"] = list(old["roundoff"])
+        changed = list(old["exact"].get("environment_dependent", ()))
+        record["exact"]["environment_dependent"] = changed
+        record["exact"]["portable_sha256"] = exact_digest(record["_exact_lines"], changed)
+        set_roundoff_decided(record, record["exact"].get("roundoff_decided", ()))
+
+
 def manifest_files(directory):
     return {group: Path(directory) / f"{group}.json" for group in GROUPS}
+
+
+def rules():
+    return dict(strings=STRING_RULE, noise=NOISE_RULE, floor=FLOOR_RULE,
+                noise_perturbation=NOISE_PERTURBATION, noise_seeds=list(NOISE_SEEDS),
+                noise_cut=NOISE_CUT, noise_tol_factor=NOISE_TOL_FACTOR, noise_loud=NOISE_LOUD, noise_whole=NOISE_WHOLE,
+                noise_envelope_factor=NOISE_ENVELOPE_FACTOR, check_floor=CHECK_FLOOR,
+                check_words=list(CHECK_WORDS))
 
 
 def write_manifest(directory, frozen, timings, *, note=""):
@@ -568,7 +964,8 @@ def write_manifest(directory, frozen, timings, *, note=""):
         if not group_cases:
             continue
         head = dict(schema=SCHEMA, base=BASE_SHA, group=group, environment=environment(),
-                    summary_rtol=SUMMARY_RTOL, excluded=EXCLUDED_SUFFIXES, note=note,
+                    summary_rtol=SUMMARY_RTOL, excluded=EXCLUDED_SUFFIXES,
+                    rules=rules(), note=note,
                     regenerate="python -m gabes_lab.tools.fwm_gate_l --write DIR",
                     counts=counts(group_cases),
                     timings_s={k: timings[k] for k in group_cases})
@@ -619,21 +1016,40 @@ def main(argv=None):
     parser.add_argument("--environment-from", metavar="DIR",
                         help="with --write: mark leaves that differ in DIR, a --full freeze "
                              "made with GABES_DISABLE_NUMBA=1")
+    parser.add_argument("--marks-from", metavar="DIR",
+                        help="with --write: copy the roundoff and environment-dependent marks "
+                             "of the manifest in DIR (instead of --environment-from)")
+    parser.add_argument("--no-classify", action="store_true",
+                        help="with --write: skip the perturbation run (no noise entries)")
     parser.add_argument("--portable", action="store_true",
                         help="with --check: compare float summaries, not hashes")
+    parser.add_argument("--gate", action="store_true",
+                        help="with --check: apply the committed test's string and noise rules")
     args = parser.parse_args(argv)
     groups = tuple(g for g in args.groups.split(",") if g)
-    frozen, timings = freeze(groups, full=args.full, progress=lambda line: print(line, flush=True))
+    reference = None if args.write else load_manifest(args.check, groups)[1]
+    frozen, timings = freeze(groups, full=args.full, progress=lambda line: print(line, flush=True),
+                             reference=reference, classify=bool(args.write) and not args.no_classify)
     if args.write:
         if args.environment_from:
             _, other = load_manifest(args.environment_from, groups)
             print(f"environment-dependent leaves: {mark_environment(frozen, other)}")
+            for record in frozen.values():
+                set_roundoff_decided(record, record["exact"].get("roundoff_decided", ()))
+        if args.marks_from:
+            keep_marks(frozen, load_manifest(args.marks_from, groups)[1])
+        print(f"noise leaves: {sum(len(r.get('noise', {})) for r in frozen.values())}, "
+              f"roundoff-decided exact leaves: "
+              f"{sum(len(r['exact']['roundoff_decided']) for r in frozen.values())}")
         for group, path in write_manifest(args.write, frozen, timings).items():
             print(f"{path}: {path.stat().st_size} bytes")
         print(json.dumps(counts(frozen), indent=1))
         return 0
-    _, stored = load_manifest(args.check, groups)
-    problems = compare(stored, frozen, bit=not args.portable)
+    info = []
+    problems = compare(reference, frozen, bit=not args.portable,
+                       scope="gate" if args.gate else "all", info=info)
+    for line in info:
+        print(f"info: {line}")
     for line in problems:
         print(line)
     print(f"{len(problems)} differences")
