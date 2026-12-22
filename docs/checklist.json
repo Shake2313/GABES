@@ -544,9 +544,15 @@
   },
   "_sabes_sa_design_2026_12_22": {
     "request": "User request relayed in chat, 2026-12-22 KST. Design a SABES spectrum analyser and frequency-resolved FWM noise, including long-term work.",
-    "status": "⟦AI⟧ Proposal for review only. No implementation or default change authorized by this record.",
+    "status": "approved 2026-12-22; SA01-SA04 handed off",
+    "approval": {
+      "date": "2026-12-22",
+      "source": "user chat with claude-coord",
+      "quote": "승인하고 시작",
+      "scope": "The design, and implementation starting with SA01-SA04 (the opt-in bench view without an atomic model). SA02F (corrections to the existing view), SA06D (showing the lower bound) and SA17 (default view) still need their own decisions, as do value, calibration and default changes."
+    },
     "base": "7d4a7fc",
-    "design_record": "⟦AI⟧ docs/sabes_spectrum_analyser/design.md and dag.json. Designed by Codex (gpt-6.3-astra, ultra) and reviewed over four rounds by claude-coord on 2026-12-22. Not approved for implementation.",
+    "design_record": "⟦AI⟧ docs/sabes_spectrum_analyser/design.md and dag.json. Designed by Codex (gpt-6.3-astra, ultra) and reviewed over four rounds by claude-coord on 2026-12-22. Approved by the user on 2026-12-22.",
     "scope": "⟦AI⟧ The DAG has 19 work nodes and a separate dormant SA17 switch. SA02F and SA06D are the two decision-gated work nodes. SA06B is internal calculation and tests. SA06D, SA07 and SA08 each need SA06B alone. The bound cannot activate or close the parked RF spectrum item. SA11 contributes to G13 after G11/G12. G20 consumes the IF record only after G13. G21 gates hot noncollinear claims. See design.md Appendix F for the full decision table.",
     "decision_required": [
       "⟦AI⟧ SA02F. Approve the required correction to existing reference, clearance labels and signed warning values using Appendix B before changing the old view.",
@@ -588,7 +594,7 @@
         "origin": "ai_proposal",
         "priority": "P1",
         "effort": "large",
-        "status": "needs_decision",
+        "status": "in_progress",
         "depends_on": [
           "sabes-virtual-instruments"
         ],
@@ -616,9 +622,7 @@
           "⟦AI⟧ Markers, exports, unsupported bins and evidence agree at each RF sample. A scalar NF produces no physical RF trace. SA10 independently exercises analytic and published examples. Repeat the relevant tests per provider. Synthetic cases require no measurements.",
           "⟦AI⟧ SA17 is a separate switch, inactive without a dated user decision. Preserve the three cards, original settings and optical scan. No calibration or baseline changes."
         ],
-        "decision_required": [
-          "⟦AI⟧ Approve the design and start with SA01-SA04, the bench view without an atomic model."
-        ]
+        "decision_required": []
       },
       {
         "id": "sabes-balanced-detection-and-sql-calibration",
