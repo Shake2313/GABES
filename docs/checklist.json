@@ -179,6 +179,28 @@
       "quote": "FWM 일반화 구현 시작합시다. 일단 G0부터 할까요?",
       "scope": "Nodes run in DAG order under gate_L, one hub file claim per node; value, default, baseline or fixture changes still need their own user decision."
     },
+    "constants_update_decision": {
+      "date": "2026-12-22",
+      "source": "user chat with claude-coord",
+      "quote": "오케이. G1에서 상수 최신화 하죠.",
+      "decision": "G1 updates the atomic line data in gabes/constants.py and gabes/species.py to Steck D Line Data revision 2.3.4 (8 August 2025) for Rb85, Rb87 and Cs133, with before/after impact per value. Baseline recapture still needs its own approval. Supersedes the ground g_J (2.00233113) and Rb85 mass (84.911789738 u) choices of the 2026-11-04 decision, which were older-revision values.",
+      "reference": "https://steck.us/alkalidata/ rubidium85numbers.pdf, rubidium87numbers.pdf, cesiumnumbers.pdf, all rev 2.3.4",
+      "differences_ai": [
+        "⟦AI⟧ Rb85 A(5P3/2) 25.0020 -> 25.0354(69) MHz",
+        "⟦AI⟧ Rb85 B(5P3/2) 25.790 -> 25.898(91) MHz",
+        "⟦AI⟧ Rb85/Rb87 gJ(5P3/2) 1.3362 -> 1.33410(20)",
+        "⟦AI⟧ Rb85/Rb87 gJ(5S1/2) 2.00233113 -> 2.002331070(26)",
+        "⟦AI⟧ Rb85 mass 84.911789738 -> 84.911789732(14) u",
+        "⟦AI⟧ Rb85 D1 constants.I_SAT 4.484 -> 4.4876(43) mW/cm^2 (FWM power-to-Rabi path)",
+        "⟦AI⟧ Rb87 mass 86.909180527 -> 86.909180520(15) u",
+        "⟦AI⟧ Rb87 A(5P1/2) 407.24 -> 407.25(63) MHz",
+        "⟦AI⟧ Cs Gamma/2pi D1 4.5612 -> 4.575(12) MHz; D2 5.2227 -> 5.234(13) MHz",
+        "⟦AI⟧ Cs A(6P3/2) 50.275 -> 50.28827(23) MHz; B(6P3/2) -0.53 -> -0.4934(17) MHz",
+        "⟦AI⟧ Cs gJ(6S1/2) 2.00254032 -> 2.002540261(27); gJ(6P3/2) 1.33400 -> 1.33408749(52)",
+        "⟦AI⟧ Cs mass 132.905451961 -> 132.905451931(27) u"
+      ],
+      "note_ai": "⟦AI⟧ Checked 2026-12-22 by claude-coord against the PDF text. Matching: D1/D2 frequencies, Rb Gamma, A(S1/2), Rb85 A(P1/2), g_I, abundances, D1 dipole, OD/SAS pump I_sat table, fundamental constants. The constants.py header cites rev 2.3.4 although several values predate it."
+    },
     "design_record": "⟦AI⟧ Node table (nodes_ai) is the Codex/claude-coord bilateral design, not a user decision. runs/agent_hub: 20261221-1902 (Codex v1), 20261221-1940 (claude-coord amendments 1-8), 20261221-1905 (Codex agreed)",
     "purpose": "⟦AI⟧ Screen and qualify seeded hot-Rb FWM with one engine across 85Rb/87Rb x D1/D2, starting with the Ju-compatible probe target (85Rb D2 F=3->F'=4 seeded via hot 87Rb D2 FWM). No parallel D2 solver.",
     "activation": "⟦AI⟧ G0 starts only after the wave-5 nodes land, a separate user implementation approval, and hub file claims per node; shared files serialized.",
