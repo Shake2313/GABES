@@ -256,7 +256,16 @@ class SeededCarrierOffsets:
     conjugate_from_centroid: float
     sideband_beat: float
     floquet_frequency: float
-    lab_tpd: float
+    lab_tpd: float | None
+
+
+def _require_red_branch_lab(branch):
+    branch = _validate_branch(branch)
+    if branch != -1:
+        raise ValueError(
+            "lab TPD / EOM convention is defined for the red branch (branch=-1) only; "
+            "use delta_* or sideband_beat_* on branch=+1")
+    return branch
 
 
 @dataclass(frozen=True)
@@ -273,8 +282,9 @@ class SeededFrequencyMap:
         ``seed = opd + branch * nu_HF + delta``.
       * Conjugate detuning (energy conservation ``seed + conjugate = 2 * pump``):
         ``conjugate = opd - branch * nu_HF - delta``.
-      * Two-photon detuning sign: **``lab_tpd = -delta``** (``delta = -lab_tpd``)
-        for both branches.
+      * Lab two-photon detuning sign: **``lab_tpd = -delta``** (``delta = -lab_tpd``)
+        on the red branch (``branch = -1``) only; ``None`` / ``ValueError`` on
+        the blue branch (``branch = +1``) where no lab convention is adopted.
       * Positive optical pump-seed beat magnitude:
         ``sideband_beat = nu_HF + branch * delta`` (cycles) or
         ``omega_HF + branch * delta_rad_s`` (angular).
@@ -350,35 +360,35 @@ class SeededFrequencyMap:
         branch = _validate_branch(branch)
         return center_ghz - branch * self.ground_hf_hz / 1e9
 
-    # --- Lab TPD <-> GABES delta (both directions, both branches) ---
+    # --- Lab TPD <-> GABES delta (red branch only; blue branch has no lab convention) ---
     @staticmethod
     def lab_tpd_hz_from_delta_hz(delta_hz, branch=-1):
-        _validate_branch(branch)
+        _require_red_branch_lab(branch)
         return -delta_hz
 
     @staticmethod
     def delta_hz_from_lab_tpd_hz(lab_tpd_hz, branch=-1):
-        _validate_branch(branch)
+        _require_red_branch_lab(branch)
         return -lab_tpd_hz
 
     @staticmethod
     def lab_tpd_mhz_from_delta_mhz(delta_mhz, branch=-1):
-        _validate_branch(branch)
+        _require_red_branch_lab(branch)
         return -delta_mhz
 
     @staticmethod
     def delta_mhz_from_lab_tpd_mhz(lab_tpd_mhz, branch=-1):
-        _validate_branch(branch)
+        _require_red_branch_lab(branch)
         return -lab_tpd_mhz
 
     @staticmethod
     def lab_tpd_rad_s_from_delta_rad_s(delta_rad_s, branch=-1):
-        _validate_branch(branch)
+        _require_red_branch_lab(branch)
         return -delta_rad_s
 
     @staticmethod
     def delta_rad_s_from_lab_tpd_rad_s(lab_tpd_rad_s, branch=-1):
-        _validate_branch(branch)
+        _require_red_branch_lab(branch)
         return -lab_tpd_rad_s
 
     # --- Sideband beat & Floquet frequency (forward & inverse) ---
@@ -422,21 +432,21 @@ class SeededFrequencyMap:
         branch = _validate_branch(branch)
         return self.delta_rad_s_from_sideband_beat_rad_s(-branch * freq_rad_s, branch)
 
-    # --- Lab EOM beat maps (MHz; preserves exact 85Rb D1 float bit-identity) ---
+    # --- Lab EOM beat maps (MHz; red branch only, preserves exact 85Rb D1 float bit-identity) ---
     def eom_mhz_from_delta_mhz(self, delta_mhz, branch=-1):
-        branch = _validate_branch(branch)
+        _require_red_branch_lab(branch)
         origin = self.ground_hf_rad_s / (2 * np.pi * 1e6)
         delta_arr = np.asarray(delta_mhz, dtype=float)
-        return origin - delta_arr if branch == -1 else origin + delta_arr
+        return origin - delta_arr
 
     def delta_mhz_from_eom_mhz(self, eom_mhz, branch=-1):
-        branch = _validate_branch(branch)
+        _require_red_branch_lab(branch)
         origin = self.ground_hf_rad_s / (2 * np.pi * 1e6)
         eom_arr = np.asarray(eom_mhz, dtype=float)
-        return origin - eom_arr if branch == -1 else eom_arr - origin
+        return origin - eom_arr
 
     # --- Carrier offsets: forward & inverse (cycles and angular) ---
-    def _build_offsets(self, unit, scale, opd, branch, delta, ground_hf, ref_from_centroid):
+    def _build_offsets(self, unit, opd, branch, delta, ground_hf, ref_from_centroid):
         branch = _validate_branch(branch)
         center = opd + branch * ground_hf
         seed = center + delta
@@ -454,30 +464,30 @@ class SeededFrequencyMap:
             conjugate_from_centroid=conj + ref_from_centroid,
             sideband_beat=beat,
             floquet_frequency=floq,
-            lab_tpd=-delta,
+            lab_tpd=(-delta if branch == -1 else None),
         )
 
     def frequencies_from_delta_hz(self, opd_hz, branch, delta_hz):
         return self._build_offsets(
-            "Hz", 1.0, opd_hz, branch, delta_hz,
+            "Hz", opd_hz, branch, delta_hz,
             self.ground_hf_hz, self.reference_offset_from_centroid_hz,
         )
 
     def frequencies_from_delta_mhz(self, opd_mhz, branch, delta_mhz):
         return self._build_offsets(
-            "MHz", 1e6, opd_mhz, branch, delta_mhz,
+            "MHz", opd_mhz, branch, delta_mhz,
             self.ground_hf_mhz, self.reference_offset_from_centroid_hz / 1e6,
         )
 
     def frequencies_from_delta_ghz(self, opd_ghz, branch, delta_ghz):
         return self._build_offsets(
-            "GHz", 1e9, opd_ghz, branch, delta_ghz,
+            "GHz", opd_ghz, branch, delta_ghz,
             self.ground_hf_hz / 1e9, self.reference_offset_from_centroid_hz / 1e9,
         )
 
     def frequencies_from_delta_rad_s(self, opd_rad_s, branch, delta_rad_s):
         return self._build_offsets(
-            "rad/s", 1.0 / TWO_PI, opd_rad_s, branch, delta_rad_s,
+            "rad/s", opd_rad_s, branch, delta_rad_s,
             self.ground_hf_rad_s, TWO_PI * self.reference_offset_from_centroid_hz,
         )
 

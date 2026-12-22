@@ -95,20 +95,38 @@ def test_forward_inverse_and_cycles_angular_identities(isotope, line, gf, ef, br
         off_rad.floquet_frequency, branch) == pytest.approx(
         TWO_PI * delta_mhz * 1e6, rel=0, abs=1e-5)
 
-    # Sign convention: lab TPD = -GABES delta in both directions, both branches.
-    assert off_hz.lab_tpd == -delta_mhz * 1e6
-    assert fmap.lab_tpd_hz_from_delta_hz(delta_mhz * 1e6, branch) == -delta_mhz * 1e6
-    assert fmap.delta_hz_from_lab_tpd_hz(-delta_mhz * 1e6, branch) == delta_mhz * 1e6
-    assert fmap.lab_tpd_mhz_from_delta_mhz(delta_mhz, branch) == -delta_mhz
-    assert fmap.delta_mhz_from_lab_tpd_mhz(-delta_mhz, branch) == delta_mhz
-    rad_d = TWO_PI * delta_mhz * 1e6
-    assert fmap.lab_tpd_rad_s_from_delta_rad_s(rad_d, branch) == -rad_d
-    assert fmap.delta_rad_s_from_lab_tpd_rad_s(-rad_d, branch) == rad_d
+    # Lab TPD & EOM maps are restricted to the red branch (-1); blue (+1) raises.
+    if branch == -1:
+        assert off_hz.lab_tpd == -delta_mhz * 1e6
+        assert fmap.lab_tpd_hz_from_delta_hz(delta_mhz * 1e6, branch) == -delta_mhz * 1e6
+        assert fmap.delta_hz_from_lab_tpd_hz(-delta_mhz * 1e6, branch) == delta_mhz * 1e6
+        assert fmap.lab_tpd_mhz_from_delta_mhz(delta_mhz, branch) == -delta_mhz
+        assert fmap.delta_mhz_from_lab_tpd_mhz(-delta_mhz, branch) == delta_mhz
+        rad_d = TWO_PI * delta_mhz * 1e6
+        assert fmap.lab_tpd_rad_s_from_delta_rad_s(rad_d, branch) == -rad_d
+        assert fmap.delta_rad_s_from_lab_tpd_rad_s(-rad_d, branch) == rad_d
 
-    # EOM beat round-trip for both branches.
-    eom = fmap.eom_mhz_from_delta_mhz(np.array([-10.0, 0.0, 12.5]), branch=branch)
-    np.testing.assert_allclose(
-        fmap.delta_mhz_from_eom_mhz(eom, branch=branch), [-10.0, 0.0, 12.5], rtol=0, atol=1e-12)
+        eom = fmap.eom_mhz_from_delta_mhz(np.array([-10.0, 0.0, 12.5]), branch=-1)
+        np.testing.assert_allclose(
+            fmap.delta_mhz_from_eom_mhz(eom, branch=-1), [-10.0, 0.0, 12.5], rtol=0, atol=1e-12)
+    else:
+        assert off_hz.lab_tpd is None
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.lab_tpd_hz_from_delta_hz(delta_mhz * 1e6, branch=1)
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.delta_hz_from_lab_tpd_hz(delta_mhz * 1e6, branch=1)
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.lab_tpd_mhz_from_delta_mhz(delta_mhz, branch=1)
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.delta_mhz_from_lab_tpd_mhz(delta_mhz, branch=1)
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.lab_tpd_rad_s_from_delta_rad_s(1.0, branch=1)
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.delta_rad_s_from_lab_tpd_rad_s(1.0, branch=1)
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.eom_mhz_from_delta_mhz(0.0, branch=1)
+        with pytest.raises(ValueError, match="red branch"):
+            fmap.delta_mhz_from_eom_mhz(0.0, branch=1)
 
 
 def test_legacy_rb85_d1_functions_remain_bit_identical():
@@ -220,3 +238,19 @@ def test_invalid_branches_isotopes_lines_and_forbidden_transitions_rejected():
         SeededFrequencyMap("Rb85", "D2", 2, 4)
     with pytest.raises(ValueError, match="dipole-forbidden"):
         transition_offset_from_centroid_hz("Rb87", "D2", 1, 3)
+
+
+def test_cross_line_d1_reference_to_d2_target_round_trips():
+    """Pin D1 -> D2 cross-line pump_opd_hz_for_target_seed (claude-duet G3 review #4)."""
+    d1_map = SeededFrequencyMap("Rb85", "D1", 2, 3)
+    delta_hz = 5.0e6
+    opd_hz = d1_map.pump_opd_hz_for_target_seed(
+        "Rb85", "D2", 3, 4, branch=-1, delta_hz=delta_hz)
+    offsets = d1_map.frequencies_from_delta_hz(opd_hz, -1, delta_hz)
+    seed_abs_hz = species.RB85.line("D1")[1] + offsets.seed_from_centroid
+    target_abs_hz = (
+        species.RB85.line("D2")[1]
+        + transition_offset_from_centroid_hz("Rb85", "D2", 3, 4)
+    )
+    # At 3.8e14 Hz (~0.06 Hz float64 ULP), agree within 1 Hz.
+    assert seed_abs_hz == pytest.approx(target_abs_hz, rel=0, abs=1.0)
