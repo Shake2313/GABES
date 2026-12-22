@@ -179,6 +179,12 @@
       "quote": "FWM 일반화 구현 시작합시다. 일단 G0부터 할까요?",
       "scope": "Nodes run in DAG order under gate_L, one hub file claim per node; value, default, baseline or fixture changes still need their own user decision."
     },
+    "ju_probe_transition_decision": {
+      "date": "2026-12-22",
+      "source": "user chat with claude-coord",
+      "decision": "The Ju-compatible probe target for G3 is 85Rb D2 5S1/2 F=3 -> 5P3/2 F'=4.",
+      "evidence": "arXiv:2606.04354v1, Sec. 2."
+    },
     "constants_update_decision": {
       "date": "2026-12-22",
       "source": "user chat with claude-coord",
