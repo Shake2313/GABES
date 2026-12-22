@@ -45,6 +45,8 @@ import numpy as np
 
 from . import beam, constants
 from .angular import clebsch_gordan, wigner3j, wigner6j
+from .line_data import (ConstantRecord, LINE_DATA_PROVENANCE,
+                        OLDER_UNIDENTIFIED, STECK_REV_234)
 
 MHZ = 2 * np.pi * 1e6          # MHz → rad/s
 _AMU = constants.ATOMIC_MASS_UNIT
@@ -121,6 +123,10 @@ class Isotope:
     gJ_P32: float         # electronic g_J of nP_{3/2}
     g_I: float            # nuclear g_I (Bohr-magneton units, sign included)
     Jg: float = 0.5
+    # Steck Table 7 reduced dipoles ⟨J‖er‖J′⟩ [C·m] (used by constants.DIPOLE_D1;
+    # level_structure derives d0^2 from gamma).
+    dipole_D1: float | None = None
+    dipole_D2: float | None = None
 
     def line(self, which):
         """(Je, centroid ν [Hz], Γ/2π [MHz], A_excited, B_excited) for 'D1'/'D2'."""
@@ -129,26 +135,33 @@ class Isotope:
         return 1.5, self.nu_D2, self.gamma_D2_mhz, self.A_P32, self.B_P32
 
 
-RB85 = Isotope(
-    name="Rb85", label="⁸⁵Rb", I=2.5, mass=constants.MASS_85RB, abundance=0.7217,
-    A_S=1011.910_813, A_P12=constants.A_P12_85RB_MHZ, A_P32=25.0020, B_P32=25.790,
-    nu_D1=377.107_385_690e12, nu_D2=384.230_406_373e12,
-    gamma_D1_mhz=constants.GAMMA_2PI / 1e6, gamma_D2_mhz=6.0666,
-    gJ_S=2.002_331_13, gJ_P12=0.666, gJ_P32=1.3362, g_I=-0.000_293_640_00)
+def _isotope_from_provenance(name, label):
+    rec = LINE_DATA_PROVENANCE[name]
+    return Isotope(
+        name=name, label=label,
+        I=rec["I"].value,
+        mass=rec["mass_u"].value * _AMU,
+        abundance=rec["abundance"].value,
+        A_S=rec["A_S"].value,
+        A_P12=rec["A_P12"].value,
+        A_P32=rec["A_P32"].value,
+        B_P32=rec["B_P32"].value,
+        nu_D1=rec["nu_D1"].value,
+        nu_D2=rec["nu_D2"].value,
+        gamma_D1_mhz=rec["gamma_D1_mhz"].value,
+        gamma_D2_mhz=rec["gamma_D2_mhz"].value,
+        gJ_S=rec["gJ_S"].value,
+        gJ_P12=rec["gJ_P12"].value,
+        gJ_P32=rec["gJ_P32"].value,
+        g_I=rec["g_I"].value,
+        dipole_D1=rec["dipole_D1_c_m"].value,
+        dipole_D2=rec["dipole_D2_c_m"].value,
+    )
 
-RB87 = Isotope(
-    name="Rb87", label="⁸⁷Rb", I=1.5, mass=86.909_180_527 * _AMU, abundance=0.2783,
-    A_S=3417.341_306, A_P12=407.24, A_P32=84.7185, B_P32=12.4965,
-    nu_D1=377.107_463_380e12, nu_D2=384.230_484_468e12,
-    gamma_D1_mhz=5.7500, gamma_D2_mhz=6.0666,
-    gJ_S=2.002_331_13, gJ_P12=0.666, gJ_P32=1.3362, g_I=-0.000_995_141_4)
 
-CS133 = Isotope(
-    name="Cs133", label="¹³³Cs", I=3.5, mass=132.905_451_961 * _AMU, abundance=1.0,
-    A_S=2298.157_943, A_P12=291.9201, A_P32=50.275, B_P32=-0.53,
-    nu_D1=335.116_048_807e12, nu_D2=351.725_718_501e12,
-    gamma_D1_mhz=4.5612, gamma_D2_mhz=5.2227,
-    gJ_S=2.002_540_32, gJ_P12=0.665_90, gJ_P32=1.334_00, g_I=-0.000_398_853_95)
+RB85 = _isotope_from_provenance("Rb85", "⁸⁵Rb")
+RB87 = _isotope_from_provenance("Rb87", "⁸⁷Rb")
+CS133 = _isotope_from_provenance("Cs133", "¹³³Cs")
 
 ISOTOPES = {iso.name: iso for iso in (RB85, RB87, CS133)}
 
@@ -407,9 +420,9 @@ def line_integrated_alpha(iso, line, N):
 # https://steck.us/alkalidata/rubidium87numbers.pdf
 # https://steck.us/alkalidata/cesiumnumbers.pdf
 _PUMP_I_SAT_MW_CM2 = {
-    ("Rb85", "D1"): 4.4876, ("Rb85", "D2"): 2.50399,
-    ("Rb87", "D1"): 4.4876, ("Rb87", "D2"): 2.50399,
-    ("Cs133", "D1"): 2.5055, ("Cs133", "D2"): 1.6573,
+    (iso, line): LINE_DATA_PROVENANCE[iso][f"I_sat_det_eff_{line}_mw_cm2"].value
+    for iso in ("Rb85", "Rb87", "Cs133")
+    for line in ("D1", "D2")
 }
 
 

@@ -1,7 +1,11 @@
 """
-Physical constants, 85Rb D1 line data, and basic field helpers.
+Physical constants, 85Rb D1 line data aliases, and basic field helpers.
 
-Values ported verbatim from the original fwm_obe.py §1 (no numerical change).
+Fundamental SI constants (CODATA 2018) live here. Per-isotope atomic line data
+for 85Rb, 87Rb and 133Cs (with per-value source, revision, table and printed
+uncertainty) live solely in the leaf module `gabes/line_data.py`
+(`LINE_DATA_PROVENANCE`). The 85Rb D1 module names below are assigned statically
+from it (zero numerical change in G1a).
 
 References
   [1] Daniel A. Steck, "Rubidium 85 D Line Data," http://steck.us/alkalidata
@@ -11,29 +15,47 @@ References
 """
 import numpy as np
 
+from .line_data import LINE_DATA_PROVENANCE as _LINE_DATA_PROVENANCE
+
+__all__ = [
+    # Fundamental constants (CODATA 2018)
+    "PLANCK", "HBAR", "KB", "C_LIGHT", "EPS_0", "ELEMENTARY_CHARGE", "MU_B",
+    "ATOMIC_MASS_UNIT",
+    # 85Rb D1 aliases from gabes.line_data
+    "NU_D1_85RB", "WAVELENGTH_D1_85RB", "GAMMA_2PI", "NU_GROUND_HF",
+    "A_P12_85RB_MHZ", "NU_EXCITED_HF_D1", "NU_HF", "MASS_85RB", "I_SAT",
+    "DIPOLE_D1", "RB85_ABUNDANCE", "GAMMA", "OMEGA_HF", "OMEGA_EXCITED_HF",
+    "K_VEC", "OMEGA_D1",
+    # FWM model / relaxation / buffer defaults and helpers
+    "LINE_STRENGTH_FACTOR", "GAMMA_GG_2PI", "GAMMA_GG",
+    "RB_GROUND_COHERENCE_XSECTION", "NEON_BUFFER_BROADENING_MHZ_PER_TORR",
+    "thermal_speed", "mean_relative_speed", "ground_coherence_dephasing",
+    "neon_buffer_broadening", "rabi_freq",
+]
+
 # ---- Fundamental constants (SI) ----
 PLANCK = 6.62607015e-34  # exact SI definition [J s]
 HBAR = PLANCK / (2.0 * np.pi)
 KB = 1.380649e-23
 C_LIGHT = 299792458.0
-EPS_0 = 8.8541878128e-12
+EPS_0 = 8.8541878128e-12  # F/m, CODATA 2018 (Steck Table 1 prints pre-2019 8.854 187 817...e-12)
 ELEMENTARY_CHARGE = 1.602176634e-19
 MU_B = 9.2740100783e-24
+ATOMIC_MASS_UNIT = 1.660_539_066_60e-27  # kg, CODATA 2018
 
-# ---- 85Rb D1 atomic data (Steck) ----
-# Shared with the isotope record in species.RB85.
-NU_D1_85RB = 377.107_385_690e12
+# ---- 85Rb D1 atomic data (single source: gabes.line_data) ----
+_RB85 = _LINE_DATA_PROVENANCE["Rb85"]
+NU_D1_85RB = _RB85["nu_D1"].value
 WAVELENGTH_D1_85RB = C_LIGHT / NU_D1_85RB
-GAMMA_2PI = 5.750e6
-NU_GROUND_HF = 3.035732439e9
-A_P12_85RB_MHZ = 120.527
+GAMMA_2PI = _RB85["gamma_D1_mhz"].value * 1e6
+NU_GROUND_HF = 3.0 * _RB85["A_S"].value * 1e6
+A_P12_85RB_MHZ = _RB85["A_P12"].value
 NU_EXCITED_HF_D1 = 3.0 * A_P12_85RB_MHZ * 1e6
 NU_HF = NU_GROUND_HF
-ATOMIC_MASS_UNIT = 1.660_539_066_60e-27  # kg, CODATA 2018
-MASS_85RB = 84.911_789_738 * ATOMIC_MASS_UNIT
-I_SAT = 4.484e-3 * 1e4
-DIPOLE_D1 = 2.5377e-29          # ⟨J=1/2‖er‖J=1/2⟩ reduced matrix element [C·m]
-RB85_ABUNDANCE = 0.7217
+MASS_85RB = _RB85["mass_u"].value * ATOMIC_MASS_UNIT
+I_SAT = (_RB85["fwm_I_sat_mw_cm2"].value * 1e-3) * 1e4
+DIPOLE_D1 = _RB85["dipole_D1_c_m"].value  # ⟨J=1/2‖er‖J=1/2⟩ reduced matrix element [C·m]
+RB85_ABUNDANCE = _RB85["abundance"].value
 
 # Effective line-strength factor (Clebsch-Gordan lumping). Calibration knob that
 # rescales the *effective* |d|² in Maxwell-Bloch propagation; leaves the OBE

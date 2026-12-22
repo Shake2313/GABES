@@ -33,7 +33,7 @@ K_D1_RB87 = 2 * np.pi * NU_D1_RB87 / constants.C_LIGHT
 # Steck, Rubidium 87 D Line Data, Table 7: D1 far-detuned effective saturation
 # intensity for pi-polarized light.  The Hanle geometry uses transverse light,
 # so this is an intensity scale rather than a per-subtransition statement.
-D1_ISAT_MW_CM2 = 4.4876
+D1_ISAT_MW_CM2 = species.LINE_DATA_PROVENANCE["Rb87"]["I_sat_det_eff_D1_mw_cm2"].value
 
 CELL_BUFFER = "Buffer gas cell"
 CELL_PARAFFIN = "Paraffin coated cell"
