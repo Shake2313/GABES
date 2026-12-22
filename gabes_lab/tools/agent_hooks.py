@@ -57,8 +57,6 @@ SHELL_TOOLS = {"Bash", "PowerShell", "shell", "exec_command", "local_shell", "ru
 PATH_KEYS = ("file_path", "notebook_path", "path", "Path", "TargetFile", "AbsolutePath")
 
 BASELINE_RUN = re.compile(r"\bpython[\w.]*\b[^\n;&|]*\bcapture_baseline(?:\.py)?\b", re.I)
-FORCE_PUSH = re.compile(
-    r"\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*?(\s--force(?![-\w])|\s-[a-zA-Z]*f[a-zA-Z]*\b|\s\+[^\s]+)")
 PS_TEXT_WRITE = re.compile(
     r"\b(Set-Content|Add-Content|Out-File|New-Item)\b|\[(System\.)?IO\.File\]::(Write|Append)", re.I)
 PS_REDIRECT = re.compile(r"(?<![<>=-])>{1,2}(?!&)")
@@ -238,11 +236,6 @@ _GIT_WRITERS = {"rm", "mv", "checkout", "restore"}
 _GIT_OPTION_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree"}
 
 
-def _shell_targets(text: str) -> list[str]:
-    """Paths a shell command writes, moves or removes (a copy's source is only read)."""
-    return [path for path, _ in _shell_target_scopes(text)]
-
-
 def _shell_target_scopes(text: str) -> list[tuple[str, bool]]:
     """(path, folder scope applies) for each shell target.
 
@@ -352,19 +345,47 @@ def _checked_protected(rel: str, adds: bool) -> bool:
 _SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell", "pwsh.exe", "powershell.exe",
            "cmd", "cmd.exe"}
 _WRAPPERS = {"sudo", "command", "env", "time", "nice", "nohup", "exec", "xargs", "&"}
-_DATA_VERBS = {"echo", "printf", "grep", "rg", "findstr", "select-string", "write-output",
-               "write-host"}
+_CONTROL_PREFIXES = {"if", "then", "do", "else", "elif", "while", "until"}
+_SUBSHELL = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 _EXPANSION = re.compile(r"\$|`")
 
 
-def _segment_words(segment: str) -> list[str]:
+def _strip_single_quoted(text: str) -> str:
+    """Drop single-quoted regions where bash performs no command substitution."""
+    out = []
+    i = 0
+    in_double = False
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if ch == '"' :
+            in_double = not in_double
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "'" and not in_double:
+            end = text.find("'", i + 1)
+            if end == -1:
+                break
+            i = end + 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _segment_words(segment: str) -> list[str] | None:
     try:
         import shlex
         words = shlex.split(segment, posix=True)
     except ValueError:
         return None  # unbalanced quotes: the arguments cannot be read
     while words and ("=" in words[0].split("/")[0] and not words[0].startswith("-")
-                     or words[0].lower() in _WRAPPERS):
+                     or words[0].lower() in _WRAPPERS
+                     or words[0].lower() in _CONTROL_PREFIXES):
         words.pop(0)
     return words
 
@@ -372,16 +393,26 @@ def _segment_words(segment: str) -> list[str]:
 def _git_push_calls(text: str, depth: int = 0):
     """Yield (args or None, raw segment) for each real git push invocation.
 
-    A shell called with -c / -Command is read recursively. Words inside a
+    A shell called with -c / -Command, and unquoted/double-quoted command
+    substitutions ``$(...)`` / backticks, are read recursively. Words inside a
     quoted argument of another command are data, not a call. ``None`` args
     mean the segment's quoting could not be read.
     """
     for segment in _SEGMENT.split(text):
         if not re.search(r"\bgit\b", segment) or not re.search(r"\bpush\b", segment):
             continue
+        if depth < 3:
+            active = _strip_single_quoted(segment)
+            for match in _SUBSHELL.finditer(active):
+                inner = match.group(1) if match.group(1) is not None else match.group(2)
+                if re.search(r"\bgit\b", inner) and re.search(r"\bpush\b", inner):
+                    yield from _git_push_calls(inner, depth + 1)
         words = _segment_words(segment)
         if words is None:
-            if re.match(r"\s*(\w+=\S*\s+)*(sudo\s+)?git\b", segment):
+            if re.match(
+                r"\s*((if|then|do|else|elif|while|until)\s+)*(\w+=\S*\s+)*(sudo\s+)?git\b",
+                segment,
+            ):
                 yield None, segment
             continue
         if not words:
@@ -417,29 +448,6 @@ def _is_force(args) -> bool:
         if arg.startswith("+") and len(arg) > 1:
             return True
     return False
-
-
-def _quoted_data_only(shell_text: str) -> bool:
-    """Every segment that mentions git push is a data command (echo, grep, ...)."""
-    found = False
-    for segment in _SEGMENT.split(shell_text):
-        if not (re.search(r"\bgit\b", segment) and re.search(r"\bpush\b", segment)):
-            continue
-        found = True
-        words = _segment_words(segment)
-        if not words:
-            return False
-        verb = words[0].lower()
-        if verb in _DATA_VERBS:
-            continue
-        if verb == "git":
-            # A git subcommand other than push (commit -m, tag -m, log --grep):
-            # the push words sit inside one of its arguments.
-            rest = [w for w in words[1:] if not w.startswith("-")]
-            if rest and rest[0] != "push":
-                continue
-        return False
-    return found
 
 
 def decide(name: str, tool_input: dict, cwd: str | None = None) -> Decision:
@@ -509,11 +517,6 @@ def _decide(name, tool_input, cwd, allow_protected, holds):
                 for args, segment in calls:
                     if args is not None and _is_force(args):
                         return Decision(DENY, "DENY_FORCE_PUSH", _MSG_FORCE_PUSH, "git push")
-                if FORCE_PUSH.search(shell_text) and not _quoted_data_only(shell_text) and not any(
-                        args is not None for args, _ in calls):
-                    # A force flag next to git push that is not plain quoted data and
-                    # not a readable call keeps the previous block.
-                    return Decision(DENY, "DENY_FORCE_PUSH", _MSG_FORCE_PUSH, "git push")
                 for args, segment in calls:
                     if args is None:
                         holds.append(Decision(HOLD, "H02", None, "git push",
@@ -534,18 +537,6 @@ def _decide(name, tool_input, cwd, allow_protected, holds):
         hold.message = _HOLD_TEXT[hold.reason_code].format(target=hold.target, missing=hold.missing)
         return hold
     return Decision(ALLOW, "ALLOW")
-
-
-def check_tool(name: str, tool_input: dict, cwd: str | None = None) -> str | None:
-    """Return the reason to block this tool call, or None to let it run."""
-    decision = decide(name, tool_input, cwd)
-    return decision.message if decision.code in (DENY, RETRY_UTF8, HOLD) else None
-
-
-def approval_reason(name: str, tool_input: dict, cwd: str | None = None) -> str | None:
-    """Return why this tool call needs the user's approval, or None."""
-    decision = decide(name, tool_input, cwd)
-    return decision.message if decision.code == REQUEST_APPROVAL else None
 
 
 # ---------------------------------------------------------------- stop

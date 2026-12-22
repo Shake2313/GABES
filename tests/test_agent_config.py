@@ -89,7 +89,8 @@ def test_hook_configs_call_the_shared_script():
 ])
 def test_pre_tool_rules(name, tool_input, blocked, monkeypatch):
     monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
-    assert (hooks.check_tool(name, tool_input) is not None) is blocked
+    decision = hooks.decide(name, tool_input)
+    assert (decision.code in (hooks.DENY, hooks.RETRY_UTF8, hooks.HOLD)) is blocked
 
 
 @pytest.mark.parametrize("command, asks", [
@@ -100,14 +101,14 @@ def test_pre_tool_rules(name, tool_input, blocked, monkeypatch):
 ])
 def test_baseline_capture_asks_the_user(command, asks, monkeypatch):
     monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
-    assert (hooks.approval_reason("Bash", {"command": command}) is not None) is asks
+    assert (hooks.decide("Bash", {"command": command}).code == hooks.REQUEST_APPROVAL) is asks
     monkeypatch.setenv("GABES_HOOK_ALLOW", "protected")
-    assert hooks.approval_reason("Bash", {"command": command}) is None
+    assert hooks.decide("Bash", {"command": command}).code == hooks.ALLOW
 
 
 def test_user_escape_allows_protected_edits(monkeypatch):
     monkeypatch.setenv("GABES_HOOK_ALLOW", "protected")
-    assert hooks.check_tool("Edit", {"file_path": "tests/baseline_focused.npz"}) is None
+    assert hooks.decide("Edit", {"file_path": "tests/baseline_focused.npz"}).code == hooks.ALLOW
 
 
 @pytest.mark.parametrize("agent, event, code, stdout", [
@@ -298,7 +299,8 @@ def test_b14_user_escape_keeps_its_semantics():
 def test_h1_normalised_targets(name, tool_input, cwd, blocked, monkeypatch):
     monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
     base = None if cwd is None else str(ROOT / cwd)
-    assert (hooks.check_tool(name, tool_input, base) is not None) is blocked
+    decision = hooks.decide(name, tool_input, base)
+    assert (decision.code in (hooks.DENY, hooks.RETRY_UTF8, hooks.HOLD)) is blocked
 
 
 def test_h1_action_kinds_cover_the_three_clients():
@@ -486,3 +488,93 @@ def test_h3_old_state_records_are_not_read_as_passes(stop_env):
                      encoding="utf-8")
     assert hooks.run_stop({}, "claude") is None and calls.runs == 0
     assert hooks._read_state(state)["outcome"] == "UNVERIFIED"
+
+
+# XHk closing evidence: retired duplicate judges gone; single decide() path
+# delivers identical outcomes across Claude, Codex and Antigravity.
+
+def test_xhk_duplicate_legacy_judges_are_removed():
+    for removed in ("_shell_targets", "check_tool", "approval_reason", "FORCE_PUSH", "_quoted_data_only"):
+        assert not hasattr(hooks, removed), removed
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
+@pytest.mark.parametrize("command,expected_code,expected_reason", [
+    ("if true; then git push -f origin main; fi", "DENY", "DENY_FORCE_PUSH"),
+    ("echo $(git push --force origin main)", "DENY", "DENY_FORCE_PUSH"),
+    ("echo `git push -f`", "DENY", "DENY_FORCE_PUSH"),
+    ("echo '$(git push -f)'", "ALLOW", "ALLOW"),
+    ("echo 'never run git push --force'", "ALLOW", "ALLOW"),
+    ("git push --force-with-lease origin main", "ALLOW", "ALLOW"),
+    ("git push --force \"main", "HOLD", "H02"),
+    ("if true; then git push --force \"main", "HOLD", "H02"),
+    ("ls -la", "ALLOW", "ALLOW"),
+])
+def test_xhk_three_client_single_decide_contrast_table(agent, command, expected_code, expected_reason):
+    if agent == "antigravity":
+        event = {"toolCall": {"name": "run_command", "args": {"CommandLine": command}}}
+    else:
+        event = {"tool_name": "Bash", "tool_input": {"command": command}}
+    name, tool_input = hooks.tool_call(event, agent)
+    decision = hooks.decide(name, tool_input)
+    assert decision.code == expected_code
+    assert decision.reason_code == expected_reason
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
+@pytest.mark.parametrize("kind,expected_outcome", [
+    ("verified", "VERIFIED"),
+    ("fail", "FAIL"),
+    ("timeout", "UNVERIFIED"),
+    ("exit5", "UNVERIFIED"),
+    ("exit3", "UNVERIFIED"),
+    ("oserror", "UNVERIFIED"),
+])
+def test_xhk_three_client_stop_outcomes(stop_env, monkeypatch, agent, kind, expected_outcome):
+    state, calls = stop_env
+
+    def fake_run(cmd, **kw):
+        calls.runs += 1
+        if kind == "timeout":
+            raise subprocess.TimeoutExpired(cmd, 540)
+        if kind == "oserror":
+            raise OSError("pytest missing")
+        rc = {"verified": 0, "fail": 1, "exit5": 5, "exit3": 3}[kind]
+        out = b"3 passed" if kind == "verified" else b"ok"
+        return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr=b"")
+
+    monkeypatch.setattr(hooks.subprocess, "run", fake_run)
+    hooks.run_stop({}, agent)
+    assert _state(state)["outcome"] == expected_outcome
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
+def test_xhk_three_client_h03_lookup_failure_and_top_level_exception(monkeypatch, capsys, agent):
+    monkeypatch.delenv("GABES_HOOK_ALLOW", raising=False)
+
+    def boom(_rel):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(hooks, "_exists_casefold", boom)
+    if agent == "antigravity":
+        event = {"toolCall": {"name": "edit_file", "args": {"Path": "tests/fixtures/atomic_qrt.py"}}}
+    elif agent == "codex":
+        event = {"tool_name": "apply_patch", "tool_input": {"command": "*** Update File: tests/fixtures/atomic_qrt.py\n"}}
+    else:
+        event = {"tool_name": "Edit", "tool_input": {"file_path": "tests/fixtures/atomic_qrt.py"}}
+    name, tool_input = hooks.tool_call(event, agent)
+    decision = hooks.decide(name, tool_input)
+    assert decision.code == hooks.HOLD and decision.reason_code == "H03"
+
+    # Top-level exception path in main() logs the error and returns 0 cleanly without crashing.
+    import io
+
+    def crash(*_a, **_kw):
+        raise RuntimeError("unexpected hook crash")
+
+    monkeypatch.setattr(hooks, "decide", crash)
+    monkeypatch.setattr(sys, "argv", ["agent_hooks.py", "pre-tool", "--agent", agent])
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(event).encode("utf-8"))))
+    rc = hooks.main()
+    assert rc == 0
+    assert "gabes agent hook error ignored: RuntimeError('unexpected hook crash')" in capsys.readouterr().err
