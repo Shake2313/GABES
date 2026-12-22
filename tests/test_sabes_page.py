@@ -402,7 +402,8 @@ def test_sa04_bench_view_opt_in_zero_solves_and_unchanged_summary_cards(monkeypa
     # Default mode remains Headroom (Bench is strictly opt-in)
     defaults = sabes_page._defaults()
     assert defaults["sa_mode"] == "Headroom"
-    assert defaults["sa_bench_points"] == 401
+    assert defaults["sa_bench_points"] == 601
+    assert defaults["sa_bench_sa_floor_dbm_hz"] == -138.0
     assert defaults["sa_bench_start_mhz"] == 0.0
     assert defaults["sa_bench_stop_mhz"] == 4.0
     assert defaults["sa_bench_rbw_khz"] == 30.0

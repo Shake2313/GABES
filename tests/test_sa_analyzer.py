@@ -211,14 +211,17 @@ def test_review1_pdb450a_open_circuit_sim_220uw_and_light_on_total():
         electronic_dark_psd_a2_per_hz=0.0,
     )
     bench = BenchSpectrumAnalyzer(
-        start_hz=0.0, stop_hz=4.0e6, points=401,
+        start_hz=0.0, stop_hz=4.0e6, points=601,
         rbw_hz=3.0e4, vbw_hz=300.0, gain_convention="open_circuit",
+        sa_danl_dbm_per_hz=None,
     )
     ev = bench.evaluate(budget, include_sample=False)
     mk = sa.marker_readout(ev, 1.5e5)
     assert mk["shot_level"] == pytest.approx(-72.2, abs=1.5)
-    # C3: 0 Hz start masks DC edge cleanly with NaN (not -inf) and no DC warning
-    assert np.isnan(ev.display_array(ev.shot_record.integrated_power_w["light_on_total"])[0])
+    # C3 / DSA875: 0 Hz start masks DC edge & <9 kHz cleanly with NaN and no warning
+    disp_total = ev.display_array(ev.shot_record.integrated_power_w["light_on_total"])
+    assert np.isnan(disp_total[0])
+    assert not np.any(ev.shot_record.valid_mask[ev.rf_hz < sa.DSA875_MIN_RF_HZ])
     assert not any("masked" in w.lower() for w in ev.warnings)
     # A: Auto SWT = 2.5 * 4e6 / (30e3 * 300) = 1.111 s; RBW dwell 8.33 ms >= 3.75 ms
     assert ev.sweep_time_s == pytest.approx(2.5 * 4.0e6 / (3.0e4 * 300.0), rel=1e-12)

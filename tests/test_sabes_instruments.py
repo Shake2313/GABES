@@ -382,7 +382,9 @@ def test_sa04_bench_view_three_power_clearance_and_no_squeezing_number():
         sa.ArmOperatingState("conjugate", 5.0e-4),
         electronic_dark_psd_a2_per_hz=d_psd,
     )
-    bench = I.BenchSpectrumAnalyzer(points=401, rbw_hz=3.0e4)
+    bench = I.BenchSpectrumAnalyzer(points=401, rbw_hz=3.0e4, sa_danl_dbm_per_hz=None)
+    assert I.BenchSpectrumAnalyzer().points == 601
+    assert I.BenchSpectrumAnalyzer().sa_danl_dbm_per_hz == -138.0
     reading = bench.analyze_budget(budget, bandwidth_hz=None, marker_hz=1.0e6)
     assert reading.quantity("Clearance (Q/D)").value == pytest.approx(10.0, abs=1e-6)
     assert reading.payload is not None

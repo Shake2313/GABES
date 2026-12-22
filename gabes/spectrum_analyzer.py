@@ -530,6 +530,10 @@ __all__ = [
     "SA03_SUPPORTED_IF_PROFILES",
     "SA03_SUPPORTED_AVERAGING",
     "SA03_SUPPORTED_DETECTOR_MODES",
+    "DSA875_MIN_RF_HZ",
+    "DSA875_RBW_STEPS_HZ",
+    "DSA875_VBW_STEPS_HZ",
+    "DSA875_TYPICAL_DANL_DBM_PER_HZ",
     "SAInstrumentSettings",
     "current_psd_to_loaded_power_psd",
     "watts_to_dbm",
@@ -1166,6 +1170,20 @@ SA03_SUPPORTED_IF_PROFILES = ("rectangular",)
 SA03_SUPPORTED_AVERAGING = ("linear_power",)
 SA03_SUPPORTED_DETECTOR_MODES = ("rms_power", "sample")
 
+# Rigol DSA875 1-3-10 sequence (datasheet: RBW 10 Hz-1 MHz, VBW 1 Hz-3 MHz, min RF 9 kHz).
+DSA875_MIN_RF_HZ = 9.0e3
+DSA875_RBW_STEPS_HZ = (
+    10.0, 30.0, 100.0, 300.0,
+    1e3, 3e3, 1e4, 3e4,
+    1e5, 3e5, 1e6,
+)
+DSA875_VBW_STEPS_HZ = (
+    1.0, 3.0, 10.0, 30.0, 100.0, 300.0,
+    1e3, 3e3, 1e4, 3e4,
+    1e5, 3e5, 1e6, 3e6,
+)
+DSA875_TYPICAL_DANL_DBM_PER_HZ = -138.0
+
 
 @dataclass(frozen=True)
 class SAInstrumentSettings:
@@ -1188,6 +1206,7 @@ class SAInstrumentSettings:
     gain_convention: str = "loaded"
     detector_bandwidth_hz: float | None = 4.0e6
     sa_danl_dbm_per_hz: float | None = None
+    min_valid_rf_hz: float = 0.0
     input_pad_db: float = 0.0
     preamp_gain_db: float = 0.0
 
@@ -1712,6 +1731,12 @@ def evaluate_bench_spectrum(
         rf_hz, cfg.rbw_hz, support_hz, shot_psd)
     dark_w, _, _ = integrate_rectangular_if(
         rf_hz, cfg.rbw_hz, support_hz, dark_total_psd)
+    if cfg.min_valid_rf_hz > 0.0:
+        below_min = rf_hz < float(cfg.min_valid_rf_hz)
+        if np.any(below_min):
+            valid_mask = valid_mask & (~below_min)
+            shot_w = np.where(below_min, np.nan, shot_w)
+            dark_w = np.where(below_min, np.nan, dark_w)
     # C2: Light-on analyser SQL trace carries shot + dark (linear watts sum).
     light_on_total_w = shot_w + dark_w
     pump_bg_w = None
@@ -1876,8 +1901,9 @@ def evaluate_bench_spectrum(
             f"RBW dwell {rbw_dwell_s * 1e3:.3g} ms (SWT {swt_s:.3g} s) is shorter "
             f"than IF + 7 tau_v settling ({t_min * 1e3:.3g} ms)")
 
-    # C3: Do not warn for expected masked DC-edge bins (0 <= f <= RBW/2).
-    non_dc_bad = (~valid_mask) & (rf_hz > 0.5 * cfg.rbw_hz)
+    # C3 / DSA875: Do not warn for expected masked DC-edge bins or below min_valid_rf_hz.
+    expected_edge = np.maximum(0.5 * cfg.rbw_hz, float(cfg.min_valid_rf_hz))
+    non_dc_bad = (~valid_mask) & (rf_hz > expected_edge)
     if np.any(non_dc_bad):
         n_bad = int(np.sum(non_dc_bad))
         warnings.append(

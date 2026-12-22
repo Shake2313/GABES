@@ -240,12 +240,13 @@ def _defaults(profile=PAPER_PROFILE):
     values["sa_bench_source"] = "Table detector currents"
     values["sa_bench_start_mhz"] = 0.0
     values["sa_bench_stop_mhz"] = 4.0
-    values["sa_bench_points"] = 401
+    values["sa_bench_points"] = 601
     values["sa_bench_rbw_khz"] = 30.0
     values["sa_bench_vbw_on"] = True
     values["sa_bench_vbw_khz"] = 0.3
     values["sa_bench_swt_auto"] = True
     values["sa_bench_swt_s"] = 1.11
+    values["sa_bench_sa_floor_dbm_hz"] = -138.0
     values["sa_bench_averages"] = 1
     values["sa_bench_unit"] = "dBm"
     values["sa_bench_display"] = "Simulated noise"
@@ -1011,6 +1012,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
     vbw_khz = float(st.session_state[_key("sa_bench_vbw_khz")])
     swt_auto = bool(st.session_state[_key("sa_bench_swt_auto")])
     swt_s_manual = float(st.session_state[_key("sa_bench_swt_s")])
+    sa_floor_dbm_hz = float(st.session_state[_key("sa_bench_sa_floor_dbm_hz")])
     averages = int(st.session_state[_key("sa_bench_averages")])
     display_unit = str(st.session_state[_key("sa_bench_unit")])
     display_mode = str(st.session_state[_key("sa_bench_display")])
@@ -1036,11 +1038,14 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         else:
             bench_source = "Local tap"
     with p_cols[2]:
-        rbw_khz = st.number_input(
-            "RBW [kHz]", min_value=0.1, max_value=1000.0,
-            value=float(st.session_state[_key("sa_bench_rbw_khz")]),
-            step=1.0, format="%.1f", key=_widget_key("sa_bench_rbw_khz"),
-            on_change=_copy_widget, args=("sa_bench_rbw_khz",))
+        rbw_choices = [f / 1e3 for f in sa.DSA875_RBW_STEPS_HZ]
+        rbw_cur = float(st.session_state[_key("sa_bench_rbw_khz")])
+        rbw_idx = int(np.argmin(np.abs(np.asarray(rbw_choices) - rbw_cur)))
+        rbw_khz = float(st.selectbox(
+            "RBW [kHz]", rbw_choices, index=rbw_idx,
+            format_func=lambda v: f"{v:g}",
+            key=_widget_key("sa_bench_rbw_khz"),
+            on_change=_copy_widget, args=("sa_bench_rbw_khz",)))
     with p_cols[3]:
         marker_mhz = st.number_input(
             "Marker [MHz]", min_value=start_mhz, max_value=stop_mhz,
@@ -1126,6 +1131,8 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         gain_convention="open_circuit",
         load_ohm=50.0,
         output_impedance_ohm=50.0,
+        sa_danl_dbm_per_hz=sa_floor_dbm_hz,
+        min_valid_rf_hz=sa.DSA875_MIN_RF_HZ,
         display_unit=display_unit,
     )
     include_sample = display_mode == "Simulated noise"
@@ -1208,9 +1215,11 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 value=stop_mhz, step=0.5, format="%.3f",
                 key=_widget_key("sa_bench_stop_mhz"),
                 on_change=_copy_widget, args=("sa_bench_stop_mhz",))
-            st.number_input(
-                "VBW [kHz]", min_value=0.01, max_value=1000.0,
-                value=vbw_khz, step=0.1, format="%.2f", disabled=not vbw_on,
+            vbw_choices = [f / 1e3 for f in sa.DSA875_VBW_STEPS_HZ]
+            vbw_idx = int(np.argmin(np.abs(np.asarray(vbw_choices) - vbw_khz)))
+            st.selectbox(
+                "VBW [kHz]", vbw_choices, index=vbw_idx,
+                format_func=lambda v: f"{v:g}", disabled=not vbw_on,
                 key=_widget_key("sa_bench_vbw_khz"),
                 on_change=_copy_widget, args=("sa_bench_vbw_khz",))
             _render_bool_control("Auto SWT", "sa_bench_swt_auto")
@@ -1226,7 +1235,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 key=_widget_key("sa_bench_averages"),
                 on_change=_copy_widget, args=("sa_bench_averages",))
             st.number_input(
-                "SWT [s]", min_value=0.001, max_value=1000.0,
+                "SWT [s]", min_value=0.001, max_value=1500.0,
                 value=float(auto_swt if swt_auto else swt_s_manual),
                 step=0.1, format="%.2f", disabled=swt_auto,
                 key=_widget_key("sa_bench_swt_s"),
@@ -1242,6 +1251,12 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 value=bypass_mw, step=0.5, format="%.2f",
                 key=_widget_key("sa_bench_bypass_mw"),
                 on_change=_copy_widget, args=("sa_bench_bypass_mw",))
+        st.number_input(
+            "SA floor [dBm/Hz] (DSA875 typ., preamp off, 0 dB atten.)",
+            min_value=-180.0, max_value=-80.0,
+            value=sa_floor_dbm_hz, step=1.0, format="%.1f",
+            key=_widget_key("sa_bench_sa_floor_dbm_hz"),
+            on_change=_copy_widget, args=("sa_bench_sa_floor_dbm_hz",))
 
     # Fig. 3(b)-style power test plot; numeric table inside expander below.
     fit_data = sa.three_power_integrated_pw(

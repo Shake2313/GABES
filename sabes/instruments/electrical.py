@@ -294,11 +294,15 @@ class SpectrumAnalyzer:
 class BenchSpectrumAnalyzer:
     """SA03/SA04 opt-in bench view adapter wrapping ``gabes.spectrum_analyzer``.
 
-    Uses Sim et al. (2025) Fig. 3(a) defaults: 0-4 MHz, RBW 30 kHz, VBW 300 Hz,
-    auto sweep time ``2.5 * span / (RBW * VBW)``, and ``open_circuit`` gain
-    convention for the PDB450A (50 ohm output into 50 ohm load halves the high-Z
-    transimpedance gain, -6.02 dB).  Legacy ``SpectrumAnalyzer.analyze(...)``
-    is untouched.
+    Uses Sim et al. (2025) Fig. 3(a) and Rigol DSA875 defaults: 0-4 MHz,
+    601 points, RBW 30 kHz, VBW 300 Hz, auto sweep time
+    ``2.5 * span / (RBW * VBW)``, typical nominal analyser floor -138 dBm/Hz
+    (preamp off, 0 dB atten., 100 kHz-5 MHz; no log-bias correction), 9 kHz
+    lower band masked, and ``open_circuit`` gain convention for the PDB450A
+    (50 ohm output into 50 ohm load halves the high-Z transimpedance gain,
+    5e4 V/A, -6.02 dB).  The DSA875 RBW filter is Gaussian (ideal ENBW is
+    ~0.27 dB above rectangular); rectangular IF is kept until SA10.
+    Legacy ``SpectrumAnalyzer.analyze(...)`` is untouched.
 
     Known model difference (deferred to SA12 measured response): on the
     measured PDB450A, the electronic noise floor rises by ~10 dB between 0.3
@@ -309,7 +313,7 @@ class BenchSpectrumAnalyzer:
     name: str = "Spectrum analyser"
     start_hz: float = 0.0
     stop_hz: float = 4.0e6
-    points: int = 401
+    points: int = 601
     rbw_hz: float = 3.0e4
     vbw_hz: float | None = 300.0
     dwell_s: float | None = None
@@ -318,7 +322,8 @@ class BenchSpectrumAnalyzer:
     gain_convention: str = "open_circuit"
     load_ohm: float = 50.0
     output_impedance_ohm: float = 50.0
-    sa_danl_dbm_per_hz: float | None = None
+    sa_danl_dbm_per_hz: float | None = -138.0
+    min_valid_rf_hz: float = 9.0e3
     display_unit: str = "dBm"
 
     def _settings(self, transimpedance_v_per_a, bandwidth_hz):
@@ -338,6 +343,7 @@ class BenchSpectrumAnalyzer:
             transimpedance_v_per_a=transimpedance_v_per_a,
             detector_bandwidth_hz=bandwidth_hz,
             sa_danl_dbm_per_hz=self.sa_danl_dbm_per_hz,
+            min_valid_rf_hz=self.min_valid_rf_hz,
         )
 
     def evaluate(self, reference_budget, *, transimpedance_v_per_a=1.0e5,
