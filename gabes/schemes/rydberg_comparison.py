@@ -36,11 +36,59 @@ def _reading(key,label,value,unit="",*,status=None,reason=None,group=None):
     return result
 
 
-def _if_status(status):
+def _if_status(status, validity=None):
+    validity_status = (validity or {}).get("status")
+    if status == "PREDICTED" and validity_status and validity_status != "resolved":
+        return f"provisional · {validity_status}"
     return {"PREDICTED":"predicted · uncalibrated", "NOT_APPLICABLE_NO_LO":"RF off",
             "PROVISIONAL_SCAN_EDGE_LIMITED":"provisional · scan edge",
             "UNAVAILABLE_DOPPLER_UNCONVERGED":"Doppler integral unconverged",
             "UNAVAILABLE_ZERO_OPACITY":"zero effective opacity"}.get(status,"no finite optical response")
+
+
+def _validity_detail(detail):
+    if not detail:
+        return None
+    keys = ("status", "samples_per_fwhm", "scan_edge_distance_mhz",
+            "numerical_convergence", "refinement_max_relative_change",
+            "refinement_sample_counts", "peak_mhz", "peak_transmission", "peaks")
+    out = {k: detail[k] for k in keys if k in detail}
+    if "peaks" in out and isinstance(out["peaks"], list):
+        out["peaks"] = [
+            {pk: _number(pv) if isinstance(pv, (int, float, np.floating, np.integer)) else pv
+             for pk, pv in peak.items()}
+            for peak in out["peaks"]
+        ]
+    for k in ("samples_per_fwhm", "scan_edge_distance_mhz", "refinement_max_relative_change",
+              "peak_mhz", "peak_transmission"):
+        if k in out:
+            out[k] = _number(out[k])
+    if "refinement_sample_counts" in out and out["refinement_sample_counts"] is not None:
+        out["refinement_sample_counts"] = [int(v) for v in out["refinement_sample_counts"]]
+    return out
+
+
+def _fallback_rows(rows):
+    if not rows:
+        return []
+    out = []
+    for item in rows:
+        entry = {}
+        for k, v in item.items():
+            if isinstance(v, (np.floating, float)):
+                entry[k] = _number(v)
+            elif isinstance(v, (np.integer, int)):
+                entry[k] = int(v)
+            else:
+                entry[k] = v
+        out.append(entry)
+    return out
+
+
+def _summary_status(status):
+    if status in (None, "resolved", "available", "predicted · uncalibrated"):
+        return "available"
+    return str(status)
 
 
 def _values(params,key,spec):
@@ -76,11 +124,22 @@ def _rf_readouts(scheme,raw,params,readout):
     # One inference record: the readout's own (scan axis, Doppler regime, peaks).
     inference=readout.get("at_field_inference") or {}
     inferred=inference.get("field_v_m") if rf>0 else None
-    status="not applicable" if rf==0 else "unresolved" if split is None else "resolved"
+    at_validity = readout.get("at_validity") or {}
+    if rf == 0:
+        status = "not applicable"
+    elif split is None:
+        status = "unresolved"
+    else:
+        status = at_validity.get("status") or "resolved"
+    split_reason = (
+        "RF is off." if rf == 0
+        else "The native peak detector did not resolve two transmission maxima." if split is None
+        else (f"AT doublet validity: {status}." if status != "resolved" else None)
+    )
     unit="mV/m "+str(params["rf_field_convention"])
     return [
         _reading("split","Optical transmission-peak separation",split,"MHz",status=status,
-                 reason="RF is off." if rf==0 else "The native peak detector did not resolve two transmission maxima." if split is None else None),
+                 reason=split_reason),
         _reading("input_field","Field from input ΩRF",input_field*1e3,unit,status="off" if rf==0 else None),
         _reading("inferred_field","Field estimated from optical peak separation",inferred*1e3 if inferred is not None else None,unit,
                  status=status if inferred is not None or split is None or rf==0 else "unavailable",
@@ -131,36 +190,78 @@ def _native_row(scheme,condition,raw,view,key,index,series_id=None):
     elif at:
         for name in ("if_response","if_phase","total_sensitivity","psn_sensitivity"):
             observations[name]=[]; grids[name]=[]
-    rows=_rf_readouts(scheme,raw,condition,view["rydberg_readout"]) if at else []
+    readout = view["rydberg_readout"]
+    rows=_rf_readouts(scheme,raw,condition,readout) if at else []
     analysis=_analysis(scheme,raw,condition,sh)
-    eit = view["rydberg_readout"].get("eit_validity") or {}
+    eit = readout.get("eit_validity") or {}
+    at_validity = readout.get("at_validity")
+    finite = readout.get("finite_if") or {}
+    finite_validity = finite.get("validity") or {}
     if not at:
-        width = view["rydberg_readout"]["eit_width_mhz"]
+        width = readout["eit_width_mhz"]
         analysis["comp"]["width"] = width
-        rows=[_reading("fwhm","EIT FWHM",width,"MHz",status=eit.get("status", "unresolved"),
-                       reason="Half-height crossings around the EIT peak on the native optical grid."),
+        eit_status = eit.get("status", "unresolved")
+        eit_reason = "Half-height crossings around the EIT peak on the native optical grid."
+        if eit_status != "resolved":
+            eit_reason += f" Status: {eit_status}."
+        rows=[_reading("fwhm","EIT FWHM",width,"MHz",status=eit_status,
+                       reason=eit_reason),
               _reading("contrast","Peak-to-local-floor contrast",analysis["comp"]["contrast"]),
               _reading("amplitude","Transmitted feature amplitude",analysis["comp"]["amplitude"],"µW",
                        reason="Incident probe power × transmission contrast; excludes path/detector efficiency."),
-              _reading("center_transmission","Bare-resonance transmission",view["rydberg_readout"]["resonance_transmission"])]
+              _reading("center_transmission","Bare-resonance transmission",readout["resonance_transmission"])]
     rows += [_reading("density","Vapor density",raw["N"],"m⁻³",group="reference"),
              _reading("atoms","Effective atom number",scheme._effective_atom_number(raw,condition).atoms,group="reference"),
              _reading("effective_temperature","Effective vapor temperature",raw["effective_temp_c"],"°C",group="reference"),
              _reading("cold_spot","Cold-spot temperature",raw["cold_spot_temp_c"],"°C",group="reference"),
              _reading("heater","Heater setpoint",raw["heater_setpoint_c"],"°C",group="reference")]
     optimum=None
+    if_status_label = _if_status(finite.get("status"), finite_validity) if at else None
     if at:
-        finite=view["rydberg_readout"]["finite_if"]
-        status=_if_status(finite["status"])
+        if_reason = finite.get("optimization_scope") or if_status_label
+        if finite_validity.get("status") and finite_validity["status"] != "resolved":
+            if_reason = f"{if_reason}; validity: {finite_validity['status']}"
         rows += [_reading("if_frequency","IF frequency",condition["if_khz"],"kHz"),
-                 _reading("best_total","Best sampled total sensitivity",analysis["total"],"nV/cm/√Hz",status=status),
-                 _reading("best_psn","PSN sensitivity at that point",analysis["psn"],"nV/cm/√Hz"),
-                 _reading("best_response","Current responsivity at that point",analysis["response"],"A/(V/m)"),
-                 _reading("best_x","Best sampled optical coordinate",finite["optimum_detuning_mhz"],"MHz",
-                          reason=finite.get("optimization_scope") or status)]
-        if sh is not None and finite["status"] != "PROVISIONAL_SCAN_EDGE_LIMITED":
+                 _reading("best_total","Best sampled total sensitivity",analysis["total"],"nV/cm/√Hz",status=if_status_label,
+                          reason=(if_reason if if_status_label != "predicted · uncalibrated" else None)),
+                 _reading("best_psn","PSN sensitivity at that point",analysis["psn"],"nV/cm/√Hz",
+                          status=if_status_label,
+                          reason=(if_reason if if_status_label != "predicted · uncalibrated" else None)),
+                 _reading("best_response","Current responsivity at that point",analysis["response"],"A/(V/m)",
+                          status=if_status_label,
+                          reason=(if_reason if if_status_label != "predicted · uncalibrated" else None)),
+                 _reading("best_x","Best sampled optical coordinate",finite.get("optimum_detuning_mhz"),"MHz",
+                          reason=if_reason)]
+        if sh is not None and finite.get("status") != "PROVISIONAL_SCAN_EDGE_LIMITED":
             optimum=dict(x=float(sh["optimum_detuning_mhz"]),label="Inspect sampled optimum",
                          scope=sh["optimization_scope"])
+    reference_plane = dict(
+        balance_detuning_mhz=_number(sh["reference_balance_detuning_mhz"] if sh is not None else finite.get("reference_balance_detuning_mhz")),
+        balance_weight=_number(sh["reference_balance_weight"] if sh is not None else None),
+        signal_detector_power_w=_number(sh["signal_detector_power_w"] if sh is not None else None),
+        reference_detector_power_w=_number(sh["reference_detector_power_w"] if sh is not None else finite.get("reference_detector_power_w")),
+        transmitted_probe_power_w=_number(readout.get("transmitted_probe_power_w")),
+    )
+    finite_detail = _validity_detail(finite_validity) or {}
+    if finite_detail or at:
+        finite_detail.update(
+            status_code=finite.get("status"),
+            optimization_scope=finite.get("optimization_scope"),
+            evaluated_samples=(int(finite["evaluated_samples"]) if finite.get("evaluated_samples") is not None else None),
+            static_grid_samples=(int(finite["static_grid_samples"]) if finite.get("static_grid_samples") is not None else int(x.size)),
+            optimum_interpolated=finite.get("optimum_interpolated"),
+        )
+    observable_validity = dict(
+        eit=_validity_detail(eit),
+        at=_validity_detail(at_validity),
+        finite_if=finite_detail if at else None,
+    )
+    fallback_reasons = dict(
+        prediction_status=readout.get("prediction_status", "PREDICTED"),
+        experimental_visibility=readout.get("experimental_visibility", "NOT_ASSESSED"),
+        static_doppler_fallback_rows=_fallback_rows(readout.get("doppler_fallback_rows")),
+        finite_if_doppler_fallback_rows=_fallback_rows(finite.get("doppler_fallback_rows")),
+    )
     bare = scheme._resonance_scan_mhz(condition)
     markers=[dict(x=bare,label="Bare resonance")]
     peak = eit.get("peak_mhz")
@@ -171,10 +272,13 @@ def _native_row(scheme,condition,raw,view,key,index,series_id=None):
     _,uncomp,_=scheme._transmission(raw["chi_bar_uncomp"],raw,condition)
     row=dict(id=series_id or f"condition-{index}",label=label,parameter=dict(key=key,label=spec.label,value=value,unit=spec.unit),
              x=sample_values(x),observables=observations,observable_x=grids,readouts=rows,
-             unavailable_observables=({name:_if_status(view["rydberg_readout"]["finite_if"]["status"])
+             unavailable_observables=({name:if_status_label
                                        for name in grids} if at and sh is None else {}),
              markers=sorted(markers,key=lambda m:m["x"]),analysis=analysis,optimum=optimum,
-             finite_if_scope=(sh["optimization_scope"] if sh else view["rydberg_readout"]["finite_if"]["status"]),
+             finite_if_scope=(sh["optimization_scope"] if sh else finite.get("status")),
+             reference_plane=reference_plane,
+             observable_validity=observable_validity,
+             fallback_reasons=fallback_reasons,
              temperature=dict(model=condition["temperature_model"],heater_setpoint_c=raw["heater_setpoint_c"],
                               effective_temp_c=raw["effective_temp_c"],cold_spot_temp_c=raw["cold_spot_temp_c"]),
              overlays=({"residual":dict(panel="transmission",label=f"Residual width {raw['residual_zeeman_mhz']:g} MHz",
@@ -193,8 +297,13 @@ def _summary(rows,spec,at):
     xs=[r["parameter"]["value"] for r in rows]
     ids=[r["id"] for r in rows]
     series=[];panels=[]
-    def add(sid,label,values,panel,unit,*,optional=None,goal=None,scale=None,note=None):
-        series.append(dict(id=sid,label=label,x=xs,condition_ids=ids,observables=dict(value=values)))
+    def add(sid,label,values,panel,unit,*,optional=None,goal=None,scale=None,note=None,sample_status=None,sample_reasons=None):
+        entry = dict(id=sid,label=label,x=xs,condition_ids=ids,observables=dict(value=values))
+        if sample_status is not None:
+            entry["sample_status"] = sample_status
+        if sample_reasons is not None:
+            entry["sample_reasons"] = sample_reasons
+        series.append(entry)
         target=next((p for p in panels if p["key"]==panel),None)
         if target is None:
             target=dict(key=panel,title=label,y_label=label,unit=unit,curves=[],note=note)
@@ -209,21 +318,32 @@ def _summary(rows,spec,at):
         for reading,sid,label in [("input_field","input-field","From input ΩRF"),("inferred_field","split-field","Estimated from optical peak separation")]:
             add(sid,label,[next(r["value"] for r in row["readouts"] if r["key"]==reading) for row in rows],"field",field_unit)
         panels[-1].update(title="Input field and peak-based estimate",y_label="Electric field")
-        add("split","Optical transmission-peak separation",[next(r["value"] for r in row["readouts"] if r["key"]=="split") for row in rows],"split","MHz")
+        split_entries = [next(r for r in row["readouts"] if r["key"]=="split") for row in rows]
+        add("split","Optical transmission-peak separation",[r["value"] for r in split_entries],"split","MHz",
+            sample_status=[_summary_status(r.get("status")) for r in split_entries],
+            sample_reasons=[r.get("reason") for r in split_entries])
         add("rf-reference","Input ΩRF/2π reference",[row["rf_rabi_mhz"] for row in rows],"split","MHz")
     for scenario_name in ("nominal","lower","upper"):
         scenarios=[next((s for s in row["opacity_scenarios"] if s["label"]==scenario_name),None) for row in rows]
         opacity_option=[] if scenario_name=="nominal" else ["opacity"]
         suffix="" if scenario_name=="nominal" else " · assumed opacity "+scenario_name
         if at:
+            if_entries = [next(r for r in row["readouts"] if r["key"]=="best_total") for row in rows]
+            if_statuses = [_summary_status(r.get("status")) for r in if_entries]
+            if_reasons = [r.get("reason") for r in if_entries]
             for metric,label,unit,goal in [("response","Current responsivity at sampled optimum","A/(V/m)",None),
                                           ("total","Best sampled total sensitivity","nV/cm/√Hz","min"),
                                           ("psn","PSN at the total-sensitivity optimum","nV/cm/√Hz",None)]:
                 add(metric+"-"+scenario_name,label+suffix,[s["analysis"][metric] if s else None for s in scenarios],
                     "response" if metric=="response" else "sensitivity",unit,optional=opacity_option,
                     goal=goal if scenario_name=="nominal" else None,scale="log",
+                    sample_status=if_statuses if scenario_name=="nominal" else None,
+                    sample_reasons=if_reasons if scenario_name=="nominal" else None,
                     note="Computed conditions only. Lower field ASD is better. Opacity scenarios are assumptions, not confidence limits.")
         else:
+            fwhm_entries = [next(r for r in row["readouts"] if r["key"]=="fwhm") for row in rows]
+            fwhm_statuses = [_summary_status(r.get("status")) for r in fwhm_entries]
+            fwhm_reasons = [r.get("reason") for r in fwhm_entries]
             for variant in ("comp","residual"):
                 optional=opacity_option+([] if variant=="comp" else ["residual"])
                 for metric,label,unit,goal in [("contrast","EIT contrast","1",None),("width","EIT FWHM","MHz","min"),
@@ -231,6 +351,8 @@ def _summary(rows,spec,at):
                     add(metric+"-"+variant+"-"+scenario_name,label+(" · residual width" if variant=="residual" else "")+suffix,
                         [s["analysis"][variant][metric] if s else None for s in scenarios],metric,unit,optional=optional,
                         goal=goal if scenario_name=="nominal" and variant=="comp" else None,
+                        sample_status=fwhm_statuses if (scenario_name=="nominal" and variant=="comp" and metric=="width") else None,
+                        sample_reasons=fwhm_reasons if (scenario_name=="nominal" and variant=="comp" and metric=="width") else None,
                         note="Native peak with a local floor within ±5 MHz. Opacity scenarios are assumptions.")
     return dict(axis=dict(label=spec.label,unit=spec.unit,reference="Actual varied control; other physical conditions fixed"),
                 series=series,panels=panels)
@@ -243,16 +365,23 @@ def _residual_comparison(scheme,params,raw):
     reference = scheme._feature_scan_reference_mhz(params)
     for i,(value,chi) in enumerate([(0.,raw["chi_bar"])]+([(residual,raw["chi_bar_uncomp"])] if residual>0 else [])):
         x,t,_=scheme._transmission(chi,raw,params)
-        width,contrast=scheme._eit_features(x,t,center_mhz=reference)
+        detail = scheme._static_readout_validity(x, t, reference)
+        width = detail.get("fwhm_mhz")
+        contrast = detail.get("contrast")
+        status = detail.get("status", "unresolved")
+        reason = None if status == "resolved" else f"EIT validity: {status}."
         curves.append(dict(id=f"residual-{i}",label="Residual broadening removed" if value==0 else f"Residual Zeeman FWHM {value:g} MHz",
                            parameter=dict(key="residual_zeeman_mhz",label="Residual Zeeman FWHM",value=value,unit="MHz"),
                            x=sample_values(x),observables=dict(transmission=sample_values(t)),
-                           readouts=[_reading("fwhm","EIT FWHM",width if np.isfinite(width) and width>0 else None,"MHz",
-                                              status="resolved" if np.isfinite(width) and width>0 else "unresolved"),
+                           observable_validity=dict(eit=_validity_detail(detail), at=None, finite_if=None),
+                           readouts=[_reading("fwhm","EIT FWHM",width if width is not None and np.isfinite(width) and width>0 else None,"MHz",
+                                              status=status, reason=reason),
                                      _reading("center_transmission","Bare-resonance transmission",t[np.argmin(np.abs(x-bare))]),
                                      _reading("contrast","Peak-to-local-floor contrast",contrast)]))
     return curves,dict(axis=dict(label="Residual Zeeman FWHM",unit="MHz"),
         series=[dict(id="width",label="EIT FWHM",x=[c["parameter"]["value"] for c in curves],
+                     sample_status=[_summary_status(c["readouts"][0].get("status")) for c in curves],
+                     sample_reasons=[c["readouts"][0].get("reason") for c in curves],
                      observables=dict(fwhm=[c["readouts"][0]["value"] for c in curves]))],
         panels=[dict(key="width",title="Residual broadening and EIT width",y_label="EIT FWHM",unit="MHz",
                      curves=[dict(series_id="width",observable="fwhm")])])
@@ -294,6 +423,8 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
     half=max(2.5,2.5*(next((r["value"] for r in selected["readouts"] if r["key"]=="fwhm"),None) or 0.))
     if at: half=max(5.,float(params["lo_rabi_mhz"])*1.5+abs(float(params["mw_detuning_mhz"])))
     center_display=0.0 if center==0.0 else float(center)
+    prediction_statuses = {(r.get("fallback_reasons") or {}).get("prediction_status", "PREDICTED") for r in rows}
+    overall_prediction = next((st for st in prediction_statuses if st != "PREDICTED"), "PREDICTED")
     data=dict(schema=SCHEMA,scheme=scheme.name,mode=params["view"],title=params["view"]+" · "+spec.label+" comparison",
               axis=dict(label=scheme._scan_axis(params),unit="MHz",reference=f"Bare two-photon resonance at {center_display:g} MHz"),
               series=rows,panels=panels,summary=summary,
@@ -302,7 +433,8 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
               varied=dict(key=key,label=spec.label,unit=spec.unit,values=[row["parameter"]["value"] for row in rows]),
               source=dict(model=type(scheme).__name__,package_version=__version__,cache_version=scheme.cache_version,
                           method="existing compute + native readout",interpolation="none",field_convention=convention,
-                          prediction_status="PREDICTED",calibration_status="UNCALIBRATED",
+                          prediction_status=overall_prediction,calibration_status="UNCALIBRATED",
+                          experimental_visibility="NOT_ASSESSED",
                           effective_opacity=opacity.opacity_spec(params),temperature_model=params["temperature_model"]),
               notes=["Scalar ⁸⁵Rb four-level cascade. Conditional model predictions; opacity/dipole/angular factors remain explicit.",
                      "Every condition and observable retains its own solved optical coordinates. Missing or unsolved IF points are blank.",

@@ -211,3 +211,85 @@ def test_explicit_rydberg_values_disable_map_rows(model):
     with blas_single_thread(), refined_maps(), comparison_values("coupling_power_mw", [params["coupling_power_mw"]]):
         result = scheme.model_comparison(params, resolve_raw=resolve, current_raw=raw)
     assert "map_series" not in result and len(result["series"]) == 1
+
+
+def test_comparison_forwards_reference_plane_validity_and_fallbacks_to_incremental_and_export(model):
+    from gabes_ui.export import build_export_payload
+    from gabes_ui.spectral_sweep import assemble_dataset, extract_row
+    from gabes.schemes import rydberg_comparison as rc
+
+    scheme, resolve, _ = model
+    params = scheme.recommended_defaults(scheme.defaults())["AT electrometry"]
+    raw = resolve(params)
+    with blas_single_thread():
+        view = scheme.headless_observables(raw, params)
+        result = scheme.model_comparison(params, resolve_raw=resolve, current_raw=raw, current_view=view)
+
+    assert result["source"]["experimental_visibility"] == "NOT_ASSESSED"
+    assert result["source"]["prediction_status"] == "PREDICTED"
+    selected = next(row for row in result["series"] if row["parameter"]["value"] == 3.7)
+    ref_plane = selected["reference_plane"]
+    assert ref_plane["transmitted_probe_power_w"] is not None
+    assert ref_plane["signal_detector_power_w"] is not None
+    assert ref_plane["reference_detector_power_w"] is not None
+    assert ref_plane["balance_weight"] is not None
+    assert ref_plane["balance_detuning_mhz"] is not None
+    obs_val = selected["observable_validity"]
+    assert obs_val["at"]["status"] == "resolved"
+    assert obs_val["finite_if"]["status_code"] == "PREDICTED"
+    assert obs_val["finite_if"]["evaluated_samples"] > 0
+    assert obs_val["finite_if"]["static_grid_samples"] == len(selected["x"])
+    assert isinstance(obs_val["finite_if"]["optimum_interpolated"], bool)
+    assert selected["fallback_reasons"]["experimental_visibility"] == "NOT_ASSESSED"
+    assert selected["fallback_reasons"]["prediction_status"] == "PREDICTED"
+    split_summary = next(s for s in result["summary"]["series"] if s["id"] == "split")
+    assert "sample_status" in split_summary and "sample_reasons" in split_summary
+    total_summary = next(s for s in result["summary"]["series"] if s["id"] == "total-nominal")
+    assert "sample_status" in total_summary and "sample_reasons" in total_summary
+
+    # Verify degraded AT validity and Doppler fallback rows are never masked as resolved/PREDICTED.
+    import copy
+    degraded_view = copy.deepcopy(view)
+    degraded_view["rydberg_readout"]["at_validity"]["status"] = "scan-edge-limited"
+    degraded_view["rydberg_readout"]["prediction_status"] = "UNAVAILABLE_DOPPLER_PARTIAL"
+    degraded_view["rydberg_readout"]["doppler_fallback_rows"] = [
+        {"row": 0, "status": "unconverged", "classes": 128, "total_classes": 128,
+         "relative_change": 0.05, "refinements": 2}
+    ]
+    degraded_view["rydberg_readout"]["finite_if"]["validity"]["status"] = "provisional-sparse-sampling"
+    degraded_view["rydberg_readout"]["finite_if"]["doppler_fallback_rows"] = [
+        {"row": 4, "status": "unconverged", "classes": 64, "total_classes": 64,
+         "relative_change": 0.1, "refinements": 1}
+    ]
+    degraded_row = rc._native_row(scheme, params, raw, degraded_view, "lo_rabi_mhz", 0)
+    assert degraded_row["readouts"][0]["status"] == "scan-edge-limited"
+    best_total = next(r for r in degraded_row["readouts"] if r["key"] == "best_total")
+    assert best_total["status"] == "provisional · provisional-sparse-sampling"
+    assert "provisional-sparse-sampling" in best_total["reason"]
+    assert degraded_row["fallback_reasons"]["prediction_status"] == "UNAVAILABLE_DOPPLER_PARTIAL"
+    assert len(degraded_row["fallback_reasons"]["static_doppler_fallback_rows"]) == 1
+    assert len(degraded_row["fallback_reasons"]["finite_if_doppler_fallback_rows"]) == 1
+
+    # Verify incremental dataset assembly and JSON export preserve the structured fields.
+    template_row = extract_row(result, 2)
+    assembled = assemble_dataset(result, {"rows": [(2, template_row)]})
+    assembled_row = assembled["series"][0]
+    assert assembled_row["reference_plane"] == ref_plane
+    assert assembled_row["observable_validity"] == obs_val
+    assert assembled_row["fallback_reasons"] == selected["fallback_reasons"]
+    payload = build_export_payload(
+        scheme=scheme,
+        raw=raw,
+        params=params,
+        view=view,
+        plot_payloads=[],
+        comparison_payload=None,
+        cache_version=scheme.cache_version,
+        readout_cache_version="test",
+        model_comparison=assembled,
+    )
+    roundtrip = json.loads(json.dumps(payload, allow_nan=False))
+    exp_row = roundtrip["view"]["model_comparison"]["series"][0]
+    assert exp_row["reference_plane"] == ref_plane
+    assert exp_row["observable_validity"]["finite_if"]["status_code"] == "PREDICTED"
+    assert exp_row["fallback_reasons"]["experimental_visibility"] == "NOT_ASSESSED"
