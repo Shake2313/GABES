@@ -230,6 +230,25 @@ def observables(raw, params, include_figures=True):
         "OD > 0.1: homogeneous intensity omits longitudinal depletion; high-OD quantitative use unsupported"
         if max_od > 0.1 else
         "homogeneous intensity; longitudinal depletion omitted")
+    diag = atomic["diagnostics"]
+    exc_max = diag.get("excited_fraction_max")
+    virt_bound = diag.get("virtual_excitation_bound")
+    exc_finite = exc_max is not None and np.isfinite(float(exc_max))
+    virt_finite = virt_bound is not None and np.isfinite(float(virt_bound))
+    exc_help = (
+        f"Weak-excitation gate checks virtual_excitation_bound <= 0.05 "
+        f"(bound {float(virt_bound):.3g}; solved excited_fraction_max {float(exc_max):.3g}). "
+        "In open hyperfine pumping the virtual bound can exceed 1 while excited_fraction_max "
+        "stays small; read both together."
+        if exc_finite and virt_finite else
+        "Weak-excitation gate checks virtual_excitation_bound <= 0.05; "
+        "pair with solved excited_fraction_max when available."
+    )
+    exc_pair_row = (
+        f"max {float(exc_max):.3g} / bound {float(virt_bound):.3g} (gate <= 0.05 on bound)"
+        if exc_finite and virt_finite else "unavailable"
+    )
+    faraday_note = str(diag.get("linear_faraday_limit", magneto_multilevel.LINEAR_FARADAY_LIMIT_NOTE))
     readout = _json_value(dict(
         calculation=BUDKER, detunings_mhz=delta, detuning_reference=reference,
         reference_centroid_mhz=atomic["reference_centroid_mhz"],
@@ -269,7 +288,7 @@ def observables(raw, params, include_figures=True):
         dict(label="Optimum status", value=optimum_status, kind="status"),
         dict(label="Model scope", value=scope, kind="status"),
         dict(label="Velocity convergence", value=atomic["velocity_quadrature"]["convergence_status"], kind="status"),
-        dict(label="Optical excitation", value=atomic["diagnostics"]["optical_excitation_status"], kind="status"),
+        dict(label="Optical excitation", value=diag["optical_excitation_status"], kind="status", help=exc_help),
         dict(label="Atomic solver", value=atomic["diagnostics"].get("solver_status", "not assessed"), kind="status"),
         dict(label="Signal linearity", value=sensitivity["signal_linearity_status"], kind="status"),
         dict(label="Propagation scope", value=propagation_status, kind="status"),
@@ -319,9 +338,11 @@ def observables(raw, params, include_figures=True):
         ("ENBW / RMS magnetic signal", f"{sensitivity['bandwidth_hz']:.6g} Hz / {sensitivity['signal_rms_t'] * 1e15:.6g} fT"),
         ("Optimum", optimum_status),
         ("Velocity average", atomic["velocity_quadrature"]["convergence_status"]),
-        ("Optical elimination", atomic["diagnostics"]["optical_excitation_status"]),
+        ("Optical elimination", diag["optical_excitation_status"]),
+        ("Excited fraction / virtual bound", exc_pair_row),
         ("Maximum optical depth", f"{max_od:.6g}"),
         ("Propagation", propagation_status),
+        ("Linear Faraday limit", faraday_note),
         ("Derivative step source", trust["step_source"]),
         ("Finite difference vs analytic slope",
          f"{trust['samples_agreeing_with_analytic']}/{trust['samples']} samples within "
@@ -339,7 +360,10 @@ def observables(raw, params, include_figures=True):
              "transition resonance. A sampled minimum needs optical-grid and velocity-order "
              "checks before a quantitative optimum is reported. Linear polarization is fixed "
              "in this mode. Finite-frequency response, technical/electronic noise, spin noise "
-             "and longitudinal pump depletion are outside this calculation.\n\n"
+             "and longitudinal pump depletion are outside this calculation. "
+             "Optical Zeeman shifts and the linear Faraday background are omitted, "
+             "so low-intensity and far-detuned slopes do not reproduce the linear "
+             "Faraday limit.\n\n"
              "Reference: [Budker et al., Phys. Rev. A 62, 043403 (2000)]"
              "(https://doi.org/10.1103/PhysRevA.62.043403).")
     return dict(metrics=metrics, hero_count=2, figure=fig, magneto_readout=readout,

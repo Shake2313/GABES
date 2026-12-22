@@ -231,3 +231,21 @@ def test_transmission_parity_closure_does_not_zero_circular_response():
 def test_invalid_settings_rejected(changes):
     with pytest.raises(ValueError):
         multilevel_response([0], doppler=False, **changes)
+
+
+def test_optical_excitation_pair_and_linear_faraday_limit_note():
+    from gabes.magneto_multilevel import LINEAR_FARADAY_LIMIT_NOTE
+
+    result = multilevel_response([0., 300.], isotope="Rb87", line="D1",
+                                 intensity_mw_cm2=0.05, doppler=False, b_ut=0.)
+    diag = result["diagnostics"]
+    pair = diag["optical_excitation_pair"]
+    assert pair["excited_fraction_max"] == diag["excited_fraction_max"]
+    assert pair["virtual_excitation_bound"] == diag["virtual_excitation_bound"]
+    assert pair["gate_metric"] == "virtual_excitation_bound"
+    assert pair["gate_threshold"] == 0.05
+    expected_status = ("weak excitation" if diag["virtual_excitation_bound"] <= 0.05
+                       else "optical elimination requires full-OBE validation")
+    assert diag["optical_excitation_status"] == expected_status
+    assert diag["linear_faraday_limit"] == LINEAR_FARADAY_LIMIT_NOTE
+    assert "linear Faraday" in diag["linear_faraday_limit"]

@@ -15,6 +15,9 @@ in ``_hz`` are exponential rates in s^-1, not rates divided by 2*pi.
 
 Budker et al., PRA 62, 043403 (2000), motivates the wall/transit comparison.
 No empirical detuning factor or prescribed off-resonant optimum is used.
+Optical Zeeman shifts and the linear Faraday background are omitted; at low
+intensity or far detuning where nonlinear pumping is weak, this effective
+model does not reproduce the linear Faraday slope.
 """
 from dataclasses import dataclass
 from functools import lru_cache
@@ -33,6 +36,13 @@ MODEL_SCOPE = (
     "ground-F secular approximation; coherent light shifts; conditional local "
     "uniform-intensity response; optical Zeeman shifts and linear Faraday "
     "background omitted; no spin-exchange, radiation trapping or propagation"
+)
+
+LINEAR_FARADAY_LIMIT_NOTE = (
+    "Optical Zeeman shifts and the linear Faraday background are omitted; "
+    "at low intensity or far detuning where nonlinear pumping is weak, "
+    "the effective model does not reproduce the linear Faraday slope "
+    "(open Rb D1 validation: far-detuned slope error up to ~82 %)."
 )
 
 
@@ -575,6 +585,18 @@ def multilevel_response(detunings_mhz, *, isotope="Rb85", line="D1", ground_f=No
     health["min_ground_eigenvalue"] = min(d["min_ground_eigenvalue"] for d in diagnostics)
     health["optical_excitation_status"] = ("weak excitation" if health["virtual_excitation_bound"] <= 0.05
                                            else "optical elimination requires full-OBE validation")
+    health["optical_excitation_pair"] = dict(
+        excited_fraction_max=float(health["excited_fraction_max"]),
+        virtual_excitation_bound=float(health["virtual_excitation_bound"]),
+        gate_metric="virtual_excitation_bound",
+        gate_threshold=0.05,
+        note=("virtual_excitation_bound is an eigenvalue upper bound that can exceed 1 "
+              "while solved excited_fraction_max stays << 1 in open hyperfine pumping "
+              "(e.g. open Rb D1 at 15 mW/cm^2: excited_fraction_max <= 0.0011 vs "
+              "virtual_excitation_bound ~ 1.67); pair both metrics when assessing "
+              "weak-excitation validity."),
+    )
+    health["linear_faraday_limit"] = LINEAR_FARADAY_LIMIT_NOTE
     health["solver_status"] = ("physical steady state" if
         health["min_ground_eigenvalue"] >= -1e-9 and
         max(health[key] for key in ("trace_error", "hermiticity_error",

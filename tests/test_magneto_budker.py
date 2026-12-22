@@ -255,3 +255,33 @@ def test_budker_minimal_real_backend_integration():
     assert data["reference_centroid_mhz"] == raw["backend"]["reference_centroid_mhz"]
     assert data["conditions"]["qwp_deg"] == 0.0
     json.dumps(data, allow_nan=False)
+
+
+def test_budker_pairs_excitation_bound_and_documents_linear_faraday_limit(monkeypatch):
+    def with_bound(delta, **kw):
+        result = _fake_backend(delta, **kw)
+        result["diagnostics"]["virtual_excitation_bound"] = 1.67
+        result["diagnostics"]["excited_fraction_max"] = 0.0011
+        result["diagnostics"]["optical_excitation_status"] = "optical elimination requires full-OBE validation"
+        return result
+
+    monkeypatch.setattr(budker.magneto_multilevel, "multilevel_response", with_bound)
+    params = _params()
+    view = budker.observables(budker.compute(params), params, include_figures=False)
+    exc_metric = next(m for m in view["metrics"] if m["label"] == "Optical excitation")
+    assert "1.67" in exc_metric["help"] and "0.0011" in exc_metric["help"]
+    table_md = view["tables"][0]["markdown"]
+    assert "| Excited fraction / virtual bound | max 0.0011 / bound 1.67 (gate <= 0.05 on bound) |" in table_md
+    assert "| Linear Faraday limit |" in table_md and "linear Faraday" in table_md
+    assert "linear Faraday" in view["tables"][1]["markdown"]
+    json.dumps(view["magneto_readout"], allow_nan=False)
+
+
+def test_budker_handles_missing_virtual_bound_in_mock(synthetic_backend):
+    params = _params()
+    view = budker.observables(budker.compute(params), params, include_figures=False)
+    exc_metric = next(m for m in view["metrics"] if m["label"] == "Optical excitation")
+    assert "virtual_excitation_bound" in exc_metric["help"]
+    table_md = view["tables"][0]["markdown"]
+    assert "| Excited fraction / virtual bound | unavailable |" in table_md
+    json.dumps(view["magneto_readout"], allow_nan=False)
