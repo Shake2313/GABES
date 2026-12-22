@@ -49,7 +49,7 @@ from sabes.layout.planes import probe_candidates_at
 from sabes.apparatus import default_apparatus
 from sabes.presets import (LAB_PROFILE, PAPER_PROFILE, PROFILES, power_targets,
                            profile_calibration, profile_settings)
-from sabes.session_export import session_json
+from sabes.session_export import sa_bench_export_json, session_json
 
 SESSION_PREFIX = "_sabes_"
 SETTINGS_VERSION = "sabes-apparatus-20261016-v4"
@@ -234,6 +234,24 @@ def _defaults(profile=PAPER_PROFILE):
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
+    values["sa_mode"] = "Legacy headroom"
+    values["sa_bench_scope"] = "Balanced detector"
+    values["sa_bench_source"] = "Table detector currents"
+    values["sa_bench_start_mhz"] = 0.1
+    values["sa_bench_stop_mhz"] = 5.0
+    values["sa_bench_points"] = 401
+    values["sa_bench_rbw_khz"] = 30.0
+    values["sa_bench_vbw_on"] = False
+    values["sa_bench_vbw_khz"] = 10.0
+    values["sa_bench_averages"] = 1
+    values["sa_bench_unit"] = "dBm"
+    values["sa_bench_display"] = "Expectation"
+    values["sa_bench_marker_mhz"] = 1.0
+    values["sa_bench_bypass_mw"] = 5.0
+    values["sa_bench_probe_ua"] = 500.0
+    values["sa_bench_conj_ua"] = 500.0
+    values["sa_bench_rin_on"] = False
+    values["sa_bench_rin_dbc_hz"] = -120.0
     values["use_recorded_waists"] = profile == LAB_PROFILE
     values["use_recorded_detection"] = profile == LAB_PROFILE
     # Widgets always need numbers; disabled overrides are returned as None by
@@ -260,6 +278,11 @@ def _seed_session_state():
     else:
         for name, value in values.items():
             st.session_state.setdefault(_key(name), value)
+    if (st.query_params.get("sa_view") == "bench"
+            and not st.session_state.get(_key("_sa_view_applied"))):
+        st.session_state[_key("instrument")] = "Spectrum analyser"
+        st.session_state[_key("sa_mode")] = "Bench view"
+        st.session_state[_key("_sa_view_applied")] = True
 
 
 def _table_parts():
@@ -791,6 +814,333 @@ def _render_trace(trace):
 
 
 
+def _render_bench_trace(trace, marker_mhz):
+    """Render an SA04 bench trace with theme tokens and ASCII Matplotlib labels."""
+    import matplotlib.pyplot as plt
+
+    palette = theme.tokens()
+    styles = ("-", "--", ":", "-.", "-")
+    colours = (
+        palette["cobalt"],
+        palette["muted"],
+        palette["burgundy"],
+        palette["teal"],
+        palette["ink"],
+    )
+    with PLOT_LOCK:
+        figure, axis = plt.subplots(figsize=(7.2, 2.8))
+        try:
+            figure.patch.set_facecolor(palette["surface"])
+            axis.set_facecolor(palette["surface"])
+            for index, (name, values) in enumerate(trace.series.items()):
+                colour = colours[index % len(colours)]
+                style = styles[index % len(styles)]
+                axis.plot(trace.x, values, linewidth=1.6 if index < 2 else 1.2,
+                          label=name, color=colour, linestyle=style)
+            if marker_mhz is not None and np.isfinite(marker_mhz):
+                axis.axvline(float(marker_mhz), color=palette["teal"],
+                             linestyle=":", linewidth=1.1, label="marker")
+            axis.set_xlabel(_axis_label(trace.x_label, trace.x_unit),
+                            color=palette["ink"])
+            axis.set_ylabel(_axis_label(trace.y_label, trace.y_unit),
+                            color=palette["ink"])
+            axis.tick_params(colors=palette["muted"])
+            for spine in axis.spines.values():
+                spine.set_color(palette["line-strong"])
+            if len(trace.series) > 0:
+                legend = axis.legend(fontsize=8, loc="best",
+                                     facecolor=palette["surface"],
+                                     edgecolor=palette["line"])
+                for text in legend.get_texts():
+                    text.set_color(palette["ink"])
+            axis.grid(alpha=0.25, color=palette["line-strong"])
+            figure.tight_layout()
+        except BaseException:
+            plt.close(figure)
+            raise
+        render_fig(figure)
+
+
+def _render_sa_bench_view(probed, result, calibration, det_settings):
+    """Render the opt-in SA04 bench view (reference, dark, clearance; NO squeezing)."""
+    from gabes import spectrum_analyzer as sa
+
+    st.divider()
+    st.markdown("###### Spectrum analyser — Bench view (opt-in)")
+    st.caption(
+        "Detector reference, dark floor and marker clearance only. "
+        "No squeezing number or scalar-NF RF curve is shown here. "
+        "Editing controls below triggers zero atomic solves."
+    )
+
+    # Read secondary settings from session state so plot and marker update on
+    # the exact same rerun as edits inside the expander below.
+    start_mhz = float(st.session_state[_key("sa_bench_start_mhz")])
+    stop_mhz = max(float(st.session_state[_key("sa_bench_stop_mhz")]),
+                   start_mhz + 0.01)
+    points = int(st.session_state[_key("sa_bench_points")])
+    vbw_on = bool(st.session_state[_key("sa_bench_vbw_on")])
+    vbw_khz = float(st.session_state[_key("sa_bench_vbw_khz")])
+    averages = int(st.session_state[_key("sa_bench_averages")])
+    display_unit = str(st.session_state[_key("sa_bench_unit")])
+    display_mode = str(st.session_state[_key("sa_bench_display")])
+    bypass_mw = float(st.session_state[_key("sa_bench_bypass_mw")])
+    rin_on = bool(st.session_state[_key("sa_bench_rin_on")])
+    rin_dbc = float(st.session_state[_key("sa_bench_rin_dbc_hz")])
+
+    # Compact primary row above the plot (Layout B / D4 reduction rule).
+    p_cols = st.columns(4)
+    with p_cols[0]:
+        bench_scope = _render_mode_choice(
+            st.radio, "sa_bench_scope", "Measurement scope",
+            ("Balanced detector", "Local beam tap"),
+            horizontal=True,
+            help="Balanced detector reads both arms together. Local beam tap "
+                 "reads a single probed beam plane.")
+    with p_cols[1]:
+        if bench_scope == "Balanced detector":
+            bench_source = _render_mode_choice(
+                st.radio, "sa_bench_source", "Current source",
+                ("Table detector currents", "Explicit currents"),
+                horizontal=True,
+                help="Explicit currents require zero atomic solve.")
+        else:
+            bench_source = "Local tap"
+    with p_cols[2]:
+        rbw_khz = st.number_input(
+            "RBW [kHz]", min_value=0.1, max_value=1000.0,
+            value=float(st.session_state[_key("sa_bench_rbw_khz")]),
+            step=1.0, format="%.1f", key=_widget_key("sa_bench_rbw_khz"),
+            on_change=_copy_widget, args=("sa_bench_rbw_khz",))
+    with p_cols[3]:
+        marker_mhz = st.number_input(
+            "Marker RF [MHz]", min_value=start_mhz, max_value=stop_mhz,
+            value=float(np.clip(st.session_state[_key("sa_bench_marker_mhz")],
+                                start_mhz, stop_mhz)),
+            step=0.05, format="%.3f", key=_widget_key("sa_bench_marker_mhz"),
+            on_change=_copy_widget, args=("sa_bench_marker_mhz",))
+
+    det_obj = _detector_from_calibration(calibration, result.geometry)
+    elec_asd = det_obj.responsivity_a_per_w * det_obj.nep_w_per_rthz
+    elec_psd = elec_asd * elec_asd
+
+    if bench_scope == "Local beam tap":
+        if probed is None:
+            st.info("Click a beam on the optical table to inspect a local tap.")
+            return
+        tap_sig = det_obj.convert(probed.beam)
+        tap_arm = sa.ArmOperatingState(
+            name=probed.link.beam,
+            light_current_a=tap_sig.dc_current_a,
+            optical_power_w=tap_sig.optical_power_w,
+        )
+        bench_budget = sa.compute_reference_budget(
+            tap_arm, None,
+            electronic_dark_psd_a2_per_hz=elec_psd,
+            mode="local_tap", plane="local_tap",
+        )
+        include_single = False
+    elif bench_source == "Explicit currents":
+        ec_cols = st.columns(2)
+        with ec_cols[0]:
+            probe_ua = st.number_input(
+                "Probe current [µA]", min_value=0.0, max_value=50000.0,
+                value=float(st.session_state[_key("sa_bench_probe_ua")]),
+                step=10.0, format="%.1f", key=_widget_key("sa_bench_probe_ua"),
+                on_change=_copy_widget, args=("sa_bench_probe_ua",))
+        with ec_cols[1]:
+            conj_ua = st.number_input(
+                "Conjugate current [µA]", min_value=0.0, max_value=50000.0,
+                value=float(st.session_state[_key("sa_bench_conj_ua")]),
+                step=10.0, format="%.1f", key=_widget_key("sa_bench_conj_ua"),
+                on_change=_copy_widget, args=("sa_bench_conj_ua",))
+        explicit = sa.ExplicitCurrentInput(
+            probe_current_a=float(probe_ua) * 1e-6,
+            conjugate_current_a=float(conj_ua) * 1e-6,
+        )
+        bench_budget = sa.compute_reference_budget(
+            sa.ArmOperatingState("probe", explicit.probe_current_a,
+                                 optical_power_w=(explicit.probe_current_a
+                                                  / det_obj.responsivity_a_per_w)),
+            sa.ArmOperatingState("conjugate", explicit.conjugate_current_a,
+                                 optical_power_w=(explicit.conjugate_current_a
+                                                  / det_obj.responsivity_a_per_w)),
+            electronic_dark_psd_a2_per_hz=elec_psd,
+            mode="balanced",
+            bypass_available_w=bypass_mw * 1e-3,
+            ledger=explicit.initial_ledger,
+        )
+        include_single = True
+    else:
+        bench_budget = bridge.sa_bench_reference(
+            result, det_settings, calibration,
+            bypass_available_w=bypass_mw * 1e-3)
+        include_single = True
+
+    bench_sa = instruments.BenchSpectrumAnalyzer(
+        start_hz=start_mhz * 1e6,
+        stop_hz=stop_mhz * 1e6,
+        points=points,
+        rbw_hz=float(rbw_khz) * 1e3,
+        vbw_hz=(vbw_khz * 1e3) if vbw_on else None,
+        averages=averages,
+        display_unit=display_unit,
+    )
+    include_sample = display_mode == "Seeded sample"
+    bench_eval = bench_sa.evaluate(
+        bench_budget,
+        transimpedance_v_per_a=det_obj.transimpedance_v_per_a,
+        bandwidth_hz=det_obj.bandwidth_hz,
+        include_single_arms=include_single,
+        include_sample=include_sample,
+        seed=0,
+    )
+    mk = sa.marker_readout(bench_eval, float(marker_mhz) * 1e6)
+    base_p_i = bench_budget.probe_arm.light_current_a
+    base_c_i = (bench_budget.conjugate_arm.light_current_a
+                if bench_budget.conjugate_arm is not None else 0.0)
+    rin_per_hz = (10.0 ** (rin_dbc / 10.0)) if rin_on else 0.0
+    three_pwr = bench_sa.three_power_test(
+        base_p_i, base_c_i,
+        electronic_dark_psd_a2_per_hz=bench_budget.dark_total_psd_a2_per_hz,
+        fractional_rin_per_hz=rin_per_hz,
+    )
+    bench_reading = bench_sa.analyze_budget(
+        bench_budget,
+        transimpedance_v_per_a=det_obj.transimpedance_v_per_a,
+        bandwidth_hz=det_obj.bandwidth_hz,
+        marker_hz=float(marker_mhz) * 1e6,
+        include_single_arms=include_single,
+        include_sample=include_sample,
+        seed=0,
+        three_power=three_pwr,
+    )
+
+    if bench_reading.synthesised:
+        st.markdown(
+            "<div class='sabes-synth'>SYNTHESISED — seeded sample drawn from "
+            "the detector reference PSD. It is not measurement evidence or a "
+            "squeezing curve.</div>", unsafe_allow_html=True)
+    else:
+        st.caption("COMPUTED (INSTRUMENT_ONLY) — detector reference, dark floor "
+                   "and clearance. Squeezing number intentionally absent.")
+
+    for warning in bench_reading.warnings:
+        st.warning(warning, icon="⚠️")
+
+    if bench_reading.trace is not None:
+        _render_bench_trace(bench_reading.trace, mk["rf_hz"] / 1e6)
+
+    def _fmt_level(val, suffix):
+        return "—" if val is None else f"{val:.3f} {suffix}"
+
+    mk_rows = [
+        ("Marker RF", f"{mk['rf_hz'] / 1e6:.4f} MHz"),
+        ("ENBW (rectangular)", f"{mk['enbw_hz'] / 1e3:.2f} kHz"),
+        ("Shot reference", _fmt_level(mk["shot_level"], display_unit)),
+        ("Dark floor", _fmt_level(mk["dark_level"], display_unit)),
+        ("Clearance (Q/D)", _fmt_level(mk["clearance_db"], "dB")),
+        ("Relative power scatter", f"{mk['relative_power_std']:.4f}"),
+        ("Probe / conjugate current", f"{base_p_i * 1e6:.1f} µA / {base_c_i * 1e6:.1f} µA"),
+    ]
+    if bench_budget.bypass is not None:
+        bp = bench_budget.bypass
+        bp_text = (f"T = {bp.transmission:.4f} ({bp.attenuation_db:.2f} dB atten.)"
+                   if bp.valid and bp.transmission is not None and np.isfinite(bp.attenuation_db)
+                   else (bp.reason or "unavailable"))
+        mk_rows.append(("Same-BPD bypass", bp_text))
+    mk_rows.append(("Physical squeezing", "Unavailable (instrument-only view)"))
+    st.markdown(_markdown_table(("Marker quantity", "Value"), mk_rows))
+
+    with st.expander("Acquisition & analyser settings"):
+        s_cols = st.columns(4)
+        with s_cols[0]:
+            st.number_input(
+                "Start [MHz]", min_value=0.001, max_value=100.0,
+                value=start_mhz, step=0.1, format="%.3f",
+                key=_widget_key("sa_bench_start_mhz"),
+                on_change=_copy_widget, args=("sa_bench_start_mhz",))
+            _render_bool_control("Enable VBW filter", "sa_bench_vbw_on")
+        with s_cols[1]:
+            st.number_input(
+                "Stop [MHz]", min_value=start_mhz + 0.01, max_value=200.0,
+                value=stop_mhz, step=0.5, format="%.3f",
+                key=_widget_key("sa_bench_stop_mhz"),
+                on_change=_copy_widget, args=("sa_bench_stop_mhz",))
+            st.number_input(
+                "VBW [kHz]", min_value=0.01, max_value=1000.0,
+                value=vbw_khz, step=1.0, format="%.2f", disabled=not vbw_on,
+                key=_widget_key("sa_bench_vbw_khz"),
+                on_change=_copy_widget, args=("sa_bench_vbw_khz",))
+        with s_cols[2]:
+            st.number_input(
+                "Points", min_value=11, max_value=4001,
+                value=points, step=50,
+                key=_widget_key("sa_bench_points"),
+                on_change=_copy_widget, args=("sa_bench_points",))
+            st.number_input(
+                "Averages (m)", min_value=1, max_value=10000,
+                value=averages, step=1,
+                key=_widget_key("sa_bench_averages"),
+                on_change=_copy_widget, args=("sa_bench_averages",))
+        with s_cols[3]:
+            _render_mode_choice(
+                st.selectbox, "sa_bench_unit", "Scale", ("dBm", "dBm/Hz"))
+            _render_mode_choice(
+                st.radio, "sa_bench_display", "Display",
+                ("Expectation", "Seeded sample"), horizontal=True)
+
+        d_cols = st.columns(4)
+        with d_cols[0]:
+            st.number_input(
+                "Bypass available [mW]", min_value=0.0, max_value=50.0,
+                value=bypass_mw, step=0.5, format="%.2f",
+                key=_widget_key("sa_bench_bypass_mw"),
+                on_change=_copy_widget, args=("sa_bench_bypass_mw",))
+        with d_cols[1]:
+            st.text_input("IF profile", value="Rectangular (SA10)", disabled=True,
+                          help="Disabled until SA10 verification.")
+        with d_cols[2]:
+            st.text_input("Averaging", value="Linear power (SA10)", disabled=True,
+                          help="Disabled until SA10 verification.")
+        with d_cols[3]:
+            st.number_input("Input pad [dB]", value=0.0, disabled=True,
+                            help="Disabled until SA10 verification.")
+
+    with st.expander("Three-power linearity test (shot +3.010 dB / RIN +6.021 dB per doubling)"):
+        _render_bool_control(
+            "Include fixed fractional intensity noise (RIN)", "sa_bench_rin_on")
+        st.number_input(
+            "Fractional RIN [dBc/Hz]", min_value=-180.0, max_value=-60.0,
+            value=rin_dbc, step=1.0, format="%.1f", disabled=not rin_on,
+            key=_widget_key("sa_bench_rin_dbc_hz"),
+            on_change=_copy_widget, args=("sa_bench_rin_dbc_hz",))
+        p_rows = []
+        for case in three_pwr.all_cases:
+            s_step = "—" if case.shot_step_db is None else f"{case.shot_step_db:+.3f} dB"
+            r_step = "—" if case.rin_step_db is None else f"{case.rin_step_db:+.3f} dB"
+            p_rows.append((
+                case.label,
+                f"{(case.probe_current_a + case.conjugate_current_a) * 1e6:.1f} µA",
+                f"{case.shot_psd_a2_per_hz:.3e} A²/Hz",
+                s_step,
+                f"{case.rin_psd_a2_per_hz:.3e} A²/Hz",
+                r_step,
+            ))
+        st.markdown(_markdown_table(
+            ("Case", "Total current", "Shot PSD", "Shot Δ/step", "RIN PSD", "RIN Δ/step"),
+            p_rows))
+
+    st.download_button(
+        "Download SA bench JSON",
+        sa_bench_export_json(bench_eval, float(marker_mhz) * 1e6,
+                             three_power=three_pwr),
+        file_name="sabes_sa_bench.json",
+        mime="application/json",
+        help="Strict JSON with native samples, ledger, marker and three-power test; "
+             "no squeezing number.")
+
+
 def _axis_label(label, unit):
     """Matplotlib strings stay ASCII -- the mathtext layout lock in the GABES
     app is there because unicode in axis labels has crashed layout before."""
@@ -970,6 +1320,14 @@ def _render_table_tab(result, calibration, host, detection):
                                 horizontal=True, label_visibility="collapsed",
                      help="Scan is a swept-laser trace and is computed. Time "
                           "series is sampled from the modelled noise PSD.")
+        if choice == "Spectrum analyser":
+            _render_mode_choice(
+                st.radio, "sa_mode", "Analyser view",
+                ("Legacy headroom", "Bench view"),
+                horizontal=True, label_visibility="collapsed",
+                help="Legacy headroom keeps the existing display unchanged. "
+                     "Bench view opens on reference, dark and clearance with "
+                     "no squeezing number.")
         probed = None
         if profiler_mode == "Gaussian optics":
             if probe and folded:
@@ -1007,6 +1365,10 @@ def _render_table_tab(result, calibration, host, detection):
             return
         render_gaussian(key=_key("sim_gold_gaussian"), chain=result.chain, settings=settings,
                         observation=probed.plane if probed is not None else None)
+
+    if choice == "Spectrum analyser" and st.session_state.get(_key("sa_mode")) == "Bench view":
+        _render_sa_bench_view(probed, result, calibration, detection)
+        return
 
     if probed is not None:
         if probed.link.beam == "reference":

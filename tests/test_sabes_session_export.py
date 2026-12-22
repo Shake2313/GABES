@@ -183,3 +183,32 @@ def test_export_marks_modified_detector_evidence_and_reports_gold_planes():
     assert gold["ids"]["direct_detector_dB"] == -7.8
     assert gold["ids"]["slope_detector_dB"] == pytest.approx(10*np.log10(0.134))
     assert gold["ids"]["intrinsic_inferred_from_slope"]["dB"] < -8.7
+
+
+def test_sa04_bench_export_is_strict_json_without_squeezing_number():
+    from gabes import spectrum_analyzer as sa
+    from sabes.session_export import sa_bench_export_json
+
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5e-4),
+        sa.ArmOperatingState("conjugate", 5e-4),
+        electronic_dark_psd_a2_per_hz=1e-23,
+    )
+    ev = sa.evaluate_bench_spectrum(budget, sa.SAInstrumentSettings(points=21))
+    tp = sa.generate_three_power_cases(5e-4, 5e-4, fractional_rin_per_hz=1e-10)
+    raw_json = sa_bench_export_json(ev, 1e6, three_power=tp)
+    data = json.loads(raw_json, parse_constant=lambda v:
+                      pytest.fail(f"non-JSON constant: {v}"))
+    assert data["schema_version"] == "sabes-sa-bench-v1"
+    assert data["physical_squeezing_dB"] is None
+    assert data["scalar_nf_as_rf"] is False
+    assert data["three_power_test"]["power_cases"][1]["shot_step_db"] == pytest.approx(
+        10.0 * np.log10(2.0), abs=1e-4)
+
+    # Legacy session_payload without sa_bench stays unchanged (no sa_bench key)
+    res, det, cal = _profile(PAPER_PROFILE)
+    base_payload = session_payload(res, det, cal, default_apparatus(), PAPER_PROFILE)
+    assert "sa_bench" not in base_payload
+    with_bench = session_payload(res, det, cal, default_apparatus(), PAPER_PROFILE,
+                                 sa_bench=data)
+    assert with_bench["sa_bench"]["schema_version"] == "sabes-sa-bench-v1"

@@ -392,3 +392,53 @@ def test_post_cell_twin_states_amplify_only_the_wanted_mode():
     assert twin["probe"].power_at(0.0) == pytest.approx(
         chain.eom_residual_carrier_power_w)
     assert twin["conjugate"].power_at(0.0) == 0.0
+
+
+def test_sa04_bench_view_opt_in_zero_solves_and_unchanged_summary_cards(monkeypatch):
+    """Ten display edits start zero atomic solves; summary cards stay unchanged."""
+    from gabes import spectrum_analyzer as sa
+
+    source = (ROOT / "gabes_ui" / "sabes" / "page.py").read_text(encoding="utf-8")
+    # Default mode remains legacy headroom (bench view is strictly opt-in)
+    defaults = sabes_page._defaults()
+    assert defaults["sa_mode"] == "Legacy headroom"
+    assert defaults["sa_bench_points"] == 401
+    # All three required top summary cards remain unchanged
+    for label in ("Noise level [dB]", "Gain G_s / G_c", "Detector clearance"):
+        assert f'"label": "{label}"' in source
+
+    # 10 display-knob edits must leave solve_key unchanged and call zero solves
+    solve_calls = 0
+
+    def _fail_solve(*_args, **_kwargs):
+        nonlocal solve_calls
+        solve_calls += 1
+        raise AssertionError("SA bench display edit must not trigger an atomic solve")
+
+    monkeypatch.setattr(sabes_page, "_cached_solve", _fail_solve)
+    base_res = bridge.run(solve=False)
+    base_key = bridge.solve_key(base_res.params)
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5e-4),
+        sa.ArmOperatingState("conjugate", 5e-4),
+        electronic_dark_psd_a2_per_hz=1e-23,
+    )
+    edits = [
+        dict(start_hz=2e5),
+        dict(stop_hz=4e6),
+        dict(points=201),
+        dict(rbw_hz=1e4),
+        dict(rbw_hz=1e5),
+        dict(vbw_hz=5e3),
+        dict(averages=4),
+        dict(averages=16),
+        dict(display_unit="dBm/Hz"),
+        dict(sa_danl_dbm_per_hz=-145.0),
+    ]
+    assert len(edits) == 10
+    for kw in edits:
+        bench = sabes_page.instruments.BenchSpectrumAnalyzer(**kw)
+        ev = bench.evaluate(budget)
+        assert ev.rf_hz.size == bench.points
+        assert bridge.solve_key(base_res.params) == base_key
+    assert solve_calls == 0

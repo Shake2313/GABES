@@ -81,6 +81,7 @@ class Reading:
     warnings: Tuple[str, ...] = ()
     provenance: str = COMPUTED
     note: str = ""
+    payload: Optional[Dict[str, object]] = None
 
     def __post_init__(self):
         if self.provenance not in (COMPUTED, SYNTHESISED):

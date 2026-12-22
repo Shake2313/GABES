@@ -62,7 +62,8 @@ def _gold_reference():
     }
 
 
-def session_payload(result, detection, calibration, apparatus, profile):
+def session_payload(result, detection, calibration, apparatus, profile, *,
+                    sa_bench=None):
     """Export actual active inputs, not merely the shipped apparatus JSON."""
     raw = result.raw or {}
     evidence = result.readout_evidence
@@ -74,7 +75,7 @@ def session_payload(result, detection, calibration, apparatus, profile):
     rows = [{"path": path, "stage": stage, "power_w": power,
              "waist_radius_m": waist}
             for path, stage, power, waist in result.chain.budget_rows()]
-    return json_value({
+    payload = {
         "schema_version": "sabes-session-v1",
         "exported_at_utc": datetime.now(timezone.utc).isoformat(),
         "calculation_profile": profile,
@@ -113,10 +114,44 @@ def session_payload(result, detection, calibration, apparatus, profile):
             "sql_reference": "Ideal coherent bypass power before unmeasured "
                              "SQL attenuation; not a measured matched SQL.",
         },
-    })
+    }
+    if sa_bench is not None:
+        payload["sa_bench"] = sa_bench
+    return json_value(payload)
 
 
-def session_json(result, detection, calibration, apparatus, profile):
+def session_json(result, detection, calibration, apparatus, profile, *,
+                 sa_bench=None):
     return json.dumps(session_payload(result, detection, calibration,
-                                     apparatus, profile),
+                                     apparatus, profile, sa_bench=sa_bench),
                       ensure_ascii=False, indent=2, allow_nan=False)
+
+
+def sa_bench_export_json(bench_eval, marker_hz, *, three_power=None):
+    """Export an SA04 bench view record as strict JSON (no squeezing number)."""
+    from gabes import spectrum_analyzer as sa
+
+    mk = sa.marker_readout(bench_eval, marker_hz)
+    payload = json_value({
+        "schema_version": "sabes-sa-bench-v1",
+        "exported_at_utc": datetime.now(timezone.utc).isoformat(),
+        "capability": sa.CAPABILITY_INSTRUMENT_ONLY,
+        "provenance": bench_eval.provenance,
+        "physical_squeezing_dB": None,
+        "physical_squeezing_reason": "instrument_only: no atomic RF covariance",
+        "scalar_nf_as_rf": False,
+        "budget": bench_eval.budget.to_dict(),
+        "marker": mk,
+        "shot_record": bench_eval.shot_record.to_json_dict(),
+        "dark_record": bench_eval.dark_record.to_json_dict(),
+        "probe_shot_record": (
+            bench_eval.probe_shot_record.to_json_dict()
+            if bench_eval.probe_shot_record is not None else None),
+        "conjugate_shot_record": (
+            bench_eval.conjugate_shot_record.to_json_dict()
+            if bench_eval.conjugate_shot_record is not None else None),
+        "three_power_test": (
+            three_power.to_dict() if three_power is not None else None),
+        "warnings": list(bench_eval.warnings),
+    })
+    return json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)

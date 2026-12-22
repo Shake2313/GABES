@@ -365,3 +365,40 @@ def test_the_page_routes_every_instrument_and_gates_the_electrical_ones():
     # The electrical branch is reached only after a detector is built.
     assert router.index("_detector_from_calibration") < router.index("Oscilloscope")
     assert "detector.convert(beam)" in router
+
+
+# ------------------------------------------------------------ SA04 bench view
+
+def test_sa04_bench_view_three_power_clearance_and_no_squeezing_number():
+    import math
+    from gabes import spectrum_analyzer as sa
+
+    # Q / D = 10 -> exact 10 dB clearance
+    e_charge = 1.602176634e-19
+    q_psd = 2.0 * e_charge * 1.0e-3
+    d_psd = q_psd / 10.0
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5.0e-4),
+        sa.ArmOperatingState("conjugate", 5.0e-4),
+        electronic_dark_psd_a2_per_hz=d_psd,
+    )
+    bench = I.BenchSpectrumAnalyzer(points=401, rbw_hz=3.0e4)
+    reading = bench.analyze_budget(budget, bandwidth_hz=None, marker_hz=1.0e6)
+    assert reading.quantity("Clearance (Q/D)").value == pytest.approx(10.0, abs=1e-6)
+    assert reading.payload is not None
+    assert reading.payload["physical_squeezing_db"] is None
+    assert reading.payload["scalar_nf_as_rf"] is False
+    assert all("squeez" not in q.label.lower() for q in reading.quantities)
+    assert all("squeez" not in k.lower() for k in reading.trace.series)
+
+    # Three-power doubling checks: +3.01030 dB shot, +6.02060 dB fixed RIN alone
+    tp_shot = bench.three_power_test(5e-4, 5e-4, fractional_rin_per_hz=0.0)
+    tp_rin = bench.three_power_test(5e-4, 5e-4, fractional_rin_per_hz=1e-10)
+    assert tp_shot.power_cases[1].shot_step_db == pytest.approx(
+        10.0 * math.log10(2.0), abs=0.001)
+    assert tp_shot.power_cases[2].shot_step_db == pytest.approx(
+        10.0 * math.log10(2.0), abs=0.001)
+    assert tp_rin.power_cases[1].rin_step_db == pytest.approx(
+        10.0 * math.log10(4.0), abs=0.001)
+    assert tp_rin.power_cases[2].rin_step_db == pytest.approx(
+        10.0 * math.log10(4.0), abs=0.001)

@@ -371,10 +371,25 @@ class BenchSpectrumAnalyzer:
             run_id=run_id,
         )
 
+    def three_power_test(self, base_probe_current_a, base_conjugate_current_a=0.0, *,
+                         scales=(0.5, 1.0, 2.0),
+                         electronic_dark_psd_a2_per_hz=0.0,
+                         fractional_rin_per_hz=0.0, weight=1.0):
+        from gabes import spectrum_analyzer as sa
+        return sa.generate_three_power_cases(
+            base_probe_current_a,
+            base_conjugate_current_a,
+            scales=scales,
+            electronic_dark_psd_a2_per_hz=electronic_dark_psd_a2_per_hz,
+            fractional_rin_per_hz=fractional_rin_per_hz,
+            weight=weight,
+        )
+
     def analyze_budget(self, reference_budget, *, transimpedance_v_per_a=1.0e5,
                        bandwidth_hz=4.0e6, marker_hz=1.0e6,
                        include_single_arms=True, include_sample=False,
-                       seed=0, run_id="sa-bench") -> Reading:
+                       seed=0, run_id="sa-bench",
+                       three_power=None) -> Reading:
         from gabes import spectrum_analyzer as sa
         ev = self.evaluate(
             reference_budget,
@@ -430,5 +445,15 @@ class BenchSpectrumAnalyzer:
             else "SYNTHESISED: seeded sample drawn from the model reference PSD; "
                  "no physical squeezing number or RF width."
         )
+        payload = {
+            "capability": "instrument_only",
+            "physical_squeezing_db": None,
+            "physical_squeezing_reason": "instrument_only: no atomic RF covariance",
+            "scalar_nf_as_rf": False,
+            "marker": mk,
+            "shot_record": ev.shot_record.to_json_dict(),
+            "dark_record": ev.dark_record.to_json_dict(),
+            "three_power": three_power.to_dict() if three_power is not None else None,
+        }
         return Reading(self.name, tuple(quantities), trace, ev.warnings,
-                       provenance, note=note)
+                       provenance, note=note, payload=payload)
