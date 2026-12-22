@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -644,3 +645,43 @@ def test_xhk_three_client_h03_lookup_failure_and_top_level_exception(monkeypatch
     rc = hooks.main()
     assert rc == 0
     assert "gabes agent hook error ignored: RuntimeError('unexpected hook crash')" in capsys.readouterr().err
+
+
+def test_xhk_long_single_line_bash_stays_linear_time():
+    """Guard against quadratic backtracking in _HEREDOC_PARTS on long lines."""
+    cases = [
+        "echo " + "a" * 5_000,
+        "echo " + "a" * 20_000,
+        "echo " + "a" * 80_000,
+        'echo "' + "a" * 80_000 + ' << x"',
+        "cat > memo.md <<'EOF'\n" + "a" * 80_000 + "\nEOF",
+    ]
+    for command in cases:
+        t0 = time.perf_counter()
+        decision = hooks.decide("Bash", {"command": command})
+        elapsed_s = time.perf_counter() - t0
+        assert decision.code == hooks.ALLOW, (len(command), decision)
+        assert elapsed_s < 0.5, f"decide() took {elapsed_s:.3f}s on {len(command)}-byte command"
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
+@pytest.mark.parametrize("command,expected_code,expected_reason", [
+    ("GIT push --force origin main", "DENY", "DENY_FORCE_PUSH"),
+    ("Git push -f origin main", "DENY", "DENY_FORCE_PUSH"),
+    ("bash <<'EOF'\nGIT push --force\nEOF", "DENY", "DENY_FORCE_PUSH"),
+    ("cat <<'E' | bash\ngit push --force\nE", "DENY", "DENY_FORCE_PUSH"),
+    ("cd a && bash <<'E'\ngit push --force\nE", "DENY", "DENY_FORCE_PUSH"),
+    ("echo 'GIT push --force'", "ALLOW", "ALLOW"),
+    ("GIT commit -m 'no GIT push --force'", "ALLOW", "ALLOW"),
+])
+def test_xhk_case_insensitive_git_executable_across_clients(
+    agent, command, expected_code, expected_reason
+):
+    if agent == "antigravity":
+        event = {"toolCall": {"name": "run_command", "args": {"CommandLine": command}}}
+    else:
+        event = {"tool_name": "Bash", "tool_input": {"command": command}}
+    name, tool_input = hooks.tool_call(event, agent)
+    decision = hooks.decide(name, tool_input)
+    assert decision.code == expected_code
+    assert decision.reason_code == expected_reason

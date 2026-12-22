@@ -58,7 +58,7 @@ PATH_KEYS = ("file_path", "notebook_path", "path", "Path", "TargetFile", "Absolu
 
 BASELINE_RUN = re.compile(r"\bpython[\w.]*\b[^\n;&|]*\bcapture_baseline(?:\.py)?\b", re.I)
 FORCE_PUSH = re.compile(
-    r"\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*?(\s--force(?![-\w])|\s-[a-zA-Z]*f[a-zA-Z]*\b|\s\+[^\s]+)")
+    r"\b(?i:git)\b[^\n;&|]*\bpush\b[^\n;&|]*?(\s--force(?![-\w])|\s-[a-zA-Z]*f[a-zA-Z]*\b|\s\+[^\s]+)")
 PS_TEXT_WRITE = re.compile(
     r"\b(Set-Content|Add-Content|Out-File|New-Item)\b|\[(System\.)?IO\.File\]::(Write|Append)", re.I)
 PS_REDIRECT = re.compile(r"(?<![<>=-])>{1,2}(?!&)")
@@ -224,7 +224,7 @@ def _strip_known_paths(command: str, cwd: str | None) -> str:
 
 _HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 _HEREDOC_PARTS = re.compile(
-    r"(?P<head>[^\n]*?)<<-?\s*(['\"]?)(?P<tag>\w+)\2(?P<tail>[^\n]*)\n(?P<body>.*?)^\s*(?P=tag)\s*$",
+    r"^(?P<head>[^\n]*?)<<-?\s*(['\"]?)(?P<tag>\w+)\2(?P<tail>[^\n]*)\n(?P<body>.*?)^\s*(?P=tag)\s*$",
     re.S | re.M,
 )
 _SHELL_TARGET = re.compile(r"\b(bash|sh|zsh|dash|pwsh|powershell)(\.exe)?\b", re.I)
@@ -232,15 +232,24 @@ _SHELL_TARGET = re.compile(r"\b(bash|sh|zsh|dash|pwsh|powershell)(\.exe)?\b", re
 
 def _strip_heredocs(command: str) -> str:
     """Drop bash here-document bodies: their text is data, not commands."""
+    if "<<" not in command:
+        return command
     return _HEREDOC.sub("<<heredoc", command)
 
 
 def _shell_heredoc_bodies(command: str) -> list[str]:
-    """Return bodies of heredocs executed directly by or piped into a shell."""
+    """Return bodies of heredocs executed directly by or piped into a shell.
+
+    Known limit: scripts written to a file via a non-shell heredoc (for
+    example ``tee a.sh <<'E' ... E; bash a.sh``) are not statically traced to
+    subsequent execution.
+    """
+    if "<<" not in command:
+        return []
     bodies = []
     for match in _HEREDOC_PARTS.finditer(command):
         head, tail = match.group("head"), match.group("tail")
-        head_words = _segment_words(head)
+        head_words = _segment_words(_SEGMENT.split(head)[-1])
         head_is_shell = bool(
             head_words and head_words[0].lower().rsplit("/", 1)[-1] in _SHELLS
         )
@@ -423,19 +432,20 @@ def _git_push_calls(text: str, depth: int = 0):
     mean the segment's quoting could not be read.
     """
     for segment in _SEGMENT.split(text):
-        if not re.search(r"\bgit\b", segment) or not re.search(r"\bpush\b", segment):
+        if not re.search(r"\bgit\b", segment, re.I) or not re.search(r"\bpush\b", segment):
             continue
         if depth < 3:
             active = _strip_single_quoted(segment)
             for match in _SUBSHELL.finditer(active):
                 inner = match.group(1) if match.group(1) is not None else match.group(2)
-                if re.search(r"\bgit\b", inner) and re.search(r"\bpush\b", inner):
+                if re.search(r"\bgit\b", inner, re.I) and re.search(r"\bpush\b", inner):
                     yield from _git_push_calls(inner, depth + 1)
         words = _segment_words(segment)
         if words is None:
             if re.match(
                 r"\s*((if|then|do|else|elif|while|until)\s+)*(\w+=\S*\s+)*(sudo\s+)?git\b",
                 segment,
+                re.I,
             ):
                 yield None, segment
             continue
@@ -478,7 +488,7 @@ def _quoted_data_only(shell_text: str) -> bool:
     """Every segment that mentions git push is a data command (echo, grep, ...)."""
     found = False
     for segment in _SEGMENT.split(shell_text):
-        if not (re.search(r"\bgit\b", segment) and re.search(r"\bpush\b", segment)):
+        if not (re.search(r"\bgit\b", segment, re.I) and re.search(r"\bpush\b", segment)):
             continue
         found = True
         words = _segment_words(segment)
