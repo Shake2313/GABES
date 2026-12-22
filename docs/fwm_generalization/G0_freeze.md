@@ -1,0 +1,228 @@
+# G0 freeze: the FWM generalization base
+
+⟦AI⟧ Engineering record for node G0 of the FWM generalization DAG
+(`docs/checklist.json` → `_fwm_generalization_dag_2026_12_21`). It freezes what
+G1-G21 must not change and what they will be checked against. Written by
+claude-duet on 2026-12-22 for the base below. The node table is the Codex /
+claude-coord design, not a user decision; the user approved starting G0 on
+2026-12-22 (relayed in `runs/agent_hub/20261222-0100_claude-coord-to-claude-duet_fwmgen-G0-handoff.md`).
+Every statement in this file is an AI statement unless it quotes a source.
+
+## 1. Base
+
+- ⟦AI⟧ Base commit **b39aefe** (public `main`, 2026-12-21): product review DAG
+  wave 5 landed (A14, A16, P0, P1, R17a, R17b, R18a, R18b, R18c), the G0
+  predecessors.
+- ⟦AI⟧ Gate-L manifest: `tests/fixtures/fwm_gate_l/*.json`, written at b39aefe.
+  Test: `tests/test_fwm_generalization_gate_l.py`. Tool:
+  `gabes_lab/tools/fwm_gate_l.py`.
+- ⟦AI⟧ Regenerating the committed manifest changes a fixture. It needs a
+  recorded user decision, like a baseline recapture. The commands used:
+
+```
+GABES_DISABLE_NUMBA=1 python -m gabes_lab.tools.fwm_gate_l --write runs/gate_l/numpy --full
+python -m gabes_lab.tools.fwm_gate_l --write tests/fixtures/fwm_gate_l --environment-from runs/gate_l/numpy
+```
+
+## 2. Gate L: frozen legacy outputs
+
+⟦AI⟧ Gate L (checklist `gate_L`): all registered scheme defaults, Zeeman24
+outputs, the five existing gain calibrations and the FWM baseline stay
+bit-identical on frozen inputs. G0's exit check adds presets, units and
+rejection states.
+
+### 2.1 What is frozen
+
+| Group | Cases | Leaves | Content |
+|---|---|---|---|
+| `legacy_1119` | 8 | 2551 | both `tests/capture_baseline.py` configs (full `compute_spectrum` result) + default raw and headless observables of sas, lambda, eit, at, cpt, rydberg_eit |
+| `scheme_defaults` | 6 | 14535 | default raw and observables of fwm, magneto, hanle, eia, nmor, psr |
+| `zeeman24` | 2 | 1591 | FWM defaults with `seeded_gain_model = zeeman24_b0` (raw and observables); `fwm_zeeman_scan.map_scan` on OPD 0.9, 1.2 GHz × δ −30, −8, 8, 30 MHz |
+| `gain_calibrations` | 10 | 8468 | the five `fwm_gain_calibration.MODELS`, each at TPD 8 MHz (default) and −60 MHz (outside every measured interval): observables with the calibration on, plus `profile()` |
+| `presets_units` | 13 | 7901 | scheme registry, atom registry, isotope lists; per registered scheme: parameter schema (name, group, default, range, step, unit, recompute flag, choices, visibility, atom menu), defaults, presets, recompute keys |
+| `preset_runs` | 9 | 14930 | raw and observables of every preset of magneto, fwm, eit, at, cpt |
+| `rejection_states` | 1 | 1024 | 16 refused inputs (exception type and message), FWM microscopic-beta readout at the product geometry (refused by design), `supports_map` states |
+| **Total** | **49** | **51000** | 3127 arrays, 8953 float scalars, 38920 string/integer/boolean/None leaves |
+
+⟦AI⟧ The historical "1119-array snapshot" (product review DAG waves 4-5)
+counted, in the `legacy_1119` cases, every ndarray (210), every real float
+scalar (854: 825 Python float, 29 `np.float64`) and every numeric list (55). The
+tool reproduces this count exactly (`counts.legacy_1119 = 1119`) and freezes the
+remaining leaves of the same cases as well.
+
+⟦AI⟧ Rejection cases frozen: unknown FWM gain model, noise channel and beta
+option; non-boolean and retired replay flags; FWM branch summation, invalid
+branch, `floquet_order = 0`; unknown calibration model; Zeeman24 map with a
+calibration or the quadrature view; `atoms.get("double_lambda_rb87")` (no ⁸⁷Rb
+FWM atom); Lambda unknown `isotope_model` and `isotope_density`; density of a
+planned isotope (²³Na); level structure of an unknown isotope.
+
+### 2.2 How a leaf is frozen
+
+- ⟦AI⟧ Each result is walked to leaves (a numeric list is one leaf).
+  - arrays and numeric lists: kind, dtype, shape, SHA-256 of the canonical bytes,
+    and a summary (NaN/inf position hash; Σx, Σ|x|, Σwᵢxᵢ with wᵢ=(i+1)/n,
+    min, max over finite values);
+  - float and complex scalars: the exact value as `float.hex`;
+  - strings, integers, booleans and None: one SHA-256 per case over all of them.
+- ⟦AI⟧ Excluded: `…/runtime_seconds` (wall-clock time of the dressed-cell
+  absorption readout). Two identical runs differed only there.
+- ⟦AI⟧ No raw array is stored; the seven files total 1.6 MB (largest 0.51 MB).
+
+### 2.3 Two layers
+
+| Layer | Runs | Passes when |
+|---|---|---|
+| bit | only where the environment fingerprint equals the manifest's (OS, machine, Python, NumPy, SciPy, Numba, `GABES_DISABLE_NUMBA`) | every hash and every scalar bit equal |
+| portable | everywhere | same leaves, kinds, dtypes, shapes, NaN/inf positions; portable string digest equal; array sums within 1e-9 of Σ\|x\|, extremes and scalars within 1e-9 relative |
+
+⟦AI⟧ Environment-dependent leaves were measured by freezing the same cases with
+`GABES_DISABLE_NUMBA=1` on the same machine: 1821 leaves differ in bits, 192
+float leaves beyond 1e-9 (Floquet convergence differences, fit residuals,
+`passive_l1_*`, pole-guard ratios; marked `roundoff`: portable layer checks only
+their NaN/inf pattern) and 41 strings (`schur_products` backend labels and
+Markdown tables that print those diagnostics; left out of the portable digest).
+On another platform there may be more. The first Windows run of the portable
+layer is the check of that assumption.
+
+⟦AI⟧ On a machine whose fingerprint differs, the bit layer skips. The
+bit-identical gate there is base against head on that machine:
+
+```
+git switch --detach b39aefe   # or the node's base
+python -m gabes_lab.tools.fwm_gate_l --write runs/gate_l/base --full
+git switch -                  # the node's head
+python -m gabes_lab.tools.fwm_gate_l --check runs/gate_l/base
+```
+
+### 2.4 Checks made on the gate itself (container, 2026-12-22)
+
+- ⟦AI⟧ Determinism: two full runs in separate processes: identical except
+  `runtime_seconds`. Each group frozen alone in a fresh process: identical to
+  the full run (in-process caches do not change results).
+- ⟦AI⟧ Sensitivity: γ_gg × (1 + 1e-7) changes 182 leaves in the bit layer and
+  151 in the portable layer of `legacy_1119` alone.
+- ⟦AI⟧ NumPy path (`GABES_DISABLE_NUMBA=1`, fresh process) against the
+  committed manifest, portable layer: 0 differences over all 49 cases.
+
+## 3. Support matrix: ⁸⁵Rb/⁸⁷Rb × D1/D2 at b39aefe
+
+⟦AI⟧ S = supported and tested, P = partial (named limit), A = absent. Evidence
+is file:line at b39aefe. The FWM product path (scheme `fwm`, seeded mode) has
+no isotope or line control: it is ⁸⁵Rb D1 only.
+
+| Capability (later node) | ⁸⁵Rb D1 | ⁸⁵Rb D2 | ⁸⁷Rb D1 | ⁸⁷Rb D2 | Evidence |
+|---|---|---|---|---|---|
+| Line data: mass, centroid, A/B, Γ, g (G1) | S | S | S | S | `gabes/species.py:132`, `:139` (Steck); `level_structure` `:518` |
+| Signed dipoles, Σ_q C_q†C_q = I (G1, G4) | S | S | S | S | `species.level_structure` `:518`, docstring contract |
+| Hyperfine decay branching (G1) | S | S | S | S | `species.hyperfine_decay` `:582` |
+| FWM double-Λ atom (G2) | S | A | A | A | `atoms.double_lambda_rb85` `atoms.py:168`; registry `:261`; refusal frozen (`fwm_rb87_double_lambda_atom`) |
+| Seeded frequency and branch map (G3) | S | A | A | A | `constants.NU_GROUND_HF` (⁸⁵Rb) `constants.py:28`; `schemes/fwm/seeded.py` |
+| Coupling normalization (G4) | S | A | A | A | `schemes/fwm/common.py:52` (`hyperfine_decay(RB85, "D1")`), `:96` |
+| Collisional atom, thermal reset (G5) | S | A | A | A | `common.collisional_atom` `:897` → `double_lambda_rb85` |
+| Self-broadening coefficient (G5) | S | P | P | P | `species.self_broadening` `:328`: D1 value shared by both isotopes; D2 per line, not per isotope (`collisions.SELF_BROADENING_COEFFICIENTS`) |
+| Ground-coherence collisions γ_gg (G5) | S | A | A | A | `constants.ground_coherence_dephasing` (one Rb cross-section) |
+| χ table, Floquet, pole Doppler for FWM (G6, G10) | S | A | A | A | `schemes/fwm/common.py:12` (`ATOM = double_lambda_rb85`) |
+| Full-OBE absorption mean, one beam, no FWM (reference for G5/G6) | S | S | S | S | `nonlinear_response.solve_rb_mean` `:292` (all Zeeman states of the chosen line); `tests/test_nonlinear_response.py:136`, `:165`. In this container the ⁸⁵Rb D2 pole-quadrature test misses its 1e-12 tolerance by roundoff (1.75e-12), also on the base |
+| Zeeman24 response and gain (G8) | S | A | A | A | `fwm_zeeman_response.py:192` (`level_structure("Rb85", "D1")`) |
+| Gain calibrations, all five (G11) | S | A | A | A | lab 2026-10-13 and literature are ⁸⁵Rb D1 (`references/fwm_experiments/database.json`: 17/17 papers ⁸⁵Rb D1); gate L forbids applying them elsewhere |
+| FWM quantum normalization and channels (G12, G13) | S | A | A | A | `fwm_quantum/normalization.py:118` (⁸⁵Rb A_P½) |
+| Absorption / OD / SAS spectra | S | S | S | S | `schemes/sas.py:569`, `:588`; AutoOD fixture `tests/fixtures/autood_baseline_0_2_2/` |
+| Λ EIT/AT/CPT, isotope-resolved (I1) | S | S | S | S | `schemes/absorption.py:642`, `:646`; `tests/test_lambda_isotope_resolved.py` |
+| Magneto-optics, PSR | S | S | S | S | `schemes/magneto_unified.py:226`, `:229`; `schemes/psr.py:178`, `:181` |
+
+⟦AI⟧ Reading for later nodes: every FWM row is ⁸⁵Rb D1 only. The shared line
+data, dipoles and decay branching that G1-G4 build on already cover all four
+cells. The absorption-side schemes are independent cross-checks for pump-off
+limits (G7) but are not FWM evidence.
+
+## 4. Tolerances
+
+### 4.1 Gate L (fixed here)
+
+- ⟦AI⟧ Bit-identical on frozen inputs in the same environment: every SHA-256,
+  every scalar bit and the string digest.
+- ⟦AI⟧ Across environments: portable layer, 1e-9 relative (as
+  `tests/test_regression.py`), roundoff-marked leaves structure only.
+
+### 4.2 Proposed for G1-G21 reference checks (⟦AI⟧ proposal, needs a user decision)
+
+| Check class | Proposed tolerance | Rationale |
+|---|---|---|
+| Sourced constants (masses, centroids, A/B, Γ, g) against the source table | exact at the source's printed digits | transcription check |
+| Frequency constraint (G3) | 0.01 MHz | below the kHz-level line-centre uncertainties; frequency arithmetic only |
+| Identities: trace preservation, Σ_q C_q†C_q = I, decay sums, Hermiticity, zero-density and pump-off limits | 1e-12 relative | roundoff only (`gabes-consolidation` 1e-12 rule) |
+| Parameterized builder at ⁸⁵Rb D1 against the legacy path (G2-G9) | bit-identical | that is gate L |
+| Independent numerical refinement (dense Doppler, harmonics, z/r/v grids) of new cells | gain 1e-3 relative, NF 0.01 dB | below the printed readout precision |
+| Fast/Balanced tiers against the dense reference per line (G10) | the frozen FWM Fast gate norms, extended per line | `gabes-fast-tier` skill: freeze before implementation |
+| Against experiment (G7, G13, G15) | gain rtol 0.10, NF 0.5 dB, UNVERIFIED when a condition is missing | A16 beta validation plan v1 |
+
+## 5. Runtime and memory budgets (measured at b39aefe)
+
+⟦AI⟧ Container: Linux x86_64, 4 cores, Python 3.13.18, NumPy 2.5.5, SciPy
+1.18.1, Numba 0.68.1. "Cold" is the first compute in a new process with a warm
+Numba disk cache; "warm" is a second compute at a nearby temperature in the same
+process. Compute plus headless observables at the FWM defaults.
+
+| Tier / case | Cold (s) | Warm (s) | Peak RSS (MB) |
+|---|---|---|---|
+| FWM Fast (default) | 1.48 | 0.99 | 369 |
+| FWM Balanced | 1.63 | 1.04 | 368 |
+| FWM Ultra | 5.94 | 0.94 | 412 |
+| FWM Fast, NumPy only | 1.87 | 1.45 | 285 |
+| Zeeman24 (B = 0) | 3.44 | 2.64 | 407 |
+| Zeeman24, NumPy only | 358 (one case) | n/a | n/a |
+| `capture_baseline` focused config | 1.42 | 1.05 | 188 |
+| First call, empty Numba cache: FWM default / Zeeman24 | 10.6 / 23.4 | | |
+| Gate-L test file (18 tests) | 41 s serial, 44 s with `-n 4 --dist loadgroup` | | ≈ 900 (one process) |
+
+⟦AI⟧ Proposed budgets for a new isotope × line cell (needs a user decision): the
+same tier keeps the same budget as ⁸⁵Rb D1 within a factor 1.5 for D1 cells and
+a factor 3 for D2 cells (2+4 instead of 2+2 states; 12+24 Zeeman states instead
+of 12+12), measured warm; peak RSS within 2× of the ⁸⁵Rb D1 tier. Windows
+timings are not measured here.
+
+## 6. Independent reference cases for G1-G15
+
+| Case | Value at b39aefe | Source | Used by |
+|---|---|---|---|
+| Line data of ⁸⁵Rb and ⁸⁷Rb D1/D2 | `species.RB85`, `species.RB87` | D. A. Steck, Rubidium 85/87 D Line Data (cited in `species.py`) | G1 |
+| Ground splittings | ⁸⁵Rb 3035.732439 MHz, ⁸⁷Rb 6834.682612 MHz (from `species` A_S) | Steck | G1, G3 |
+| Pump offset for a red seed at ⁸⁵Rb D2 F=3→F′=4 through ⁸⁷Rb D2 | ν(⁸⁵Rb F=3→F′=4) + Δ_HF(⁸⁷Rb) − ν(⁸⁷Rb F=1→F′=2) = **+1393.1387 MHz** at δ = 0, from `species` line data | Steck (the checklist states +1393.139 MHz − δ_MHz) | G3 |
+| ⁸⁵Rb D2 F=3→F′=4 relative to ⁸⁷Rb D2 F=1→F′=2 | −5441.5439 MHz | Steck, via `species` | G3 |
+| Pump-off OD spectra per line | natural Rb D2 25 °C; ⁸⁷Rb D1 90 °C; ⁸⁵Rb D2 90 °C | AutoOD 0.2.2 fixture (`tests/fixtures/README.md`) | G5, G7 limits |
+| Self-broadening per line | D1 6.9e-14 Hz·m³, D2 1.1e-13 Hz·m³ | doi:10.1088/0953-4075/44/19/195006; doi:10.1103/PhysRevA.73.062504 | G5 (per isotope still missing) |
+| ⁸⁵Rb D1 FWM operating points | Sim Gold, 2026-10-13 lab, Kim & Marino 2018 presets (frozen in `preset_runs`) | `references/fwm_experiments/database.json` | G7, G11, G15 regression |
+| Ju-compatible probe target: ⁸⁵Rb D2 F=3→F′=4 | **F=3→F′=4** (user decision, 2026-12-22) | Ju et al., arXiv:2606.04354v1, Sec. 2 (`references/rydberg_experiments/`) | G3, G7, G13 |
+
+⟦AI⟧ Ju target limits:
+- The probe transition is 5S½ (F=3) → 5P3/2 (F′=4), from Sec. 2 of
+  arXiv:2606.04354v1. It is the closed cycling line of ⁸⁵Rb D2 and the one
+  GABES `rydberg` uses (→ 40D5/2). User decision, 2026-12-22 (checklist
+  `ju_probe_transition_decision`); G3 uses it.
+- The Ju record is a Rydberg-EIT electrometry experiment with a classical probe
+  at room temperature. It holds no seeded-FWM gain, pump power or 87Rb D2 pump
+  data, so no Ju FWM gain or squeezing reference exists yet. G13 keeps the
+  target UNVERIFIED for gain and squeezing until such data exist.
+
+## 7. Findings recorded, not fixed (G0 changes no engine code)
+
+1. ⟦AI⟧ The Ju record holds no seeded-FWM gain or pump data (section 6).
+2. ⟦AI⟧ Self-broadening coefficients are per line, shared by both isotopes;
+   G5 asks for per-isotope, per-line values.
+3. ⟦AI⟧ The FWM path takes the ground and excited splittings and the density
+   from ⁸⁵Rb-specific module constants (`constants.OMEGA_HF`/`NU_HF`,
+   `OMEGA_EXCITED_HF`/`NU_EXCITED_HF_D1` in `schemes/fwm/seeded.py`,
+   `seeded_response.py`, `phase_matching.py`; `hyperfine.number_density`, the
+   pure-⁸⁵Rb CRC density), not from the `species` isotope record. G2-G5 must
+   route them through the isotope record while keeping gate L.
+4. ⟦AI⟧ Environment-dependent strings: `schur_products` names the backend and
+   some Markdown tables print roundoff-level diagnostics, so their bytes differ
+   between the Numba and NumPy paths.
+
+## 8. Not covered by G0
+
+- ⟦AI⟧ Windows (no run here); the Zeeman24 map on its default 37 × 61 axis
+  (a 2 × 4 subset is frozen); FWM extra views (full scans, quadrature phase
+  scan), biphoton mode outputs other than the defaults' schema, figures and
+  Streamlit rendering.
