@@ -293,3 +293,24 @@ def test_comparison_forwards_reference_plane_validity_and_fallbacks_to_increment
     assert exp_row["reference_plane"] == ref_plane
     assert exp_row["observable_validity"]["finite_if"]["status_code"] == "PREDICTED"
     assert exp_row["fallback_reasons"]["experimental_visibility"] == "NOT_ASSESSED"
+
+
+def test_overall_prediction_uses_deterministic_row_order(model, monkeypatch):
+    from gabes.schemes import rydberg_comparison as rc
+
+    scheme, resolve, _ = model
+    params = scheme.recommended_defaults(scheme.defaults())["EIT"]
+    params["eit_compare"] = "Coupling power"
+    raw = resolve(params)
+    statuses = iter(["PREDICTED", "STATUS_FIRST", "STATUS_SECOND", "PREDICTED", "PREDICTED"])
+    orig = rc._native_row
+
+    def tagged(*args, **kwargs):
+        row = orig(*args, **kwargs)
+        row["fallback_reasons"] = dict(row["fallback_reasons"], prediction_status=next(statuses))
+        return row
+
+    monkeypatch.setattr(rc, "_native_row", tagged)
+    with blas_single_thread():
+        result = scheme.model_comparison(params, resolve_raw=resolve, current_raw=raw)
+    assert result["source"]["prediction_status"] == "STATUS_FIRST"

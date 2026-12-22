@@ -423,8 +423,13 @@ def spectral_comparison(scheme,params,*,resolve_raw,current_raw=None,current_vie
     half=max(2.5,2.5*(next((r["value"] for r in selected["readouts"] if r["key"]=="fwhm"),None) or 0.))
     if at: half=max(5.,float(params["lo_rabi_mhz"])*1.5+abs(float(params["mw_detuning_mhz"])))
     center_display=0.0 if center==0.0 else float(center)
-    prediction_statuses = {(r.get("fallback_reasons") or {}).get("prediction_status", "PREDICTED") for r in rows}
-    overall_prediction = next((st for st in prediction_statuses if st != "PREDICTED"), "PREDICTED")
+    overall_prediction = next(
+        (
+            status for r in rows
+            if (status := (r.get("fallback_reasons") or {}).get("prediction_status", "PREDICTED")) != "PREDICTED"
+        ),
+        "PREDICTED",
+    )
     data=dict(schema=SCHEMA,scheme=scheme.name,mode=params["view"],title=params["view"]+" · "+spec.label+" comparison",
               axis=dict(label=scheme._scan_axis(params),unit="MHz",reference=f"Bare two-photon resonance at {center_display:g} MHz"),
               series=rows,panels=panels,summary=summary,
