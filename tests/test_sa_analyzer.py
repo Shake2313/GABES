@@ -189,10 +189,69 @@ def test_bench_spectrum_analyzer_wrapper_reports_computed_and_synthesised():
     bench = BenchSpectrumAnalyzer(points=401, rbw_hz=3e4)
     r_exp = bench.analyze_budget(budget, include_sample=False)
     assert r_exp.provenance == "computed"
-    assert "shot reference" in r_exp.trace.series
-    assert "dark floor" in r_exp.trace.series
+    assert "SQL" in r_exp.trace.series
+    assert "electronic" in r_exp.trace.series
+    assert "probe" not in r_exp.trace.series  # single-arm off by default
     assert all("squeez" not in q.label.lower() for q in r_exp.quantities)
 
     r_samp = bench.analyze_budget(budget, include_sample=True, seed=7)
     assert r_samp.provenance == "synthesised"
-    assert "seeded sample" in r_samp.trace.series
+    assert r_samp.note == "Simulated noise"
+    assert "SQL" in r_samp.trace.series
+
+
+def test_review1_pdb450a_open_circuit_sim_220uw_and_light_on_total():
+    """Review 1 (B & C2): PDB450A open_circuit 50/50 gives ~-72.2 dBm vs Sim ~-73 dBm."""
+    from gabes import detection as gd
+
+    resp = gd.photodiode_responsivity_a_per_w(0.9, 795e-9)
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", resp * 111e-6),
+        sa.ArmOperatingState("conjugate", resp * 109e-6),
+        electronic_dark_psd_a2_per_hz=0.0,
+    )
+    bench = BenchSpectrumAnalyzer(
+        start_hz=0.0, stop_hz=4.0e6, points=401,
+        rbw_hz=3.0e4, vbw_hz=300.0, gain_convention="open_circuit",
+    )
+    ev = bench.evaluate(budget, include_sample=False)
+    mk = sa.marker_readout(ev, 1.5e5)
+    assert mk["shot_level"] == pytest.approx(-72.2, abs=1.5)
+    # C3: 0 Hz start masks DC edge cleanly with NaN (not -inf) and no DC warning
+    assert np.isnan(ev.display_array(ev.shot_record.integrated_power_w["light_on_total"])[0])
+    assert not any("masked" in w.lower() for w in ev.warnings)
+    # A: Auto SWT = 2.5 * 4e6 / (30e3 * 300) = 1.111 s; RBW dwell 8.33 ms >= 3.75 ms
+    assert ev.sweep_time_s == pytest.approx(2.5 * 4.0e6 / (3.0e4 * 300.0), rel=1e-12)
+    assert ev.unsettled_dwell is False
+
+    # C2: Light-on SQL total = shot + dark (+0.4139 dB above shot-only at Q/D=10)
+    q_psd = 2.0 * _E_CHARGE * 1.0e-3
+    b10 = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5e-4),
+        sa.ArmOperatingState("conjugate", 5e-4),
+        electronic_dark_psd_a2_per_hz=q_psd / 10.0,
+    )
+    ev10 = bench.evaluate(b10, bandwidth_hz=None, include_sample=False)
+    mk10 = sa.marker_readout(ev10, 1.0e6)
+    assert mk10["sql_total_level"] - mk10["shot_level"] == pytest.approx(
+        10.0 * math.log10(1.1), abs=1e-3)
+    assert mk10["clearance_db"] == pytest.approx(10.0, abs=1e-6)
+
+
+def test_watts_to_dbm_preserves_nan_and_three_power_fit_intercept():
+    out = sa.watts_to_dbm(np.array([np.nan, 0.0, 1e-3]))
+    assert np.isnan(out[0])
+    assert np.isneginf(out[1])
+    assert out[2] == pytest.approx(0.0, abs=1e-12)
+
+    cfg = sa.SAInstrumentSettings(
+        start_hz=0.0, stop_hz=4.0e6, points=401, rbw_hz=3.0e4,
+        vbw_hz=300.0, gain_convention="open_circuit", detector_bandwidth_hz=4.0e6,
+    )
+    tp = sa.generate_three_power_cases(
+        5e-4, 5e-4, electronic_dark_psd_a2_per_hz=1e-23,
+        fractional_rin_per_hz=0.0, rin_mode="common_mode",
+    )
+    fit = sa.three_power_integrated_pw(tp, cfg, 1.5e5, 0.58)
+    assert fit["fit_intercept_pw"] == pytest.approx(
+        fit["electronic_intercept_pw"], rel=1e-9, abs=1e-12)

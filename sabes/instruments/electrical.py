@@ -294,20 +294,28 @@ class SpectrumAnalyzer:
 class BenchSpectrumAnalyzer:
     """SA03/SA04 opt-in bench view adapter wrapping ``gabes.spectrum_analyzer``.
 
-    Opens on detector reference, dark floor and clearance only, with zero
-    squeezing number and no scalar-NF RF curve.  Does NOT alter the legacy
-    ``SpectrumAnalyzer.analyze(...)`` output.
+    Uses Sim et al. (2025) Fig. 3(a) defaults: 0-4 MHz, RBW 30 kHz, VBW 300 Hz,
+    auto sweep time ``2.5 * span / (RBW * VBW)``, and ``open_circuit`` gain
+    convention for the PDB450A (50 ohm output into 50 ohm load halves the high-Z
+    transimpedance gain, -6.02 dB).  Legacy ``SpectrumAnalyzer.analyze(...)``
+    is untouched.
+
+    Known model difference (deferred to SA12 measured response): on the
+    measured PDB450A, the electronic noise floor rises by ~10 dB between 0.3
+    and 4 MHz while SQL falls by only ~1 dB; the 4 MHz single-pole model here
+    rolls both traces off together.
     """
     head = HEAD_PHOTOCURRENT
-    name: str = "Spectrum analyser (bench)"
-    start_hz: float = 1.0e5
-    stop_hz: float = 5.0e6
+    name: str = "Spectrum analyser"
+    start_hz: float = 0.0
+    stop_hz: float = 4.0e6
     points: int = 401
     rbw_hz: float = 3.0e4
-    vbw_hz: float | None = None
+    vbw_hz: float | None = 300.0
     dwell_s: float | None = None
+    sweep_time_s: float | None = None
     averages: int = 1
-    gain_convention: str = "loaded"
+    gain_convention: str = "open_circuit"
     load_ohm: float = 50.0
     output_impedance_ohm: float = 50.0
     sa_danl_dbm_per_hz: float | None = None
@@ -322,6 +330,7 @@ class BenchSpectrumAnalyzer:
             rbw_hz=self.rbw_hz,
             vbw_hz=self.vbw_hz,
             dwell_s=self.dwell_s,
+            sweep_time_s=self.sweep_time_s,
             averages=self.averages,
             gain_convention=self.gain_convention,
             load_ohm=self.load_ohm,
@@ -332,8 +341,8 @@ class BenchSpectrumAnalyzer:
         )
 
     def evaluate(self, reference_budget, *, transimpedance_v_per_a=1.0e5,
-                 bandwidth_hz=4.0e6, include_single_arms=True,
-                 include_sample=False, seed=0, run_id="sa-bench"):
+                 bandwidth_hz=4.0e6, include_single_arms=False,
+                 include_sample=True, seed=0, run_id="sa-bench"):
         from gabes import spectrum_analyzer as sa
         settings = self._settings(transimpedance_v_per_a, bandwidth_hz)
         return sa.evaluate_bench_spectrum(
@@ -347,7 +356,7 @@ class BenchSpectrumAnalyzer:
         )
 
     def evaluate_local_tap(self, signal: PhotocurrentSignal, *,
-                           include_sample=False, seed=0,
+                           include_sample=True, seed=0,
                            run_id="sa-bench-local"):
         from gabes import spectrum_analyzer as sa
         arm = sa.ArmOperatingState(
@@ -374,7 +383,8 @@ class BenchSpectrumAnalyzer:
     def three_power_test(self, base_probe_current_a, base_conjugate_current_a=0.0, *,
                          scales=(0.5, 1.0, 2.0),
                          electronic_dark_psd_a2_per_hz=0.0,
-                         fractional_rin_per_hz=0.0, weight=1.0):
+                         fractional_rin_per_hz=0.0,
+                         rin_mode="common_mode", weight=1.0):
         from gabes import spectrum_analyzer as sa
         return sa.generate_three_power_cases(
             base_probe_current_a,
@@ -382,16 +392,17 @@ class BenchSpectrumAnalyzer:
             scales=scales,
             electronic_dark_psd_a2_per_hz=electronic_dark_psd_a2_per_hz,
             fractional_rin_per_hz=fractional_rin_per_hz,
+            rin_mode=rin_mode,
             weight=weight,
         )
 
     def analyze_budget(self, reference_budget, *, transimpedance_v_per_a=1.0e5,
-                       bandwidth_hz=4.0e6, marker_hz=1.0e6,
-                       include_single_arms=True, include_sample=False,
+                       bandwidth_hz=4.0e6, marker_hz=1.5e5,
+                       include_single_arms=False, include_sample=True,
                        seed=0, run_id="sa-bench",
-                       three_power=None) -> Reading:
+                       three_power=None, evaluation=None) -> Reading:
         from gabes import spectrum_analyzer as sa
-        ev = self.evaluate(
+        ev = evaluation if evaluation is not None else self.evaluate(
             reference_budget,
             transimpedance_v_per_a=transimpedance_v_per_a,
             bandwidth_hz=bandwidth_hz,
@@ -402,21 +413,26 @@ class BenchSpectrumAnalyzer:
         )
         mk = sa.marker_readout(ev, marker_hz)
         unit = ev.display_unit
+        use_sample = include_sample and ev.sampled_shot_w is not None
+        sql_w = (ev.sampled_shot_w if use_sample
+                 else ev.shot_record.integrated_power_w["light_on_total"])
+        elec_w = (ev.sampled_dark_w if (use_sample and ev.sampled_dark_w is not None)
+                  else ev.dark_record.integrated_power_w["dark_floor"])
         series = {
-            "shot reference": ev.display_array(
-                ev.shot_record.integrated_power_w["shot_reference"], unit=unit),
-            "dark floor": ev.display_array(
-                ev.dark_record.integrated_power_w["dark_floor"], unit=unit),
+            "SQL": ev.display_array(sql_w, unit=unit),
+            "electronic": ev.display_array(elec_w, unit=unit),
         }
+        pump_w = (ev.sampled_pump_w if (use_sample and ev.sampled_pump_w is not None)
+                  else ev.pump_background_w)
+        if pump_w is not None:
+            series["pump"] = ev.display_array(pump_w, unit=unit)
         if include_single_arms and ev.probe_shot_record is not None:
-            series["probe shot"] = ev.display_array(
+            series["probe"] = ev.display_array(
                 ev.probe_shot_record.integrated_power_w["probe_shot"], unit=unit)
         if include_single_arms and ev.conjugate_shot_record is not None:
-            series["conjugate shot"] = ev.display_array(
+            series["conjugate"] = ev.display_array(
                 ev.conjugate_shot_record.integrated_power_w["conjugate_shot"],
                 unit=unit)
-        if include_sample and ev.sampled_shot_w is not None:
-            series["seeded sample"] = ev.display_array(ev.sampled_shot_w, unit=unit)
 
         def _qval(v):
             return float("nan") if v is None else float(v)
@@ -424,36 +440,31 @@ class BenchSpectrumAnalyzer:
         quantities = [
             Quantity("Marker RF", mk["rf_hz"] / 1e6, "MHz"),
             Quantity("ENBW (rectangular)", mk["enbw_hz"] / 1e3, "kHz"),
-            Quantity("Shot reference", _qval(mk["shot_level"]), unit),
-            Quantity("Dark floor", _qval(mk["dark_level"]), unit),
-            Quantity("Clearance (Q/D)", _qval(mk["clearance_db"]), "dB",
-                     "Detector headroom only; no atomic squeezing claim."),
+            Quantity("SQL (light on)", _qval(mk["sql_total_level"]), unit),
+            Quantity("Shot noise only", _qval(mk["shot_level"]), unit),
+            Quantity("Electronic floor", _qval(mk["dark_level"]), unit),
+            Quantity("Clearance (Q/D)", _qval(mk["clearance_db"]), "dB"),
             Quantity("Relative power scatter", mk["relative_power_std"], "1"),
         ]
         trace = Trace(
             x=ev.rf_hz / 1e6,
             series=series,
-            x_label="RF frequency", x_unit="MHz",
+            x_label="Frequency", x_unit="MHz",
             y_label="Noise power" if unit in ("dBm", "W") else "Noise density",
             y_unit=unit,
         )
         provenance = SYNTHESISED if ev.provenance == "synthesised" else COMPUTED
-        note = (
-            "INSTRUMENT_ONLY: detector reference, dark floor and clearance; "
-            "no physical squeezing number or RF width."
-            if provenance == COMPUTED
-            else "SYNTHESISED: seeded sample drawn from the model reference PSD; "
-                 "no physical squeezing number or RF width."
-        )
+        note = ("Simulated noise" if provenance == SYNTHESISED else "")
         payload = {
             "capability": "instrument_only",
             "physical_squeezing_db": None,
-            "physical_squeezing_reason": "instrument_only: no atomic RF covariance",
             "scalar_nf_as_rf": False,
             "marker": mk,
             "shot_record": ev.shot_record.to_json_dict(),
             "dark_record": ev.dark_record.to_json_dict(),
             "three_power": three_power.to_dict() if three_power is not None else None,
+            "sweep_time_s": ev.sweep_time_s,
+            "rbw_dwell_s": ev.rbw_dwell_s,
         }
         return Reading(self.name, tuple(quantities), trace, ev.warnings,
                        provenance, note=note, payload=payload)

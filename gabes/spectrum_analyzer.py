@@ -372,7 +372,10 @@ class SATraceRecord:
         if self.schema_version != SA_SCHEMA_VERSION:
             raise ValueError(
                 f"unsupported SA trace schema_version: {self.schema_version!r}")
-        axis = validate_rf_axis(self.rf_hz, unit="Hz", positive_only=True)
+        axis = validate_rf_axis(
+            self.rf_hz, unit="Hz", positive_only=False, allow_signed=False)
+        if np.any(axis.frequency_hz < 0.0):
+            raise ValueError("RF frequencies must be non-negative (>= 0 Hz)")
         rf = axis.frequency_hz
         object.__setattr__(self, "rf_hz", readonly_array(rf, real=True))
         n = int(self.rf_hz.size)
@@ -523,12 +526,14 @@ __all__ = [
     "ThreePowerCase",
     "ThreePowerTestResult",
     "generate_three_power_cases",
+    "three_power_integrated_pw",
     "SA03_SUPPORTED_IF_PROFILES",
     "SA03_SUPPORTED_AVERAGING",
     "SA03_SUPPORTED_DETECTOR_MODES",
     "SAInstrumentSettings",
     "current_psd_to_loaded_power_psd",
     "watts_to_dbm",
+    "auto_sweep_time_s",
     "single_pole_power_response",
     "integrate_rectangular_if",
     "linear_power_averaging_stats",
@@ -900,7 +905,10 @@ def compute_reference_budget(
     if all_light_shot <= 0.0:
         ratio_eligible = False
         reasons.append("no optical current (both arms dark); ratio withheld")
-    elif not overloaded and valid:
+    else:
+        # C1: Keep computed clearance visible even when an arm is overloaded
+        # (overload still sets valid=False and ratio_eligible=False for
+        # measured-trace gating in SA05, and appends overload warnings).
         if dark_total > 0.0:
             clearance_db = _ratio_db(all_light_shot, dark_total)
         else:
@@ -980,6 +988,7 @@ class ThreePowerTestResult:
     dark_case: ThreePowerCase
     power_cases: tuple[ThreePowerCase, ...]
     fractional_rin_per_hz: float
+    rin_mode: str = "common_mode"
 
     @property
     def all_cases(self) -> tuple[ThreePowerCase, ...]:
@@ -988,6 +997,7 @@ class ThreePowerTestResult:
     def to_dict(self) -> dict[str, Any]:
         return {
             "fractional_rin_per_hz": self.fractional_rin_per_hz,
+            "rin_mode": self.rin_mode,
             "dark_case": self.dark_case.to_dict(),
             "power_cases": [c.to_dict() for c in self.power_cases],
         }
@@ -1000,6 +1010,7 @@ def generate_three_power_cases(
     scales: Sequence[float] = (0.5, 1.0, 2.0),
     electronic_dark_psd_a2_per_hz: float = 0.0,
     fractional_rin_per_hz: float = 0.0,
+    rin_mode: str = "common_mode",
     weight: float | complex = 1.0,
     probe_response: float | complex = 1.0,
     conjugate_response: float | complex = 1.0,
@@ -1009,7 +1020,15 @@ def generate_three_power_cases(
     At fixed split and linear response, doubling optical power gives:
     - shot noise: +10*log10(2) = +3.01030 dB
     - fixed fractional intensity noise alone: +10*log10(4) = +6.02060 dB
+
+    ``rin_mode="common_mode"`` subtracts the two arms with signed response
+    (``|h_p I_p - w h_c I_c|^2``), so equal balanced arms cancel common RIN to
+    exact zero.  ``rin_mode="single_arm"`` applies fractional RIN to the probe
+    arm alone (``|h_p I_p|^2``).
     """
+    if rin_mode not in ("common_mode", "single_arm"):
+        raise ValueError(
+            f"unknown rin_mode {rin_mode!r}; expected 'common_mode' or 'single_arm'")
     base_p = _finite_nonnegative("base_probe_current_a", base_probe_current_a)
     base_c = _finite_nonnegative("base_conjugate_current_a", base_conjugate_current_a)
     dark = _finite_nonnegative("electronic_dark_psd_a2_per_hz", electronic_dark_psd_a2_per_hz)
@@ -1034,13 +1053,16 @@ def generate_three_power_cases(
 
     cases: list[ThreePowerCase] = []
     prev: ThreePowerCase | None = None
-    eff_i_base = abs(h_p) * base_p + abs(w * h_c) * base_c
+    if rin_mode == "common_mode":
+        eff_rin_amp_base = abs(h_p * base_p - (w * h_c) * base_c)
+    else:
+        eff_rin_amp_base = abs(h_p) * base_p
     for s in scale_vals:
         i_p = s * base_p
         i_c = s * base_c
         shot_psd = float(photodetection.weighted_shot_noise_current_psd(
             i_p, i_c, weight=w, probe_response=h_p, conjugate_response=h_c))
-        rin_psd = rin * ((s * eff_i_base) ** 2)
+        rin_psd = rin * ((s * eff_rin_amp_base) ** 2)
         total_psd = shot_psd + rin_psd + dark
         case = ThreePowerCase(
             label=f"{s:g}x",
@@ -1065,7 +1087,75 @@ def generate_three_power_cases(
         dark_case=dark_case,
         power_cases=tuple(cases),
         fractional_rin_per_hz=rin,
+        rin_mode=rin_mode,
     )
+
+
+def three_power_integrated_pw(
+    three_power: ThreePowerTestResult,
+    settings: "SAInstrumentSettings",
+    marker_hz: float,
+    responsivity_a_per_w: float,
+) -> dict[str, Any]:
+    """Compute Fig. 3(b)-style noise power [pW] vs optical power [uW] at marker.
+
+    Uses the same loaded/open-circuit conversion, detector pole and RBW as the
+    spectrum view.  Returns points plus a straight-line fit whose intercept
+    equals the electronic noise power [pW] for pure shot noise.
+    """
+    resp_w = float(responsivity_a_per_w)
+    if not (math.isfinite(resp_w) and resp_w > 0.0):
+        raise ValueError("responsivity_a_per_w must be finite and positive")
+    roll = float(single_pole_power_response(marker_hz, settings.detector_bandwidth_hz))
+    opt_uw: list[float] = []
+    noise_pw: list[float] = []
+    shot_pw: list[float] = []
+    rin_pw: list[float] = []
+    for case in three_power.all_cases:
+        total_i = case.probe_current_a + case.conjugate_current_a
+        opt_uw.append((total_i / resp_w) * 1e6)
+        p_tot_psd, _ = current_psd_to_loaded_power_psd(
+            np.array([case.total_psd_a2_per_hz * roll]),
+            settings.transimpedance_v_per_a,
+            settings.load_ohm,
+            gain_convention=settings.gain_convention,
+            output_impedance_ohm=settings.output_impedance_ohm,
+        )
+        p_shot_psd, _ = current_psd_to_loaded_power_psd(
+            np.array([case.shot_psd_a2_per_hz * roll]),
+            settings.transimpedance_v_per_a,
+            settings.load_ohm,
+            gain_convention=settings.gain_convention,
+            output_impedance_ohm=settings.output_impedance_ohm,
+        )
+        p_rin_psd, _ = current_psd_to_loaded_power_psd(
+            np.array([case.rin_psd_a2_per_hz * roll]),
+            settings.transimpedance_v_per_a,
+            settings.load_ohm,
+            gain_convention=settings.gain_convention,
+            output_impedance_ohm=settings.output_impedance_ohm,
+        )
+        sa_floor_w = settings.sa_floor_w_per_hz * settings.rbw_hz
+        noise_pw.append((float(p_tot_psd[0]) * settings.rbw_hz + sa_floor_w) * 1e12)
+        shot_pw.append((float(p_shot_psd[0]) * settings.rbw_hz) * 1e12)
+        rin_pw.append((float(p_rin_psd[0]) * settings.rbw_hz) * 1e12)
+
+    x = np.asarray(opt_uw, dtype=float)
+    y = np.asarray(noise_pw, dtype=float)
+    if np.ptp(x) > 0.0:
+        slope, intercept = np.polyfit(x, y, 1)
+    else:
+        slope, intercept = 0.0, float(y[0])
+    return {
+        "marker_hz": float(marker_hz),
+        "optical_power_uw": opt_uw,
+        "noise_power_pw": noise_pw,
+        "shot_power_pw": shot_pw,
+        "rin_power_pw": rin_pw,
+        "fit_slope_pw_per_uw": float(slope),
+        "fit_intercept_pw": float(intercept),
+        "electronic_intercept_pw": float(noise_pw[0]),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1087,6 +1177,7 @@ class SAInstrumentSettings:
     rbw_hz: float = 3.0e4
     vbw_hz: float | None = None
     dwell_s: float | None = None
+    sweep_time_s: float | None = None
     averages: int = 1
     if_profile: str = "rectangular"
     averaging_method: str = "linear_power"
@@ -1112,8 +1203,8 @@ class SAInstrumentSettings:
         pad = float(self.input_pad_db)
         preamp = float(self.preamp_gain_db)
 
-        if not (math.isfinite(start) and start > 0.0):
-            raise ValueError("start_hz must be finite and positive")
+        if not (math.isfinite(start) and start >= 0.0):
+            raise ValueError("start_hz must be finite and non-negative")
         if not (math.isfinite(stop) and stop > start):
             raise ValueError("stop_hz must be finite and greater than start_hz")
         if points < 2:
@@ -1160,6 +1251,11 @@ class SAInstrumentSettings:
             if not (math.isfinite(dwell) and dwell > 0.0):
                 raise ValueError("dwell_s must be finite and positive")
             object.__setattr__(self, "dwell_s", dwell)
+        if self.sweep_time_s is not None:
+            swt = float(self.sweep_time_s)
+            if not (math.isfinite(swt) and swt > 0.0):
+                raise ValueError("sweep_time_s must be finite and positive")
+            object.__setattr__(self, "sweep_time_s", swt)
         if self.detector_bandwidth_hz is not None:
             bw = float(self.detector_bandwidth_hz)
             if not (math.isfinite(bw) and bw > 0.0):
@@ -1272,12 +1368,29 @@ def current_psd_to_loaded_power_psd(
 
 
 def watts_to_dbm(power_w) -> np.ndarray:
-    """Convert power [W] to dBm without inventing a floor for zero/negative values."""
+    """Convert power [W] to dBm; preserve NaN for masked bins, -inf for exact <= 0."""
     arr = np.asarray(power_w, dtype=float)
-    out = np.full(arr.shape, -np.inf, dtype=float)
+    out = np.full(arr.shape, np.nan, dtype=float)
+    nonpos = np.isfinite(arr) & (arr <= 0.0)
+    out[nonpos] = -np.inf
     pos = np.isfinite(arr) & (arr > 0.0)
     out[pos] = 10.0 * np.log10(arr[pos] / 1e-3)
     return out
+
+
+def auto_sweep_time_s(span_hz: float, rbw_hz: float,
+                      vbw_hz: float | None = None) -> float:
+    """Ordinary auto-coupling sweep time: ``2.5 * span / (RBW * VBW)``."""
+    span = float(span_hz)
+    rbw = float(rbw_hz)
+    if not (math.isfinite(span) and span > 0.0):
+        raise ValueError("span_hz must be finite and positive")
+    if not (math.isfinite(rbw) and rbw > 0.0):
+        raise ValueError("rbw_hz must be finite and positive")
+    vbw = rbw if vbw_hz is None else float(vbw_hz)
+    if not (math.isfinite(vbw) and vbw > 0.0):
+        raise ValueError("vbw_hz must be finite and positive")
+    return 2.5 * span / (rbw * vbw)
 
 
 def single_pole_power_response(frequency_hz, bandwidth_hz: float | None) -> np.ndarray:
@@ -1492,6 +1605,11 @@ class SABenchEvaluation:
     warnings: tuple[str, ...]
     display_unit: str
     provenance: str
+    sampled_dark_w: np.ndarray | None = None
+    pump_background_w: np.ndarray | None = None
+    sampled_pump_w: np.ndarray | None = None
+    sweep_time_s: float = 0.0
+    rbw_dwell_s: float = 0.0
 
     def display_array(self, power_w: np.ndarray, *, unit: str | None = None) -> np.ndarray:
         """Convert integrated bin power [W] to ``dBm`` or ``dBm/Hz``."""
@@ -1594,6 +1712,14 @@ def evaluate_bench_spectrum(
         rf_hz, cfg.rbw_hz, support_hz, shot_psd)
     dark_w, _, _ = integrate_rectangular_if(
         rf_hz, cfg.rbw_hz, support_hz, dark_total_psd)
+    # C2: Light-on analyser SQL trace carries shot + dark (linear watts sum).
+    light_on_total_w = shot_w + dark_w
+    pump_bg_w = None
+    if reference_budget.leakage_shot_psd_a2_per_hz > 0.0:
+        pump_psd = _to_power_psd(reference_budget.leakage_shot_psd_a2_per_hz)
+        pump_only_w, _, _ = integrate_rectangular_if(
+            rf_hz, cfg.rbw_hz, support_hz, pump_psd)
+        pump_bg_w = pump_only_w + dark_w
 
     shot_on_grid = np.interp(rf_hz, support_hz, shot_psd)
     dark_on_grid = np.interp(rf_hz, support_hz, dark_total_psd)
@@ -1614,6 +1740,14 @@ def evaluate_bench_spectrum(
                       if reference_budget.conjugate_arm is not None else 0.0),
     }
 
+    shot_integrated = {
+        "shot_reference": shot_w,
+        "shot_only": shot_w,
+        "light_on_total": light_on_total_w,
+    }
+    if pump_bg_w is not None:
+        shot_integrated["pump_background_total"] = pump_bg_w
+
     shot_record = SATraceRecord(
         rf_hz=rf_hz,
         run_id=run_id,
@@ -1623,7 +1757,7 @@ def evaluate_bench_spectrum(
         ledger=ledger,
         display_unit=display_unit,
         component_psd_w_per_hz={"all_light_shot": shot_on_grid},
-        integrated_power_w={"shot_reference": shot_w},
+        integrated_power_w=shot_integrated,
         kernel_kind=cfg.if_profile,
         rbw_hz=cfg.rbw_hz,
         enbw_hz=enbw_hz,
@@ -1710,8 +1844,9 @@ def evaluate_bench_spectrum(
                 evidence=ev,
             )
 
+    # C1: Keep computed clearance visible even when overloaded (warnings stay).
     clearance_db = np.full_like(rf_hz, np.nan, dtype=float)
-    if reference_budget.ratio_eligible:
+    if reference_budget.all_light_shot_psd_a2_per_hz > 0.0:
         ok = valid_mask & np.isfinite(shot_w) & np.isfinite(dark_w) & (shot_w > 0.0) & (dark_w > 0.0)
         clearance_db[ok] = 10.0 * np.log10(shot_w[ok] / dark_w[ok])
 
@@ -1720,24 +1855,48 @@ def evaluate_bench_spectrum(
     rel_std = math.sqrt(rel_var)
     log_bias = linear_power_averaging_stats(1)["log_mean_bias_db"]
 
+    span_hz = cfg.stop_hz - cfg.start_hz
+    swt_s = (cfg.sweep_time_s
+             if cfg.sweep_time_s is not None
+             else auto_sweep_time_s(span_hz, cfg.rbw_hz, cfg.vbw_hz))
+    rbw_dwell_s = swt_s * (cfg.rbw_hz / span_hz)
+    t_min = video_settling_time_s(cfg.rbw_hz, cfg.vbw_hz)
+
     unsettled = False
     warnings = list(reference_budget.reasons)
     if cfg.dwell_s is not None:
-        t_min = video_settling_time_s(cfg.rbw_hz, cfg.vbw_hz)
         if cfg.dwell_s < t_min:
             unsettled = True
             warnings.append(
                 f"dwell {cfg.dwell_s * 1e3:.3g} ms is shorter than IF + 7 tau_v "
                 f"settling ({t_min * 1e3:.3g} ms)")
-    if not np.all(valid_mask):
-        n_bad = int(np.sum(~valid_mask))
+    elif rbw_dwell_s < t_min:
+        unsettled = True
         warnings.append(
-            f"{n_bad} edge bin(s) masked because [f-RBW/2, f+RBW/2] touches DC or exits support")
+            f"RBW dwell {rbw_dwell_s * 1e3:.3g} ms (SWT {swt_s:.3g} s) is shorter "
+            f"than IF + 7 tau_v settling ({t_min * 1e3:.3g} ms)")
+
+    # C3: Do not warn for expected masked DC-edge bins (0 <= f <= RBW/2).
+    non_dc_bad = (~valid_mask) & (rf_hz > 0.5 * cfg.rbw_hz)
+    if np.any(non_dc_bad):
+        n_bad = int(np.sum(non_dc_bad))
+        warnings.append(
+            f"{n_bad} bin(s) masked because [f-RBW/2, f+RBW/2] exits support")
 
     sampled_w = None
+    sampled_dark_w = None
+    sampled_pump_w = None
     provenance = "computed"
     if include_sample:
-        sampled_w = synthesize_bench_trace(shot_w, relative_variance=rel_var, seed=seed)
+        # C2: Simulated analyser traces reflect light-on total (shot + dark),
+        # dark floor, and optional pump background (leakage + dark).
+        sampled_w = synthesize_bench_trace(
+            light_on_total_w, relative_variance=rel_var, seed=seed)
+        sampled_dark_w = synthesize_bench_trace(
+            dark_w, relative_variance=rel_var, seed=seed + 101)
+        if pump_bg_w is not None:
+            sampled_pump_w = synthesize_bench_trace(
+                pump_bg_w, relative_variance=rel_var, seed=seed + 202)
         provenance = "synthesised"
 
     return SABenchEvaluation(
@@ -1757,11 +1916,16 @@ def evaluate_bench_spectrum(
         warnings=tuple(warnings),
         display_unit=display_unit,
         provenance=provenance,
+        sampled_dark_w=sampled_dark_w,
+        pump_background_w=pump_bg_w,
+        sampled_pump_w=sampled_pump_w,
+        sweep_time_s=swt_s,
+        rbw_dwell_s=rbw_dwell_s,
     )
 
 
 def marker_readout(evaluation: SABenchEvaluation, freq_hz: float) -> dict[str, Any]:
-    """Read native-bin marker values (reference, dark, clearance, flags).
+    """Read native-bin marker expectation values (SQL total, shot, dark, clearance).
 
     Never returns a squeezing value or squeezing width.
     """
@@ -1769,6 +1933,7 @@ def marker_readout(evaluation: SABenchEvaluation, freq_hz: float) -> dict[str, A
     valid = bool(evaluation.shot_record.valid_mask[idx])
     shot_w = float(evaluation.shot_record.integrated_power_w["shot_reference"][idx])
     dark_w = float(evaluation.dark_record.integrated_power_w["dark_floor"][idx])
+    sql_total_w = float(evaluation.shot_record.integrated_power_w["light_on_total"][idx])
     clr = float(evaluation.clearance_db[idx])
     unit = evaluation.display_unit
 
@@ -1793,6 +1958,7 @@ def marker_readout(evaluation: SABenchEvaluation, freq_hz: float) -> dict[str, A
         "enbw_hz": float(evaluation.settings.rbw_hz),
         "display_unit": unit,
         "valid": valid,
+        "sql_total_level": _fmt(sql_total_w),
         "shot_level": _fmt(shot_w),
         "dark_level": _fmt(dark_w),
         "probe_shot_level": probe_val,
@@ -1805,5 +1971,3 @@ def marker_readout(evaluation: SABenchEvaluation, freq_hz: float) -> dict[str, A
         "physical_squeezing_db": None,
         "reasons": list(evaluation.warnings),
     }
-
-

@@ -239,4 +239,3 @@ def validate_signed_rf_channel(axis, *, require_mirror=True, require_dc=False,
                 raise ValueError(
                     f"missing mirror frequency in signed RF channel for {w:g} rad/s")
     return axis
-

@@ -75,7 +75,9 @@ def test_overload_on_either_arm_rejects_budget(overloaded_arm):
     assert budget.overloaded is True
     assert budget.valid is False
     assert budget.ratio_eligible is False
-    assert budget.clearance_db is None
+    # C1: Computed clearance stays visible alongside the overload warning.
+    expected_clr = 10.0 * math.log10((2.0 * _E_CHARGE * 1.0e-3) / 1e-24)
+    assert budget.clearance_db == pytest.approx(expected_clr, abs=1e-9)
     assert any(overloaded_arm in r for r in budget.reasons)
 
 
@@ -132,14 +134,22 @@ def test_three_power_cases_doubling_slopes():
         assert case.shot_step_db == pytest.approx(expected_shot_step, abs=1e-6)
         assert case.total_step_db == pytest.approx(expected_shot_step, abs=1e-6)
 
-    # Pure fixed fractional noise: +6.02060 dB per doubling
+    # Pure fixed fractional noise (single arm): +6.02060 dB per doubling
     with_rin = sa.generate_three_power_cases(
         5e-4, 5e-4, scales=(0.5, 1.0, 2.0),
-        electronic_dark_psd_a2_per_hz=0.0, fractional_rin_per_hz=1e-10)
+        electronic_dark_psd_a2_per_hz=0.0, fractional_rin_per_hz=1e-10,
+        rin_mode="single_arm")
     expected_rin_step = 10.0 * math.log10(4.0)  # 6.02060 dB
     for case in with_rin.power_cases[1:]:
         assert case.rin_step_db == pytest.approx(expected_rin_step, abs=1e-6)
         assert case.shot_step_db == pytest.approx(expected_shot_step, abs=1e-6)
+
+    # C5: Common-mode RIN cancels to exact zero for equal balanced arms
+    cm_equal = sa.generate_three_power_cases(
+        1e-3, 1e-3, scales=(0.5, 1.0, 2.0),
+        electronic_dark_psd_a2_per_hz=0.0, fractional_rin_per_hz=1e-14,
+        rin_mode="common_mode")
+    assert all(case.rin_psd_a2_per_hz == 0.0 for case in cm_equal.power_cases)
 
 
 def test_sabes_detection_and_bridge_adapters_leave_solve_key_untouched():
@@ -148,6 +158,7 @@ def test_sabes_detection_and_bridge_adapters_leave_solve_key_untouched():
     chain = build_source_chain(settings, cal)
 
     # Default tight-focus geometry exceeds 4 W/cm^2 linearity limit -> flagged overloaded
+    # C1: computed clearance stays visible alongside the overload warning.
     det_focused = sabes_det.DetectionSettings(pump_leakage_dbm=-20.0)
     geom_f = sabes_det.geometry(chain, settings, det_focused, cal)
     ro_f = sabes_det.readout(geom_f, chain, (14.0, 13.0), settings, det_focused, cal)
@@ -156,6 +167,7 @@ def test_sabes_detection_and_bridge_adapters_leave_solve_key_untouched():
     assert ref_f.overloaded is True
     assert ref_f.valid is False
     assert ref_f.ratio_eligible is False
+    assert ref_f.clearance_db is not None and ref_f.clearance_db > 0.0
 
     # Defocused diode stays inside the linearity limit -> valid budget
     det = sabes_det.DetectionSettings(pump_leakage_dbm=-20.0, pd_defocus_mm=30.0)
