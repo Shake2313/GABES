@@ -48,6 +48,31 @@ def shot_noise_current_psd(current_a):
     return 2.0 * constants.ELEMENTARY_CHARGE * current_a
 
 
+def weighted_shot_noise_current_psd(probe_current_a, conjugate_current_a=0.0, *,
+                                    weight=1.0, probe_response=1.0,
+                                    conjugate_response=1.0):
+    """One-sided weighted balanced shot-noise PSD 2 e (|a|^2 I_p + |b|^2 I_c).
+
+    Here ``a = probe_response`` and ``b = weight * conjugate_response``.
+    Reuses ``shot_noise_current_psd`` as the single source of truth for ``2 e I``.
+    """
+    i_p = _require_finite_nonnegative("probe_current_a", probe_current_a)
+    i_c = _require_finite_nonnegative("conjugate_current_a", conjugate_current_a)
+    w = complex(weight)
+    h_p = complex(probe_response)
+    h_c = complex(conjugate_response)
+    if not (np.isfinite(w.real) and np.isfinite(w.imag)):
+        raise ValueError("weight must be finite")
+    if not (np.isfinite(h_p.real) and np.isfinite(h_p.imag)):
+        raise ValueError("probe_response must be finite")
+    if not (np.isfinite(h_c.real) and np.isfinite(h_c.imag)):
+        raise ValueError("conjugate_response must be finite")
+    a2 = (h_p.real * h_p.real) + (h_p.imag * h_p.imag)
+    b = w * h_c
+    b2 = (b.real * b.real) + (b.imag * b.imag)
+    return shot_noise_current_psd(a2 * i_p + b2 * i_c)
+
+
 def optical_shot_power_psd(power_w, angular_frequency_rad_s):
     """One-sided optical-power shot-noise PSD 2 hbar omega P [W^2/Hz] of coherent light."""
     return 2.0 * constants.HBAR * angular_frequency_rad_s * power_w

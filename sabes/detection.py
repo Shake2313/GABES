@@ -406,3 +406,75 @@ def focal_length_for_density(target_w_per_cm2, power_w, radius_at_lens_m,
     density = float(target_w_per_cm2) * 1e4
     waist = math.sqrt(2.0 * float(power_w) / (math.pi * density))
     return math.pi * waist * float(radius_at_lens_m) / float(wavelength_m)
+
+
+def bench_reference_from_readout(detector_readout, geom, detection=None,
+                                 calibration=None, *, bypass_available_w=None,
+                                 weight=1.0):
+    """Adapt a SABES DetectionReadout into a shared SA02 SAReferenceBudget.
+
+    Counts unwanted EOM power once on the probe arm and aggregate pump leakage
+    strictly once (never duplicated per arm).  Leaves legacy ``readout()``
+    values untouched.
+    """
+    from gabes import spectrum_analyzer as sa
+
+    detection = detection or DetectionSettings()
+    calibration = calibration or default_calibration()
+    c = calibration.value
+    responsivity = geom.responsivity_a_per_w
+    density_limit = c("pd_max_power_density_w_per_cm2")
+    saturation_w = c("bpd_cw_saturation_w")
+
+    eom = getattr(detector_readout, "eom_noise", None)
+    unwanted_eom_w = (float(eom.unwanted_detector_power_w)
+                      if eom is not None else 0.0)
+    unwanted_eom_i = responsivity * unwanted_eom_w
+    extra_rin_psd = (float(eom.classical_rin_psd_a2_per_hz)
+                     if eom is not None else 0.0)
+
+    arm_by_name = {arm.name: arm for arm in detector_readout.arms}
+    probe_r = arm_by_name.get("probe")
+    conj_r = arm_by_name.get("conjugate")
+
+    def _arm_state(name, arm_ro, unwanted_w=0.0):
+        if arm_ro is None:
+            return sa.ArmOperatingState(
+                name=name, light_current_a=0.0, optical_power_w=0.0,
+                cw_saturation_w=saturation_w,
+                max_power_density_w_per_cm2=density_limit)
+        total_w = float(arm_ro.power_w)
+        wanted_w = max(total_w - unwanted_w, 0.0)
+        return sa.ArmOperatingState(
+            name=name,
+            light_current_a=responsivity * wanted_w,
+            optical_power_w=total_w,
+            power_density_w_per_cm2=float(arm_ro.power_density_w_per_cm2),
+            cw_saturation_w=saturation_w,
+            max_power_density_w_per_cm2=density_limit,
+        )
+
+    leakage_dbm = detection.pump_leakage_dbm
+    if leakage_dbm is not None and math.isfinite(leakage_dbm):
+        leak_w = 1e-3 * 10.0 ** (float(leakage_dbm) / 10.0)
+        leak_i = responsivity * leak_w
+    else:
+        leak_i = 0.0
+
+    background = sa.OpticalBackgroundSpec(
+        aggregate_leakage_current_a=leak_i,
+        probe_extra_current_a=unwanted_eom_i,
+        extra_rin_psd_a2_per_hz=extra_rin_psd,
+        label="sabes_detection_background",
+    )
+    elec_psd = float(detector_readout.electronic_noise_a_per_rthz) ** 2
+    return sa.compute_reference_budget(
+        _arm_state("probe", probe_r, unwanted_eom_w),
+        _arm_state("conjugate", conj_r, 0.0),
+        electronic_dark_psd_a2_per_hz=elec_psd,
+        weight=weight,
+        background=background,
+        mode="balanced",
+        plane="photodiode_current",
+        bypass_available_w=bypass_available_w,
+    )

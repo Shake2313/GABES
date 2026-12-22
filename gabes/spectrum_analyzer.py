@@ -12,6 +12,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from gabes import detection as photodetection
 from gabes.quantum.contracts import (
     AnalysisFrequencyAxis,
     GeneratorFrequencyAxis,
@@ -512,4 +513,539 @@ __all__ = [
     "OperationLedger",
     "ExplicitCurrentInput",
     "SATraceRecord",
+    "BypassResult",
+    "same_detector_bypass_attenuation",
+    "ArmOperatingState",
+    "OpticalBackgroundSpec",
+    "SAReferenceBudget",
+    "compute_reference_budget",
+    "ThreePowerCase",
+    "ThreePowerTestResult",
+    "generate_three_power_cases",
 ]
+
+
+# ---------------------------------------------------------------------------
+# SA02: Same-detector bypass, per-arm currents, overload, backgrounds, 3-power
+# ---------------------------------------------------------------------------
+
+def _finite_real_or_complex(name: str, value) -> complex:
+    out = complex(value)
+    if not (math.isfinite(out.real) and math.isfinite(out.imag)):
+        raise ValueError(f"{name} must be finite")
+    return out
+
+
+def _ratio_db(numerator: float, denominator: float) -> float | None:
+    if numerator <= 0.0 or denominator <= 0.0:
+        return None
+    if not (math.isfinite(numerator) and math.isfinite(denominator)):
+        return None
+    return 10.0 * math.log10(numerator / denominator)
+
+
+@dataclass(frozen=True)
+class BypassResult:
+    """Same-detector coherent bypass attenuation result."""
+
+    valid: bool
+    transmission: float | None
+    attenuation_db: float | None
+    target_power_w: float
+    available_power_w: float
+    reason: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        att = self.attenuation_db
+        att_json = att if (att is not None and math.isfinite(att)) else None
+        return {
+            "valid": self.valid,
+            "transmission": self.transmission,
+            "attenuation_db": att_json,
+            "target_power_w": self.target_power_w,
+            "available_power_w": self.available_power_w,
+            "reason": self.reason,
+        }
+
+
+def same_detector_bypass_attenuation(target_power_w: float,
+                                     available_power_w: float,
+                                     *, strict: bool = False) -> BypassResult:
+    """Attenuation factor T = P_target / P_available in [0, 1] for same-BPD bypass."""
+    target = _finite_nonnegative("target_power_w", target_power_w)
+    available = _finite_nonnegative("available_power_w", available_power_w)
+    if target == 0.0:
+        return BypassResult(
+            valid=True,
+            transmission=0.0,
+            attenuation_db=math.inf,
+            target_power_w=target,
+            available_power_w=available,
+            reason="zero target power (dark)",
+        )
+    if available <= 0.0:
+        msg = "available bypass power must be positive for nonzero target power"
+        if strict:
+            raise ValueError(msg)
+        return BypassResult(
+            valid=False,
+            transmission=None,
+            attenuation_db=None,
+            target_power_w=target,
+            available_power_w=available,
+            reason=msg,
+        )
+    if target > available:
+        msg = (
+            f"requested bypass power ({target * 1e3:.6g} mW) exceeds "
+            f"available bypass power ({available * 1e3:.6g} mW)")
+        if strict:
+            raise ValueError(msg)
+        return BypassResult(
+            valid=False,
+            transmission=None,
+            attenuation_db=None,
+            target_power_w=target,
+            available_power_w=available,
+            reason=msg,
+        )
+    transmission = target / available
+    return BypassResult(
+        valid=True,
+        transmission=transmission,
+        attenuation_db=-10.0 * math.log10(transmission),
+        target_power_w=target,
+        available_power_w=available,
+        reason="",
+    )
+
+
+@dataclass(frozen=True)
+class ArmOperatingState:
+    """One photodiode arm's current, optical power, dark current and overload limits."""
+
+    name: str
+    light_current_a: float
+    optical_power_w: float | None = None
+    power_density_w_per_cm2: float | None = None
+    cw_saturation_w: float | None = None
+    max_power_density_w_per_cm2: float | None = None
+    max_current_a: float | None = None
+    dark_current_a: float = 0.0
+
+    def __post_init__(self):
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("arm name must be a non-empty string")
+        object.__setattr__(
+            self, "light_current_a",
+            _finite_nonnegative(f"{self.name}.light_current_a", self.light_current_a))
+        object.__setattr__(
+            self, "dark_current_a",
+            _finite_nonnegative(f"{self.name}.dark_current_a", self.dark_current_a))
+        for field_name in (
+            "optical_power_w",
+            "power_density_w_per_cm2",
+            "cw_saturation_w",
+            "max_power_density_w_per_cm2",
+            "max_current_a",
+        ):
+            val = getattr(self, field_name)
+            if val is not None:
+                object.__setattr__(
+                    self, field_name,
+                    _finite_nonnegative(f"{self.name}.{field_name}", val))
+
+    @property
+    def overload_reasons(self) -> tuple[str, ...]:
+        reasons: list[str] = []
+        if (self.optical_power_w is not None
+                and self.cw_saturation_w is not None
+                and self.optical_power_w > self.cw_saturation_w):
+            reasons.append(
+                f"{self.name}: optical power {self.optical_power_w * 1e3:.4g} mW "
+                f"exceeds CW saturation {self.cw_saturation_w * 1e3:.4g} mW")
+        if (self.power_density_w_per_cm2 is not None
+                and self.max_power_density_w_per_cm2 is not None
+                and self.power_density_w_per_cm2 > self.max_power_density_w_per_cm2):
+            reasons.append(
+                f"{self.name}: power density {self.power_density_w_per_cm2:.4g} W/cm^2 "
+                f"exceeds linearity limit {self.max_power_density_w_per_cm2:.4g} W/cm^2")
+        if (self.max_current_a is not None
+                and (self.light_current_a + self.dark_current_a) > self.max_current_a):
+            reasons.append(
+                f"{self.name}: current {(self.light_current_a + self.dark_current_a) * 1e3:.4g} mA "
+                f"exceeds limit {self.max_current_a * 1e3:.4g} mA")
+        return tuple(reasons)
+
+    @property
+    def overloaded(self) -> bool:
+        return bool(self.overload_reasons)
+
+
+@dataclass(frozen=True)
+class OpticalBackgroundSpec:
+    """Optical backgrounds reaching the detector.
+
+    ``aggregate_leakage_current_a`` is counted strictly ONCE for an independent
+    incoherent leakage whose arm split is unknown (never copied per arm).
+    Per-arm unpaired extras (such as unwanted EOM modes on the probe arm) are
+    entered separately on their own arm.
+    """
+
+    aggregate_leakage_current_a: float = 0.0
+    aggregate_leakage_rin_per_hz: float = 0.0
+    probe_extra_current_a: float = 0.0
+    conjugate_extra_current_a: float = 0.0
+    extra_rin_psd_a2_per_hz: float = 0.0
+    label: str = "optical_background"
+
+    def __post_init__(self):
+        for name in (
+            "aggregate_leakage_current_a",
+            "aggregate_leakage_rin_per_hz",
+            "probe_extra_current_a",
+            "conjugate_extra_current_a",
+            "extra_rin_psd_a2_per_hz",
+        ):
+            object.__setattr__(self, name, _finite_nonnegative(name, getattr(self, name)))
+
+
+@dataclass(frozen=True)
+class SAReferenceBudget:
+    """Current-domain shot, dark, background and headroom budget (SA02)."""
+
+    mode: str
+    plane: str
+    probe_arm: ArmOperatingState
+    conjugate_arm: ArmOperatingState | None
+    weight: complex
+    probe_response: complex
+    conjugate_response: complex
+    wanted_shot_psd_a2_per_hz: float
+    probe_shot_psd_a2_per_hz: float
+    conjugate_shot_psd_a2_per_hz: float
+    extra_arm_shot_psd_a2_per_hz: float
+    leakage_shot_psd_a2_per_hz: float
+    all_light_shot_psd_a2_per_hz: float
+    background_rin_psd_a2_per_hz: float
+    dark_current_shot_psd_a2_per_hz: float
+    electronic_dark_psd_a2_per_hz: float
+    dark_total_psd_a2_per_hz: float
+    clearance_db: float | None
+    wanted_over_background_db: float | None
+    overloaded: bool
+    ratio_eligible: bool
+    valid: bool
+    reasons: tuple[str, ...] = ()
+    bypass: BypassResult | None = None
+    background: OpticalBackgroundSpec = field(default_factory=OpticalBackgroundSpec)
+    ledger: OperationLedger = field(default_factory=OperationLedger)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "mode": self.mode,
+            "plane": self.plane,
+            "probe_light_current_a": self.probe_arm.light_current_a,
+            "conjugate_light_current_a": (
+                self.conjugate_arm.light_current_a
+                if self.conjugate_arm is not None else 0.0),
+            "weight_abs": abs(self.weight),
+            "wanted_shot_psd_a2_per_hz": self.wanted_shot_psd_a2_per_hz,
+            "probe_shot_psd_a2_per_hz": self.probe_shot_psd_a2_per_hz,
+            "conjugate_shot_psd_a2_per_hz": self.conjugate_shot_psd_a2_per_hz,
+            "extra_arm_shot_psd_a2_per_hz": self.extra_arm_shot_psd_a2_per_hz,
+            "leakage_shot_psd_a2_per_hz": self.leakage_shot_psd_a2_per_hz,
+            "all_light_shot_psd_a2_per_hz": self.all_light_shot_psd_a2_per_hz,
+            "background_rin_psd_a2_per_hz": self.background_rin_psd_a2_per_hz,
+            "dark_current_shot_psd_a2_per_hz": self.dark_current_shot_psd_a2_per_hz,
+            "electronic_dark_psd_a2_per_hz": self.electronic_dark_psd_a2_per_hz,
+            "dark_total_psd_a2_per_hz": self.dark_total_psd_a2_per_hz,
+            "clearance_db": self.clearance_db,
+            "wanted_over_background_db": self.wanted_over_background_db,
+            "overloaded": self.overloaded,
+            "ratio_eligible": self.ratio_eligible,
+            "valid": self.valid,
+            "reasons": list(self.reasons),
+            "bypass": self.bypass.to_dict() if self.bypass is not None else None,
+            "ledger": self.ledger.to_list(),
+        }
+
+
+def compute_reference_budget(
+    probe_arm: ArmOperatingState,
+    conjugate_arm: ArmOperatingState | None = None,
+    *,
+    electronic_dark_psd_a2_per_hz: float = 0.0,
+    weight: float | complex = 1.0,
+    probe_response: float | complex = 1.0,
+    conjugate_response: float | complex = 1.0,
+    background: OpticalBackgroundSpec | None = None,
+    mode: str = "balanced",
+    plane: str = "photodiode_current",
+    bypass_available_w: float | None = None,
+    ledger: OperationLedger | None = None,
+) -> SAReferenceBudget:
+    """Compute exact per-arm current-domain shot, dark and background budget.
+
+    Uses ``gabes.detection.weighted_shot_noise_current_psd`` as the single source
+    of truth for ``2 e (|a|^2 I_p + |b|^2 I_c)``.  Aggregate leakage is counted
+    strictly once and refused when arm response magnitudes differ.
+    """
+    if mode not in ("balanced", "local_tap", "reference", "dark", "bypass"):
+        raise ValueError(f"invalid reference budget mode: {mode!r}")
+    validate_plane(plane)
+    bg = background if background is not None else OpticalBackgroundSpec()
+    elec_psd = _finite_nonnegative(
+        "electronic_dark_psd_a2_per_hz", electronic_dark_psd_a2_per_hz)
+    w = _finite_real_or_complex("weight", weight)
+    h_p = _finite_real_or_complex("probe_response", probe_response)
+    h_c = _finite_real_or_complex("conjugate_response", conjugate_response)
+
+    if ledger is None:
+        modes = ("probe", "conjugate") if conjugate_arm is not None else (probe_arm.name,)
+        ledger = OperationLedger((
+            OperationRecord(
+                operation_id="pd_qe",
+                kind="quantum_efficiency",
+                input_plane="detector_incident",
+                output_plane="photodiode_current",
+                modes=modes,
+                unit="1",
+                evidence_id="sa02_reference",
+            ),
+        ))
+
+    i_p = probe_arm.light_current_a
+    i_c = 0.0 if conjugate_arm is None else conjugate_arm.light_current_a
+    d_p = probe_arm.dark_current_a
+    d_c = 0.0 if conjugate_arm is None else conjugate_arm.dark_current_a
+
+    wanted_shot = float(photodetection.weighted_shot_noise_current_psd(
+        i_p, i_c, weight=w, probe_response=h_p, conjugate_response=h_c))
+    probe_shot = float(photodetection.weighted_shot_noise_current_psd(
+        i_p + bg.probe_extra_current_a, 0.0,
+        weight=w, probe_response=h_p, conjugate_response=h_c))
+    conj_shot = float(photodetection.weighted_shot_noise_current_psd(
+        0.0, i_c + bg.conjugate_extra_current_a,
+        weight=w, probe_response=h_p, conjugate_response=h_c))
+    extra_arm_shot = float(photodetection.weighted_shot_noise_current_psd(
+        bg.probe_extra_current_a, bg.conjugate_extra_current_a,
+        weight=w, probe_response=h_p, conjugate_response=h_c))
+
+    reasons: list[str] = []
+    valid = True
+
+    leak_i = bg.aggregate_leakage_current_a
+    leak_shot = 0.0
+    leak_rin = 0.0
+    mag_a = abs(h_p)
+    mag_b = abs(w * h_c)
+    if leak_i > 0.0:
+        if conjugate_arm is None or abs(mag_a - mag_b) <= 1e-12 * max(1.0, mag_a, mag_b):
+            # Count aggregate independent leakage strictly ONCE.
+            leak_shot = float(photodetection.shot_noise_current_psd(
+                (mag_a * mag_a) * leak_i))
+            leak_rin = (mag_a * mag_a) * bg.aggregate_leakage_rin_per_hz * (leak_i * leak_i)
+        else:
+            valid = False
+            reasons.append(
+                "unknown leakage arm split with unequal arm weights/responses")
+
+    bg_rin = leak_rin + (mag_a * mag_a) * bg.extra_rin_psd_a2_per_hz
+    all_light_shot = wanted_shot + extra_arm_shot + leak_shot
+
+    dark_i_shot = float(photodetection.weighted_shot_noise_current_psd(
+        d_p, d_c, weight=w, probe_response=h_p, conjugate_response=h_c))
+    dark_total = elec_psd + dark_i_shot
+
+    overload_reasons = list(probe_arm.overload_reasons)
+    if conjugate_arm is not None:
+        overload_reasons.extend(conjugate_arm.overload_reasons)
+    overloaded = bool(overload_reasons)
+    if overloaded:
+        valid = False
+        reasons.extend(overload_reasons)
+
+    bypass: BypassResult | None = None
+    if bypass_available_w is not None:
+        target_p = probe_arm.optical_power_w or 0.0
+        if conjugate_arm is not None:
+            target_p += conjugate_arm.optical_power_w or 0.0
+        bypass = same_detector_bypass_attenuation(target_p, bypass_available_w)
+        if not bypass.valid and bypass.reason:
+            reasons.append(f"bypass unavailable: {bypass.reason}")
+
+    ratio_eligible = valid and (all_light_shot > 0.0)
+    clearance_db: float | None = None
+    wanted_over_bg_db: float | None = None
+
+    if all_light_shot <= 0.0:
+        ratio_eligible = False
+        reasons.append("no optical current (both arms dark); ratio withheld")
+    elif not overloaded and valid:
+        if dark_total > 0.0:
+            clearance_db = _ratio_db(all_light_shot, dark_total)
+        else:
+            reasons.append("zero dark floor; clearance ratio undefined")
+        bg_total = dark_total + leak_shot + bg_rin
+        if wanted_shot > 0.0 and bg_total > 0.0:
+            wanted_over_bg_db = _ratio_db(wanted_shot, bg_total)
+        elif wanted_shot <= 0.0:
+            reasons.append("no wanted signal current; wanted/background ratio withheld")
+
+    return SAReferenceBudget(
+        mode=mode,
+        plane=plane,
+        probe_arm=probe_arm,
+        conjugate_arm=conjugate_arm,
+        weight=w,
+        probe_response=h_p,
+        conjugate_response=h_c,
+        wanted_shot_psd_a2_per_hz=wanted_shot,
+        probe_shot_psd_a2_per_hz=probe_shot,
+        conjugate_shot_psd_a2_per_hz=conj_shot,
+        extra_arm_shot_psd_a2_per_hz=extra_arm_shot,
+        leakage_shot_psd_a2_per_hz=leak_shot,
+        all_light_shot_psd_a2_per_hz=all_light_shot,
+        background_rin_psd_a2_per_hz=bg_rin,
+        dark_current_shot_psd_a2_per_hz=dark_i_shot,
+        electronic_dark_psd_a2_per_hz=elec_psd,
+        dark_total_psd_a2_per_hz=dark_total,
+        clearance_db=clearance_db,
+        wanted_over_background_db=wanted_over_bg_db,
+        overloaded=overloaded,
+        ratio_eligible=ratio_eligible,
+        valid=valid,
+        reasons=tuple(reasons),
+        bypass=bypass,
+        background=bg,
+        ledger=ledger,
+    )
+
+
+@dataclass(frozen=True)
+class ThreePowerCase:
+    """One operating point in the three-power linearity check (plus dark)."""
+
+    label: str
+    scale: float
+    probe_current_a: float
+    conjugate_current_a: float
+    shot_psd_a2_per_hz: float
+    rin_psd_a2_per_hz: float
+    dark_psd_a2_per_hz: float
+    total_psd_a2_per_hz: float
+    shot_step_db: float | None = None
+    rin_step_db: float | None = None
+    total_step_db: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "label": self.label,
+            "scale": self.scale,
+            "probe_current_a": self.probe_current_a,
+            "conjugate_current_a": self.conjugate_current_a,
+            "shot_psd_a2_per_hz": self.shot_psd_a2_per_hz,
+            "rin_psd_a2_per_hz": self.rin_psd_a2_per_hz,
+            "dark_psd_a2_per_hz": self.dark_psd_a2_per_hz,
+            "total_psd_a2_per_hz": self.total_psd_a2_per_hz,
+            "shot_step_db": self.shot_step_db,
+            "rin_step_db": self.rin_step_db,
+            "total_step_db": self.total_step_db,
+        }
+
+
+@dataclass(frozen=True)
+class ThreePowerTestResult:
+    """Dark + three scaled power cases for shot (+3.0103 dB) vs RIN (+6.0206 dB)."""
+
+    dark_case: ThreePowerCase
+    power_cases: tuple[ThreePowerCase, ...]
+    fractional_rin_per_hz: float
+
+    @property
+    def all_cases(self) -> tuple[ThreePowerCase, ...]:
+        return (self.dark_case,) + self.power_cases
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fractional_rin_per_hz": self.fractional_rin_per_hz,
+            "dark_case": self.dark_case.to_dict(),
+            "power_cases": [c.to_dict() for c in self.power_cases],
+        }
+
+
+def generate_three_power_cases(
+    base_probe_current_a: float,
+    base_conjugate_current_a: float = 0.0,
+    *,
+    scales: Sequence[float] = (0.5, 1.0, 2.0),
+    electronic_dark_psd_a2_per_hz: float = 0.0,
+    fractional_rin_per_hz: float = 0.0,
+    weight: float | complex = 1.0,
+    probe_response: float | complex = 1.0,
+    conjugate_response: float | complex = 1.0,
+) -> ThreePowerTestResult:
+    """Generate dark plus three fixed-split power cases for linearity checks.
+
+    At fixed split and linear response, doubling optical power gives:
+    - shot noise: +10*log10(2) = +3.01030 dB
+    - fixed fractional intensity noise alone: +10*log10(4) = +6.02060 dB
+    """
+    base_p = _finite_nonnegative("base_probe_current_a", base_probe_current_a)
+    base_c = _finite_nonnegative("base_conjugate_current_a", base_conjugate_current_a)
+    dark = _finite_nonnegative("electronic_dark_psd_a2_per_hz", electronic_dark_psd_a2_per_hz)
+    rin = _finite_nonnegative("fractional_rin_per_hz", fractional_rin_per_hz)
+    scale_vals = tuple(float(s) for s in scales)
+    if len(scale_vals) != 3 or any(not math.isfinite(s) or s <= 0.0 for s in scale_vals):
+        raise ValueError("scales must contain exactly 3 finite positive numbers")
+    w = _finite_real_or_complex("weight", weight)
+    h_p = _finite_real_or_complex("probe_response", probe_response)
+    h_c = _finite_real_or_complex("conjugate_response", conjugate_response)
+
+    dark_case = ThreePowerCase(
+        label="dark (0x)",
+        scale=0.0,
+        probe_current_a=0.0,
+        conjugate_current_a=0.0,
+        shot_psd_a2_per_hz=0.0,
+        rin_psd_a2_per_hz=0.0,
+        dark_psd_a2_per_hz=dark,
+        total_psd_a2_per_hz=dark,
+    )
+
+    cases: list[ThreePowerCase] = []
+    prev: ThreePowerCase | None = None
+    eff_i_base = abs(h_p) * base_p + abs(w * h_c) * base_c
+    for s in scale_vals:
+        i_p = s * base_p
+        i_c = s * base_c
+        shot_psd = float(photodetection.weighted_shot_noise_current_psd(
+            i_p, i_c, weight=w, probe_response=h_p, conjugate_response=h_c))
+        rin_psd = rin * ((s * eff_i_base) ** 2)
+        total_psd = shot_psd + rin_psd + dark
+        case = ThreePowerCase(
+            label=f"{s:g}x",
+            scale=s,
+            probe_current_a=i_p,
+            conjugate_current_a=i_c,
+            shot_psd_a2_per_hz=shot_psd,
+            rin_psd_a2_per_hz=rin_psd,
+            dark_psd_a2_per_hz=dark,
+            total_psd_a2_per_hz=total_psd,
+            shot_step_db=(_ratio_db(shot_psd, prev.shot_psd_a2_per_hz)
+                          if prev is not None else None),
+            rin_step_db=(_ratio_db(rin_psd, prev.rin_psd_a2_per_hz)
+                         if prev is not None else None),
+            total_step_db=(_ratio_db(total_psd, prev.total_psd_a2_per_hz)
+                           if prev is not None else None),
+        )
+        cases.append(case)
+        prev = case
+
+    return ThreePowerTestResult(
+        dark_case=dark_case,
+        power_cases=tuple(cases),
+        fractional_rin_per_hz=rin,
+    )
+

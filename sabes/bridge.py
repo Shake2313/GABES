@@ -519,6 +519,29 @@ def derived_table(result):
     )
 
 
+def sa_bench_reference(result, detection=None, calibration=None, *,
+                       bypass_available_w=None, weight=1.0):
+    """Build an SA02 SAReferenceBudget from a SabesResult without any Bloch solve."""
+    detection = detection or DetectionSettings()
+    calibration = calibration or default_calibration()
+    if result.readout is None:
+        from gabes import spectrum_analyzer as sa
+        elec_asd = calibration.value("pd_responsivity_a_per_w") * calibration.value(
+            "bpd_nep_w_per_rthz")
+        return sa.compute_reference_budget(
+            sa.ArmOperatingState("probe", 0.0, optical_power_w=0.0),
+            sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0),
+            electronic_dark_psd_a2_per_hz=elec_asd * elec_asd,
+            weight=weight,
+            mode="dark",
+            plane="photodiode_current",
+            bypass_available_w=bypass_available_w,
+        )
+    return detection_module.bench_reference_from_readout(
+        result.readout, result.geometry, detection, calibration,
+        bypass_available_w=bypass_available_w, weight=weight)
+
+
 def paper_reference_params(scheme=None):
     """The seeded-FWM defaults, for checking the bridge plumbing."""
     return dict((scheme or fwm.FWMScheme()).defaults())
