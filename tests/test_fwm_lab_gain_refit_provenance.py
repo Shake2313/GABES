@@ -6,6 +6,8 @@ solve), so these checks run in seconds; the real refit is run by hand with
 python -m gabes_lab.pipelines.fwm_lab_gain_refit --out A, then --out B --reproduces A.
 """
 import json
+import shutil
+import sys
 
 import numpy as np
 import pytest
@@ -56,6 +58,38 @@ def test_provenance_names_engine_data_config_and_versions():
     source = dict(measured.observations())
     source["probe_ratio"] = source["probe_ratio"] * (1 + 1e-12)
     assert refit.provenance_record(params, source=source)["inputs_sha256"] != record["inputs_sha256"]
+
+
+def test_engine_sources_cover_every_loaded_gabes_module():
+    record = refit.provenance_record(dict(resolution="stub"))
+    sources = record["engine_sources"]
+    for name in ("constants", "species", "beam", "angular", "hyperfine", "fwm_calibration_common",
+                 "schemes/base", "core", "atoms", "pole_doppler"):
+        assert f"gabes/{name}.py" in sources, name
+    for name, module in list(sys.modules.items()):
+        path = getattr(module, "__file__", None)
+        if (name == "gabes" or name.startswith("gabes.")) and path and path.endswith(".py"):
+            rel = refit.Path(path).resolve().relative_to(refit.REPO_ROOT.resolve()).as_posix()
+            assert rel in sources, rel
+
+
+def test_a_constants_change_alters_the_inputs_hash(tmp_path):
+    for entry in refit.ENGINE_SOURCES:
+        source = refit.REPO_ROOT / entry
+        target = tmp_path / entry
+        if source.is_dir():
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", "data"))
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+    params = dict(resolution="stub", temp_c=113.0)
+    _, _, before = refit.inputs_record(params, root=tmp_path)
+    assert before == refit.inputs_record(params)[2]       # same files, same hash
+    constants = tmp_path / "gabes" / "constants.py"
+    constants.write_text(constants.read_text(encoding="utf-8") + "\n# G1 edit\n", encoding="utf-8")
+    sources, inputs, after = refit.inputs_record(params, root=tmp_path)
+    assert after != before
+    assert sources["gabes/constants.py"] != refit.source_hashes()["gabes/constants.py"]
 
 
 def test_output_guard_refuses_the_applied_record(tmp_path):

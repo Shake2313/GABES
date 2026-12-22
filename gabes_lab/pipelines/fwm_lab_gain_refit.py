@@ -29,9 +29,10 @@ CANDIDATE_MODEL_ID = "fwm_20261013_warp_affine_residual_refit_candidate"
 APPLIED_RECORD = Path(fwm_experiment_gain.__file__).with_name("data") / "fwm_lab_gain_refit_v3.json"
 PROTECTED_FOLDER = APPLIED_RECORD.parent
 OUTPUT_FILES = ("profile.json", "training.json", "native-reference.npz", "provenance.json")
-# Engine and calibration sources whose content defines the refit.
-ENGINE_SOURCES = ("gabes/fwm_experiment_gain.py", "gabes/fwm_measured_gain.py",
-                  "gabes/schemes/fwm", "gabes_lab/pipelines/fwm_lab_gain_refit.py")
+# Engine sources whose content defines the refit: every Python file of the gabes
+# package (the solve also loads constants, species, beam, hyperfine and, lazily, core,
+# atoms and pole_doppler, so a hand-kept list goes stale) and this pipeline.
+ENGINE_SOURCES = ("gabes", "gabes_lab/pipelines/fwm_lab_gain_refit.py")
 # Profile and training keys compared by --reproduces (everything they hold).
 REPRODUCED_FILES = ("profile.json", "training.json")
 
@@ -155,12 +156,18 @@ def versions():
                 gabes_disable_numba=os.environ.get("GABES_DISABLE_NUMBA", ""))
 
 
-def provenance_record(params, *, source=None, root=REPO_ROOT):
-    """What a refit is a function of: engine revision and sources, data, configuration."""
+def inputs_record(params, *, source=None, root=REPO_ROOT):
+    """(engine source hashes, inputs, inputs_sha256): what decides the fitted values."""
     sources = source_hashes(root)
     inputs = dict(engine_sources_sha256=_sha256_text(_canonical(sources)),
                   raw_data=raw_data_hashes(source),
                   fit_config_sha256=_sha256_text(_canonical(params)))
+    return sources, inputs, _sha256_text(_canonical(inputs))
+
+
+def provenance_record(params, *, source=None, root=REPO_ROOT):
+    """What a refit is a function of: engine revision and sources, data, configuration."""
+    sources, inputs, inputs_sha256 = inputs_record(params, source=source, root=root)
     return dict(
         schema=PROVENANCE_SCHEMA,
         engine_revision=provenance.git_state(root),
@@ -171,7 +178,7 @@ def provenance_record(params, *, source=None, root=REPO_ROOT):
                             sha256=provenance.sha256_file(APPLIED_RECORD)),
         fit_config=params,
         inputs=inputs,
-        inputs_sha256=_sha256_text(_canonical(inputs)),
+        inputs_sha256=inputs_sha256,
     )
 
 
