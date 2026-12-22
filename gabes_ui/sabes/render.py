@@ -199,8 +199,16 @@ def node_shape(node, *, selected=False):
 
 # --- assembly ------------------------------------------------------------
 def _link_power(chain, link, twin_states, resolve):
+    """Power drawn on a link. Twin links show the cell-exit power times the optics
+    passed (at mid-link), or nothing where only a route total is known (DAG XP)."""
     state = resolve(chain, link, twin_states)
-    return None if state is None else state.total_power_w
+    if state is None:
+        return None
+    if link.beam in ("probe", "conjugate") and twin_states and link.beam in twin_states:
+        from sabes.layout.probe import link_power_record
+
+        return link_power_record(link, 0.5, state, twin_states=twin_states).power_w
+    return state.total_power_w
 
 
 def build_spec(layout, chain, *, selected=None, probe=None, twin_states=None):

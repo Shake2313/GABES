@@ -26,7 +26,6 @@ PICK_TOLERANCE = 14.0
 # R17a: the power at a position is not the route's total transmission.
 POWER_AT_POSITION = "power_at_position"
 POWER_STAGE_STATE = "stage_state"
-POWER_ROUTE_TOTAL_APPLIED = "route_total_applied"
 POWER_UNKNOWN_TOTAL_ONLY = "unknown_total_only"
 POWER_UNAVAILABLE = "unavailable"
 TWIN_REFERENCE_PLANE = "cell exit (parametric gain plane)"
@@ -131,15 +130,26 @@ def stage_power(branch, state):
                          scope="stage power of the source chain at this route")
 
 
-def twin_state_power(branch, state, *, calibration=None, detection=None):
-    """Label a twin state that already carries the whole route transmission."""
-    total, unlocated, _ = _route_total(branch, calibration, detection)
-    return PositionPower(branch_id=branch, status=POWER_ROUTE_TOTAL_APPLIED,
-                         power_w=None if state is None else float(state.total_power_w),
-                         reference_plane="detector end", route_total_transmission=total,
-                         unlocated_factor=unlocated,
-                         scope="twin state scaled by the whole post-cell route; this is the "
-                               "detector-end power, not the power at this position")
+def cell_exit_reference(branch, twin_states=None, twin_reference_powers=None):
+    """Twin power at the cell exit: the supplied reference, else the twin state's total.
+
+    Twin states are cell-exit states (gain applied, no post-cell loss; DAG XP), so
+    their total is the cell-exit reference. None when neither is known."""
+    if twin_reference_powers is not None and branch in twin_reference_powers:
+        return twin_reference_powers[branch]
+    if twin_states and branch in twin_states and twin_states[branch] is not None:
+        return float(twin_states[branch].total_power_w)
+    return None
+
+
+def position_state(state, record):
+    """The twin state at a probed plane: the cell-exit state times the known optics
+    passed up to it (DAG XP). Unchanged when the plane is the cell exit or when its
+    power is undetermined (the record then says so; nothing is scaled by a total)."""
+    if (state is None or record is None or record.status != POWER_AT_POSITION
+            or record.applied_transmission is None or not record.applied_elements):
+        return state
+    return state.scaled(record.applied_transmission)
 
 
 def link_power_record(link, fraction, state, *, twin_states=None, twin_reference_powers=None,
@@ -148,13 +158,11 @@ def link_power_record(link, fraction, state, *, twin_states=None, twin_reference
     branch = link.beam
     if branch not in ("probe", "conjugate"):
         return stage_power(branch, state)
-    if twin_reference_powers is None or branch not in twin_reference_powers:
-        if twin_states and branch in twin_states:
-            return twin_state_power(branch, state, calibration=calibration, detection=detection)
+    reference = cell_exit_reference(branch, twin_states, twin_reference_powers)
+    if reference is None:
         return PositionPower(branch_id=branch, status=POWER_UNAVAILABLE, power_w=None,
                              reference_plane="none",
                              scope="no solved twin state; the seed mode is shown without twin power")
-    reference = twin_reference_powers[branch]
     route = _post_cell_route(branch)
     if link.a == "cell":
         if fraction >= 1.0-edge_tol:
@@ -225,7 +233,8 @@ def resolve_link_beam(chain, link, twin_states=None):
 
     `twin_states` lets the caller supply probe/conjugate states once the solve
     has produced gains; without it the twins fall back to the seed as it leaves
-    the cell, which is the right *mode* but not the right power.
+    the cell, which is the right *mode* but not the right power. Twin states are
+    cell-exit states; position_state applies the optics passed after the cell.
     """
     if link.beam in ("probe", "conjugate"):
         if twin_states and link.beam in twin_states:
@@ -327,6 +336,8 @@ def beam_at(layout: Layout, x, y, chain, *, twin_states=None,
     power = link_power_record(link, fraction, state, twin_states=twin_states,
                               twin_reference_powers=twin_reference_powers,
                               calibration=calibration, detection=detection)
+    if link.beam in ("probe", "conjugate"):
+        state = position_state(state, power)
     return ProbeReading(link=link, beam=state, distance_along_m=along_m,
                         fraction_along=fraction, display_point=closest,
                         pick_distance=distance, mode_scope=scope, power_record=power)

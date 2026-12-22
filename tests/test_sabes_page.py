@@ -377,10 +377,12 @@ def test_post_cell_twin_states_amplify_only_the_wanted_mode():
                                   optics_transmission=0.8))))
     twin = sabes_page._twin_states(result)
 
+    # Cell-exit states: gain only. The arm transmissions (0.9, 0.8) are applied
+    # by each probed plane and at the detector, not here (DAG XP).
     assert twin["probe"].power_at(chain.seed_offset_hz) == pytest.approx(
-        chain.wanted_seed_sideband_power_w * 15.0 * 0.9)
+        chain.wanted_seed_sideband_power_w * 15.0)
     assert twin["conjugate"].power_at(-chain.seed_offset_hz) == pytest.approx(
-        chain.wanted_seed_sideband_power_w * 14.0 * 0.8)
+        chain.wanted_seed_sideband_power_w * 14.0)
     assert twin["conjugate"].power_at(chain.seed_offset_hz) == 0.0
     conjugate_frequency = sabes_page.instruments.Wavemeter(
         wanted_offset_hz=-chain.seed_offset_hz).measure(twin["conjugate"])
@@ -388,5 +390,5 @@ def test_post_cell_twin_states_amplify_only_the_wanted_mode():
         "Dominant-line offset").value == pytest.approx(
             -chain.seed_offset_hz / 1e9)
     assert twin["probe"].power_at(0.0) == pytest.approx(
-        chain.eom_residual_carrier_power_w * 0.9)
+        chain.eom_residual_carrier_power_w)
     assert twin["conjugate"].power_at(0.0) == 0.0

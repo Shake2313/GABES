@@ -7,7 +7,7 @@ None`) to `0 m`.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Optional, Tuple
 
 from ..beamstate import BeamState
@@ -17,6 +17,7 @@ from .probe import (
     _post_cell_mode,
     link_power_record,
     optic_at,
+    position_state,
     post_cell_position_power,
     resolve_link_beam,
     stage_power,
@@ -224,7 +225,22 @@ def _boundary_from_fraction(link: Link, fraction: float, edge_tol: float = 1e-6)
     return SIDE_INTERIOR, None
 
 
-def resolve_segment_plane(
+def resolve_segment_plane(*args, **kwargs) -> PlaneResolution:
+    """Resolve one Link + position into an ObservationPlane and propagated BeamState.
+
+    Twin beams are cell-exit states; the returned beam carries only the known
+    optics passed up to the plane (DAG XP), never the route total. See
+    _resolve_segment_plane for the arguments.
+    """
+    resolution = _resolve_segment_plane(*args, **kwargs)
+    if resolution.link is not None and resolution.link.beam in (BEAM_PROBE, BEAM_CONJUGATE):
+        scaled = position_state(resolution.beam, resolution.power)
+        if scaled is not resolution.beam:
+            resolution = replace(resolution, beam=scaled)
+    return resolution
+
+
+def _resolve_segment_plane(
     layout: Layout,
     link: Link,
     chain,

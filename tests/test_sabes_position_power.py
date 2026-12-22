@@ -84,15 +84,34 @@ def test_inside_the_cell_and_stage_states(chain):
     assert pump.power.power_w == chain.pump.total_power_w
 
 
-def test_legacy_twin_states_are_labelled_as_detector_end(chain, arms):
-    twin = {"probe": chain.seed.with_lines([l.scaled(15*arms["probe"]) for l in chain.seed.lines])}
+def test_twin_states_are_cell_exit_states_and_planes_apply_their_optics(chain, arms):
+    """DAG XP: no plane takes the route total from a pre-scaled twin state."""
+    twin = {"probe": chain.seed.with_lines([l.scaled(15) for l in chain.seed.lines])}
+    cal = default_calibration()
     mid = layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, "pbs_out", "dm_probe"),
                                        chain, fraction=.5, twin_states=twin)
-    assert mid.power.status == P.POWER_ROUTE_TOTAL_APPLIED
-    assert "not the power at this position" in mid.power.scope
+    assert mid.power.status == P.POWER_AT_POSITION
+    assert mid.power.reference_power_w == twin["probe"].total_power_w
+    assert mid.power.power_w == pytest.approx(twin["probe"].total_power_w * cal.value("t_pbs_out"),
+                                              rel=1e-14)
+    # The beam handed to instruments carries the same power as the record.
+    assert mid.beam.total_power_w == pytest.approx(mid.power.power_w, rel=1e-14)
     bare = layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, "pbs_out", "dm_probe"),
                                         chain, fraction=.5)
     assert bare.power.status == P.POWER_UNAVAILABLE
+    assert not hasattr(P, "twin_state_power") and not hasattr(P, "POWER_ROUTE_TOTAL_APPLIED")
+
+
+def test_total_only_segment_stays_unknown_and_unscaled(chain):
+    twin = {"probe": chain.seed.scaled(15.0)}
+    override = D.DetectionSettings(post_cell_transmission_override=.9)
+    mid = layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, "pbs_out", "dm_probe"),
+                                       chain, fraction=.5, twin_states=twin, detection=override)
+    assert mid.power.status == P.POWER_UNKNOWN_TOTAL_ONLY and mid.power.power_w is None
+    assert mid.beam.total_power_w == twin["probe"].total_power_w   # not scaled by the total
+    end = layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, "lens_probe", "bpd"), chain,
+                                       fraction=1.0, twin_states=twin, detection=override)
+    assert end.power.power_w == pytest.approx(twin["probe"].total_power_w * .9, rel=1e-14)
 
 
 def test_prefix_and_reference_checks():
@@ -144,7 +163,12 @@ def test_detector_end_is_unchanged_and_intermediate_planes_accumulate(chain):
         end = layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, lens, "bpd"), chain,
                                            fraction=1.0, twin_states=twin,
                                            twin_reference_powers=ref)
-        assert end.power.power_w == pytest.approx(twin[branch].total_power_w, rel=1e-14)
+        # Detector end unchanged: the pre-XP twin state (seed x gain x arm
+        # transmission) is the reference here.
+        arm = next(a for a in result.geometry.arms if a.name == branch)
+        before_xp = twin[branch].total_power_w * arm.optics_transmission
+        assert end.power.power_w == pytest.approx(before_xp, rel=1e-14)
+        assert end.beam.total_power_w == pytest.approx(before_xp, rel=1e-14)
         steps = [layout.resolve_segment_plane(parts.PART2, _link(parts.PART2, a, b), chain,
                                               fraction=.5, twin_states=twin,
                                               twin_reference_powers=ref).power.power_w
@@ -182,3 +206,18 @@ def test_probe_panel_rows_show_here_and_detector_end():
         detection=D.DetectionSettings(post_cell_transmission_override=.9))
     assert dict(page._power_rows(SimpleNamespace(power=unknown, beam=None)))["Power here"] == \
         "Undetermined"
+
+
+def test_instruments_refuse_an_undetermined_twin_plane():
+    from types import SimpleNamespace
+
+    from gabes_ui.sabes import page
+
+    unknown = P.post_cell_position_power("probe", reference_power_w=1e-4, passed=("pbs_out",),
+                                         detection=D.DetectionSettings(post_cell_transmission_override=.9))
+    assert unknown.power_w is None
+    reading = SimpleNamespace(link=SimpleNamespace(beam="probe"), power_record=unknown,
+                              beam=build_source_chain().seed)
+    result = SimpleNamespace(chain=build_source_chain())
+    for choice in ("Power meter", "Photodiode", "Oscilloscope", "Spectrum analyser"):
+        assert page._read_instrument(choice, reading, result, default_calibration(), None) is None

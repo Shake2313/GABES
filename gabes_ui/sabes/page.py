@@ -462,36 +462,31 @@ def _render_control(container, name):
 # Main panel
 # ----------------------------------------------------------------------
 def _twin_states(result):
-    """Return post-cell probe and conjugate beams.
+    """Return the probe and conjugate beams at the cell exit.
 
     Parametric gain applies only to the selected seed mode. Other EOM modes
-    remain in the probe arm and are absent from the conjugate arm.
+    remain in the probe arm and are absent from the conjugate arm. No post-cell
+    loss is applied here: each probed plane applies the optics passed up to it,
+    and the detector the whole route (DAG XP; before, these states already
+    carried the route total at every position).
     """
     if result.raw is None:
         return None
     gain_s, gain_c = result.gains
-    default_transmission = result.geometry.optics_transmission
-    transmissions = {
-        arm.name: arm.optics_transmission
-        for arm in getattr(result.geometry, "arms", ())
-    }
-    probe_transmission = transmissions.get("probe", default_transmission)
-    conjugate_transmission = transmissions.get("conjugate",
-                                                default_transmission)
     seed = result.chain.seed
     probe_lines = []
     conjugate_lines = []
     for line in seed.lines:
         if abs(line.offset_hz - result.chain.seed_offset_hz) <= 1.0:
-            probe_lines.append(line.scaled(gain_s * probe_transmission))
+            probe_lines.append(line.scaled(gain_s))
             conjugate_lines.append(replace(
                 line,
                 offset_hz=-line.offset_hz,
-                power_w=line.power_w * gain_c * conjugate_transmission,
+                power_w=line.power_w * gain_c,
                 label="conjugate",
             ))
         else:
-            probe_lines.append(line.scaled(probe_transmission))
+            probe_lines.append(line)
     return {"probe": seed.with_lines(probe_lines),
             "conjugate": seed.with_lines(conjugate_lines)}
 
@@ -673,8 +668,15 @@ def _detector_from_calibration(calibration, geometry=None):
 
 
 def _read_instrument(choice, reading, result, calibration, detection):
-    """Run the chosen instrument against a probed beam."""
+    """Run the chosen instrument against a probed beam.
+
+    A twin plane whose power is undetermined (only a route total is known) has
+    no beam power to measure; power-dependent instruments return None there."""
     beam = reading.beam
+    record = getattr(reading, "power", None) or getattr(reading, "power_record", None)
+    if (reading.link.beam in ("probe", "conjugate") and record is not None
+            and record.power_w is None and choice != "Wavemeter" and choice != "Beam profiler"):
+        return None
     seed_offset = result.chain.seed_offset_hz
     # Only the seed path has a "wanted" line; asking the pump about one would
     # report zero and mean nothing.
@@ -799,11 +801,8 @@ def _axis_label(label, unit):
 def _power_rows(reading):
     """Power at this plane, and for the twins the detector end and route total."""
     record = getattr(reading, "power", None) or getattr(reading, "power_record", None)
-    if record is None or record.status in ("stage_state", "route_total_applied"):
-        rows = [("Power", f"{reading.beam.total_power_w * 1e3:.4g} mW")]
-        if record is not None and record.status == "route_total_applied":
-            rows[0] = ("Detector-end power", rows[0][1])
-        return rows
+    if record is None or record.status == "stage_state":
+        return [("Power", f"{reading.beam.total_power_w * 1e3:.4g} mW")]
     here = ("Undetermined" if record.power_w is None
             else f"{record.power_w * 1e3:.4g} mW")
     rows = [("Power here", here)]
@@ -1016,8 +1015,13 @@ def _render_table_tab(result, calibration, host, detection):
                        "assumption. A matched-power SQL trace is not inferred.")
         st.divider()
         st.markdown(f"###### {choice} on the {probed.link.beam} beam")
-        _render_reading(_read_instrument(
-            choice, probed, result, calibration, detection))
+        instrument_reading = _read_instrument(choice, probed, result, calibration, detection)
+        if instrument_reading is None:
+            st.info("Undetermined here: only the route's total transmission is known, "
+                    "so the power at this plane is not resolved. Probe the cell exit "
+                    "or the detector.")
+        else:
+            _render_reading(instrument_reading)
 
 
 def _markdown_table(header, rows):
