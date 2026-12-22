@@ -1,4 +1,10 @@
-"""Opt-in multilevel NMOR detuning scan and conditional DC magnetometry."""
+"""Backend-only verification adapter for legacy Budker finite-difference NMOR slopes.
+
+The registered public scheme (``UnifiedMagnetoScheme``) differentiates the coupled
+steady-state equations analytically. This module remains scoped to explicit backend
+comparison checks of the finite-difference stencil and legacy single-pair reference;
+it is not wired into the registered UI or general product readout.
+"""
 import numpy as np
 
 from .. import magneto_multilevel
@@ -234,6 +240,8 @@ def observables(raw, params, include_figures=True):
         slope_rad_per_t=np.where(trusted, slope, np.nan),
         slope_valid=trusted, slope_relative_change=raw["slope_relative_change"],
         slope_tolerance=SLOPE_RTOL,
+        derivative_role="backend_comparison_only",
+        analytic_reference_scheme="UnifiedMagnetoScheme",
         slope_status=["nested stencil consistent" if value else "unresolved local derivative"
                       for value in trusted],
         sensitivity=sensitivity, optimum_index=best,
