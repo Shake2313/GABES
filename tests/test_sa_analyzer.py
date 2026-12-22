@@ -213,7 +213,7 @@ def test_review1_pdb450a_open_circuit_sim_220uw_and_light_on_total():
     bench = BenchSpectrumAnalyzer(
         start_hz=0.0, stop_hz=4.0e6, points=601,
         rbw_hz=3.0e4, vbw_hz=300.0, gain_convention="open_circuit",
-        sa_danl_dbm_per_hz=None,
+        sa_danl_dbm_per_hz=None, sa_floor_bands=None,
     )
     ev = bench.evaluate(budget, include_sample=False)
     mk = sa.marker_readout(ev, 1.5e5)
@@ -258,3 +258,46 @@ def test_watts_to_dbm_preserves_nan_and_three_power_fit_intercept():
     fit = sa.three_power_integrated_pw(tp, cfg, 1.5e5, 0.58)
     assert fit["fit_intercept_pw"] == pytest.approx(
         fit["electronic_intercept_pw"], rel=1e-9, abs=1e-12)
+
+
+def test_dsa875_band_floor_exact_step_integration_and_flat_override():
+    """Exact unsmoothed step integral for DSA875 bands; typed value stays flat."""
+    dark_only = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 0.0),
+        sa.ArmOperatingState("conjugate", 0.0),
+        electronic_dark_psd_a2_per_hz=0.0,
+    )
+    rbw = 3.0e4
+    cfg = sa.SAInstrumentSettings(
+        start_hz=2.0e4, stop_hz=1.2e7, points=1199, rbw_hz=rbw,
+        gain_convention="open_circuit", detector_bandwidth_hz=None,
+        sa_danl_dbm_per_hz=None, sa_floor_bands=sa.DSA875_DANL_BANDS_DBM_PER_HZ,
+        min_valid_rf_hz=sa.DSA875_MIN_RF_HZ,
+    )
+    ev = sa.evaluate_bench_spectrum(dark_only, cfg, include_single_arms=False)
+    # 50 kHz: inside 9-100 kHz (-120 dBm/Hz) -> -120 + 10*log10(30000) = -75.22879 dBm
+    assert sa.marker_readout(ev, 5.0e4)["dark_level"] == pytest.approx(
+        -120.0 + 10.0 * math.log10(rbw), abs=0.001)
+    # 100 kHz: exact boundary [85 kHz, 115 kHz], half -120 and half -138 (no smoothing)
+    p_100k = 0.5 * rbw * 1e-3 * (10.0 ** (-12.0) + 10.0 ** (-13.8))
+    assert sa.marker_readout(ev, 1.0e5)["dark_level"] == pytest.approx(
+        10.0 * math.log10(p_100k / 1e-3), abs=0.001)
+    # 1 MHz: inside 0.1-5 MHz (-138 dBm/Hz) -> -93.22879 dBm
+    assert sa.marker_readout(ev, 1.0e6)["dark_level"] == pytest.approx(
+        -138.0 + 10.0 * math.log10(rbw), abs=0.001)
+    # 10 MHz: inside 5 MHz-1.5 GHz (-144 dBm/Hz) -> -99.22879 dBm
+    assert sa.marker_readout(ev, 1.0e7)["dark_level"] == pytest.approx(
+        -144.0 + 10.0 * math.log10(rbw), abs=0.001)
+
+    # Typed flat override stays flat across all bands
+    cfg_flat = sa.SAInstrumentSettings(
+        start_hz=2.0e4, stop_hz=1.2e7, points=1199, rbw_hz=rbw,
+        gain_convention="open_circuit", detector_bandwidth_hz=None,
+        sa_danl_dbm_per_hz=-140.0, sa_floor_bands=sa.DSA875_DANL_BANDS_DBM_PER_HZ,
+        min_valid_rf_hz=sa.DSA875_MIN_RF_HZ,
+    )
+    ev_flat = sa.evaluate_bench_spectrum(dark_only, cfg_flat, include_single_arms=False)
+    expected_flat = -140.0 + 10.0 * math.log10(rbw)
+    for freq in (5.0e4, 1.0e6, 1.0e7):
+        assert sa.marker_readout(ev_flat, freq)["dark_level"] == pytest.approx(
+            expected_flat, abs=0.001)

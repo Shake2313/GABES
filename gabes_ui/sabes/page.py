@@ -246,6 +246,7 @@ def _defaults(profile=PAPER_PROFILE):
     values["sa_bench_vbw_khz"] = 0.3
     values["sa_bench_swt_auto"] = True
     values["sa_bench_swt_s"] = 1.11
+    values["sa_bench_floor_mode"] = "DSA875 band table"
     values["sa_bench_sa_floor_dbm_hz"] = -138.0
     values["sa_bench_averages"] = 1
     values["sa_bench_unit"] = "dBm"
@@ -1012,6 +1013,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
     vbw_khz = float(st.session_state[_key("sa_bench_vbw_khz")])
     swt_auto = bool(st.session_state[_key("sa_bench_swt_auto")])
     swt_s_manual = float(st.session_state[_key("sa_bench_swt_s")])
+    sa_floor_mode = str(st.session_state[_key("sa_bench_floor_mode")])
     sa_floor_dbm_hz = float(st.session_state[_key("sa_bench_sa_floor_dbm_hz")])
     averages = int(st.session_state[_key("sa_bench_averages")])
     display_unit = str(st.session_state[_key("sa_bench_unit")])
@@ -1131,7 +1133,9 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         gain_convention="open_circuit",
         load_ohm=50.0,
         output_impedance_ohm=50.0,
-        sa_danl_dbm_per_hz=sa_floor_dbm_hz,
+        sa_danl_dbm_per_hz=(sa_floor_dbm_hz
+                            if sa_floor_mode == "Flat override" else None),
+        sa_floor_bands=sa.DSA875_DANL_BANDS_DBM_PER_HZ,
         min_valid_rf_hz=sa.DSA875_MIN_RF_HZ,
         display_unit=display_unit,
     )
@@ -1251,12 +1255,22 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 value=bypass_mw, step=0.5, format="%.2f",
                 key=_widget_key("sa_bench_bypass_mw"),
                 on_change=_copy_widget, args=("sa_bench_bypass_mw",))
-        st.number_input(
-            "SA floor [dBm/Hz] (DSA875 typ., preamp off, 0 dB atten.)",
-            min_value=-180.0, max_value=-80.0,
-            value=sa_floor_dbm_hz, step=1.0, format="%.1f",
-            key=_widget_key("sa_bench_sa_floor_dbm_hz"),
-            on_change=_copy_widget, args=("sa_bench_sa_floor_dbm_hz",))
+        f_cols = st.columns(2)
+        with f_cols[0]:
+            _render_mode_choice(
+                st.radio, "sa_bench_floor_mode", "SA floor",
+                ("DSA875 band table", "Flat override"), horizontal=True,
+                help="DSA875 typ., preamp off, 0 dB atten. (upper limits per band): "
+                     "-120 dBm/Hz (9-100 kHz), -138 dBm/Hz (0.1-5 MHz), "
+                     "-144 dBm/Hz (5 MHz-1.5 GHz).")
+        with f_cols[1]:
+            st.number_input(
+                "Flat SA floor [dBm/Hz]",
+                min_value=-180.0, max_value=-80.0,
+                value=sa_floor_dbm_hz, step=1.0, format="%.1f",
+                disabled=(sa_floor_mode != "Flat override"),
+                key=_widget_key("sa_bench_sa_floor_dbm_hz"),
+                on_change=_copy_widget, args=("sa_bench_sa_floor_dbm_hz",))
 
     # Fig. 3(b)-style power test plot; numeric table inside expander below.
     fit_data = sa.three_power_integrated_pw(

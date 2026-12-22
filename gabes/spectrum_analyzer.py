@@ -534,6 +534,9 @@ __all__ = [
     "DSA875_RBW_STEPS_HZ",
     "DSA875_VBW_STEPS_HZ",
     "DSA875_TYPICAL_DANL_DBM_PER_HZ",
+    "DSA875_DANL_BANDS_DBM_PER_HZ",
+    "band_floor_psd_w_per_hz",
+    "integrate_band_floor_rectangular",
     "SAInstrumentSettings",
     "current_psd_to_loaded_power_psd",
     "watts_to_dbm",
@@ -1139,7 +1142,10 @@ def three_power_integrated_pw(
             gain_convention=settings.gain_convention,
             output_impedance_ohm=settings.output_impedance_ohm,
         )
-        sa_floor_w = settings.sa_floor_w_per_hz * settings.rbw_hz
+        sa_floor_psd_marker = float(settings.sa_floor_psd_at(np.array([marker_hz]))[0])
+        if not math.isfinite(sa_floor_psd_marker):
+            sa_floor_psd_marker = 0.0
+        sa_floor_w = sa_floor_psd_marker * settings.rbw_hz
         noise_pw.append((float(p_tot_psd[0]) * settings.rbw_hz + sa_floor_w) * 1e12)
         shot_pw.append((float(p_shot_psd[0]) * settings.rbw_hz) * 1e12)
         rin_pw.append((float(p_rin_psd[0]) * settings.rbw_hz) * 1e12)
@@ -1183,6 +1189,77 @@ DSA875_VBW_STEPS_HZ = (
     1e5, 3e5, 1e6, 3e6,
 )
 DSA875_TYPICAL_DANL_DBM_PER_HZ = -138.0
+# Rigol DSA800 datasheet p. 6, DSA875, preamp off, 0 dB atten., typical (per Hz).
+# These are upper limits per band; the true instrument floor changes gradually.
+DSA875_DANL_BANDS_DBM_PER_HZ = (
+    (9.0e3, 1.0e5, -120.0),
+    (1.0e5, 5.0e6, -138.0),
+    (5.0e6, 1.5e9, -144.0),
+)
+
+
+def _validate_floor_bands(bands) -> tuple[tuple[float, float, float], ...]:
+    out: list[tuple[float, float, float]] = []
+    for item in bands:
+        lo, hi, dbm_hz = float(item[0]), float(item[1]), float(item[2])
+        if not (math.isfinite(lo) and math.isfinite(hi) and math.isfinite(dbm_hz)):
+            raise ValueError("floor band entries must be finite")
+        if lo < 0.0 or hi <= lo:
+            raise ValueError("floor band must satisfy 0 <= f_lo < f_hi")
+        out.append((lo, hi, dbm_hz))
+    out.sort(key=lambda b: b[0])
+    if not out:
+        raise ValueError("floor band table must be non-empty")
+    for prev, nxt in zip(out, out[1:]):
+        if nxt[0] < prev[1]:
+            raise ValueError("floor bands must not overlap")
+    return tuple(out)
+
+
+def band_floor_psd_w_per_hz(frequency_hz, bands) -> np.ndarray:
+    """Evaluate a piecewise-constant band floor [W/Hz] with no smoothing."""
+    norm = _validate_floor_bands(bands)
+    f = np.asarray(frequency_hz, dtype=float)
+    scalar = f.ndim == 0
+    f1 = np.atleast_1d(f)
+    out = np.full(f1.shape, np.nan, dtype=float)
+    last_idx = len(norm) - 1
+    for idx, (lo, hi, dbm_hz) in enumerate(norm):
+        w_hz = 1e-3 * (10.0 ** (dbm_hz / 10.0))
+        mask = (f1 >= lo) & (f1 <= hi if idx == last_idx else f1 < hi)
+        out[mask] = w_hz
+    return out.reshape(()) if scalar else out
+
+
+def integrate_band_floor_rectangular(center_hz, rbw_hz: float, bands) -> np.ndarray:
+    """Exact unsmoothed overlap integral of piecewise-constant floor bands in RBW.
+
+    Bins whose window ``[f_k - RBW/2, f_k + RBW/2]`` crosses DC are returned as
+    ``NaN``.  For windows partially covered by the band table, only the covered
+    overlap inside ``[lo, hi]`` contributes without smoothing across steps.
+    """
+    norm = _validate_floor_bands(bands)
+    centers = np.asarray(center_hz, dtype=float)
+    rbw = float(rbw_hz)
+    if not (math.isfinite(rbw) and rbw > 0.0):
+        raise ValueError("rbw_hz must be finite and positive")
+    half = 0.5 * rbw
+    out = np.full(centers.shape, np.nan, dtype=float)
+    for idx, fc in enumerate(centers):
+        a = float(fc - half)
+        b = float(fc + half)
+        if a <= 0.0:
+            continue
+        total = 0.0
+        covered = False
+        for lo, hi, dbm_hz in norm:
+            ov = min(b, hi) - max(a, lo)
+            if ov > 0.0:
+                covered = True
+                total += ov * 1e-3 * (10.0 ** (dbm_hz / 10.0))
+        if covered:
+            out[idx] = total
+    return out
 
 
 @dataclass(frozen=True)
@@ -1206,6 +1283,7 @@ class SAInstrumentSettings:
     gain_convention: str = "loaded"
     detector_bandwidth_hz: float | None = 4.0e6
     sa_danl_dbm_per_hz: float | None = None
+    sa_floor_bands: tuple[tuple[float, float, float], ...] | None = None
     min_valid_rf_hz: float = 0.0
     input_pad_db: float = 0.0
     preamp_gain_db: float = 0.0
@@ -1285,6 +1363,9 @@ class SAInstrumentSettings:
             if not math.isfinite(danl):
                 raise ValueError("sa_danl_dbm_per_hz must be finite")
             object.__setattr__(self, "sa_danl_dbm_per_hz", danl)
+        if self.sa_floor_bands is not None:
+            object.__setattr__(
+                self, "sa_floor_bands", _validate_floor_bands(self.sa_floor_bands))
 
         object.__setattr__(self, "start_hz", start)
         object.__setattr__(self, "stop_hz", stop)
@@ -1303,6 +1384,15 @@ class SAInstrumentSettings:
         if self.sa_danl_dbm_per_hz is None:
             return 0.0
         return 1e-3 * (10.0 ** (self.sa_danl_dbm_per_hz / 10.0))
+
+    def sa_floor_psd_at(self, freq_hz) -> np.ndarray:
+        """SA input-referred floor [W/Hz]: typed flat overrides band table."""
+        f = np.asarray(freq_hz, dtype=float)
+        if self.sa_danl_dbm_per_hz is not None:
+            return np.full_like(f, self.sa_floor_w_per_hz, dtype=float)
+        if self.sa_floor_bands is not None:
+            return band_floor_psd_w_per_hz(f, self.sa_floor_bands)
+        return np.zeros_like(f, dtype=float)
 
     @property
     def frequencies_hz(self) -> np.ndarray:
@@ -1704,18 +1794,20 @@ def evaluate_bench_spectrum(
     shot_psd = _to_power_psd(reference_budget.all_light_shot_psd_a2_per_hz,
                              record_ledger=True)
     dark_det_psd = _to_power_psd(reference_budget.dark_total_psd_a2_per_hz)
-    sa_floor_arr = np.full_like(support_hz, sa_floor_w_hz, dtype=float)
-    dark_total_psd = dark_det_psd + sa_floor_arr
+    use_flat_sa = cfg.sa_danl_dbm_per_hz is not None
+    use_band_sa = (not use_flat_sa) and (cfg.sa_floor_bands is not None)
+    sa_floor_arr = cfg.sa_floor_psd_at(support_hz)
+    dark_total_psd = dark_det_psd + np.where(np.isfinite(sa_floor_arr), sa_floor_arr, 0.0)
 
-    if sa_floor_w_hz > 0.0 and not ledger.has_kind("sa_floor"):
+    if (use_flat_sa or use_band_sa) and not ledger.has_kind("sa_floor"):
         ledger = ledger.append(OperationRecord(
-            operation_id="sa_flat_floor",
+            operation_id="sa_band_floor" if use_band_sa else "sa_flat_floor",
             kind="sa_floor",
             input_plane="sa_input",
             output_plane="sa_input",
             modes=("difference",),
             unit="W/Hz",
-            evidence_id="sa03_declared_floor",
+            evidence_id=("dsa875_band_floor" if use_band_sa else "sa03_declared_floor"),
         ))
     ledger = ledger.append(OperationRecord(
         operation_id="sa_if_rect",
@@ -1729,8 +1821,17 @@ def evaluate_bench_spectrum(
 
     shot_w, enbw_hz, valid_mask = integrate_rectangular_if(
         rf_hz, cfg.rbw_hz, support_hz, shot_psd)
-    dark_w, _, _ = integrate_rectangular_if(
-        rf_hz, cfg.rbw_hz, support_hz, dark_total_psd)
+    dark_det_w, _, _ = integrate_rectangular_if(
+        rf_hz, cfg.rbw_hz, support_hz, dark_det_psd)
+    if use_flat_sa:
+        sa_floor_w = np.where(valid_mask, sa_floor_w_hz * cfg.rbw_hz, np.nan)
+    elif use_band_sa:
+        sa_floor_w = integrate_band_floor_rectangular(
+            rf_hz, cfg.rbw_hz, cfg.sa_floor_bands)
+        sa_floor_w = np.where(valid_mask, sa_floor_w, np.nan)
+    else:
+        sa_floor_w = np.where(valid_mask, 0.0, np.nan)
+    dark_w = dark_det_w + sa_floor_w
     if cfg.min_valid_rf_hz > 0.0:
         below_min = rf_hz < float(cfg.min_valid_rf_hz)
         if np.any(below_min):
@@ -1747,8 +1848,11 @@ def evaluate_bench_spectrum(
         pump_bg_w = pump_only_w + dark_w
 
     shot_on_grid = np.interp(rf_hz, support_hz, shot_psd)
-    dark_on_grid = np.interp(rf_hz, support_hz, dark_total_psd)
-    sa_floor_on_grid = np.full_like(rf_hz, sa_floor_w_hz, dtype=float)
+    sa_floor_on_grid = cfg.sa_floor_psd_at(rf_hz)
+    dark_on_grid = (
+        np.interp(rf_hz, support_hz, dark_det_psd)
+        + np.where(np.isfinite(sa_floor_on_grid), sa_floor_on_grid, 0.0)
+    )
 
     ev = SAEvidence(
         evidence_id="sa03_bench",
