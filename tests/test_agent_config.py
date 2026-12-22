@@ -494,8 +494,11 @@ def test_h3_old_state_records_are_not_read_as_passes(stop_env):
 # delivers identical outcomes across Claude, Codex and Antigravity.
 
 def test_xhk_duplicate_legacy_judges_are_removed():
-    for removed in ("_shell_targets", "check_tool", "approval_reason", "FORCE_PUSH", "_quoted_data_only"):
+    # _shell_targets, check_tool and approval_reason are retired; FORCE_PUSH and
+    # _quoted_data_only are intentionally retained as the conservative fallback.
+    for removed in ("_shell_targets", "check_tool", "approval_reason"):
         assert not hasattr(hooks, removed), removed
+    assert hasattr(hooks, "FORCE_PUSH") and hasattr(hooks, "_quoted_data_only")
 
 
 @pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
@@ -506,8 +509,10 @@ def test_xhk_duplicate_legacy_judges_are_removed():
     ("echo '$(git push -f)'", "ALLOW", "ALLOW"),
     ("echo 'never run git push --force'", "ALLOW", "ALLOW"),
     ("git push --force-with-lease origin main", "ALLOW", "ALLOW"),
-    ("git push --force \"main", "HOLD", "H02"),
-    ("if true; then git push --force \"main", "HOLD", "H02"),
+    ("git push --force \"main", "DENY", "DENY_FORCE_PUSH"),
+    ("if true; then git push --force \"main", "DENY", "DENY_FORCE_PUSH"),
+    ("bash <<'EOF'\ngit push --force origin main\nEOF", "DENY", "DENY_FORCE_PUSH"),
+    ("cat <<'EOF' | bash\ngit push --force origin main\nEOF", "DENY", "DENY_FORCE_PUSH"),
     ("ls -la", "ALLOW", "ALLOW"),
 ])
 def test_xhk_three_client_single_decide_contrast_table(agent, command, expected_code, expected_reason):
@@ -519,6 +524,67 @@ def test_xhk_three_client_single_decide_contrast_table(agent, command, expected_
     decision = hooks.decide(name, tool_input)
     assert decision.code == expected_code
     assert decision.reason_code == expected_reason
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
+def test_xhk_three_client_88_force_push_cases_lose_zero_protections(agent):
+    """All 88 cases from claude-coord's 20261222-1346 hook_compare.py across 3 clients."""
+    P = "git push"
+    F = P + " --force origin main"
+    f = P + " -f origin main"
+    bash_blocked = [
+        F, f, P + " origin main -f", P + " origin +main", P + ' "--force" origin main',
+        "! " + F, "{ " + F + "; }", "( " + F + " )", "(" + F + ")",
+        'eval "' + F + '"', "eval " + F, "timeout 10 " + F, "timeout 10 " + f, "winpty " + F,
+        "env -u X " + F, "env A=1 " + F, "sudo -u me " + F, "nice -n 5 " + F, "time -p " + F,
+        "nohup " + F + " &", "stdbuf -oL " + F, "setsid " + F, "builtin command " + F, "command " + F,
+        "xargs -I{} " + F, "echo main | xargs " + P + " --force origin", "xargs -n 1 " + P + " -f",
+        "git.exe push --force origin main", "/usr/bin/" + F, '"C:/Program Files/Git/bin/git.exe" push --force',
+        'git -C "a b" push --force', "git -c x=y push -f", "git --no-pager push --force", "git --git-dir=.git push -f",
+        "for b in x; do " + F + "; done", "while true; do " + F + "; done", "if true; then " + F + "; fi",
+        "case x in x) " + F + ";; esac", "f() { " + F + "; }; f", "function f { " + F + "; }",
+        "echo $(" + F + ")", "echo $(echo $(" + F + "))", 'echo "$(' + F + ')"', "echo `" + f + "`",
+        "x=$(" + F + ")", "x=$(cd a && " + F + ")", "diff <(" + F + ") b",
+        'bash -c "' + F + '"', "bash -lc '" + F + "'", "bash <<'EOF'\n" + F + "\nEOF", "cat <<'EOF' | bash\n" + F + "\nEOF",
+        "cd a && " + F, "cd a || " + F, "true; " + F, "true\n" + F, "ssh host '" + F + "'", "ssh host " + F,
+        "python -c \"import os; os.system('" + F + "')\"", F + ' "x', "timeout 5 " + F + ' "x', "( " + F + ' "x',
+        "GIT_TRACE=1 " + F, "coproc " + F, "trap '" + F + "' EXIT", "git push $FLAGS origin main",
+    ]
+    bash_allowed = [
+        "git push --force-with-lease origin main",
+        "git push origin main",
+        "git commit -m 'no " + F + "'",
+        "echo 'never " + F + "'",
+        "grep -n '" + F + "' a.md",
+    ]
+    ps_blocked = [
+        F, "& " + F, "& git push --force", "if ($true) { " + F + " }", "$x = " + F, "try { " + F + " } catch {}",
+        "foreach ($b in 1) { " + F + " }", "Start-Process git -ArgumentList 'push --force origin main'",
+        "Invoke-Expression '" + F + "'", "iex \"" + F + "\"", "cmd /c " + F, "powershell -Command \"" + F + "\"",
+        "Start-Job { " + F + " }", "1 | % { " + F + " }", "$(" + F + ")", "Set-Location a; " + F,
+    ]
+    ps_allowed = ["Write-Output '" + F + "'", "git push origin main"]
+
+    def run_case(tool, cmd):
+        if agent == "antigravity":
+            ev = {"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}}
+        else:
+            ev = {"tool_name": tool, "tool_input": {"command": cmd}}
+        name, inp = hooks.tool_call(ev, agent)
+        return hooks.decide(name, inp)
+
+    for cmd in bash_blocked:
+        dec = run_case("Bash", cmd)
+        assert dec.code in (hooks.DENY, hooks.HOLD), (agent, "Bash", cmd, dec)
+    for cmd in bash_allowed:
+        dec = run_case("Bash", cmd)
+        assert dec.code == hooks.ALLOW, (agent, "Bash", cmd, dec)
+    for cmd in ps_blocked:
+        dec = run_case("PowerShell", cmd)
+        assert dec.code in (hooks.DENY, hooks.HOLD), (agent, "PowerShell", cmd, dec)
+    for cmd in ps_allowed:
+        dec = run_case("PowerShell", cmd)
+        assert dec.code == hooks.ALLOW, (agent, "PowerShell", cmd, dec)
 
 
 @pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])

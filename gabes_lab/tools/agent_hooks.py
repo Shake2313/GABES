@@ -57,6 +57,8 @@ SHELL_TOOLS = {"Bash", "PowerShell", "shell", "exec_command", "local_shell", "ru
 PATH_KEYS = ("file_path", "notebook_path", "path", "Path", "TargetFile", "AbsolutePath")
 
 BASELINE_RUN = re.compile(r"\bpython[\w.]*\b[^\n;&|]*\bcapture_baseline(?:\.py)?\b", re.I)
+FORCE_PUSH = re.compile(
+    r"\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*?(\s--force(?![-\w])|\s-[a-zA-Z]*f[a-zA-Z]*\b|\s\+[^\s]+)")
 PS_TEXT_WRITE = re.compile(
     r"\b(Set-Content|Add-Content|Out-File|New-Item)\b|\[(System\.)?IO\.File\]::(Write|Append)", re.I)
 PS_REDIRECT = re.compile(r"(?<![<>=-])>{1,2}(?!&)")
@@ -221,11 +223,31 @@ def _strip_known_paths(command: str, cwd: str | None) -> str:
 
 
 _HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+_HEREDOC_PARTS = re.compile(
+    r"(?P<head>[^\n]*?)<<-?\s*(['\"]?)(?P<tag>\w+)\2(?P<tail>[^\n]*)\n(?P<body>.*?)^\s*(?P=tag)\s*$",
+    re.S | re.M,
+)
+_SHELL_TARGET = re.compile(r"\b(bash|sh|zsh|dash|pwsh|powershell)(\.exe)?\b", re.I)
 
 
 def _strip_heredocs(command: str) -> str:
     """Drop bash here-document bodies: their text is data, not commands."""
     return _HEREDOC.sub("<<heredoc", command)
+
+
+def _shell_heredoc_bodies(command: str) -> list[str]:
+    """Return bodies of heredocs executed directly by or piped into a shell."""
+    bodies = []
+    for match in _HEREDOC_PARTS.finditer(command):
+        head, tail = match.group("head"), match.group("tail")
+        head_words = _segment_words(head)
+        head_is_shell = bool(
+            head_words and head_words[0].lower().rsplit("/", 1)[-1] in _SHELLS
+        )
+        tail_is_shell = bool(re.search(r"\|\s*" + _SHELL_TARGET.pattern, tail, re.I))
+        if head_is_shell or tail_is_shell:
+            bodies.append(match.group("body"))
+    return bodies
 
 
 _SEGMENT = re.compile(r"[\n;&|]+")
@@ -345,6 +367,8 @@ def _checked_protected(rel: str, adds: bool) -> bool:
 _SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell", "pwsh.exe", "powershell.exe",
            "cmd", "cmd.exe"}
 _WRAPPERS = {"sudo", "command", "env", "time", "nice", "nohup", "exec", "xargs", "&"}
+_DATA_VERBS = {"echo", "printf", "grep", "rg", "findstr", "select-string", "write-output",
+               "write-host"}
 _CONTROL_PREFIXES = {"if", "then", "do", "else", "elif", "while", "until"}
 _SUBSHELL = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 _EXPANSION = re.compile(r"\$|`")
@@ -450,6 +474,29 @@ def _is_force(args) -> bool:
     return False
 
 
+def _quoted_data_only(shell_text: str) -> bool:
+    """Every segment that mentions git push is a data command (echo, grep, ...)."""
+    found = False
+    for segment in _SEGMENT.split(shell_text):
+        if not (re.search(r"\bgit\b", segment) and re.search(r"\bpush\b", segment)):
+            continue
+        found = True
+        words = _segment_words(segment)
+        if not words:
+            return False
+        verb = words[0].lower()
+        if verb in _DATA_VERBS:
+            continue
+        if verb == "git":
+            # A git subcommand other than push (commit -m, tag -m, log --grep):
+            # the push words sit inside one of its arguments.
+            rest = [w for w in words[1:] if not w.startswith("-")]
+            if rest and rest[0] != "push":
+                continue
+        return False
+    return found
+
+
 def decide(name: str, tool_input: dict, cwd: str | None = None) -> Decision:
     """The B14 decision for one tool call (H2).
 
@@ -513,17 +560,26 @@ def _decide(name, tool_input, cwd, allow_protected, holds):
                     if hit:
                         return Decision(DENY, "DENY_PROTECTED_SHELL",
                                         _MSG_PROTECTED_SHELL.format(target=rel), rel)
-                calls = list(_git_push_calls(shell_text))
-                for args, segment in calls:
-                    if args is not None and _is_force(args):
+                push_texts = [shell_text]
+                if not powershell:
+                    push_texts.extend(_shell_heredoc_bodies(command))
+                for push_text in push_texts:
+                    calls = list(_git_push_calls(push_text))
+                    for args, segment in calls:
+                        if args is not None and _is_force(args):
+                            return Decision(DENY, "DENY_FORCE_PUSH", _MSG_FORCE_PUSH, "git push")
+                    if FORCE_PUSH.search(push_text) and not _quoted_data_only(push_text) and not any(
+                            args is not None for args, _ in calls):
+                        # Conservative fallback: a force flag beside git push that is
+                        # neither a readable call nor plain quoted data stays blocked.
                         return Decision(DENY, "DENY_FORCE_PUSH", _MSG_FORCE_PUSH, "git push")
-                for args, segment in calls:
-                    if args is None:
-                        holds.append(Decision(HOLD, "H02", None, "git push",
-                                              "unbalanced quotes or a truncated command"))
-                    elif any(_EXPANSION.search(arg) for arg in args) or segment.rstrip().endswith("\\"):
-                        holds.append(Decision(HOLD, "H02", None, "git push",
-                                              "unresolved expansion in the options or refspec"))
+                    for args, segment in calls:
+                        if args is None:
+                            holds.append(Decision(HOLD, "H02", None, "git push",
+                                                  "unbalanced quotes or a truncated command"))
+                        elif any(_EXPANSION.search(arg) for arg in args) or segment.rstrip().endswith("\\"):
+                            holds.append(Decision(HOLD, "H02", None, "git push",
+                                                  "unresolved expansion in the options or refspec"))
                 if BASELINE_RUN.search(shell_text):
                     return Decision(REQUEST_APPROVAL, "REQUEST_BASELINE_CAPTURE", _MSG_CAPTURE,
                                     "tests/capture_baseline.py")
