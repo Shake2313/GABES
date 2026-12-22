@@ -383,7 +383,11 @@ def _build_weak_source_maps(model):
     diag_in_0 = np.flatnonzero(i0 == j0)
     conj_perm_0 = np.searchsorted(indices0, j0 * N_LEVELS + i0)
     trace0 = np.eye(N_LEVELS).reshape(-1)[indices0]
-    projected_doppler = (dual @ (vdiag0[:, None] * basis)).real
+    dopp_proj = dual @ (vdiag0[:, None] * basis)
+    dopp_failure = core.hermiticity_violation(dopp_proj)
+    if dopp_failure is not None:
+        raise core.HermiticityPreservationError(*dopp_failure, core.HERMITICITY_RTOL)
+    projected_doppler = dopp_proj.real
     trace_row = (trace0 @ basis).real
     col_norm_sq = np.sum(abs(basis) ** 2, axis=0).astype(float)
 
@@ -427,7 +431,11 @@ def _mirror_gen_cache(model, omega, base, mcache):
         basis = mcache["basis"]
         dual = mcache["dual"]
         vdiag0 = mcache["vdiag0"]
-        projected = (dual @ base @ basis).real
+        proj = dual @ base @ basis
+        proj_failure = core.hermiticity_violation(proj)
+        if proj_failure is not None:
+            raise core.HermiticityPreservationError(*proj_failure, core.HERMITICITY_RTOL)
+        projected = proj.real
         base_diagonal = base.diagonal()
         off_diagonal = base.copy()
         np.fill_diagonal(off_diagonal, 0.)

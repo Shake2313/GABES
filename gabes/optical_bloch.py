@@ -179,6 +179,9 @@ def _pi_mirror_model(isotope, line):
     def project_real(full_super):
         block = full_super[np.ix_(dm0, dm0)]
         proj = uh @ block @ u_even
+        failure = core.hermiticity_violation(proj)
+        if failure is not None:
+            raise core.HermiticityPreservationError(*failure, core.HERMITICITY_RTOL)
         arr = np.ascontiguousarray(proj.real, dtype=float)
         arr.flags.writeable = False
         return arr

@@ -103,7 +103,6 @@ class AtomicCharacteristic:
         self.jump_products = np.array(products).reshape(len(products), m, m, self.n, self.n)
         self.source_names = ('atomic_inflow',)+tuple('jump:'+c.name for c in reservoirs.channels)
         self._dissipator = reservoirs.dissipator()
-        self._dissipator_drift = (self.basis.conj().T@self._dissipator@self.basis).real
         self._solutions = []
 
     def generator(self, age):

@@ -210,3 +210,55 @@ def test_tolerance_sits_between_roundoff_and_a_small_physical_violation():
     with pytest.raises(core.HermiticityPreservationError):
         core.to_real_liouvillian(L0 + tiny, n)
     assert core.HERMITICITY_RTOL < 1e-9
+
+
+def test_xq_all_migrated_real_superoperator_projections_are_guarded():
+    """Closing evidence for DAG XQ: no unchecked real-basis discard remains in migrated files."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    # Verify dead unchecked attribute was removed from transport.py.
+    transport_src = (root / "gabes" / "quantum" / "transport.py").read_text(encoding="utf-8")
+    assert "_dissipator_drift" not in transport_src
+
+    # Verify magneto._exact_doppler_average uses core.to_real_liouvillian.
+    magneto_src = (root / "gabes" / "schemes" / "magneto.py").read_text(encoding="utf-8")
+    assert "(Uh @ X @ U).real" not in magneto_src
+    assert "core.to_real_liouvillian(X, n)" in magneto_src
+
+    # Verify every migrated file checks core.hermiticity_violation before taking .real.
+    for rel, min_checks in (
+        ("gabes/schemes/fwm/longitudinal.py", 2),
+        ("gabes/optical_bloch.py", 1),
+        ("gabes/_field_sdirk.py", 2),
+        ("gabes/fwm_zeeman_response.py", 2),
+    ):
+        src = (root / rel).read_text(encoding="utf-8")
+        assert src.count("core.hermiticity_violation(") >= min_checks, rel
+        assert "core.HermiticityPreservationError" in src, rel
+
+
+def test_xq_non_preserving_counterexample_rejected_by_hermiticity_guard():
+    """A non-Hermiticity-preserving projection must raise instead of silently dropping Im."""
+    from gabes.schemes.magneto import SinglePairMagnetoReference
+
+    bad = _non_preserving_two_level()
+    # Direct helper check matches exact dropped imaginary part.
+    U = core.hermitian_basis(2)
+    C = U.conj().T @ bad @ U
+    failure = core.hermiticity_violation(C)
+    assert failure is not None
+    with pytest.raises(core.HermiticityPreservationError):
+        core.to_real_liouvillian(bad, 2)
+
+    # Magneto single-pair reference must reject a non-preserving generator via to_real_liouvillian.
+    class _BadAtom:
+        n_levels = 2
+        S_v = bad
+        couplings = {+1: (), -1: ()}
+
+    with pytest.raises(core.HermiticityPreservationError):
+        SinglePairMagnetoReference._exact_doppler_average(
+            _BadAtom(), np.zeros((4, 4), dtype=complex), np.zeros((4, 4), dtype=complex),
+            None, np.zeros(1), 0.0, 0.0, 1.0, 0.0, 1.0, 300.0, None, {},
+        )

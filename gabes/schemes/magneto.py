@@ -885,10 +885,9 @@ class SinglePairMagnetoReference(Scheme):
         n = atom.n_levels
         M = n * n
         U = core.hermitian_basis(n)
-        Uh = U.conj().T
 
         def real(X):
-            return np.ascontiguousarray((Uh @ X @ U).real)
+            return np.ascontiguousarray(core.to_real_liouvillian(X, n))
 
         size = M if Cd_xy is None else 2 * M
         A00 = np.zeros((size, size))

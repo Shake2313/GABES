@@ -29,7 +29,11 @@ class _DarkBlock:
 
     def inverse(self, shift):
         diagonal = 1 / (1 + shift * (self.decay + 1j * self.frequencies))
-        return (self.basis.conj().T @ self.basis.multiply(diagonal[:, None])).real.toarray()
+        proj = (self.basis.conj().T @ self.basis.multiply(diagonal[:, None])).toarray()
+        failure = core.hermiticity_violation(proj)
+        if failure is not None:
+            raise core.HermiticityPreservationError(*failure, core.HERMITICITY_RTOL)
+        return proj.real
 
 
 @dataclass(frozen=True)
@@ -83,7 +87,11 @@ def prepare(isotope, line, field, jones, quantization, optical_increment):
         damping += rotated.conj().T @ rotated
     if not np.allclose(damping, atom.gamma * np.eye(ne), rtol=0., atol=2e-14 * atom.gamma):
         return None
-    recycling = (ug_h.conj().T @ recycling @ ue_h).real
+    recycling_proj = ug_h.conj().T @ recycling @ ue_h
+    recycling_failure = core.hermiticity_violation(recycling_proj)
+    if recycling_failure is not None:
+        raise core.HermiticityPreservationError(*recycling_failure, core.HERMITICITY_RTOL)
+    recycling = recycling_proj.real
     # Recover the existing positivity diagnostic in the physical quantization basis.
     pg = (np.einsum("ij,ik->ijk", ug, ug.conj()).reshape(ng, -1) @ ug_h).real
     pe = (np.einsum("ij,ik->ijk", ue, ue.conj()).reshape(ne, -1) @ ue_h).real

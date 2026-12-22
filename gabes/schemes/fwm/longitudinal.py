@@ -116,7 +116,11 @@ class LongitudinalSeededMedium:
         self.xy = np.column_stack([xx.ravel(), yy.ravel()])/np.sqrt(2)
         self.area_node_weights = np.tile((wt[:, None]*wy/np.pi).ravel()/3, 3)
         self._dyadic_u, self._dyadic_u_inv = pole_doppler.dyadic_hermitian_basis(N_LEVELS)
-        self._dyadic_sv = (self._dyadic_u_inv @ self.atom.S_v @ self._dyadic_u).real
+        sv_proj = self._dyadic_u_inv @ self.atom.S_v @ self._dyadic_u
+        sv_failure = core.hermiticity_violation(sv_proj)
+        if sv_failure is not None:
+            raise core.HermiticityPreservationError(*sv_failure, core.HERMITICITY_RTOL)
+        self._dyadic_sv = sv_proj.real
         self._schur_batches = 0
         self._schur_fallback_nodes = 0
 
@@ -174,7 +178,11 @@ class LongitudinalSeededMedium:
             return np.einsum("v,vhij->hij", self.velocity_weights, states)
 
         M = N_LEVELS * N_LEVELS
-        l_r = (self._dyadic_u_inv @ l0 @ self._dyadic_u).real
+        l_proj = self._dyadic_u_inv @ l0 @ self._dyadic_u
+        l_failure = core.hermiticity_violation(l_proj)
+        if l_failure is not None:
+            raise core.HermiticityPreservationError(*l_failure, core.HERMITICITY_RTOL)
+        l_r = l_proj.real
         c_h = self._dyadic_u_inv @ cp @ self._dyadic_u
         A, _, S, b, _ = pole_doppler.floquet_real_form(
             l_r, np.zeros_like(l_r), c_h, self._dyadic_sv,
