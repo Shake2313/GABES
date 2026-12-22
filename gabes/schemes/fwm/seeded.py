@@ -23,6 +23,7 @@ from ... import (
     constants, doppler, fwm_gain_closure, fwm_stark_response, gain_reference, hyperfine, kernels,
     observables,
 )
+from ...optical_frequency import RB85_D1_SEEDED_MAP
 import copy
 import numpy as np
 from ...fwm_efficiency import dressed_cell_transmission
@@ -37,9 +38,7 @@ from ...passive_readout import passive_l1_from_spectrum
 # Probe-detuning axis
 # =========================================================
 def branch_center_GHz(Delta_GHz, branch):
-    if branch not in BRANCHES:
-        raise ValueError(f"branch must be one of {BRANCHES}, got {branch}")
-    return Delta_GHz + branch * constants.NU_HF / 1e9
+    return RB85_D1_SEEDED_MAP.branch_center_ghz(Delta_GHz, branch)
 
 
 def probe_scan_axis_GHz(Delta_GHz, coarse_points=None, fine_points=None,
@@ -67,8 +66,7 @@ def probe_scan_axis_GHz(Delta_GHz, coarse_points=None, fine_points=None,
 
 
 def two_photon_detuning_from_probe_scan(probe_GHz, Delta_GHz, branch):
-    delta_Hz = (probe_GHz - branch_center_GHz(Delta_GHz, branch)) * 1e9
-    return 2 * np.pi * delta_Hz
+    return RB85_D1_SEEDED_MAP.delta_rad_s_from_probe_ghz(probe_GHz, Delta_GHz, branch)
 
 
 def seeded_linear_gain(
@@ -971,7 +969,7 @@ def operating_point(spectrum, delta_mhz, branch=-1):
         raise ValueError(f"branch must be one of {BRANCHES}, got {branch}")
     center = spectrum["raman_center_minus_GHz" if branch == -1 else "raman_center_plus_GHz"]
     probe_GHz = center + delta_mhz * 1e-3
-    pump_GHz = spectrum.get("D_GHz", center - branch * constants.NU_HF / 1e9)
+    pump_GHz = spectrum.get("D_GHz", RB85_D1_SEEDED_MAP.opd_ghz_from_branch_center_ghz(center, branch))
     x = np.asarray(spectrum["probe_axis_GHz"])
     exclusion = PUMP_OVERLAP_EXCLUSION_MHZ * 1e-3
     # Do not interpolate across the unsampled pump interval, even for a probe

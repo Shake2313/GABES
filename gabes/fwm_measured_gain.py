@@ -10,7 +10,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import constants
+from .optical_frequency import RB85_D1_SEEDED_MAP
 
 
 MODEL_ID = "measured_pump_off_ratio_log_pchip_20261016_v1"
@@ -151,12 +151,12 @@ def profile():
 
 def eom_mhz_from_internal_delta(delta_mhz):
     """Seed below pump: f_EOM=nu_HF-delta_internal, in MHz."""
-    return constants.OMEGA_HF/(2*np.pi*1e6)-np.asarray(delta_mhz, dtype=float)
+    return RB85_D1_SEEDED_MAP.eom_mhz_from_delta_mhz(delta_mhz, branch=-1)
 
 
 def internal_delta_mhz_from_eom(eom_mhz):
     """Keep the precise hyperfine origin, rather than workbook's rounded 3036."""
-    return constants.OMEGA_HF/(2*np.pi*1e6)-np.asarray(eom_mhz, dtype=float)
+    return RB85_D1_SEEDED_MAP.delta_mhz_from_eom_mhz(eom_mhz, branch=-1)
 
 
 def reference_curve(eom_mhz):

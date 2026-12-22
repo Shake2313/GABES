@@ -385,8 +385,8 @@ timings are not measured here.
 |---|---|---|---|
 | Line data of ⁸⁵Rb and ⁸⁷Rb D1/D2 | `species.RB85`, `species.RB87` | D. A. Steck, Rubidium 85/87 D Line Data (cited in `species.py`) | G1 |
 | Ground splittings | ⁸⁵Rb 3035.732439 MHz, ⁸⁷Rb 6834.682612 MHz (from `species` A_S) | Steck | G1, G3 |
-| Pump offset for a red seed at ⁸⁵Rb D2 F=3→F′=4 through ⁸⁷Rb D2 | ν(⁸⁵Rb F=3→F′=4) + Δ_HF(⁸⁷Rb) − ν(⁸⁷Rb F=1→F′=2) = **+1393.1387 MHz** at δ = 0, from `species` line data | Steck (the checklist states +1393.139 MHz − δ_MHz) | G3 |
-| ⁸⁵Rb D2 F=3→F′=4 relative to ⁸⁷Rb D2 F=1→F′=2 | −5441.5439 MHz | Steck, via `species` | G3 |
+| Pump offset for a red seed at ⁸⁵Rb D2 F=3→F′=4 through ⁸⁷Rb D2 | ν(⁸⁵Rb F=3→F′=4) + Δ_HF(⁸⁷Rb) − ν(⁸⁷Rb F=1→F′=2) = **+1393.2905 ± 0.035 MHz** at δ = 0 (Steck rev. 2.3.4; A, B uncertainty only; pre-G1 at `b39aefe`: +1393.1387 MHz, +0.1517 MHz shift from ⁸⁵Rb 5P3/2 A and B) | Steck rev. 2.3.4 (checklist text +1393.139 MHz is pre-G1; frequency constraint only) | G3 |
+| ⁸⁵Rb D2 F=3→F′=4 relative to ⁸⁷Rb D2 F=1→F′=2 | −5441.3921 MHz (Steck rev. 2.3.4; pre-G1 at `b39aefe`: −5441.5439 MHz) | Steck rev. 2.3.4, via `species` | G3 |
 | Pump-off OD spectra per line | natural Rb D2 25 °C; ⁸⁷Rb D1 90 °C; ⁸⁵Rb D2 90 °C | AutoOD 0.2.2 fixture (`tests/fixtures/README.md`) | G5, G7 limits |
 | Self-broadening per line | D1 6.9e-14 Hz·m³, D2 1.1e-13 Hz·m³ | doi:10.1088/0953-4075/44/19/195006; doi:10.1103/PhysRevA.73.062504 | G5 (per isotope still missing) |
 | ⁸⁵Rb D1 FWM operating points | Sim Gold, 2026-10-13 lab, Kim & Marino 2018 presets (frozen in `preset_runs`) | `references/fwm_experiments/database.json` | G7, G11, G15 regression |

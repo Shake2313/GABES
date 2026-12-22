@@ -2,6 +2,7 @@
 from ...constants import OMEGA_HF
 from ...fwm_experiment_noise import QE_DETECTOR, SEEDED_POST_CELL_LOSS_PCT
 from ... import atoms, beam, constants, core, detection, hyperfine, species, transit
+from ...optical_frequency import RB85_D1_SEEDED_MAP
 from dataclasses import dataclass
 import numpy as np
 
@@ -693,18 +694,15 @@ def seeded_validation_claim_gate(*, canonical_mode_status,
 def seeded_sideband_beat(delta, branch):
     """Positive pump-sideband spacing for the seeded Raman branch.
 
-    The scan coordinate is probe = pump + branch*nu_HF + delta.  Therefore the
-    physical optical beat magnitude is nu_HF - delta on the (-) branch and
-    nu_HF + delta on the (+) branch.
+    Delegates to ``optical_frequency.RB85_D1_SEEDED_MAP`` (sign conventions
+    defined once in ``SeededFrequencyMap``).
     """
-    if branch not in BRANCHES:
-        raise ValueError(f"branch must be one of {BRANCHES}, got {branch}")
-    return OMEGA_HF + branch * delta
+    return RB85_D1_SEEDED_MAP.sideband_beat_rad_s(delta, branch)
 
 
 def seeded_floquet_frequency(delta, branch):
     """Signed Fourier frequency (pump minus probe) for the seeded-frame Hamiltonian."""
-    return -branch * seeded_sideband_beat(delta, branch)
+    return RB85_D1_SEEDED_MAP.floquet_frequency_rad_s(delta, branch)
 
 
 # =========================================================
