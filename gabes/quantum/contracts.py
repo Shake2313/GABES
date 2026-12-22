@@ -165,3 +165,78 @@ def audit_independent_inputs(parameters, *, required_ids, target_dataset_ids=())
         if target.intersection(parameter.dataset_ids):
             reasons.append(prefix + "target dataset used to estimate input")
     return InputAudit(not reasons, tuple(reasons))
+
+
+RF_FREQUENCY_UNIT_SCALES_HZ = {
+    "Hz": 1.0,
+    "kHz": 1e3,
+    "MHz": 1e6,
+    "GHz": 1e9,
+}
+
+RF_ANGULAR_UNIT_SCALES_RAD_S = {
+    "rad/s": 1.0,
+    "krad/s": 1e3,
+    "Mrad/s": 1e6,
+    "Grad/s": 1e9,
+}
+
+
+def _reject_non_rf_frequency_object(values):
+    if (isinstance(values, (OpticalDetunings, GeneratorFrequencyAxis))
+            or hasattr(values, "two_photon_rad_s")
+            or hasattr(values, "one_photon_rad_s")):
+        raise TypeError(
+            "optical/TPD detuning cannot be used as RF analysis frequency")
+
+
+def rf_frequency_to_rad_s(values, unit="Hz"):
+    """Convert real RF analysis frequencies to angular rad/s (Omega = 2*pi*f)."""
+    _reject_non_rf_frequency_object(values)
+    if unit in RF_FREQUENCY_UNIT_SCALES_HZ:
+        factor = 2.0 * np.pi * RF_FREQUENCY_UNIT_SCALES_HZ[unit]
+    elif unit in RF_ANGULAR_UNIT_SCALES_RAD_S:
+        factor = RF_ANGULAR_UNIT_SCALES_RAD_S[unit]
+    else:
+        raise ValueError(f"unknown RF frequency unit: {unit!r}")
+    arr = readonly_array(values, real=True)
+    return readonly_array(arr * factor, real=True)
+
+
+def rad_s_to_rf_frequency(omega_rad_s, unit="Hz"):
+    """Convert angular RF frequencies (rad/s) back to the declared unit."""
+    _reject_non_rf_frequency_object(omega_rad_s)
+    if unit in RF_FREQUENCY_UNIT_SCALES_HZ:
+        factor = 2.0 * np.pi * RF_FREQUENCY_UNIT_SCALES_HZ[unit]
+    elif unit in RF_ANGULAR_UNIT_SCALES_RAD_S:
+        factor = RF_ANGULAR_UNIT_SCALES_RAD_S[unit]
+    else:
+        raise ValueError(f"unknown RF frequency unit: {unit!r}")
+    arr = readonly_array(omega_rad_s, real=True)
+    return readonly_array(arr / factor, real=True)
+
+
+def validate_signed_rf_channel(axis, *, require_mirror=True, require_dc=False,
+                               rtol=1e-12):
+    """Validate an AnalysisFrequencyAxis as a signed RF channel.
+
+    Rejects optical detunings and generator-frame axes outright, optionally
+    requires DC (0.0), and verifies that every nonzero frequency has its
+    negative mirror present in the axis.
+    """
+    _reject_non_rf_frequency_object(axis)
+    if not isinstance(axis, AnalysisFrequencyAxis):
+        raise TypeError("signed RF channel requires an AnalysisFrequencyAxis")
+    omega = axis.omega_rad_s
+    if require_dc and not np.any(np.abs(omega) <= 1e-15):
+        raise ValueError("DC (0.0 rad/s) required in signed RF channel")
+    if require_mirror:
+        for w in omega:
+            if abs(w) <= 1e-15:
+                continue
+            tol = rtol * max(1.0, abs(w))
+            if not np.any(np.abs(omega + w) <= tol):
+                raise ValueError(
+                    f"missing mirror frequency in signed RF channel for {w:g} rad/s")
+    return axis
+
