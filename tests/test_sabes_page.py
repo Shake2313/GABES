@@ -399,10 +399,26 @@ def test_sa04_bench_view_opt_in_zero_solves_and_unchanged_summary_cards(monkeypa
     from gabes import spectrum_analyzer as sa
 
     source = (ROOT / "gabes_ui" / "sabes" / "page.py").read_text(encoding="utf-8")
-    # Default mode remains legacy headroom (bench view is strictly opt-in)
+    # Default mode remains Headroom (Bench is strictly opt-in)
     defaults = sabes_page._defaults()
-    assert defaults["sa_mode"] == "Legacy headroom"
+    assert defaults["sa_mode"] == "Headroom"
     assert defaults["sa_bench_points"] == 401
+    assert defaults["sa_bench_start_mhz"] == 0.0
+    assert defaults["sa_bench_stop_mhz"] == 4.0
+    assert defaults["sa_bench_rbw_khz"] == 30.0
+    assert defaults["sa_bench_vbw_on"] is True
+    assert defaults["sa_bench_vbw_khz"] == 0.3
+    assert defaults["sa_bench_marker_mhz"] == 0.15
+    assert defaults["sa_bench_display"] == "Simulated noise"
+    assert defaults["sa_bench_single_arms"] is False
+    assert defaults["sa_bench_probe_uw"] == 111.0
+    assert defaults["sa_bench_conj_uw"] == 109.0
+    # Section D: no disclaimers or SA10 disabled labels on screen
+    bench_src = source[source.index("def _render_sa_bench_view"):
+                       source.index("def _axis_label")]
+    for banned in ("(opt-in)", "INSTRUMENT_ONLY", "SA10", "Squeezing number",
+                   "Physical squeezing", "triggers zero atomic solves"):
+        assert banned not in bench_src, banned
     # All three required top summary cards remain unchanged
     for label in ("Noise level [dB]", "Gain G_s / G_c", "Detector clearance"):
         assert f'"label": "{label}"' in source

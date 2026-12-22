@@ -35,6 +35,7 @@ from gabes.schemes import fwm
 from sabes import bridge, detection as detection_model, instruments, layout
 from gabes_ui import theme
 from gabes_ui.controls import skey
+from gabes_ui.format import display_number
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
@@ -234,24 +235,28 @@ def _defaults(profile=PAPER_PROFILE):
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
-    values["sa_mode"] = "Legacy headroom"
+    values["sa_mode"] = "Headroom"
     values["sa_bench_scope"] = "Balanced detector"
     values["sa_bench_source"] = "Table detector currents"
-    values["sa_bench_start_mhz"] = 0.1
-    values["sa_bench_stop_mhz"] = 5.0
+    values["sa_bench_start_mhz"] = 0.0
+    values["sa_bench_stop_mhz"] = 4.0
     values["sa_bench_points"] = 401
     values["sa_bench_rbw_khz"] = 30.0
-    values["sa_bench_vbw_on"] = False
-    values["sa_bench_vbw_khz"] = 10.0
+    values["sa_bench_vbw_on"] = True
+    values["sa_bench_vbw_khz"] = 0.3
+    values["sa_bench_swt_auto"] = True
+    values["sa_bench_swt_s"] = 1.11
     values["sa_bench_averages"] = 1
     values["sa_bench_unit"] = "dBm"
-    values["sa_bench_display"] = "Expectation"
-    values["sa_bench_marker_mhz"] = 1.0
+    values["sa_bench_display"] = "Simulated noise"
+    values["sa_bench_marker_mhz"] = 0.15
+    values["sa_bench_single_arms"] = False
     values["sa_bench_bypass_mw"] = 5.0
-    values["sa_bench_probe_ua"] = 500.0
-    values["sa_bench_conj_ua"] = 500.0
+    values["sa_bench_probe_uw"] = 111.0
+    values["sa_bench_conj_uw"] = 109.0
     values["sa_bench_rin_on"] = False
     values["sa_bench_rin_dbc_hz"] = -120.0
+    values["sa_bench_rin_mode"] = "Single arm"
     values["use_recorded_waists"] = profile == LAB_PROFILE
     values["use_recorded_detection"] = profile == LAB_PROFILE
     # Widgets always need numbers; disabled overrides are returned as None by
@@ -281,7 +286,9 @@ def _seed_session_state():
     if (st.query_params.get("sa_view") == "bench"
             and not st.session_state.get(_key("_sa_view_applied"))):
         st.session_state[_key("instrument")] = "Spectrum analyser"
-        st.session_state[_key("sa_mode")] = "Bench view"
+        st.session_state[_key("sa_mode")] = "Bench"
+        if st.query_params.get("sa_source") == "explicit":
+            st.session_state[_key("sa_bench_source")] = "Explicit powers"
         st.session_state[_key("_sa_view_applied")] = True
 
 
@@ -814,96 +821,218 @@ def _render_trace(trace):
 
 
 
-def _render_bench_trace(trace, marker_mhz):
-    """Render an SA04 bench trace with theme tokens and ASCII Matplotlib labels."""
+def _render_origin_figure(figure):
+    """Render an Origin-style SA figure directly without plot_theme restyling."""
+    import io
     import matplotlib.pyplot as plt
 
-    palette = theme.tokens()
-    styles = ("-", "--", ":", "-.", "-")
-    colours = (
-        palette["cobalt"],
-        palette["muted"],
-        palette["burgundy"],
-        palette["teal"],
-        palette["ink"],
+    buf = io.BytesIO()
+    try:
+        figure.savefig(buf, format="png", dpi=160,
+                       facecolor=figure.get_facecolor())
+        buf.seek(0)
+    finally:
+        plt.close(figure)
+    st.image(buf, use_container_width=True)
+
+
+def _apply_origin_frame(axis, palette):
+    """Apply closed 4-sided frame with inward major/minor ticks and no grid."""
+    from matplotlib.ticker import AutoMinorLocator
+
+    axis.set_facecolor(palette["surface"])
+    for spine in axis.spines.values():
+        spine.set_visible(True)
+        spine.set_color(palette["ink"])
+        spine.set_linewidth(0.9)
+    axis.tick_params(
+        which="major", direction="in", top=True, right=True,
+        length=4.5, width=0.8, colors=palette["ink"],
     )
+    axis.tick_params(
+        which="minor", direction="in", top=True, right=True,
+        length=2.4, width=0.6, colors=palette["ink"],
+    )
+    axis.xaxis.set_minor_locator(AutoMinorLocator())
+    axis.yaxis.set_minor_locator(AutoMinorLocator())
+    axis.grid(visible=False, which="both")
+
+
+def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False):
+    """Render an Origin-style Fig. 3(a) SA trace with direct trace labels."""
+    import math
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import MultipleLocator
+
+    palette = theme.tokens()
+    colour_map = {
+        "SQL": palette["cobalt"],
+        "electronic": palette["ink"],
+        "pump": palette["muted"],
+        "probe": palette["teal"],
+        "conjugate": palette["muted"],
+    }
+    style_map = {
+        "SQL": "-",
+        "electronic": "-",
+        "pump": "--",
+        "probe": ":",
+        "conjugate": "-.",
+    }
     with PLOT_LOCK:
-        figure, axis = plt.subplots(figsize=(7.2, 2.8))
+        figure, axis = plt.subplots(figsize=(7.2, 3.0))
         try:
             figure.patch.set_facecolor(palette["surface"])
-            axis.set_facecolor(palette["surface"])
-            for index, (name, values) in enumerate(trace.series.items()):
-                colour = colours[index % len(colours)]
-                style = styles[index % len(styles)]
-                axis.plot(trace.x, values, linewidth=1.6 if index < 2 else 1.2,
-                          label=name, color=colour, linestyle=style)
+            _apply_origin_frame(axis, palette)
+
+            x = np.asarray(trace.x, dtype=float)
+            x_min = float(np.nanmin(x))
+            x_max = float(np.nanmax(x))
+            all_finite = []
+            label_points = []
+            for name, raw_vals in trace.series.items():
+                vals = np.asarray(raw_vals, dtype=float)
+                colour = colour_map.get(name, palette["ink"])
+                style = style_map.get(name, "-")
+                axis.plot(x, vals, linewidth=0.9, color=colour, linestyle=style)
+                fin = np.isfinite(vals)
+                if np.any(fin):
+                    all_finite.append(vals[fin])
+                    # Use the last 10% mean so direct labels follow the trace height.
+                    fin_idx = np.flatnonzero(fin)
+                    tail = fin_idx[max(0, len(fin_idx) - max(5, len(fin_idx) // 10)):]
+                    label_points.append((name, float(np.mean(vals[tail])), colour))
+
+            axis.set_xlim(x_min, x_max)
+            if unit == "dBm":
+                y_lo, y_hi = -100.0, -65.0
+                if all_finite:
+                    merged = np.concatenate(all_finite)
+                    d_min = float(np.min(merged))
+                    d_max = float(np.max(merged))
+                    if d_min < y_lo:
+                        y_lo = math.floor(d_min / 5.0) * 5.0
+                    if d_max > y_hi:
+                        y_hi = math.ceil(d_max / 5.0) * 5.0
+                axis.set_ylim(y_lo, y_hi)
+                axis.yaxis.set_major_locator(MultipleLocator(5.0))
+                axis.set_ylabel("Noise power (dBm)", color=palette["ink"])
+            else:
+                axis.set_ylabel(_axis_label(trace.y_label, trace.y_unit),
+                                color=palette["ink"])
+
             if marker_mhz is not None and np.isfinite(marker_mhz):
-                axis.axvline(float(marker_mhz), color=palette["teal"],
-                             linestyle=":", linewidth=1.1, label="marker")
-            axis.set_xlabel(_axis_label(trace.x_label, trace.x_unit),
-                            color=palette["ink"])
-            axis.set_ylabel(_axis_label(trace.y_label, trace.y_unit),
-                            color=palette["ink"])
-            axis.tick_params(colors=palette["muted"])
-            for spine in axis.spines.values():
-                spine.set_color(palette["line-strong"])
-            if len(trace.series) > 0:
-                legend = axis.legend(fontsize=8, loc="best",
-                                     facecolor=palette["surface"],
-                                     edgecolor=palette["line"])
-                for text in legend.get_texts():
-                    text.set_color(palette["ink"])
-            axis.grid(alpha=0.25, color=palette["line-strong"])
-            figure.tight_layout()
+                axis.axvline(float(marker_mhz), color=palette["muted"],
+                             linestyle=":", linewidth=0.8)
+
+            # Place direct labels in a clean right margin outside the frame
+            # with collision avoidance so labels never touch traces or each other.
+            y_lo_cur, y_hi_cur = axis.get_ylim()
+            y_span = float(y_hi_cur - y_lo_cur)
+            min_gap = 0.085 * y_span
+            label_points.sort(key=lambda item: item[1])
+            targets = [item[1] for item in label_points]
+            placed = list(targets)
+            for i in range(1, len(placed)):
+                if placed[i] - placed[i - 1] < min_gap:
+                    placed[i] = placed[i - 1] + min_gap
+            # Shift downward if top label exits the frame.
+            if placed and placed[-1] > y_hi_cur - 0.04 * y_span:
+                overflow = placed[-1] - (y_hi_cur - 0.04 * y_span)
+                placed = [y - overflow for y in placed]
+            x_lbl = x_max + 0.02 * (x_max - x_min)
+            for (name, _ly, colour), py in zip(label_points, placed):
+                axis.text(x_lbl, py, name, color=colour, fontsize=8.5,
+                          fontweight="medium", va="center", ha="left",
+                          clip_on=False)
+
+            if simulated:
+                axis.text(0.02, 0.94, "Simulated noise",
+                          transform=axis.transAxes, color=palette["muted"],
+                          fontsize=7.5, va="top", ha="left")
+
+            axis.set_xlabel("Frequency (MHz)", color=palette["ink"])
+            figure.subplots_adjust(left=0.10, right=0.85, top=0.95, bottom=0.17)
         except BaseException:
             plt.close(figure)
             raise
-        render_fig(figure)
+        _render_origin_figure(figure)
+
+
+def _render_power_test_plot(fit_data):
+    """Render Fig. 3(b)-style noise power (pW) vs optical power (uW)."""
+    import matplotlib.pyplot as plt
+
+    palette = theme.tokens()
+    x = np.asarray(fit_data["optical_power_uw"], dtype=float)
+    y = np.asarray(fit_data["noise_power_pw"], dtype=float)
+    slope = float(fit_data["fit_slope_pw_per_uw"])
+    intercept = float(fit_data["fit_intercept_pw"])
+    x_line = np.linspace(0.0, max(float(np.max(x)), 1.0) * 1.08, 60)
+    y_line = slope * x_line + intercept
+
+    with PLOT_LOCK:
+        figure, axis = plt.subplots(figsize=(6.4, 2.5))
+        try:
+            figure.patch.set_facecolor(palette["surface"])
+            _apply_origin_frame(axis, palette)
+            axis.plot(x_line, y_line, color=palette["cobalt"], linewidth=0.95)
+            axis.plot(x, y, "o", color=palette["ink"], markersize=4.5)
+            axis.set_xlabel("Optical power (uW)", color=palette["ink"])
+            axis.set_ylabel("Noise power (pW)", color=palette["ink"])
+            axis.set_xlim(0.0, float(x_line[-1]))
+            axis.set_ylim(0.0, max(float(np.max(y_line)), float(np.max(y)), 1e-6) * 1.15)
+            figure.subplots_adjust(left=0.11, right=0.97, top=0.95, bottom=0.20)
+        except BaseException:
+            plt.close(figure)
+            raise
+        _render_origin_figure(figure)
+
+
+def _fmt_sig4(value, suffix=""):
+    if value is None or not np.isfinite(value):
+        return "—"
+    text = display_number(float(value), digits=4)
+    return f"{text} {suffix}".strip() if suffix else text
 
 
 def _render_sa_bench_view(probed, result, calibration, det_settings):
-    """Render the opt-in SA04 bench view (reference, dark, clearance; NO squeezing)."""
+    """Render the SA04 Bench view matching Sim et al. (2025) Fig. 3(a)-(b)."""
     from gabes import spectrum_analyzer as sa
 
     st.divider()
-    st.markdown("###### Spectrum analyser — Bench view (opt-in)")
-    st.caption(
-        "Detector reference, dark floor and marker clearance only. "
-        "No squeezing number or scalar-NF RF curve is shown here. "
-        "Editing controls below triggers zero atomic solves."
-    )
+    st.markdown("###### Spectrum analyser")
 
-    # Read secondary settings from session state so plot and marker update on
-    # the exact same rerun as edits inside the expander below.
     start_mhz = float(st.session_state[_key("sa_bench_start_mhz")])
     stop_mhz = max(float(st.session_state[_key("sa_bench_stop_mhz")]),
                    start_mhz + 0.01)
     points = int(st.session_state[_key("sa_bench_points")])
     vbw_on = bool(st.session_state[_key("sa_bench_vbw_on")])
     vbw_khz = float(st.session_state[_key("sa_bench_vbw_khz")])
+    swt_auto = bool(st.session_state[_key("sa_bench_swt_auto")])
+    swt_s_manual = float(st.session_state[_key("sa_bench_swt_s")])
     averages = int(st.session_state[_key("sa_bench_averages")])
     display_unit = str(st.session_state[_key("sa_bench_unit")])
     display_mode = str(st.session_state[_key("sa_bench_display")])
+    show_single_arms = bool(st.session_state[_key("sa_bench_single_arms")])
     bypass_mw = float(st.session_state[_key("sa_bench_bypass_mw")])
     rin_on = bool(st.session_state[_key("sa_bench_rin_on")])
     rin_dbc = float(st.session_state[_key("sa_bench_rin_dbc_hz")])
+    rin_mode_label = str(st.session_state[_key("sa_bench_rin_mode")])
 
-    # Compact primary row above the plot (Layout B / D4 reduction rule).
+    # Compact primary row above the plot.
     p_cols = st.columns(4)
     with p_cols[0]:
         bench_scope = _render_mode_choice(
             st.radio, "sa_bench_scope", "Measurement scope",
             ("Balanced detector", "Local beam tap"),
-            horizontal=True,
-            help="Balanced detector reads both arms together. Local beam tap "
-                 "reads a single probed beam plane.")
+            horizontal=True)
     with p_cols[1]:
         if bench_scope == "Balanced detector":
             bench_source = _render_mode_choice(
-                st.radio, "sa_bench_source", "Current source",
-                ("Table detector currents", "Explicit currents"),
-                horizontal=True,
-                help="Explicit currents require zero atomic solve.")
+                st.radio, "sa_bench_source", "Source",
+                ("Table detector currents", "Explicit powers"),
+                horizontal=True)
         else:
             bench_source = "Local tap"
     with p_cols[2]:
@@ -914,7 +1043,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
             on_change=_copy_widget, args=("sa_bench_rbw_khz",))
     with p_cols[3]:
         marker_mhz = st.number_input(
-            "Marker RF [MHz]", min_value=start_mhz, max_value=stop_mhz,
+            "Marker [MHz]", min_value=start_mhz, max_value=stop_mhz,
             value=float(np.clip(st.session_state[_key("sa_bench_marker_mhz")],
                                 start_mhz, stop_mhz)),
             step=0.05, format="%.3f", key=_widget_key("sa_bench_marker_mhz"),
@@ -933,6 +1062,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
             name=probed.link.beam,
             light_current_a=tap_sig.dc_current_a,
             optical_power_w=tap_sig.optical_power_w,
+            cw_saturation_w=det_obj.saturation_w,
         )
         bench_budget = sa.compute_reference_budget(
             tap_arm, None,
@@ -940,53 +1070,66 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
             mode="local_tap", plane="local_tap",
         )
         include_single = False
-    elif bench_source == "Explicit currents":
+    elif bench_source == "Explicit powers":
         ec_cols = st.columns(2)
         with ec_cols[0]:
-            probe_ua = st.number_input(
-                "Probe current [µA]", min_value=0.0, max_value=50000.0,
-                value=float(st.session_state[_key("sa_bench_probe_ua")]),
-                step=10.0, format="%.1f", key=_widget_key("sa_bench_probe_ua"),
-                on_change=_copy_widget, args=("sa_bench_probe_ua",))
+            probe_uw = st.number_input(
+                "Probe power [µW]", min_value=0.0, max_value=100000.0,
+                value=float(st.session_state[_key("sa_bench_probe_uw")]),
+                step=1.0, format="%.1f", key=_widget_key("sa_bench_probe_uw"),
+                on_change=_copy_widget, args=("sa_bench_probe_uw",))
         with ec_cols[1]:
-            conj_ua = st.number_input(
-                "Conjugate current [µA]", min_value=0.0, max_value=50000.0,
-                value=float(st.session_state[_key("sa_bench_conj_ua")]),
-                step=10.0, format="%.1f", key=_widget_key("sa_bench_conj_ua"),
-                on_change=_copy_widget, args=("sa_bench_conj_ua",))
+            conj_uw = st.number_input(
+                "Conjugate power [µW]", min_value=0.0, max_value=100000.0,
+                value=float(st.session_state[_key("sa_bench_conj_uw")]),
+                step=1.0, format="%.1f", key=_widget_key("sa_bench_conj_uw"),
+                on_change=_copy_widget, args=("sa_bench_conj_uw",))
+        probe_w = float(probe_uw) * 1e-6
+        conj_w = float(conj_uw) * 1e-6
         explicit = sa.ExplicitCurrentInput(
-            probe_current_a=float(probe_ua) * 1e-6,
-            conjugate_current_a=float(conj_ua) * 1e-6,
+            probe_current_a=det_obj.responsivity_a_per_w * probe_w,
+            conjugate_current_a=det_obj.responsivity_a_per_w * conj_w,
         )
+        # C4: Enforce CW saturation limit for explicit powers/currents too.
         bench_budget = sa.compute_reference_budget(
             sa.ArmOperatingState("probe", explicit.probe_current_a,
-                                 optical_power_w=(explicit.probe_current_a
-                                                  / det_obj.responsivity_a_per_w)),
+                                 optical_power_w=probe_w,
+                                 cw_saturation_w=det_obj.saturation_w),
             sa.ArmOperatingState("conjugate", explicit.conjugate_current_a,
-                                 optical_power_w=(explicit.conjugate_current_a
-                                                  / det_obj.responsivity_a_per_w)),
+                                 optical_power_w=conj_w,
+                                 cw_saturation_w=det_obj.saturation_w),
             electronic_dark_psd_a2_per_hz=elec_psd,
             mode="balanced",
             bypass_available_w=bypass_mw * 1e-3,
             ledger=explicit.initial_ledger,
         )
-        include_single = True
+        include_single = show_single_arms
     else:
         bench_budget = bridge.sa_bench_reference(
             result, det_settings, calibration,
             bypass_available_w=bypass_mw * 1e-3)
-        include_single = True
+        include_single = show_single_arms
+
+    vbw_hz = (vbw_khz * 1e3) if vbw_on else None
+    span_hz = (stop_mhz - start_mhz) * 1e6
+    auto_swt = sa.auto_sweep_time_s(span_hz, float(rbw_khz) * 1e3, vbw_hz)
+    effective_swt = auto_swt if swt_auto else swt_s_manual
 
     bench_sa = instruments.BenchSpectrumAnalyzer(
         start_hz=start_mhz * 1e6,
         stop_hz=stop_mhz * 1e6,
         points=points,
         rbw_hz=float(rbw_khz) * 1e3,
-        vbw_hz=(vbw_khz * 1e3) if vbw_on else None,
+        vbw_hz=vbw_hz,
+        sweep_time_s=effective_swt,
         averages=averages,
+        gain_convention="open_circuit",
+        load_ohm=50.0,
+        output_impedance_ohm=50.0,
         display_unit=display_unit,
     )
-    include_sample = display_mode == "Seeded sample"
+    include_sample = display_mode == "Simulated noise"
+    # C6: Call evaluate ONCE per redraw and pass it to analyze_budget.
     bench_eval = bench_sa.evaluate(
         bench_budget,
         transimpedance_v_per_a=det_obj.transimpedance_v_per_a,
@@ -995,15 +1138,16 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         include_sample=include_sample,
         seed=0,
     )
-    mk = sa.marker_readout(bench_eval, float(marker_mhz) * 1e6)
     base_p_i = bench_budget.probe_arm.light_current_a
     base_c_i = (bench_budget.conjugate_arm.light_current_a
                 if bench_budget.conjugate_arm is not None else 0.0)
     rin_per_hz = (10.0 ** (rin_dbc / 10.0)) if rin_on else 0.0
+    rin_mode_key = "single_arm" if rin_mode_label == "Single arm" else "common_mode"
     three_pwr = bench_sa.three_power_test(
         base_p_i, base_c_i,
         electronic_dark_psd_a2_per_hz=bench_budget.dark_total_psd_a2_per_hz,
         fractional_rin_per_hz=rin_per_hz,
+        rin_mode=rin_mode_key,
     )
     bench_reading = bench_sa.analyze_budget(
         bench_budget,
@@ -1014,53 +1158,50 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         include_sample=include_sample,
         seed=0,
         three_power=three_pwr,
+        evaluation=bench_eval,
     )
-
-    if bench_reading.synthesised:
-        st.markdown(
-            "<div class='sabes-synth'>SYNTHESISED — seeded sample drawn from "
-            "the detector reference PSD. It is not measurement evidence or a "
-            "squeezing curve.</div>", unsafe_allow_html=True)
-    else:
-        st.caption("COMPUTED (INSTRUMENT_ONLY) — detector reference, dark floor "
-                   "and clearance. Squeezing number intentionally absent.")
+    mk = bench_reading.payload["marker"]
 
     for warning in bench_reading.warnings:
         st.warning(warning, icon="⚠️")
 
     if bench_reading.trace is not None:
-        _render_bench_trace(bench_reading.trace, mk["rf_hz"] / 1e6)
-
-    def _fmt_level(val, suffix):
-        return "—" if val is None else f"{val:.3f} {suffix}"
+        _render_bench_trace(
+            bench_reading.trace, mk["rf_hz"] / 1e6,
+            unit=display_unit, simulated=include_sample)
 
     mk_rows = [
-        ("Marker RF", f"{mk['rf_hz'] / 1e6:.4f} MHz"),
-        ("ENBW (rectangular)", f"{mk['enbw_hz'] / 1e3:.2f} kHz"),
-        ("Shot reference", _fmt_level(mk["shot_level"], display_unit)),
-        ("Dark floor", _fmt_level(mk["dark_level"], display_unit)),
-        ("Clearance (Q/D)", _fmt_level(mk["clearance_db"], "dB")),
-        ("Relative power scatter", f"{mk['relative_power_std']:.4f}"),
-        ("Probe / conjugate current", f"{base_p_i * 1e6:.1f} µA / {base_c_i * 1e6:.1f} µA"),
+        ("Marker", _fmt_sig4(mk["rf_hz"] / 1e6, "MHz")),
+        ("RBW / VBW", (f"{_fmt_sig4(mk['enbw_hz'] / 1e3, 'kHz')} / "
+                       f"{_fmt_sig4(vbw_khz * 1e3, 'Hz') if vbw_on else 'off'}")),
+        ("SWT", (f"{_fmt_sig4(effective_swt, 's')} (Auto)"
+                 if swt_auto else _fmt_sig4(effective_swt, "s"))),
+        ("SQL (light on)", _fmt_sig4(mk["sql_total_level"], display_unit)),
+        ("Shot noise only", _fmt_sig4(mk["shot_level"], display_unit)),
+        ("Electronic floor", _fmt_sig4(mk["dark_level"], display_unit)),
+        ("Clearance (Q/D)", _fmt_sig4(mk["clearance_db"], "dB")),
+        ("Probe / conjugate", (f"{_fmt_sig4(base_p_i * 1e6, 'µA')} / "
+                               f"{_fmt_sig4(base_c_i * 1e6, 'µA')}")),
     ]
     if bench_budget.bypass is not None:
         bp = bench_budget.bypass
-        bp_text = (f"T = {bp.transmission:.4f} ({bp.attenuation_db:.2f} dB atten.)"
+        bp_text = (f"T = {_fmt_sig4(bp.transmission)} "
+                   f"({_fmt_sig4(bp.attenuation_db, 'dB')})"
                    if bp.valid and bp.transmission is not None and np.isfinite(bp.attenuation_db)
                    else (bp.reason or "unavailable"))
-        mk_rows.append(("Same-BPD bypass", bp_text))
-    mk_rows.append(("Physical squeezing", "Unavailable (instrument-only view)"))
+        mk_rows.append(("Bypass", bp_text))
     st.markdown(_markdown_table(("Marker quantity", "Value"), mk_rows))
 
     with st.expander("Acquisition & analyser settings"):
         s_cols = st.columns(4)
         with s_cols[0]:
             st.number_input(
-                "Start [MHz]", min_value=0.001, max_value=100.0,
+                "Start [MHz]", min_value=0.0, max_value=100.0,
                 value=start_mhz, step=0.1, format="%.3f",
                 key=_widget_key("sa_bench_start_mhz"),
                 on_change=_copy_widget, args=("sa_bench_start_mhz",))
             _render_bool_control("Enable VBW filter", "sa_bench_vbw_on")
+            _render_bool_control("Show single-arm traces", "sa_bench_single_arms")
         with s_cols[1]:
             st.number_input(
                 "Stop [MHz]", min_value=start_mhz + 0.01, max_value=200.0,
@@ -1069,9 +1210,10 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 on_change=_copy_widget, args=("sa_bench_stop_mhz",))
             st.number_input(
                 "VBW [kHz]", min_value=0.01, max_value=1000.0,
-                value=vbw_khz, step=1.0, format="%.2f", disabled=not vbw_on,
+                value=vbw_khz, step=0.1, format="%.2f", disabled=not vbw_on,
                 key=_widget_key("sa_bench_vbw_khz"),
                 on_change=_copy_widget, args=("sa_bench_vbw_khz",))
+            _render_bool_control("Auto SWT", "sa_bench_swt_auto")
         with s_cols[2]:
             st.number_input(
                 "Points", min_value=11, max_value=4001,
@@ -1083,62 +1225,68 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 value=averages, step=1,
                 key=_widget_key("sa_bench_averages"),
                 on_change=_copy_widget, args=("sa_bench_averages",))
+            st.number_input(
+                "SWT [s]", min_value=0.001, max_value=1000.0,
+                value=float(auto_swt if swt_auto else swt_s_manual),
+                step=0.1, format="%.2f", disabled=swt_auto,
+                key=_widget_key("sa_bench_swt_s"),
+                on_change=_copy_widget, args=("sa_bench_swt_s",))
         with s_cols[3]:
             _render_mode_choice(
                 st.selectbox, "sa_bench_unit", "Scale", ("dBm", "dBm/Hz"))
             _render_mode_choice(
                 st.radio, "sa_bench_display", "Display",
-                ("Expectation", "Seeded sample"), horizontal=True)
-
-        d_cols = st.columns(4)
-        with d_cols[0]:
+                ("Simulated noise", "Expectation"), horizontal=True)
             st.number_input(
                 "Bypass available [mW]", min_value=0.0, max_value=50.0,
                 value=bypass_mw, step=0.5, format="%.2f",
                 key=_widget_key("sa_bench_bypass_mw"),
                 on_change=_copy_widget, args=("sa_bench_bypass_mw",))
-        with d_cols[1]:
-            st.text_input("IF profile", value="Rectangular (SA10)", disabled=True,
-                          help="Disabled until SA10 verification.")
-        with d_cols[2]:
-            st.text_input("Averaging", value="Linear power (SA10)", disabled=True,
-                          help="Disabled until SA10 verification.")
-        with d_cols[3]:
-            st.number_input("Input pad [dB]", value=0.0, disabled=True,
-                            help="Disabled until SA10 verification.")
 
-    with st.expander("Three-power linearity test (shot +3.010 dB / RIN +6.021 dB per doubling)"):
-        _render_bool_control(
-            "Include fixed fractional intensity noise (RIN)", "sa_bench_rin_on")
+    # Fig. 3(b)-style power test plot; numeric table inside expander below.
+    fit_data = sa.three_power_integrated_pw(
+        three_pwr, bench_eval.settings, float(marker_mhz) * 1e6,
+        det_obj.responsivity_a_per_w)
+    st.markdown("###### Power test")
+    _render_power_test_plot(fit_data)
+
+    with st.expander("Power test table"):
+        rc1, rc2 = st.columns(2)
+        with rc1:
+            _render_bool_control("Include fractional RIN", "sa_bench_rin_on")
+        with rc2:
+            _render_mode_choice(
+                st.radio, "sa_bench_rin_mode", "RIN coupling",
+                ("Common mode", "Single arm"), horizontal=True)
         st.number_input(
             "Fractional RIN [dBc/Hz]", min_value=-180.0, max_value=-60.0,
             value=rin_dbc, step=1.0, format="%.1f", disabled=not rin_on,
             key=_widget_key("sa_bench_rin_dbc_hz"),
             on_change=_copy_widget, args=("sa_bench_rin_dbc_hz",))
         p_rows = []
-        for case in three_pwr.all_cases:
+        for idx, case in enumerate(three_pwr.all_cases):
             s_step = "—" if case.shot_step_db is None else f"{case.shot_step_db:+.3f} dB"
             r_step = "—" if case.rin_step_db is None else f"{case.rin_step_db:+.3f} dB"
             p_rows.append((
                 case.label,
-                f"{(case.probe_current_a + case.conjugate_current_a) * 1e6:.1f} µA",
-                f"{case.shot_psd_a2_per_hz:.3e} A²/Hz",
+                _fmt_sig4(fit_data["optical_power_uw"][idx], "µW"),
+                _fmt_sig4(fit_data["noise_power_pw"][idx], "pW"),
                 s_step,
-                f"{case.rin_psd_a2_per_hz:.3e} A²/Hz",
                 r_step,
             ))
         st.markdown(_markdown_table(
-            ("Case", "Total current", "Shot PSD", "Shot Δ/step", "RIN PSD", "RIN Δ/step"),
+            ("Case", "Optical power", "Noise power", "Shot Δ/step", "RIN Δ/step"),
             p_rows))
+        st.caption(
+            f"Linear fit intercept: {_fmt_sig4(fit_data['fit_intercept_pw'], 'pW')} "
+            f"(electronic: {_fmt_sig4(fit_data['electronic_intercept_pw'], 'pW')})")
 
     st.download_button(
         "Download SA bench JSON",
         sa_bench_export_json(bench_eval, float(marker_mhz) * 1e6,
                              three_power=three_pwr),
         file_name="sabes_sa_bench.json",
-        mime="application/json",
-        help="Strict JSON with native samples, ledger, marker and three-power test; "
-             "no squeezing number.")
+        mime="application/json")
 
 
 def _axis_label(label, unit):
@@ -1323,11 +1471,8 @@ def _render_table_tab(result, calibration, host, detection):
         if choice == "Spectrum analyser":
             _render_mode_choice(
                 st.radio, "sa_mode", "Analyser view",
-                ("Legacy headroom", "Bench view"),
-                horizontal=True, label_visibility="collapsed",
-                help="Legacy headroom keeps the existing display unchanged. "
-                     "Bench view opens on reference, dark and clearance with "
-                     "no squeezing number.")
+                ("Headroom", "Bench"),
+                horizontal=True, label_visibility="collapsed")
         probed = None
         if profiler_mode == "Gaussian optics":
             if probe and folded:
@@ -1366,7 +1511,7 @@ def _render_table_tab(result, calibration, host, detection):
         render_gaussian(key=_key("sim_gold_gaussian"), chain=result.chain, settings=settings,
                         observation=probed.plane if probed is not None else None)
 
-    if choice == "Spectrum analyser" and st.session_state.get(_key("sa_mode")) == "Bench view":
+    if choice == "Spectrum analyser" and st.session_state.get(_key("sa_mode")) == "Bench":
         _render_sa_bench_view(probed, result, calibration, detection)
         return
 

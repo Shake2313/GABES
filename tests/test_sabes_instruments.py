@@ -393,7 +393,8 @@ def test_sa04_bench_view_three_power_clearance_and_no_squeezing_number():
 
     # Three-power doubling checks: +3.01030 dB shot, +6.02060 dB fixed RIN alone
     tp_shot = bench.three_power_test(5e-4, 5e-4, fractional_rin_per_hz=0.0)
-    tp_rin = bench.three_power_test(5e-4, 5e-4, fractional_rin_per_hz=1e-10)
+    tp_rin = bench.three_power_test(
+        5e-4, 5e-4, fractional_rin_per_hz=1e-10, rin_mode="single_arm")
     assert tp_shot.power_cases[1].shot_step_db == pytest.approx(
         10.0 * math.log10(2.0), abs=0.001)
     assert tp_shot.power_cases[2].shot_step_db == pytest.approx(
@@ -402,3 +403,27 @@ def test_sa04_bench_view_three_power_clearance_and_no_squeezing_number():
         10.0 * math.log10(4.0), abs=0.001)
     assert tp_rin.power_cases[2].rin_step_db == pytest.approx(
         10.0 * math.log10(4.0), abs=0.001)
+
+    # C4: Explicit 50 mA (~86 mW at 0.58 A/W) triggers CW saturation warning
+    over = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 50e-3, optical_power_w=50e-3 / 0.58,
+                             cw_saturation_w=9e-3),
+        sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0,
+                             cw_saturation_w=9e-3),
+        electronic_dark_psd_a2_per_hz=d_psd,
+    )
+    assert over.overloaded is True
+    assert over.clearance_db is not None
+    assert any("saturation" in r for r in over.reasons)
+
+    # C6: Passing precomputed evaluation skips a second evaluate call
+    ev = bench.evaluate(budget, bandwidth_hz=None, include_sample=False)
+    def _boom(*_args, **_kwargs):
+        raise AssertionError("evaluate must not run twice")
+    orig_eval = bench.evaluate
+    object.__setattr__(bench, "evaluate", _boom)
+    try:
+        reused = bench.analyze_budget(budget, evaluation=ev, include_sample=False)
+        assert reused.trace is not None
+    finally:
+        object.__setattr__(bench, "evaluate", orig_eval)
