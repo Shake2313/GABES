@@ -38,10 +38,11 @@ SECTIONS
   pump_vs_overlap -- gain-referred diagnostic versus pump power and mode overlap,
                      using compute_spectrum's own `mode_overlap_penalty` knob.
                      Tests "check overlap before pump power".
-  seed            -- (i) gain-referred diagnostic vs seed power; (ii)
-                     unamplified-seed leakage into the
-                     probe arm, through `observables.balanced_twin_beam_noise`
-                     with raw vs DC-balanced weighting.  Tests the seed claim.
+  seed            -- gain-referred diagnostic vs seed power.  Tests the seed claim.
+                     The separate leakage approximation (frozen-covariance
+                     fixture compared with observables' canonical covariance)
+                     runs only as an explicit backend audit, --seed-leak-audit
+                     (DAG XK); it never enters the default run or its report.
   temperature     -- gain-referred diagnostic and G versus T at the Sim gold
                      geometry, fixed-delta and best-diagnostic delta.
   cell_length     -- diagnostic/G vs L, plus the N*L trade.
@@ -420,7 +421,17 @@ def sec_pump_vs_overlap(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOF
 # ==========================================================================
 # Seed: power insensitivity, and unamplified seed leaking into the probe arm
 # ==========================================================================
-def sec_seed(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
+SEED_LEAK_AUDIT_QUESTION = (
+    "Backend audit (DAG R13b/XK): does the frozen-covariance seed-leak fixture "
+    "(Poissonian arms, covariance eta^2 (G-1) frozen at f = 0) agree with the canonical "
+    "bright-seed source of gabes.observables (covariance 2 eta^2 G (G-1))? Both add an "
+    "independent coherent leak f*P0 to the probe arm only. They agree without leak at "
+    "unit and DC-balanced weight; they differ at the DC-balanced and optimal weights "
+    "once f > 0, because the fixture's arms and covariance are not the canonical ones. "
+    "The fixture is not a prediction and no general readout uses it.")
+
+
+def sec_seed(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, leak_audit=False):
     Ps = np.array([1, 4, 8, 16, 40, 100, 200] if not quick
                   else [1, 8, 100]) * 1e-6
     with pool(len(Ps)) as ex:
@@ -442,11 +453,18 @@ def sec_seed(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
     #   S = Var(I_s - w I_c) / (mean_s + w^2 mean_c)
     # This chosen covariance is an algebraic fixture, not the missing microscopic
     # Langevin covariance of the physical cell.
-    G = 14.0                       # gold-reference measured gain scale
-    leak = seed_leak_fixture(G)
-    return dict(power=power_rows,
-                power_spread_dB=float(max(xf) - min(xf)),
-                leakage=leak, G_used=G,
+    result = dict(power=power_rows, power_spread_dB=float(max(xf) - min(xf)))
+    result.update(seed_leak_audit() if leak_audit else dict(
+        leakage_audit="not run: explicit backend audit only (--seed-leak-audit)"))
+    return result
+
+
+def seed_leak_audit(G=14.0):
+    """The leakage approximation as an explicit backend comparison (DAG XK).
+
+    G = 14 is the gold-reference measured gain scale."""
+    return dict(leakage_audit=SEED_LEAK_AUDIT_QUESTION, G_used=G,
+                leakage=seed_leak_fixture(G),
                 leakage_covariance_comparison=seed_leak_covariance_comparison(G),
                 note="leakage model: probe arm = correlated G*P0 + uncorrelated "
                      "f*P0; the source covariance is FROZEN at the f=0 value, so "
@@ -911,6 +929,48 @@ def sec_paper_db():
 # ==========================================================================
 # Report
 # ==========================================================================
+def _write_seed_leak_audit(a, sd):
+    """Report section of the explicit seed-leak backend audit (DAG XK)."""
+    a(f"\n_{sd['leakage_audit']}_")
+    a("\n**(b) 증폭되지 않고 한 팔로 새는 시드는 선택한 ideal-covariance fixture에서 "
+      "불리하다.** 아래 계산은 새는 coherent light가 상관항에는 기여하지 않고 "
+      "프로브 팔의 평균과 포아소니안 잡음만 늘린다고 가정한다. 실제 셀의 covariance "
+      "예측은 아니다.\n")
+    a(f"G = {sd['G_used']:.0f} 기준. 상관항은 f=0 값에 고정하고 프로브 팔만 "
+      f"η(G+f)로 키운 조건부 계산이다:\n")
+    a("| 새는 시드 (P₀ 배수) | 프로브 팔 중 비중 | 가중 | DC 불균형 | ideal-law 진단 [dB] | "
+      "진단 대가 [dB] | ideal-law 등가 loss [%p] |")
+    a("|---:|---:|---|---:|---:|---:|---:|")
+    for r in sd["leakage"]:
+        a(f"| {r['leak_fraction_of_seed']:.2f} | "
+          f"{r['leak_pct_of_probe_arm']:.1f}% | {r['weight']} | "
+          f"{r['dc_imbalance']:+.4f} | {r['ideal_law_noise_dB']:.2f} | "
+          f"{r['ideal_law_penalty_dB']:+.2f} | "
+          f"{r['ideal_law_equivalent_extra_loss_pct']:+.1f} |")
+    a("\n아래 문장은 위 표의 행에서 계산해 만든다:")
+    for line in leak_explanation(sd["leakage"]):
+        a(line)
+    comparison = sd.get("leakage_covariance_comparison")
+    if comparison:
+        a("\n같은 누설을 `observables`의 canonical 밝은 시드 공분산 2η²G(G−1)과 비교한다. "
+          "fixture는 포아소니안 팔과 η²(G−1) 공분산을 쓴다. 두 계산 모두 누설은 프로브 팔의 "
+          "평균과 분산에만 η·f로 더한다. 등가 효율이 [0, 1] 밖이면 등가 loss를 적지 않는다.\n")
+        a("| 새는 시드 (P₀ 배수) | 가중 | w | fixture [dB] | canonical [dB] | 차이 [dB] | "
+          "canonical 등가 loss [%p] |")
+        a("|---:|---|---:|---:|---:|---:|---:|")
+        for r in comparison:
+            loss = (f"{r['canonical_equivalent_extra_loss_pct']:+.1f}"
+                    if r["canonical_equivalent_extra_loss_pct"] is not None else "등가 효율 없음")
+            a(f"| {r['leak_fraction_of_seed']:.2f} | {r['weight']} | {r['weight_value']:.5f} | "
+              f"{r['fixture_dB']:.3f} | {r['canonical_dB']:.3f} | "
+              f"{r['canonical_minus_fixture_dB']:+.3f} | {loss} |")
+    a("\n그러니 체감의 물리는 맞고 표현만 옮기면 된다: 'IDS 기댓값이 0이 안 "
+      "된다'가 아니라 **'한쪽 팔에만 상관 없는 광자가 더해진다'**. 그리고 그 "
+      "순간 이 항은 시드 문제가 아니라 §8의 '외부 빔 유입'과 같은 범주가 된다. "
+      "다만 coherent/thermal 유입의 실제 SQL 상하는 microscopic covariance와 "
+      "동일 조건의 측정 SQL 없이 이 스크립트가 판정할 수 없다.")
+
+
 def write_markdown(res, path):
     promote_gain_referred_schema(res)
     L = []
@@ -1093,43 +1153,12 @@ def write_markdown(res, path):
           f"{f(r['gain_referred_fixed_dB'])} | {f(r['gain_referred_best_dB'])} |")
     a("\nv6 gain-referred 진단표의 `P_probe: 0.125×–8× 전 구간 무변화(<0.004 dB)`와 "
       "일치한다. χ̄가 시드 세기에 무관하고 펌프 고갈 기여도 미미하기 때문이다.")
-    a("\n**(b) 증폭되지 않고 한 팔로 새는 시드는 선택한 ideal-covariance fixture에서 "
-      "불리하다.** 아래 계산은 새는 coherent light가 상관항에는 기여하지 않고 "
-      "프로브 팔의 평균과 포아소니안 잡음만 늘린다고 가정한다. 실제 셀의 covariance "
-      "예측은 아니다.\n")
-    a(f"G = {sd['G_used']:.0f} 기준. 상관항은 f=0 값에 고정하고 프로브 팔만 "
-      f"η(G+f)로 키운 조건부 계산이다:\n")
-    a("| 새는 시드 (P₀ 배수) | 프로브 팔 중 비중 | 가중 | DC 불균형 | ideal-law 진단 [dB] | "
-      "진단 대가 [dB] | ideal-law 등가 loss [%p] |")
-    a("|---:|---:|---|---:|---:|---:|---:|")
-    for r in sd["leakage"]:
-        a(f"| {r['leak_fraction_of_seed']:.2f} | "
-          f"{r['leak_pct_of_probe_arm']:.1f}% | {r['weight']} | "
-          f"{r['dc_imbalance']:+.4f} | {r['ideal_law_noise_dB']:.2f} | "
-          f"{r['ideal_law_penalty_dB']:+.2f} | "
-          f"{r['ideal_law_equivalent_extra_loss_pct']:+.1f} |")
-    a("\n아래 문장은 위 표의 행에서 계산해 만든다:")
-    for line in leak_explanation(sd["leakage"]):
-        a(line)
-    comparison = sd.get("leakage_covariance_comparison")
-    if comparison:
-        a("\n같은 누설을 `observables`의 canonical 밝은 시드 공분산 2η²G(G−1)과 비교한다. "
-          "fixture는 포아소니안 팔과 η²(G−1) 공분산을 쓴다. 두 계산 모두 누설은 프로브 팔의 "
-          "평균과 분산에만 η·f로 더한다. 등가 효율이 [0, 1] 밖이면 등가 loss를 적지 않는다.\n")
-        a("| 새는 시드 (P₀ 배수) | 가중 | w | fixture [dB] | canonical [dB] | 차이 [dB] | "
-          "canonical 등가 loss [%p] |")
-        a("|---:|---|---:|---:|---:|---:|---:|")
-        for r in comparison:
-            loss = (f"{r['canonical_equivalent_extra_loss_pct']:+.1f}"
-                    if r["canonical_equivalent_extra_loss_pct"] is not None else "등가 효율 없음")
-            a(f"| {r['leak_fraction_of_seed']:.2f} | {r['weight']} | {r['weight_value']:.5f} | "
-              f"{r['fixture_dB']:.3f} | {r['canonical_dB']:.3f} | "
-              f"{r['canonical_minus_fixture_dB']:+.3f} | {loss} |")
-    a("\n그러니 체감의 물리는 맞고 표현만 옮기면 된다: 'IDS 기댓값이 0이 안 "
-      "된다'가 아니라 **'한쪽 팔에만 상관 없는 광자가 더해진다'**. 그리고 그 "
-      "순간 이 항은 시드 문제가 아니라 §8의 '외부 빔 유입'과 같은 범주가 된다. "
-      "다만 coherent/thermal 유입의 실제 SQL 상하는 microscopic covariance와 "
-      "동일 조건의 측정 SQL 없이 이 스크립트가 판정할 수 없다.")
+    if "leakage" not in sd:
+        a("\n**(b) 한 팔로 새는 시드의 별도 누설 근사**는 일반 예측에 쓰지 않는다. "
+          "fixture와 canonical 공분산의 비교는 명시적 백엔드 감사(`--seed-leak-audit`)에서만 "
+          f"실행한다. 이번 실행: {sd.get('leakage_audit', 'not run')}.")
+    else:
+        _write_seed_leak_audit(a, sd)
 
     tp = res["temperature"]
     a("\n## 4. 온도 — mean-field gain과 gain-referred 진단의 조건부 추세\n")
@@ -1349,12 +1378,15 @@ def main():
     ap.add_argument("--out", default=None,
                     help="output folder (default: a new run folder under runs/squeezing/variable_audit/)")
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--seed-leak-audit", action="store_true",
+                    help="also run the backend audit of the seed-leak fixture against the "
+                         "canonical covariance (not used by any general readout)")
     ap.add_argument("--historical-velocity-grid", action="store_true",
                     help="use the velocity grid from the historical report")
     args = ap.parse_args()
     vstep, vcut = (HISTORICAL_VELOCITY_GRID if args.historical_velocity_grid
                    else (VELOCITY_STEP, VELOCITY_CUTOFF))
-    run = start_run("squeezing/variable_audit", out=args.out, config=dict(quick=args.quick, velocity_step=vstep,
+    run = start_run("squeezing/variable_audit", out=args.out, config=dict(quick=args.quick, seed_leak_audit=args.seed_leak_audit, velocity_step=vstep,
                                                              velocity_cutoff=vcut,
                                                              velocity_measure=velocity_measure(RESPONSE_METHOD, vstep, vcut)))
     out = run.dir
@@ -1364,7 +1396,8 @@ def main():
     for name, fn in (("paper_db", lambda: sec_paper_db()),
                      ("tpd", lambda: sec_tpd(args.quick, vstep=vstep, vcut=vcut)),
                      ("pump_vs_overlap", lambda: sec_pump_vs_overlap(args.quick, vstep=vstep, vcut=vcut)),
-                     ("seed", lambda: sec_seed(args.quick, vstep=vstep, vcut=vcut)),
+                     ("seed", lambda: sec_seed(args.quick, vstep=vstep, vcut=vcut,
+                                               leak_audit=args.seed_leak_audit)),
                      ("temperature", lambda: sec_temperature(args.quick, vstep=vstep, vcut=vcut)),
                      ("cell_length", lambda: sec_cell_length(args.quick, vstep=vstep, vcut=vcut)),
                      ("angle", lambda: sec_angle(args.quick, vstep=vstep, vcut=vcut)),
