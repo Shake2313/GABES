@@ -18,19 +18,19 @@ they must be labelled wherever they are drawn.
 from .base import (COMPUTED, HEAD_OPTICAL, HEAD_PHOTOCURRENT,
                    PhotocurrentSignal, Quantity, Reading, SYNTHESISED, Trace,
                    quantum_efficiency, shot_noise_a_per_rthz)
-from .electrical import Oscilloscope, Photodiode, SpectrumAnalyzer
+from .electrical import BenchSpectrumAnalyzer, Oscilloscope, Photodiode, SpectrumAnalyzer
 from .optical import BeamProfiler, PowerMeter, Wavemeter
 
 #: Instruments whose head is a point on a beam.
 OPTICAL_INSTRUMENTS = (PowerMeter, BeamProfiler, Wavemeter, Photodiode)
 #: Instruments that plug into a photodiode.
-ELECTRICAL_INSTRUMENTS = (Oscilloscope, SpectrumAnalyzer)
+ELECTRICAL_INSTRUMENTS = (Oscilloscope, SpectrumAnalyzer, BenchSpectrumAnalyzer)
 
 __all__ = [
     "Reading", "Quantity", "Trace", "PhotocurrentSignal",
     "COMPUTED", "SYNTHESISED", "HEAD_OPTICAL", "HEAD_PHOTOCURRENT",
     "PowerMeter", "BeamProfiler", "Wavemeter",
-    "Photodiode", "Oscilloscope", "SpectrumAnalyzer",
+    "Photodiode", "Oscilloscope", "SpectrumAnalyzer", "BenchSpectrumAnalyzer",
     "OPTICAL_INSTRUMENTS", "ELECTRICAL_INSTRUMENTS",
     "shot_noise_a_per_rthz", "quantum_efficiency",
 ]

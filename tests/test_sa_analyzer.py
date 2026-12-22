@@ -1,0 +1,198 @@
+"""SA03 tests: loaded gain, rectangular IF, flat floor, averaging & VBW variance."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from gabes import spectrum_analyzer as sa
+from sabes.instruments import BenchSpectrumAnalyzer
+
+_E_CHARGE = 1.602176634e-19
+
+
+def test_loaded_1ma_30khz_rectangular_gives_minus_57p16108_dbm():
+    # Independent arithmetic
+    expected_w = 2.0 * _E_CHARGE * 1.0e-3 * (1.0e5 ** 2) * 3.0e4 / 50.0
+    expected_dbm = 10.0 * math.log10(expected_w / 1.0e-3)
+    assert expected_dbm == pytest.approx(-57.16108, abs=0.001)
+
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5e-4),
+        sa.ArmOperatingState("conjugate", 5e-4),
+        electronic_dark_psd_a2_per_hz=0.0,
+    )
+    settings = sa.SAInstrumentSettings(
+        start_hz=1e5, stop_hz=5e6, points=401, rbw_hz=3e4,
+        detector_bandwidth_hz=None,  # flat receiver for exact white check
+        transimpedance_v_per_a=1e5, load_ohm=50.0, gain_convention="loaded",
+    )
+    ev = sa.evaluate_bench_spectrum(budget, settings)
+    mk = sa.marker_readout(ev, 1e6)
+    assert mk["shot_level"] == pytest.approx(-57.16108, abs=0.001)
+    assert mk["physical_squeezing_db"] is None
+
+
+def test_open_circuit_divider_gives_minus_6p0206_db_and_prevents_double_apply():
+    i_psd = np.array([2.0 * _E_CHARGE * 1e-3])
+    p_loaded, _ = sa.current_psd_to_loaded_power_psd(
+        i_psd, 1e5, 50.0, gain_convention="loaded")
+    ledger = sa.OperationLedger()
+    p_open, ledger2 = sa.current_psd_to_loaded_power_psd(
+        i_psd, 1e5, 50.0, gain_convention="open_circuit",
+        output_impedance_ohm=50.0, ledger=ledger)
+    diff_db = 10.0 * math.log10(p_open[0] / p_loaded[0])
+    assert diff_db == pytest.approx(-6.02060, abs=0.001)
+
+    # Repeating voltage divider on the same ledger must fail
+    with pytest.raises(ValueError, match="once-only operation repeated: voltage_divider"):
+        sa.current_psd_to_loaded_power_psd(
+            i_psd, 1e5, 50.0, gain_convention="open_circuit",
+            output_impedance_ohm=50.0, ledger=ledger2)
+
+
+def test_white_noise_gains_10db_per_enbw_decade():
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5e-4),
+        sa.ArmOperatingState("conjugate", 5e-4),
+        electronic_dark_psd_a2_per_hz=0.0,
+    )
+    levels = []
+    for rbw in (3e3, 3e4, 3e5):
+        cfg = sa.SAInstrumentSettings(
+            start_hz=5e5, stop_hz=2e6, points=16, rbw_hz=rbw,
+            detector_bandwidth_hz=None)
+        ev = sa.evaluate_bench_spectrum(budget, cfg)
+        levels.append(sa.marker_readout(ev, 1e6)["shot_level"])
+    assert levels[1] - levels[0] == pytest.approx(10.0, abs=0.001)
+    assert levels[2] - levels[1] == pytest.approx(10.0, abs=0.001)
+
+
+def test_declared_flat_sa_floor_adds_linearly_in_watts():
+    det_dark_psd = 1.0e-23
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5e-4),
+        sa.ArmOperatingState("conjugate", 5e-4),
+        electronic_dark_psd_a2_per_hz=det_dark_psd,
+    )
+    det_dark_w_hz = det_dark_psd * (1e5 ** 2) / 50.0
+    danl_dbm_hz = 10.0 * math.log10(det_dark_w_hz / 1e-3)
+    cfg = sa.SAInstrumentSettings(
+        start_hz=2e5, stop_hz=2e6, points=19, rbw_hz=3e4,
+        detector_bandwidth_hz=None, sa_danl_dbm_per_hz=danl_dbm_hz)
+    ev = sa.evaluate_bench_spectrum(budget, cfg)
+    # Matching flat SA floor doubles dark power -> +3.01030 dB
+    cfg_no_sa = sa.SAInstrumentSettings(
+        start_hz=2e5, stop_hz=2e6, points=19, rbw_hz=3e4,
+        detector_bandwidth_hz=None, sa_danl_dbm_per_hz=None)
+    ev_no_sa = sa.evaluate_bench_spectrum(budget, cfg_no_sa)
+    d_with = sa.marker_readout(ev, 1e6)["dark_level"]
+    d_without = sa.marker_readout(ev_no_sa, 1e6)["dark_level"]
+    assert d_with - d_without == pytest.approx(10.0 * math.log10(2.0), abs=0.001)
+
+
+def test_linear_power_averaging_16_looks_and_single_look_bias():
+    stats16 = sa.linear_power_averaging_stats(16)
+    assert stats16["relative_std"] == pytest.approx(0.25, abs=1e-12)
+    stats1 = sa.linear_power_averaging_stats(1)
+    assert stats1["log_mean_bias_db"] == pytest.approx(-2.5068, abs=0.001)
+
+    # Independent Monte Carlo verification of 16-look scatter
+    rng = np.random.default_rng(42)
+    draws = rng.exponential(scale=1.0, size=(20000, 16)).mean(axis=1)
+    assert float(np.std(draws) / np.mean(draws)) == pytest.approx(0.25, abs=0.01)
+
+
+def test_unit_area_video_filter_preserves_constant_mean():
+    w = sa.one_pole_video_weights(vbw_hz=1e3, dt_s=1e-5)
+    assert float(np.sum(w)) == pytest.approx(1.0, abs=1e-14)
+    const = np.full(500, 3.141592653589793)
+    out = sa.apply_one_pole_video_filter(const, vbw_hz=1e3, dt_s=1e-5)
+    np.testing.assert_allclose(out, const, rtol=1e-12, atol=0.0)
+
+
+def test_one_pole_vbw_variance_matches_independent_time_domain_simulation():
+    """Compare analytical formula against independent brickwall-IF + 1-pole MC."""
+    rbw_hz = 3.0e4
+    vbw_hz = 1.0e4  # r = 3.0 -> noticeable smoothing
+    analytic = sa.one_pole_vbw_relative_variance(rbw_hz, vbw_hz, sweeps=1)
+
+    # Independent complex white Gaussian -> FFT brickwall rectangular IF -> |z|^2
+    # -> causal one-pole filter -> settled tail variance.
+    fs_hz = 2.0e5
+    dt_s = 1.0 / fs_hz
+    n_samples = 4096
+    n_trials = 4000
+    freqs = np.fft.fftfreq(n_samples, d=dt_s)
+    if_mask = np.abs(freqs) <= 0.5 * rbw_hz
+    tau_v = 1.0 / (2.0 * math.pi * vbw_hz)
+    alpha = 1.0 - math.exp(-dt_s / tau_v)
+
+    rng = np.random.default_rng(12345)
+    # Process in chunks to keep memory light
+    chunk = 500
+    settled_vals = []
+    for _ in range(n_trials // chunk):
+        z_f = (rng.standard_normal((chunk, n_samples))
+               + 1j * rng.standard_normal((chunk, n_samples)))
+        z_f *= if_mask
+        p = np.abs(np.fft.ifft(z_f, axis=1)) ** 2
+        y = np.zeros(chunk, dtype=float)
+        y[:] = p[:, 0]
+        # Run 2500 samples (> 30 * tau_v, so fully settled)
+        tail_start = 1500
+        one_minus = 1.0 - alpha
+        for t in range(1, tail_start + 1):
+            y = one_minus * y + alpha * p[:, t]
+        # Sample every 100 steps (> 6 * tau_v) to gain more effective samples
+        for t in range(tail_start + 1, n_samples - 200):
+            y = one_minus * y + alpha * p[:, t]
+            if (t - tail_start) % 150 == 0:
+                settled_vals.append(y.copy())
+
+    samples = np.concatenate(settled_vals)
+    empirical_rel_var = float(np.var(samples) / (np.mean(samples) ** 2))
+    assert empirical_rel_var == pytest.approx(analytic, rel=0.02)
+
+
+def test_truncated_edge_bins_are_masked_not_renormalized():
+    support = np.linspace(1e4, 2e5, 200)
+    psd = np.full_like(support, 1e-12)
+    centers = np.array([1.2e4, 5e4, 1.95e5])
+    power, enbw, valid = sa.integrate_rectangular_if(
+        centers, 3e4, support, psd)
+    assert enbw == pytest.approx(3e4)
+    assert valid.tolist() == [False, True, False]
+    assert np.isnan(power[0]) and np.isnan(power[2])
+    assert power[1] == pytest.approx(3e4 * 1e-12, rel=1e-12)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"if_profile": "gaussian"},
+    {"averaging_method": "log_power"},
+    {"detector_mode": "max_hold"},
+    {"input_pad_db": 10.0},
+    {"preamp_gain_db": 20.0},
+])
+def test_unsupported_sa10_controls_are_disabled(kwargs):
+    with pytest.raises(ValueError, match="SA10"):
+        sa.SAInstrumentSettings(**kwargs)
+
+
+def test_bench_spectrum_analyzer_wrapper_reports_computed_and_synthesised():
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 5e-4),
+        sa.ArmOperatingState("conjugate", 5e-4),
+        electronic_dark_psd_a2_per_hz=1e-23,
+    )
+    bench = BenchSpectrumAnalyzer(points=401, rbw_hz=3e4)
+    r_exp = bench.analyze_budget(budget, include_sample=False)
+    assert r_exp.provenance == "computed"
+    assert "shot reference" in r_exp.trace.series
+    assert "dark floor" in r_exp.trace.series
+    assert all("squeez" not in q.label.lower() for q in r_exp.quantities)
+
+    r_samp = bench.analyze_budget(budget, include_sample=True, seed=7)
+    assert r_samp.provenance == "synthesised"
+    assert "seeded sample" in r_samp.trace.series
