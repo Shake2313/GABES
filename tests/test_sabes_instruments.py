@@ -264,11 +264,12 @@ def test_the_analyser_clearance_follows_the_power_it_was_given(chain):
     signal = I.Photodiode().convert(chain.seed)
     quiet = I.SpectrumAnalyzer().analyze(signal, -7.0, total_power_w=1e-4)
     loud = I.SpectrumAnalyzer().analyze(signal, -7.0, total_power_w=1e-3)
-    assert loud.quantity("Clearance").value > quiet.quantity("Clearance").value
+    q_label = "Total clearance (all-light / dark)"
+    assert loud.quantity(q_label).value > quiet.quantity(q_label).value
     # Shot noise goes as sqrt(P), so a decade of power is 10 dB of clearance in
     # noise power -- and 20 dB for the two decades one might casually assume.
-    assert (loud.quantity("Clearance").value
-            - quiet.quantity("Clearance").value) == pytest.approx(10.0, abs=0.1)
+    assert (loud.quantity(q_label).value
+            - quiet.quantity(q_label).value) == pytest.approx(10.0, abs=0.1)
 
 
 def test_the_noise_floor_eats_into_the_diagnostic_overlay(chain):
@@ -322,8 +323,10 @@ def test_pump_rin_is_unapplied_until_explicitly_supplied(chain):
         pump_rin_db_per_hz=-120.0)
     assert np.isnan(no_rin.quantity("Pump RIN").value)
     assert with_rin.quantity("Pump RIN").value == pytest.approx(-120.0)
-    assert with_rin.quantity("Noise floor").value > no_rin.quantity(
-        "Noise floor").value
+    assert with_rin.quantity("Background (dark + leak)").value > no_rin.quantity(
+        "Background (dark + leak)").value
+    assert with_rin.quantity("Noise floor").value == pytest.approx(
+        no_rin.quantity("Noise floor").value, abs=1e-12)
 
 
 # ------------------------------------------------------------ honesty rule
@@ -431,3 +434,115 @@ def test_sa04_bench_view_three_power_clearance_and_no_squeezing_number():
         assert reused.trace is not None
     finally:
         object.__setattr__(bench, "evaluate", orig_eval)
+
+
+def test_sa02f_headroom_and_bench_agree_without_analyser_floor(chain):
+    """Both views must agree at identical currents, leakage and RBW (SA floor off)."""
+    from gabes import spectrum_analyzer as sa
+
+    pd = I.Photodiode(responsivity_a_per_w=0.58, transimpedance_v_per_a=1e5,
+                      bandwidth_hz=4.0e6, nep_w_per_rthz=3.3e-12)
+    sig = pd.convert(chain.seed)
+    power_w = 220e-6
+    leak_dbm = -20.0
+    leak_w = 1e-3 * 10.0 ** (leak_dbm / 10.0)
+
+    headroom = I.SpectrumAnalyzer(
+        start_hz=1.0e5, stop_hz=4.0e6, points=391,
+        resolution_bandwidth_hz=3.0e4,
+    ).analyze(sig, None, total_power_w=power_w, pump_leakage_dbm=leak_dbm)
+
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 0.58 * power_w, optical_power_w=power_w),
+        sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0),
+        electronic_dark_psd_a2_per_hz=(0.58 * 3.3e-12) ** 2,
+        background=sa.OpticalBackgroundSpec(
+            aggregate_leakage_current_a=0.58 * leak_w),
+    )
+    bench = I.BenchSpectrumAnalyzer(
+        start_hz=1.0e5, stop_hz=4.0e6, points=391,
+        rbw_hz=3.0e4, sa_danl_dbm_per_hz=None, sa_floor_bands=None,
+    )
+    ev = bench.evaluate(budget, transimpedance_v_per_a=1e5,
+                        bandwidth_hz=4.0e6, include_sample=False)
+    mk = sa.marker_readout(ev, 1.0e5)
+    assert headroom.quantity("Shot-noise level").value == pytest.approx(
+        mk["shot_level"], abs=0.002)
+    assert headroom.quantity("Noise floor").value == pytest.approx(
+        mk["dark_level"], abs=0.002)
+    assert headroom.quantity("Total clearance (all-light / dark)").value == pytest.approx(
+        mk["clearance_db"], abs=0.002)
+
+
+def test_sa02f_wanted_only_scaling_under_leakage_and_no_eom_rin_double_count(chain):
+    """Appendix B: diagnostic scales only wanted shot; EOM RIN stays out of dark+leak."""
+    # (a) Appendix B 1 mW wanted + 1 mW leak (0 dBm), diagnostic = -6 dB
+    e_asd = 4.002719867789901e-12
+    resp = 0.5
+    pd = I.Photodiode(
+        responsivity_a_per_w=resp,
+        transimpedance_v_per_a=1e5,
+        bandwidth_hz=4.0e6,
+        nep_w_per_rthz=e_asd / resp,
+    )
+    sig = pd.convert(chain.seed)
+    sa_inst = I.SpectrumAnalyzer()
+    ref = sa_inst.analyze(sig, None, total_power_w=0.001, pump_leakage_dbm=0.0)
+    diag = sa_inst.analyze(sig, -6.0, total_power_w=0.001, pump_leakage_dbm=0.0)
+
+    # W0 is half of the all-light shot (2*W0); dark = 0.1*W0, leak_shot = W0.
+    w0_mw = 0.5 * 10.0 ** (ref.quantity("Shot-noise level").value / 10.0)
+    baseline = 10.0 ** (-6.0 / 10.0)
+    expected_diag_dbm = 10.0 * np.log10((baseline + 1.0) * w0_mw)
+    expected_obs_mw = (baseline + 1.0 + 0.1) * w0_mw
+    expected_after_elec_db = 10.0 * np.log10(expected_obs_mw / (2.0 * w0_mw))
+    assert diag.quantity("Gain-diagnostic level").value == pytest.approx(
+        expected_diag_dbm, abs=1e-6)
+    assert diag.quantity("Diagnostic after electronics").value == pytest.approx(
+        expected_after_elec_db, abs=1e-6)
+
+    # (b) Both eom_noise (with nonzero classical RIN) and pump leakage set
+    settings = SetupSettings()
+    det_no_rin = detection.DetectionSettings(eom_unwanted_rin_db_per_hz=-float("inf"))
+    det_with_rin = detection.DetectionSettings(eom_unwanted_rin_db_per_hz=-100.0)
+    geom0 = detection.geometry(chain, settings, det_no_rin)
+    ro0 = detection.readout(geom0, chain, (15.0, 14.0), settings, det_no_rin)
+    geom1 = detection.geometry(chain, settings, det_with_rin)
+    ro1 = detection.readout(geom1, chain, (15.0, 14.0), settings, det_with_rin)
+
+    sig_eom = I.Photodiode().convert(chain.seed.scaled(14.0))
+    r_no_rin = sa_inst.analyze(
+        sig_eom, -8.0, total_power_w=ro0.total_power_w,
+        pump_leakage_dbm=-25.0, pump_rin_db_per_hz=-130.0,
+        eom_noise=ro0.eom_noise)
+    r_with_rin = sa_inst.analyze(
+        sig_eom, -8.0, total_power_w=ro1.total_power_w,
+        pump_leakage_dbm=-25.0, pump_rin_db_per_hz=-130.0,
+        eom_noise=ro1.eom_noise)
+
+    # EOM RIN must NOT enter "Background (dark + leak)".
+    assert r_with_rin.quantity("Background (dark + leak)").value == pytest.approx(
+        r_no_rin.quantity("Background (dark + leak)").value, abs=1e-12)
+    # Observed linear power equals rin_loaded + leak_rin + dark (no double count).
+    dark_mw = 10.0 ** (r_with_rin.quantity("Noise floor").value / 10.0)
+    bg_mw = 10.0 ** (r_with_rin.quantity("Background (dark + leak)").value / 10.0)
+    snl_mw = 10.0 ** (r_with_rin.quantity("Shot-noise level").value / 10.0)
+    # Compute leak_rin_mw directly from background - dark - leak_shot:
+    from gabes import spectrum_analyzer as sa
+    leak_w = 1e-3 * 10.0 ** (-25.0 / 10.0)
+    leak_i = sig_eom.responsivity_a_per_w * leak_w
+    leak_shot_psd = 2.0 * 1.602176634e-19 * leak_i
+    freq0 = sa_inst.start_hz
+    resp0 = float(sa.single_pole_power_response(np.array([freq0]), sig_eom.bandwidth_hz)[0])
+    p_psd, _ = sa.current_psd_to_loaded_power_psd(
+        np.array([leak_shot_psd * resp0]), sig_eom.transimpedance_v_per_a, 50.0,
+        gain_convention="open_circuit", output_impedance_ohm=50.0)
+    leak_shot_mw = float(p_psd[0]) * sa_inst.resolution_bandwidth_hz * 1e3
+    leak_rin_mw = bg_mw - dark_mw - leak_shot_mw
+    rin_loaded_mw = 10.0 ** (
+        r_with_rin.trace.series["EOM RIN-loaded"][0] / 10.0)
+    observed_mw = 10.0 ** (
+        r_with_rin.trace.series["diagnostic + electronics"][0] / 10.0)
+    assert observed_mw == pytest.approx(
+        rin_loaded_mw + leak_rin_mw + dark_mw, rel=1e-9)
+    assert snl_mw > 0.0

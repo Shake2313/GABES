@@ -147,59 +147,104 @@ class SpectrumAnalyzer:
     def analyze(self, signal, gain_referred_noise_db=None, *, total_power_w=None,
                 noise_model=None, pump_leakage_dbm=None, pump_rin_db_per_hz=None,
                 eom_noise=None) -> Reading:
-        """Build a detector spectrum from the supplied powers and PSDs.
+        """Build a detector spectrum from the supplied powers and PSDs (SA02F).
 
-        ``total_power_w`` sets balanced shot noise. ``pump_leakage_dbm`` is the
-        observed detector power; pump RIN is added only when supplied.
-        ``eom_noise`` is applied at the detector and is flat because its input is
-        a single RIN value rather than a measured spectrum.
+        Uses the shared ``gabes.spectrum_analyzer`` arithmetic:
+        - ``open_circuit`` 50 ohm conversion (5e4 V/A for a 1e5 V/A high-Z
+          amplifier, -6.0206 dB relative to misused loaded 1e5 V/A; Photodiode
+          and Oscilloscope stay at high-Z 1e5 V/A).
+        - Aggregate pump leakage shot noise is included in the all-light shot
+          reference strictly once.
+        - Dark floor (electronics) is kept distinct from optical backgrounds.
+        - Diagnostic margin uses the signed linear signal / background ratio.
         """
+        from gabes import spectrum_analyzer as sa
+
         frequency = np.linspace(self.start_hz, self.stop_hz, self.points)
-        response = _detector_response(frequency, signal.bandwidth_hz)
-
-        power = total_power_w if total_power_w is not None else signal.optical_power_w
-        shot_a = shot_noise_a_per_rthz(signal.responsivity_a_per_w, power)
-        if eom_noise is not None:
-            # Same-condition SQL includes the unpaired EOM modes reaching the
-            # probe diode as well as the wanted twin beams.
-            shot_a = np.sqrt(max(eom_noise.sql_psd_a2_per_hz, 0.0))
+        response = sa.single_pole_power_response(frequency, signal.bandwidth_hz)
+        resp_a_per_w = float(signal.responsivity_a_per_w)
         bandwidth = self.resolution_bandwidth_hz
-        gain = signal.transimpedance_v_per_a
-        clearance = (20.0 * np.log10(shot_a / signal.electronic_noise_a_per_rthz)
-                     if signal.electronic_noise_a_per_rthz > 0 else float("inf"))
 
-        # Observed pump leakage: shot noise is calculable from the power. The
-        # classical RIN term remains absent unless the caller explicitly supplies
-        # a measured/predeclared spectral density.
-        leak_shot_a = leak_rin_a = 0.0
+        if eom_noise is not None:
+            wanted_power_w = max(float(eom_noise.desired_twin_detector_power_w), 0.0)
+            unwanted_eom_w = max(float(eom_noise.unwanted_detector_power_w), 0.0)
+            unwanted_eom_i = resp_a_per_w * unwanted_eom_w
+            eom_rin_psd = max(float(eom_noise.classical_rin_psd_a2_per_hz), 0.0)
+        else:
+            wanted_power_w = max(
+                float(total_power_w if total_power_w is not None else signal.optical_power_w),
+                0.0)
+            unwanted_eom_i = 0.0
+            eom_rin_psd = 0.0
+
+        leak_i = 0.0
+        leak_rin_per_hz = 0.0
         if pump_leakage_dbm is not None and np.isfinite(pump_leakage_dbm):
             leak_w = 1e-3 * 10.0 ** (float(pump_leakage_dbm) / 10.0)
-            leak_current = signal.responsivity_a_per_w * leak_w
-            leak_shot_a = shot_noise_a_per_rthz(signal.responsivity_a_per_w,
-                                                leak_w)
-            if pump_rin_db_per_hz is not None:
-                leak_rin_a = leak_current * np.sqrt(
-                    10.0 ** (float(pump_rin_db_per_hz) / 10.0))
-        leak_a = float(np.hypot(leak_shot_a, leak_rin_a))
+            leak_i = resp_a_per_w * leak_w
+            if pump_rin_db_per_hz is not None and np.isfinite(pump_rin_db_per_hz):
+                leak_rin_per_hz = 10.0 ** (float(pump_rin_db_per_hz) / 10.0)
 
-        # Noise POWER into 50 ohm, which is what an analyser displays.
-        def to_dbm(current_asd):
-            volts = current_asd * gain * np.sqrt(bandwidth)
-            return 10.0 * np.log10(np.maximum(volts ** 2 / 50.0, 1e-30) / 1e-3)
+        background = sa.OpticalBackgroundSpec(
+            aggregate_leakage_current_a=leak_i,
+            aggregate_leakage_rin_per_hz=leak_rin_per_hz,
+            probe_extra_current_a=unwanted_eom_i,
+            extra_rin_psd_a2_per_hz=eom_rin_psd,
+            label="sa02f_background",
+        )
+        elec_psd = float(signal.electronic_noise_a_per_rthz) ** 2
+        budget = sa.compute_reference_budget(
+            sa.ArmOperatingState("probe", resp_a_per_w * wanted_power_w,
+                                 optical_power_w=wanted_power_w),
+            sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0),
+            electronic_dark_psd_a2_per_hz=elec_psd,
+            background=background,
+            mode="balanced",
+            plane="photodiode_current",
+        )
 
-        floor_a = float(np.hypot(signal.electronic_noise_a_per_rthz, leak_a))
-        electronic = to_dbm(floor_a * np.sqrt(response))
-        snl = to_dbm(shot_a * np.sqrt(response))
+        # Open-circuit 50 ohm analyser conversion (halves high-Z 1e5 -> 5e4 V/A).
+        def psd_to_dbm(current_psd_scalar):
+            p_psd, _ = sa.current_psd_to_loaded_power_psd(
+                current_psd_scalar * response,
+                signal.transimpedance_v_per_a,
+                50.0,
+                gain_convention="open_circuit",
+                output_impedance_ohm=50.0,
+            )
+            return sa.watts_to_dbm(p_psd * bandwidth)
+
+        shot_psd = budget.all_light_shot_psd_a2_per_hz
+        wanted_shot_psd = budget.wanted_shot_psd_a2_per_hz
+        dark_psd = budget.dark_total_psd_a2_per_hz
+        leak_rin_psd = max(budget.background_rin_psd_a2_per_hz - eom_rin_psd, 0.0)
+        dark_plus_leak_psd = dark_psd + budget.leakage_shot_psd_a2_per_hz + leak_rin_psd
+
+        snl = psd_to_dbm(shot_psd)
+        dark = psd_to_dbm(dark_psd)
+        bg_level = psd_to_dbm(dark_plus_leak_psd)
+
+        total_clearance = budget.clearance_db
+        wanted_contrast = budget.wanted_over_background_db
+        clr_val = float(total_clearance) if total_clearance is not None else float("nan")
 
         quantities = [
-            Quantity("Shot-noise level", float(snl[0]), "dBm"),
-            Quantity("Noise floor", float(electronic[0]), "dBm",
-                     "Detector electronics plus leaked-pump noise when supplied."),
-            Quantity("Clearance", clearance, "dB"),
+            Quantity("Shot-noise level", float(snl[0]), "dBm",
+                     "All-light shot reference including unpaired EOM and aggregate leakage shot once."),
+            Quantity("Noise floor", float(dark[0]), "dBm",
+                     "Detector electronics dark floor."),
+            Quantity("Total clearance (all-light / dark)", clr_val, "dB",
+                     "All-light shot noise above the detector dark floor."),
             Quantity("Resolution bandwidth", bandwidth / 1e3, "kHz"),
         ]
+        if wanted_contrast is not None:
+            quantities.append(Quantity(
+                "Wanted / background contrast", float(wanted_contrast), "dB",
+                "Wanted twin-beam shot noise relative to dark plus optical background."))
         if pump_leakage_dbm is not None:
             quantities.extend((
+                Quantity("Background (dark + leak)", float(bg_level[0]), "dBm",
+                         "Detector dark floor plus aggregate pump leakage shot and RIN when supplied."),
                 Quantity("Pump leakage", float(pump_leakage_dbm), "dBm",
                          "Observed at the detector, not derived from geometry."),
                 Quantity("Pump RIN", float(pump_rin_db_per_hz)
@@ -207,49 +252,62 @@ class SpectrumAnalyzer:
                          "dBc/Hz", "Applied only when supplied."),
             ))
         warnings = []
-        series = {"shot-noise level": snl, "noise floor": electronic}
+        if shot_psd <= 0.0:
+            warnings.append(
+                "no optical current; shot-noise clearance and contrast ratios are unavailable")
+        series = {"shot-noise level": snl, "noise floor": dark}
+        if pump_leakage_dbm is not None:
+            series["background"] = bg_level
         if gain_referred_noise_db is not None:
-            diagnostic = np.full_like(frequency,
-                                      float(gain_referred_noise_db))
+            diagnostic = np.full_like(frequency, float(gain_referred_noise_db))
             if self.technical_corner_hz > 0:
-                spoil = 1.0 / (1.0
-                               + (self.technical_corner_hz / frequency) ** 2)
+                spoil = 1.0 / (1.0 + (self.technical_corner_hz / frequency) ** 2)
                 diagnostic *= spoil
-            diagnostic_level = snl + diagnostic
-            shot_only_offset = diagnostic.copy()
-            rin_loaded_offset = diagnostic.copy()
-            if eom_noise is not None and eom_noise.sql_psd_a2_per_hz > 0.0:
-                baseline = 10.0 ** (diagnostic / 10.0)
-                shot_only = (
-                    baseline * eom_noise.twin_shot_psd_a2_per_hz
-                    + eom_noise.unwanted_shot_psd_a2_per_hz
-                ) / eom_noise.sql_psd_a2_per_hz
-                rin_loaded = (shot_only
-                              + eom_noise.classical_rin_psd_a2_per_hz
-                              / eom_noise.sql_psd_a2_per_hz)
-                shot_only_offset = 10.0 * np.log10(
-                    np.maximum(shot_only, 1e-300))
-                rin_loaded_offset = 10.0 * np.log10(
-                    np.maximum(rin_loaded, 1e-300))
-            shot_only_level = snl + shot_only_offset
-            rin_loaded_level = snl + rin_loaded_offset
-            observed = 10.0 * np.log10(
-                10 ** (rin_loaded_level / 10.0)
-                + 10 ** (electronic / 10.0))
+            baseline = 10.0 ** (diagnostic / 10.0)
+
+            # Apply the diagnostic factor only to wanted twin shot; add unpaired
+            # EOM shot, leak shot, EOM RIN, leak RIN and dark strictly once.
+            shot_only_psd_arr = (
+                baseline * wanted_shot_psd
+                + budget.extra_arm_shot_psd_a2_per_hz
+                + budget.leakage_shot_psd_a2_per_hz
+            )
+            rin_loaded_psd_arr = shot_only_psd_arr + eom_rin_psd
+            observed_psd_arr = rin_loaded_psd_arr + leak_rin_psd + dark_psd
+
+            # Convert to analyser dBm at 50 ohm with detector roll-off.
+            def psd_arr_to_dbm(psd_arr):
+                p_psd, _ = sa.current_psd_to_loaded_power_psd(
+                    psd_arr * response,
+                    signal.transimpedance_v_per_a,
+                    50.0,
+                    gain_convention="open_circuit",
+                    output_impedance_ohm=50.0,
+                )
+                return sa.watts_to_dbm(p_psd * bandwidth)
+
+            diagnostic_level = psd_arr_to_dbm(shot_only_psd_arr)
+            shot_only_level = diagnostic_level
+            rin_loaded_level = psd_arr_to_dbm(rin_loaded_psd_arr)
+            observed = psd_arr_to_dbm(observed_psd_arr)
 
             quantities.insert(1, Quantity(
                 "Gain-diagnostic level", float(diagnostic_level[0]), "dBm",
                 "Algebraic overlay only; physical squeezing unavailable."))
-            quantities.extend((
-                Quantity("Diagnostic after electronics",
-                         float(observed[0] - snl[0]), "dB",
-                         "Detector-headroom overlay; not an atomic noise "
-                         "spectrum."),
-            ))
+            diag_after_elec = (float(observed[0] - snl[0])
+                               if np.isfinite(snl[0]) and np.isfinite(observed[0])
+                               else float("nan"))
+            quantities.append(Quantity(
+                "Diagnostic after electronics", diag_after_elec, "dB",
+                "Detector-headroom overlay; not an atomic noise spectrum."))
             series.update({"gain diagnostic": diagnostic_level,
                            "diagnostic + electronics": observed})
 
             if eom_noise is not None:
+                rin_loaded_offset_db = (
+                    float(rin_loaded_level[0] - snl[0])
+                    if np.isfinite(snl[0]) and np.isfinite(rin_loaded_level[0])
+                    else float("nan"))
                 quantities.extend((
                     Quantity("EOM unwanted-mode RIN", eom_noise.rin_db_per_hz,
                              "dBc/Hz"),
@@ -260,18 +318,26 @@ class SpectrumAnalyzer:
                     Quantity("Classical EOM RIN excess",
                              eom_noise.classical_rin_excess_sql, "×SQL"),
                     Quantity("RIN-loaded diagnostic",
-                             float(rin_loaded_offset[0]), "dB"),
+                             rin_loaded_offset_db, "dB"),
                 ))
                 series.update({
                     "EOM shot-noise-only": shot_only_level,
                     "EOM RIN-loaded": rin_loaded_level,
                 })
 
-            deficit = clearance - abs(float(rin_loaded_offset[0]))
-            if deficit < 6.0:
-                warnings.append(
-                    f"the diagnostic overlay sits {deficit:.1f} dB above the "
-                    "noise floor; electronics dominate below about 6 dB")
+            # Signed margin from disjoint signal vs dark+leak background at marker.
+            sig_lin0 = float(
+                baseline[0] * wanted_shot_psd
+                + budget.extra_arm_shot_psd_a2_per_hz
+                + eom_rin_psd
+            )
+            bg_lin0 = float(dark_plus_leak_psd)
+            if sig_lin0 > 0.0 and bg_lin0 > 0.0:
+                margin_db = 10.0 * float(np.log10(sig_lin0 / bg_lin0))
+                if margin_db < 6.0:
+                    warnings.append(
+                        f"the diagnostic overlay sits {margin_db:.1f} dB above the "
+                        "noise floor; electronics dominate below about 6 dB")
         trace = Trace(
             x=frequency / 1e6,
             series=series,
@@ -304,7 +370,8 @@ class BenchSpectrumAnalyzer:
     gain, 5e4 V/A, -6.02 dB).  A typed ``sa_danl_dbm_per_hz`` value overrides
     the band table with a flat floor across the span.  The DSA875 RBW filter is
     Gaussian (ideal ENBW is ~0.27 dB above rectangular); rectangular IF is kept
-    until SA10.  Legacy ``SpectrumAnalyzer.analyze(...)`` is untouched.
+    until SA10.  SA02F aligned ``SpectrumAnalyzer.analyze(...)`` with the shared
+    ``gabes.spectrum_analyzer`` open-circuit 50 ohm arithmetic (without SA floor).
 
     Known model difference (deferred to SA12 measured response): on the
     measured PDB450A, the electronic noise floor rises by ~10 dB between 0.3

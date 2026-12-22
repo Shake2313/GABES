@@ -162,12 +162,12 @@ def test_explicit_current_input_and_strict_trace_payload_without_bloch_solve():
         )
 
 
-def test_legacy_appendix_b_snapshot_and_export_pin():
-    """Pin current legacy SA values (Appendix B defects stay untouched until SA02F)."""
+def test_sa02f_appendix_b_corrected_values_and_export_pin():
+    """Verify SA02F corrected values at Appendix B settings (50 ohm / 5e4 V/A)."""
     from sabes.beamline import build_source_chain
 
-    # Exact Appendix B settings: 0.5 A/W, 1e5 V/A, 4 MHz, 30 kHz RBW, 50 ohm
-    # electronic_noise_a_per_rthz chosen so D = 0.1 * W0 at 100 kHz.
+    # Exact Appendix B settings: 0.5 A/W, 1e5 V/A high-Z (5e4 V/A at 50 ohm SA),
+    # 4 MHz detector BW, 30 kHz RBW. electronic_noise_a_per_rthz sets D = 0.1 * W0.
     e_asd = 4.002719867789901e-12
     resp = 0.5
     pd = Photodiode(
@@ -179,18 +179,27 @@ def test_legacy_appendix_b_snapshot_and_export_pin():
     chain = build_source_chain()
     sig = pd.convert(chain.seed)
 
-    # Case 1: pump_leakage_dbm=0.0, no diagnostic
+    # Case 1: pump_leakage_dbm=0.0, no diagnostic (6.0206 dB below loaded 1e5)
     r1 = SpectrumAnalyzer().analyze(
         sig, None, total_power_w=0.001, pump_leakage_dbm=0.0)
-    assert r1.quantity("Shot-noise level").value == pytest.approx(-60.174097, abs=1e-4)
-    assert r1.quantity("Noise floor").value == pytest.approx(-59.760170, abs=1e-4)
-    assert r1.quantity("Clearance").value == pytest.approx(10.0, abs=1e-4)
+    assert r1.quantity("Shot-noise level").value == pytest.approx(-63.1844, abs=0.001)
+    assert r1.quantity("Noise floor").value == pytest.approx(-76.1947, abs=0.001)
+    assert r1.quantity("Total clearance (all-light / dark)").value == pytest.approx(
+        13.0103, abs=0.001)
+    assert r1.quantity("Wanted / background contrast").value == pytest.approx(
+        -0.4139, abs=0.001)
 
-    # Case 2: leak absent, gain_referred_noise_db=+6.0
+    # Case 2: leak absent, +6 dB gives 16 dB signed margin and NO warning
     r2 = SpectrumAnalyzer().analyze(
         sig, +6.0, total_power_w=0.001, pump_leakage_dbm=None)
-    assert r2.quantity("Gain-diagnostic level").value == pytest.approx(-54.174097, abs=1e-4)
-    assert any("4.0 dB above the noise floor" in w for w in r2.warnings)
+    assert r2.quantity("Gain-diagnostic level").value == pytest.approx(
+        -60.1947, abs=0.001)
+    assert not r2.warnings
+
+    # Case 3: leak absent, -6 dB gives 4 dB signed margin and warns
+    r3 = SpectrumAnalyzer().analyze(
+        sig, -6.0, total_power_w=0.001, pump_leakage_dbm=None)
+    assert any("4.0 dB above the noise floor" in w for w in r3.warnings)
 
     # Export schema pin (solve=False -> no Bloch solve)
     cal = default_calibration()
