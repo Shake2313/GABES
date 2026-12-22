@@ -64,17 +64,25 @@ planned isotope (²³Na); level structure of an unknown isotope.
     and a summary (NaN/inf position hash; Σx, Σ|x|, Σwᵢxᵢ with wᵢ=(i+1)/n,
     min, max over finite values);
   - float and complex scalars: the exact value as `float.hex`;
-  - strings, integers, booleans and None: one SHA-256 per case over all of them.
+  - strings, integers, booleans and None: a short hash per strict leaf (one per
+    list) and one digest over the display text (section 2.5).
 - ⟦AI⟧ Excluded: `…/runtime_seconds` (wall-clock time of the dressed-cell
   absorption readout). Two identical runs differed only there.
-- ⟦AI⟧ No raw array is stored; the seven files total 1.6 MB (largest 0.51 MB).
+- ⟦AI⟧ No raw array is stored; the seven files total 3.0 MB (largest 0.86 MB;
+  schema 2 of 2026-12-22, whose array and scalar entries are those of schema 1).
 
 ### 2.3 Two layers
 
 | Layer | Runs | Passes when |
 |---|---|---|
 | bit | only where the environment fingerprint equals the manifest's (OS, machine, Python, NumPy, SciPy, Numba, `GABES_DISABLE_NUMBA`) | every hash and every scalar bit equal |
-| portable | everywhere | same leaves, kinds, dtypes, shapes, NaN/inf positions; portable string digest equal; array sums within 1e-9 of Σ\|x\|, extremes and scalars within 1e-9 relative |
+| portable | everywhere | same leaves, kinds, dtypes, shapes, NaN/inf positions; strict string, integer and boolean leaves equal; array sums within 1e-9 of Σ\|x\|, extremes and scalars within 1e-9 relative, except the noise and floor rules of section 2.5 |
+
+⟦AI⟧ In both layers of the committed test a missing numeric or strict leaf and any
+changed number, unit, default, preset value, status or rejection code, count or
+model ID fail. Display text and leaves added after the freeze are reported as
+information. `python -m gabes_lab.tools.fwm_gate_l --check` still reports
+everything (`--gate` applies the test's rules).
 
 ⟦AI⟧ Environment-dependent leaves were measured by freezing the same cases with
 `GABES_DISABLE_NUMBA=1` on the same machine: 1821 leaves differ in bits, 192
@@ -82,8 +90,10 @@ float leaves beyond 1e-9 (Floquet convergence differences, fit residuals,
 `passive_l1_*`, pole-guard ratios; marked `roundoff`: portable layer checks only
 their NaN/inf pattern) and 41 strings (`schur_products` backend labels and
 Markdown tables that print those diagnostics; left out of the portable digest).
-On another platform there may be more. The first Windows run of the portable
-layer is the check of that assumption.
+On another platform there were more: the first Windows run (claude-coord,
+2026-12-22; Windows AMD64, Python 3.14, NumPy 2.4.1, SciPy 1.17.0, Numba 0.65.1)
+failed 3 portable groups on 54 roundoff-level leaves. Section 2.5 gives the rules
+that replaced the per-machine marks.
 
 ⟦AI⟧ On a machine whose fingerprint differs, the bit layer skips. The
 bit-identical gate there is base against head on that machine:
@@ -104,6 +114,71 @@ python -m gabes_lab.tools.fwm_gate_l --check runs/gate_l/base
   151 in the portable layer of `legacy_1119` alone.
 - ⟦AI⟧ NumPy path (`GABES_DISABLE_NUMBA=1`, fresh process) against the
   committed manifest, portable layer: 0 differences over all 49 cases.
+
+### 2.5 Rules of the 2026-12-22 revision (Windows review, memo 1300)
+
+⟦AI⟧ Strings (STRING_RULE in the tool). Integer, boolean and None leaves are
+strict. A string is strict when it is a parameter value (under `/defaults/`,
+`/presets[i]/values/` or a `param_schema` entry's name, default, choices,
+visible_if, atom_menu or unit), when its key is `unit`/`units` or ends in
+`_unit`/`_units`, or when it is one token: no whitespace, no `|`, not the
+rendering of a number. That keeps units, defaults, presets, status and rejection
+codes (`UNAVAILABLE`, `ValueError`), model IDs, file hashes and paths. Every other
+string is display text: labels, help, Markdown tables, prose reasons and statuses
+written as sentences. The rule is the code; no list of today's labels.
+
+⟦AI⟧ Noise (NOISE_RULE). `--write` reruns each case six times with every
+nonzero float input multiplied by 1 ± 1e-15 (a few ulps; six fixed sign
+patterns), which imitates another platform's roundoff. An element that moves by
+more than 1e-10 relative in any run is a noise element: roundoff-scale values,
+ratios with a near-zero denominator, solver residuals. The other elements of that
+leaf stay within 1e-9. Noise elements that moved by less than 1e-2 are
+sensitive: their summary agrees within 100 × the largest change seen (at least
+1e-9). Those that moved more are roundoff-dominated: same NaN/inf positions and
+magnitude within 10 × the largest seen; when they are a quarter of the leaf or
+more, the whole leaf is. A string, integer or boolean leaf that a run changes is
+decided by roundoff and leaves the strict set (31 leaves: display-like text,
+counts and flags printed from diagnostics).
+
+⟦AI⟧ Floor (FLOOR_RULE). A leaf whose key ends in residual, error, difference or
+defect and whose finite values are all within 1e-10 of zero is at roundoff scale
+(trace errors of 2⁻⁵¹, zero Hermiticity errors): it only has to stay within 1e-10
+of zero. This covers checks the perturbation cannot move.
+
+⟦AI⟧ The leaves named in the Windows review fall under these rules:
+
+| Windows leaf (memo 1300) | Rule here |
+|---|---|
+| `default/psr/raw/linear_azimuth_rate_per_m` (~1e-14) | roundoff-dominated, whole leaf (81/81), magnitude ≤ 10 × 2.0e-14 |
+| `preset/magneto/NMOR` transmission_sensitivity `field_asd_t_per_sqrt_hz`, `field_rms_t` (max 120456) | roundoff-dominated, whole leaf: the NMOR transmission slope is roundoff at every field point |
+| `raw/linearity/transmission/relative_error` (NMOR) | roundoff-dominated, 1 of 123 elements; Hanle was already `roundoff` |
+| NMOR rotation `relative_error` 2.4e-9, Hanle 1.4e-9 | roundoff-dominated, 1 of 123 elements |
+| psr spectrum `maximum_db`, `minimum_db` | sensitive, whole leaf, within 3.9e-3 |
+| `capture_baseline/sim_optimum/passive_l1_det_abs2` | 8 of 121 elements (2 roundoff-dominated at 2.4e-32); the other 113 stay at 1e-9 |
+| `*_relative_residual`, `signal_linearity_relative_error`, `trace_error`, `derivative_error` | noise, or floor where at ≤ 1e-10 |
+| string digests of magneto, hanle, nmor, preset NMOR | display text (Markdown, prose statuses) |
+
+⟦AI⟧ Newly relaxed against schema 1, all listed with magnitudes in
+`relaxed_leaves.tsv` beside the memo: 655 noise leaves (367 whole, 279 by
+element, 9 integer or boolean arrays checked for structure; 461 have sensitive
+elements with their own tolerance, 202 have roundoff-dominated elements), 38
+floor leaves and 31 roundoff-decided exact leaves. Leaves already marked
+`roundoff` keep the structure-only check. The largest sensitive tolerances are
+on diagnostics (`passive_l1_det_abs2` 0.77, psr `ellipticity_derivative_error`
+0.26) and, among outputs, the Kim & Marino singly resonant probe preset, where
+the Jasperse inversion does not converge (fit residual 0.17):
+`probe_transmission` 277 of 401 elements within 6e-2.
+
+⟦AI⟧ Checks of the rules (container): the committed test passes (40). Fresh
+perturbations with sign patterns that `--write` did not use (seeds 7 and 13,
+1e-15) as a stand-in for another platform leave two kinds of difference that the
+rules do not relax because they change structure or a decision: the
+2026-10-13 preset's Jasperse inversion table has 622 or 623 rows and the psr
+selected point brackets one or two samples; seed 13 also turns the NMOR
+transmission-sensitivity leaf from one numeric list into elementwise values. One
+psr stencil leaf (`raw/stencil/azimuth_rate_per_m`) moves beyond 1e-9 on some
+elements. None of these was in the Windows run. If a platform shows them, the
+rule to extend is the structure one, by a recorded decision.
 
 ## 3. Support matrix: ⁸⁵Rb/⁸⁷Rb × D1/D2 at b39aefe
 
@@ -141,9 +216,10 @@ limits (G7) but are not FWM evidence.
 ### 4.1 Gate L (fixed here)
 
 - ⟦AI⟧ Bit-identical on frozen inputs in the same environment: every SHA-256,
-  every scalar bit and the string digest.
+  every scalar bit and every strict string, integer and boolean leaf.
 - ⟦AI⟧ Across environments: portable layer, 1e-9 relative (as
-  `tests/test_regression.py`), roundoff-marked leaves structure only.
+  `tests/test_regression.py`), roundoff-marked leaves structure only, noise and
+  floor rules of section 2.5.
 
 ### 4.2 Proposed for G1-G21 reference checks (⟦AI⟧ proposal, needs a user decision)
 
@@ -218,11 +294,12 @@ timings are not measured here.
    route them through the isotope record while keeping gate L.
 4. ⟦AI⟧ Environment-dependent strings: `schur_products` names the backend and
    some Markdown tables print roundoff-level diagnostics, so their bytes differ
-   between the Numba and NumPy paths.
+   between the Numba and NumPy paths. Both are display text under STRING_RULE.
 
 ## 8. Not covered by G0
 
-- ⟦AI⟧ Windows (no run here); the Zeeman24 map on its default 37 × 61 axis
+- ⟦AI⟧ Windows: the revised rules were not run there (no Windows here); the
+  Zeeman24 map on its default 37 × 61 axis
   (a 2 × 4 subset is frozen); FWM extra views (full scans, quadrature phase
   scan), biphoton mode outputs other than the defaults' schema, figures and
   Streamlit rendering.
