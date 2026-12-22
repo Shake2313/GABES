@@ -53,7 +53,7 @@ import numpy as np
 from gabes_lab.blocks.provenance import sha256_bytes
 
 SCHEMA = "gabes.fwm_gate_l/2"
-BASE_SHA = "b39aefe"
+BASE_SHA = "214431c"
 SUMMARY_RTOL = 1e-9
 
 # The two focused configs of tests/capture_baseline.py (the test checks they agree).

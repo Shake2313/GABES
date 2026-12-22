@@ -47,7 +47,8 @@ Used by `tests/test_od_model.py`; the finite-power spectra serve the later rate-
 ## FWM generalization gate L (G0)
 
 ⟦AI⟧ `fwm_gate_l/*.json` is the gate-L manifest of node G0 of the FWM generalization DAG
-(`docs/fwm_generalization/G0_freeze.md`). It is generated, not copied, at main `b39aefe`:
+(`docs/fwm_generalization/G0_freeze.md`). It is generated, not copied: first at main `b39aefe`,
+rewritten at G1 on tree `214431c` (e7439db + the Steck 2.3.4 line data; G0_freeze.md §1.1):
 `python -m gabes_lab.tools.fwm_gate_l --write tests/fixtures/fwm_gate_l --environment-from DIR`,
 where DIR is a `--full` freeze of the same cases with `GABES_DISABLE_NUMBA=1` (or `--marks-from`
 the previous manifest, which copies those marks). `--write` also reruns every case six times on
@@ -62,10 +63,10 @@ and scalar entry of schema 1 unchanged and adds the strict map, the noise entrie
 
 | File | Cases | Leaves | SHA-256 |
 |---|---|---|---|
-| `fwm_gate_l/legacy_1119.json` | 8 | 2551 | `5283868329a76e4e…` |
-| `fwm_gate_l/scheme_defaults.json` | 6 | 14535 | `3cb5685d3976ef27…` |
-| `fwm_gate_l/zeeman24.json` | 2 | 1591 | `0d36a32fee9d167d…` |
-| `fwm_gate_l/gain_calibrations.json` | 10 | 8468 | `48ff73362619ac81…` |
-| `fwm_gate_l/presets_units.json` | 13 | 7901 | `0871e542f1a83481…` |
-| `fwm_gate_l/preset_runs.json` | 9 | 14930 | `b6f06601cee1fa41…` |
-| `fwm_gate_l/rejection_states.json` | 1 | 1024 | `a48858cbaf7597ac…` |
+| `fwm_gate_l/legacy_1119.json` | 8 | 2562 | `730b5b5c64d3776b…` |
+| `fwm_gate_l/scheme_defaults.json` | 6 | 14583 | `8b5da0f9e5f0b653…` |
+| `fwm_gate_l/zeeman24.json` | 2 | 1591 | `5553ca102ad1a5d8…` |
+| `fwm_gate_l/gain_calibrations.json` | 10 | 8468 | `67a696bdfc33a747…` |
+| `fwm_gate_l/presets_units.json` | 13 | 7901 | `3e55e78171f9b1ea…` |
+| `fwm_gate_l/preset_runs.json` | 9 | 15204 | `07d53f2057eb77bf…` |
+| `fwm_gate_l/rejection_states.json` | 1 | 1024 | `54cde604c6293e6a…` |

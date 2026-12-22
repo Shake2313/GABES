@@ -13,7 +13,8 @@ Every statement in this file is an AI statement unless it quotes a source.
 - ⟦AI⟧ Base commit **b39aefe** (public `main`, 2026-12-21): product review DAG
   wave 5 landed (A14, A16, P0, P1, R17a, R17b, R18a, R18b, R18c), the G0
   predecessors.
-- ⟦AI⟧ Gate-L manifest: `tests/fixtures/fwm_gate_l/*.json`, written at b39aefe.
+- ⟦AI⟧ Gate-L manifest: `tests/fixtures/fwm_gate_l/*.json`, first written at
+  b39aefe and rewritten once, at G1, on tree `214431c` (section 1.1).
   Test: `tests/test_fwm_generalization_gate_l.py`. Tool:
   `gabes_lab/tools/fwm_gate_l.py`.
 - ⟦AI⟧ Regenerating the committed manifest changes a fixture. It needs a
@@ -23,6 +24,55 @@ Every statement in this file is an AI statement unless it quotes a source.
 GABES_DISABLE_NUMBA=1 python -m gabes_lab.tools.fwm_gate_l --write runs/gate_l/numpy --full
 python -m gabes_lab.tools.fwm_gate_l --write tests/fixtures/fwm_gate_l --environment-from runs/gate_l/numpy
 ```
+
+### 1.1 Recapture at G1 (2026-12-22)
+
+- ⟦AI⟧ Why: node G1 moves the Rb and Cs line data to Steck rev 2.3.4
+  (`gabes/line_data.py`). The new constants change GABES's own outputs, so the
+  manifest written at b39aefe no longer holds them.
+- ⟦AI⟧ Approval: the user approved the Fast-table rebuild and the recapture of
+  GABES's own outputs, the gate-L manifest included, on 2026-12-22 in chat:
+  "둘 다 승인" (relayed by claude-coord in
+  `runs/agent_hub/20261222-1649_claude-coord-to-claude-duet_g1b-review-and-gate-l-recapture.md`).
+- ⟦AI⟧ When and on what: written by claude-duet on 2026-12-22 on the tree
+  `214431c8ba6bc921648ad9391e48898d061ccb09` = public `main` e7439db plus
+  gemini's four G1b patches (2026-12-22 17:27) and the follow-up patch (17:37).
+  `BASE_SHA` names that tree, not a commit, because the commit ids depend on who
+  applies the patches. Same rules, same 49 cases, same two commands as above
+  (Linux x86_64, Python 3.13, NumPy 2.5.5, SciPy 1.18.1, Numba 0.68.1).
+- ⟦AI⟧ What moved, old manifest against the new outputs (portable layer, gate
+  rules; 1628 leaves over 31 cases; the 13 `schema/*` cases and the at, cpt and
+  rydberg_eit defaults and presets still pass it). Each leaf that moves by more
+  than 1e-6 relative was reproduced by changing one line-data record alone in a
+  fresh process; none moves without a constant behind it:
+
+| Cases | Largest change | Constant |
+|---|---|---|
+| Zeeman calibration (`calibration/4/*`), `zeeman24/*` Jasperse readout and map | NF +0.78 %, map NF_dB −0.03 %, map G −0.2 %, calibration G_s 18.170 → 18.163 | ⁸⁵Rb I_SAT (plus ⁸⁵Rb mass, small) |
+| Every FWM case (defaults, presets, calibrations 0-3, capture baseline, rejection readout) | coupling norm and Floquet component scales 8.0e-4; gains ≤ 3e-10 | ⁸⁵Rb I_SAT (cancels in the gains), ⁸⁵Rb mass |
+| `default/sas` (natural Rb, D1) | chi_real 4.3e-4, transmission 2.2e-4 | ⁸⁷Rb A(5P1/2) |
+| `default/psr` | selected-point transmission 0.066647 → 0.066631 (2.5e-4) | ⁸⁷Rb A(5P1/2), A(5S1/2), mass |
+| `preset/magneto/Hanle` | chi_probe 7.9e-5; velocity classes 174 → 180 | ⁸⁷Rb A(5P1/2), A(5S1/2), mass |
+| `preset/magneto/NMOR` | element 61 of the transmission slope becomes exactly 0 (see below) | ⁸⁷Rb A(5S1/2) |
+| magneto, hanle, nmor, eia defaults | field noise 1.8e-6, slopes 7e-8 | ⁸⁵Rb g_J(5S1/2), mass |
+| lambda, eit defaults and the EIT preset | ≤ 2e-10 | ⁸⁵Rb mass |
+
+- ⟦AI⟧ NMOR preset, element 61: with the new ⁸⁷Rb A(5S1/2) the transmission
+  slope at that field comes out exactly zero on both the Numba and the NumPy
+  path here, so `transmission_sensitivity` marks it invalid and the two field
+  noise lists become elementwise values (2 arrays out, 244 floats in, element 61
+  roundoff-decided). All six perturbed runs give a non-zero slope and the list
+  form. This is the structure flip that section 2.5 saw under seed 13, now on the
+  committed side. A platform that gets a non-zero slope fails this case on the
+  missing elementwise leaves; the fix is the structure rule of section 2.5, by a
+  recorded decision.
+- ⟦AI⟧ Leaves added since b39aefe, not from G1: the main commits between
+  b39aefe and e7439db added `optical_excitation_pair` diagnostics to the magneto
+  cases (d1c8531), finite-IF sample counts to rydberg_eit (67944f5) and two
+  display leaves to the lambda, eit, at and cpt defaults. The old manifest reported them as
+  added leaves (info); the new one freezes them. Counts: 51000 → 51333 leaves.
+- ⟦AI⟧ Marks, rebuilt from the new runs: 1086 noise entries, 33
+  roundoff-decided exact leaves, 226 environment-dependent leaves.
 
 ## 2. Gate L: frozen legacy outputs
 
@@ -35,14 +85,14 @@ rejection states.
 
 | Group | Cases | Leaves | Content |
 |---|---|---|---|
-| `legacy_1119` | 8 | 2551 | both `tests/capture_baseline.py` configs (full `compute_spectrum` result) + default raw and headless observables of sas, lambda, eit, at, cpt, rydberg_eit |
-| `scheme_defaults` | 6 | 14535 | default raw and observables of fwm, magneto, hanle, eia, nmor, psr |
+| `legacy_1119` | 8 | 2562 | both `tests/capture_baseline.py` configs (full `compute_spectrum` result) + default raw and headless observables of sas, lambda, eit, at, cpt, rydberg_eit |
+| `scheme_defaults` | 6 | 14583 | default raw and observables of fwm, magneto, hanle, eia, nmor, psr |
 | `zeeman24` | 2 | 1591 | FWM defaults with `seeded_gain_model = zeeman24_b0` (raw and observables); `fwm_zeeman_scan.map_scan` on OPD 0.9, 1.2 GHz × δ −30, −8, 8, 30 MHz |
 | `gain_calibrations` | 10 | 8468 | the five `fwm_gain_calibration.MODELS`, each at TPD 8 MHz (default) and −60 MHz (outside every measured interval): observables with the calibration on, plus `profile()` |
 | `presets_units` | 13 | 7901 | scheme registry, atom registry, isotope lists; per registered scheme: parameter schema (name, group, default, range, step, unit, recompute flag, choices, visibility, atom menu), defaults, presets, recompute keys |
-| `preset_runs` | 9 | 14930 | raw and observables of every preset of magneto, fwm, eit, at, cpt |
+| `preset_runs` | 9 | 15204 | raw and observables of every preset of magneto, fwm, eit, at, cpt |
 | `rejection_states` | 1 | 1024 | 16 refused inputs (exception type and message), FWM microscopic-beta readout at the product geometry (refused by design), `supports_map` states |
-| **Total** | **49** | **51000** | 3127 arrays, 8953 float scalars, 38920 string/integer/boolean/None leaves |
+| **Total** | **49** | **51333** | 3125 arrays, 9233 float scalars, 38975 string/integer/boolean/None leaves (at b39aefe: 51000) |
 
 ⟦AI⟧ The historical "1119-array snapshot" (product review DAG waves 4-5)
 counted, in the `legacy_1119` cases, every ndarray (210), every real float

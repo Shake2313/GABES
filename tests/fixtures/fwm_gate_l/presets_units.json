@@ -1,6 +1,6 @@
 {
 "schema": "gabes.fwm_gate_l/2",
-"base": "b39aefe",
+"base": "214431c",
 "group": "presets_units",
 "environment": {"system": "Linux", "machine": "x86_64", "python": "3.13", "numpy": "2.5.5", "scipy": "1.18.1", "numba": "0.68.1", "numba_disabled": false},
 "summary_rtol": 1e-09,
@@ -9,7 +9,7 @@
 "note": "",
 "regenerate": "python -m gabes_lab.tools.fwm_gate_l --write DIR",
 "counts": {"by_group": {"presets_units": 7901}, "arrays": 1, "floats": 1592, "exact": 6308, "legacy_1119": 0, "total": 7901},
-"timings_s": {"schema/registry": 0.0, "schema/sas": 0.0, "schema/lambda": 0.0, "schema/rydberg_eit": 0.0, "schema/magneto": 0.0, "schema/fwm": 0.001, "schema/psr": 0.0, "schema/eit": 0.0, "schema/at": 0.0, "schema/cpt": 0.0, "schema/hanle": 0.0, "schema/eia": 0.0, "schema/nmor": 0.0},
+"timings_s": {"schema/registry": 0.0, "schema/sas": 0.0, "schema/lambda": 0.0, "schema/rydberg_eit": 0.0, "schema/magneto": 0.0, "schema/fwm": 0.001, "schema/psr": 0.0, "schema/eit": 0.0, "schema/at": 0.0, "schema/cpt": 0.0, "schema/hanle": 0.0, "schema/eia": 0.0, "schema/nmor": 0.001},
 "cases": {
 "schema/registry": {
 "exact": {"n":42,"sha256":"70ab7a1aeee55c4d991e987504cb956a75dfc3dbe85c03774459ac5eed07c2e2","portable_sha256":"70ab7a1aeee55c4d991e987504cb956a75dfc3dbe85c03774459ac5eed07c2e2","environment_dependent":[],"roundoff_decided":[],"strict":{"/atoms[]":"84120ecb2dabc64e","/choices[0][]":"5343ade680111dd3","/choices[1][]":"942421c7b619974d","/choices[2][]":"82576b5349cf0695","/choices[3][]":"c3d71f08231dce32","/choices[4][]":"224630acd3df1305","/choices[5][]":"4327074cfd75bfaa","/isotopes[]":"a0a9d3b0ed53a53a","/planned_isotopes[]":"c8abdce4f876b64c","/registry[]":"6e416842d454de33","/species[]":"642bc176572d6362"},"display_sha256":"d178e756b3daa2d6d3277d61fb4fb22d119e9963fe32c9a9598c3b71a4d673cd"}, "noise": {}, "group": "presets_units",
