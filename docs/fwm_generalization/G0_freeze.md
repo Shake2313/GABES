@@ -142,8 +142,22 @@ counts and flags printed from diagnostics).
 
 ⟦AI⟧ Floor (FLOOR_RULE). A leaf whose key ends in residual, error, difference or
 defect and whose finite values are all within 1e-10 of zero is at roundoff scale
-(trace errors of 2⁻⁵¹, zero Hermiticity errors): it only has to stay within 1e-10
-of zero. This covers checks the perturbation cannot move.
+(trace errors of 2⁻⁵¹, zero Hermiticity errors): it only has to stay within 1e-9
+of zero, with the same NaN/inf positions. The bound is ten times the
+classification cut so that a check frozen at the cut has room: the Kim & Marino
+2018 singly resonant conjugate `floquet_convergence/transfer/max_abs_difference`
+was frozen at 9.995e-11 and is 1.0529e-10 on Windows. This covers checks the
+perturbation cannot move.
+
+⟦AI⟧ Conditioning (CONDITIONING_RULE). An element of a leaf whose key ends in
+relative_error, rel_error or ratio and whose frozen magnitude is at least 1e6 is
+a ratio over a denominator at roundoff: its value measures conditioning, not
+physics, and the perturbation runs need not move it. It is checked like a
+roundoff-dominated element (same NaN/inf positions, magnitude within 10 × the
+largest seen) and does not count toward the quarter that makes a whole leaf
+roundoff; the other elements of the leaf keep their own rule. Example: the Hanle
+preset `transmission_sensitivity/signal_linearity_relative_error[61]`, frozen at
+2.22e14 and 1.11e14 on Windows.
 
 ⟦AI⟧ The leaves named in the Windows review fall under these rules:
 
@@ -157,6 +171,8 @@ of zero. This covers checks the perturbation cannot move.
 | `capture_baseline/sim_optimum/passive_l1_det_abs2` | 8 of 121 elements (2 roundoff-dominated at 2.4e-32); the other 113 stay at 1e-9 |
 | `*_relative_residual`, `signal_linearity_relative_error`, `trace_error`, `derivative_error` | noise, or floor where at ≤ 1e-10 |
 | string digests of magneto, hanle, nmor, preset NMOR | display text (Markdown, prose statuses) |
+| preset Hanle `signal_linearity_relative_error[61]` 2.22e14 → 1.11e14 (review 1409) | conditioning: magnitude within 10 × 2.22e14 |
+| Kim & Marino conjugate `floquet_convergence/transfer/max_abs_difference` 9.995e-11 → 1.0529e-10 (review 1409) | floor: within 1e-9 |
 
 ⟦AI⟧ Newly relaxed against schema 1, all listed with magnitudes in
 `relaxed_leaves.tsv` beside the memo: 655 noise leaves (367 whole, 279 by
@@ -169,7 +185,16 @@ on diagnostics (`passive_l1_det_abs2` 0.77, psr `ellipticity_derivative_error`
 the Jasperse inversion does not converge (fit residual 0.17):
 `probe_transmission` 277 of 401 elements within 6e-2.
 
-⟦AI⟧ Checks of the rules (container): the committed test passes (40). Fresh
+⟦AI⟧ The second revision (conditioning rule, floor bound 1e-9) changes no number
+in the manifest. It adds two noise entries (preset Hanle
+`signal_linearity_relative_error[61]` and element 61 of
+`raw/linearity/transmission/relative_error`) and moves element 41 of the same two
+leaves of the magneto, hanle and nmor defaults (1.5e23 to 1.9e23) from sensitive
+to roundoff-dominated. The floor bound applies to 190 leaves, all frozen at or
+below 9.995e-11; seven Floquet convergence checks sit between 4.6e-11 and 1e-10.
+Both lists are in `rev3_relaxed.tsv` beside the memo.
+
+⟦AI⟧ Checks of the rules (container): the committed test passes (42). Fresh
 perturbations with sign patterns that `--write` did not use (seeds 7 and 13,
 1e-15) as a stand-in for another platform leave two kinds of difference that the
 rules do not relax because they change structure or a decision: the

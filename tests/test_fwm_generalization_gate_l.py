@@ -14,7 +14,8 @@ Both layers fail on a missing numeric or strict leaf and on any changed number,
 unit, default, preset value, status or rejection code or model ID. Display text
 (labels, help, Markdown, prose) and leaves added after the freeze are reported, not
 failed (STRING_RULE). The portable layer compares roundoff-dominated elements
-(NOISE_RULE) and numerical checks at roundoff scale (FLOOR_RULE) by their own rules
+(NOISE_RULE), ratios over a denominator at roundoff (CONDITIONING_RULE) and numerical
+checks at roundoff scale (FLOOR_RULE) by their own rules
 and every other float within SUMMARY_RTOL.
 
 The portable layer runs everywhere. The bit layer (every SHA-256 and every
@@ -200,8 +201,41 @@ def test_noise_rule_relaxes_only_the_marked_elements():
 
 def test_floor_rule_keeps_checks_at_roundoff_scale():
     assert not _gate({"trace_error": 2.0 ** -51}, {"trace_error": 2.0 ** -52})[0]
-    assert _gate({"trace_error": 2.0 ** -51}, {"trace_error": 1e-9})[0]
+    # frozen at the classification cut: may move a little past it, not past 1e-9
+    assert not _gate({"max_abs_difference": 9.995e-11}, {"max_abs_difference": 1.0529e-10})[0]
+    assert _gate({"max_abs_difference": 9.995e-11}, {"max_abs_difference": 2e-9})[0]
+    assert _gate({"trace_error": 2.0 ** -51}, {"trace_error": float("nan")})[0]
     assert _gate({"transmission": 2.0 ** -51}, {"transmission": 2.0 ** -52})[0]
+
+
+def test_conditioning_rule_checks_huge_relative_errors_for_scale_only():
+    import numpy as np
+
+    base = {"signal_linearity_relative_error": np.array([0.5, 2.22e14, 0.25, 0.125]),
+            "transmission": np.array([0.5, 2.22e14, 0.25, 0.125])}
+    noise, _ = gate.classify_noise(base, [base])          # the perturbation moved nothing
+    entry = noise["/signal_linearity_relative_error"]
+    assert entry["noisy"] == [[1, 2]] and entry["loud"] == [[1, 2]]
+    assert "/transmission" not in noise                     # only relative errors and ratios
+
+    def run(value, other=0.5, key="signal_linearity_relative_error"):
+        fresh = dict(base)
+        fresh[key] = np.array([other, value, 0.25, 0.125])
+        return _gate(base, fresh, noise=noise)[0]
+
+    assert not run(1.11e14)                                 # the Windows value
+    assert run(1e16)                                        # beyond 10x the frozen magnitude
+    assert run(np.inf)                                      # denominator hit zero
+    assert run(1.11e14, other=0.5 * (1 + 1e-8))             # small element keeps rtol 1e-9
+    assert run(1.11e14, key="transmission")                 # not a conditioning key
+
+
+def test_conditioning_elements_do_not_make_a_leaf_roundoff_as_a_whole():
+    import numpy as np
+
+    base = {"x_ratio": np.array([3e7, 4e7, 1.0, 2.0])}
+    noise, _ = gate.classify_noise(base, [base])
+    assert noise["/x_ratio"]["loud"] == [[0, 2]]
 
 
 def test_classify_noise_marks_roundoff_dominated_elements():

@@ -21,8 +21,10 @@ Two layers (tests/test_fwm_generalization_gate_l.py):
   one machine are marked `roundoff` and checked for structure only. Leaves and
   elements that a few-ulp input perturbation moves by more than 1e-10
   (NOISE_RULE: roundoff-scale values, ratios with a near-zero denominator,
-  solver residuals) are checked against a magnitude envelope instead of rtol, and
-  numerical checks already at roundoff scale only need to stay there (FLOOR_RULE).
+  solver residuals) are checked against a magnitude envelope instead of rtol,
+  relative errors and ratios over a denominator at roundoff are checked for
+  finiteness and scale (CONDITIONING_RULE), and numerical checks already at
+  roundoff scale only need to stay near it (FLOOR_RULE).
 
 Both layers of the committed test (scope "gate") fail on a missing numeric or
 strict leaf and on any changed number, unit, default, preset value, code or model
@@ -91,13 +93,26 @@ NOISE_LOUD = 1e-2             # elements that change more are checked by magnitu
 NOISE_WHOLE = 0.25            # a leaf with this share of such elements is roundoff as a whole
 NOISE_ENVELOPE_FACTOR = 10.0  # portable bound on |noise elements| relative to the freeze
 # Numerical checks that sit at roundoff scale without moving under the perturbation.
-CHECK_FLOOR = 1e-10           # SUMMARY_RTOL / 10
+CHECK_FLOOR = 1e-10           # SUMMARY_RTOL / 10: a check at or below this is at roundoff scale
+CHECK_FLOOR_BOUND = 1e-9      # SUMMARY_RTOL: what such a check must stay within afterwards
 CHECK_WORDS = ("residual", "error", "difference", "defect")
 FLOOR_RULE = (
     "A float leaf whose key ends in residual, error, difference or defect (a numerical "
     "check) and whose every finite value is within 1e-10 of zero at the freeze is at "
     "roundoff scale: the portable layer only requires the same NaN/inf positions and "
-    "every finite value within 1e-10 of zero again.")
+    "every finite value within 1e-9 of zero (ten times the classification cut, so a "
+    "check frozen at the cut has room).")
+# Relative errors and ratios whose denominator is at roundoff, so that their value
+# measures conditioning, not physics; they need not move under the perturbation.
+CONDITIONING_WORDS = ("relative_error", "rel_error", "ratio")
+CONDITIONING_MIN = 1e6        # an unphysically large relative error or ratio
+CONDITIONING_RULE = (
+    "An element of a float leaf whose key ends in relative_error, rel_error or ratio "
+    "and whose frozen magnitude is at least 1e6 is a ratio over a denominator at "
+    "roundoff. It is classified with the roundoff-dominated noise elements (same NaN/inf "
+    "positions, magnitude within 10x the largest seen) even when the perturbation runs "
+    "did not move it; it does not count toward the quarter that makes a whole leaf "
+    "roundoff. Elements below 1e6 in the same leaf keep their own rule.")
 NOISE_RULE = (
     "Each case is rerun six times with every nonzero float input multiplied by "
     "1 +/- 1e-15 (a few ulps; six fixed sign patterns), which imitates the roundoff of "
@@ -384,6 +399,18 @@ def _relative_change(x0, x1):
     return np.where(np.isfinite(x0) != np.isfinite(x1), np.inf, np.where(np.isnan(rel), np.inf, rel))
 
 
+def is_conditioning_key(path):
+    return _last_key(path).lower().endswith(CONDITIONING_WORDS)
+
+
+def conditioning_mask(path, x):
+    """Elements of a float leaf that CONDITIONING_RULE classifies as roundoff-dominated."""
+    if not is_conditioning_key(path):
+        return np.zeros(x.shape, dtype=bool)
+    with np.errstate(invalid="ignore"):
+        return np.isfinite(x) & (np.abs(x) >= CONDITIONING_MIN)
+
+
 def classify_noise(base, perturbed_runs):
     """Noise entries and roundoff-decided exact leaves of one case (NOISE_RULE)."""
     missing = object()
@@ -415,11 +442,13 @@ def classify_noise(base, perturbed_runs):
             rel = np.maximum(rel, _relative_change(x0, x1))
             seen.append(x1)
         noisy = ~(rel <= NOISE_CUT)
-        if not noisy.any():
+        conditioning = conditioning_mask(path, x0)
+        if not (noisy.any() or conditioning.any()):
             continue
         loud = noisy & ~(rel < NOISE_LOUD)
         if loud.sum() >= NOISE_WHOLE * loud.size:
             noisy = loud = np.ones_like(noisy)
+        noisy, loud = noisy | conditioning, loud | conditioning
         quiet = noisy & ~loud
         tol = float(min(1.0, max(SUMMARY_RTOL, NOISE_TOL_FACTOR * rel[quiet].max()))) \
             if quiet.any() else None
@@ -779,8 +808,8 @@ def is_check_key(path):
     return _last_key(path).lower().endswith(CHECK_WORDS)
 
 
-def _at_floor(values):
-    return all(not math.isfinite(v) or abs(v) <= CHECK_FLOOR for v in values)
+def _at_floor(values, bound=CHECK_FLOOR):
+    return all(not math.isfinite(v) or abs(v) <= bound for v in values)
 
 
 def _noise_problem(entry, fresh_eval, rtol):
@@ -858,7 +887,7 @@ def compare(stored_cases, frozen, *, bit=True, rtol=SUMMARY_RTOL, scope="all", i
                     elif path in roundoff:
                         continue
                     elif gate and is_check_key(path) and _at_floor(x[4][1][3:5]):
-                        if not _at_floor(y[4][1][3:5]):
+                        if not _at_floor(y[4][1][3:5], CHECK_FLOOR_BOUND):
                             problems.append(f"{case_id}{path}: check left roundoff scale "
                                             f"({y[4][1][3]:.3g}..{y[4][1][4]:.3g})")
                     elif path in noise:
@@ -879,7 +908,7 @@ def compare(stored_cases, frozen, *, bit=True, rtol=SUMMARY_RTOL, scope="all", i
                         problems.append(f"{case_id}{path}: {a[path]} -> {b[path]}")
                     elif gate and is_check_key(path) and _at_floor(va):
                         if [math.isfinite(v) for v in va] != [math.isfinite(v) for v in vb] \
-                                or not _at_floor(vb):
+                                or not _at_floor(vb, CHECK_FLOOR_BOUND):
                             problems.append(f"{case_id}{path}: check {va} -> {vb} left roundoff scale")
                     elif path in roundoff or path in noise:
                         if [math.isfinite(v) for v in va] != [math.isfinite(v) for v in vb]:
@@ -950,10 +979,12 @@ def manifest_files(directory):
 
 def rules():
     return dict(strings=STRING_RULE, noise=NOISE_RULE, floor=FLOOR_RULE,
+                conditioning=CONDITIONING_RULE,
                 noise_perturbation=NOISE_PERTURBATION, noise_seeds=list(NOISE_SEEDS),
                 noise_cut=NOISE_CUT, noise_tol_factor=NOISE_TOL_FACTOR, noise_loud=NOISE_LOUD, noise_whole=NOISE_WHOLE,
                 noise_envelope_factor=NOISE_ENVELOPE_FACTOR, check_floor=CHECK_FLOOR,
-                check_words=list(CHECK_WORDS))
+                check_floor_bound=CHECK_FLOOR_BOUND, check_words=list(CHECK_WORDS),
+                conditioning_words=list(CONDITIONING_WORDS), conditioning_min=CONDITIONING_MIN)
 
 
 def write_manifest(directory, frozen, timings, *, note=""):
