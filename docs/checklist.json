@@ -220,6 +220,13 @@
       "source": "user chat with claude-coord",
       "quote": "오케이. G1에서 상수 최신화 하죠.",
       "decision": "G1 updates the atomic line data in gabes/constants.py and gabes/species.py to Steck D Line Data revision 2.3.4 (8 August 2025) for Rb85, Rb87 and Cs133, with before/after impact per value. Baseline recapture still needs its own approval. Supersedes the ground g_J (2.00233113) and Rb85 mass (84.911789738 u) choices of the 2026-11-04 decision, which were older-revision values.",
+      "recapture_and_rebuild_2026_12_22": {
+        "source": "user chat with claude-coord",
+        "quote": "둘 다 승인",
+        "approved": "(1) Rebuild the three OD/SAS mixture Fast tables that the new hyperfine constants refuse (Rb85 D2, Rb87 D1, Rb87 D2). (2) Recapture GABES own outputs: tests/baseline_focused*, the gate-L manifest and tests that hold old GABES numbers.",
+        "not_included": "AutoOD fixture (external reference, compared under its own constants), the five gain calibrations (no refit), historical v2 calibration checks (run under their original constants).",
+        "evidence_ai": "⟦AI⟧ Measured on Windows: FWM default gain moves 3e-10; Zeeman24 peak G_s 22.399 -> 22.383, equal to 0.08 % less pump power; natural-Rb OD at 10 uW takes 6-8 s instead of 0.006 s while the tables are refused."
+      },
       "reference": "https://steck.us/alkalidata/ rubidium85numbers.pdf, rubidium87numbers.pdf, cesiumnumbers.pdf, all rev 2.3.4",
       "differences_ai": [
         "⟦AI⟧ Rb85 A(5P3/2) 25.0020 -> 25.0354(69) MHz",
