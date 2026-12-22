@@ -226,6 +226,21 @@ def observables(raw, params, include_figures=True):
              "quasi-static NMOR model; photon shot noise only.")
     optical_depth = np.asarray(atomic["optical_depth"], dtype=float)
     max_od = float(np.max(optical_depth))
+    od_bias = optical_depth[2]
+    finite_od = np.isfinite(od_bias)
+    if (np.any(finite_od) and float(np.max(od_bias[finite_od])) > 0.0
+            and (delta.size == 1 or float(np.max(od_bias[finite_od]) - np.min(od_bias[finite_od])) > 0.0)):
+        abs_peak = int(np.argmax(np.where(finite_od, od_bias, -np.inf)))
+        abs_peak_delta_mhz = float(delta[abs_peak])
+        abs_peak_asd = float(asd[abs_peak]) if available[abs_peak] else None
+        improvement_over_abs_peak = (
+            float(asd[abs_peak] / asd[best]) if best is not None and available[abs_peak] else None
+        )
+    else:
+        abs_peak = None
+        abs_peak_delta_mhz = None
+        abs_peak_asd = None
+        improvement_over_abs_peak = None
     propagation_status = (
         "OD > 0.1: homogeneous intensity omits longitudinal depletion; high-OD quantitative use unsupported"
         if max_od > 0.1 else
@@ -271,6 +286,10 @@ def observables(raw, params, include_figures=True):
         centroid_index=zero,
         centroid_field_asd_t_per_sqrt_hz=float(asd[zero]) if available[zero] else None,
         snr_improvement_over_centroid=improvement,
+        abs_peak_index=abs_peak,
+        abs_peak_delta_mhz=abs_peak_delta_mhz,
+        abs_peak_field_asd_t_per_sqrt_hz=abs_peak_asd,
+        improvement_over_abs_peak=improvement_over_abs_peak,
         numerical_scope="five-field nested derivative check; optical-detuning and velocity convergence must be assessed separately",
         scope=scope, model_scope=atomic["model_scope"],
         max_optical_depth=max_od, propagation_status=propagation_status,
@@ -296,6 +315,13 @@ def observables(raw, params, include_figures=True):
     if improvement is not None:
         metrics.append(dict(label="SNR relative to centroid", value=f"{improvement:.3g} ×",
                             help="Same RMS magnetic signal, incident power, detector and ENBW at the optimum and optical-component centroid."))
+    if improvement_over_abs_peak is not None:
+        metrics.append(dict(
+            label="SNR relative to absorption peak",
+            value=f"{improvement_over_abs_peak:.3g} ×",
+            help=(f"Same RMS magnetic signal, incident power, detector and ENBW at the "
+                  f"sampled optimum and sampled absorption peak ({abs_peak_delta_mhz:+.4g} MHz), "
+                  f"for Budker Figs. 4-6 comparison alongside the centroid reference.")))
     if best is not None and sensitivity["signal_to_noise_ratio"][best] is not None:
         metrics.append(dict(label="Small-field SNR", value=f"{sensitivity['signal_to_noise_ratio'][best]:.3g} ×",
                             help="Declared RMS field divided by photon-limited RMS field noise in the selected ENBW."))
@@ -332,6 +358,11 @@ def observables(raw, params, include_figures=True):
         ("Isotope / line / reference ground F", f"{atomic['isotope']} {atomic['line']} / F={atomic['ground_f']}"),
         ("Optical detuning zero", reference),
         ("Reference offset from fine-structure centroid", f"{atomic['reference_centroid_mhz']:+.6g} MHz"),
+        ("Sampled absorption peak",
+         "unavailable" if abs_peak_delta_mhz is None
+         else f"{abs_peak_delta_mhz:+.6g} MHz"
+         + (f" (optimum SNR {improvement_over_abs_peak:.3g} × vs peak)"
+            if improvement_over_abs_peak is not None else "")),
         ("Isotope density", f"{atomic['density_m3']:.6g} m⁻³ ({raw['density_mode']})"),
         ("Physical bias / outer derivative step", f"{raw['bias_ut']:.6g} / {raw['local_step_ut']:.6g} µT"),
         ("Derivative acceptance", "±h and ±h/2 central slopes agree within 5%"),

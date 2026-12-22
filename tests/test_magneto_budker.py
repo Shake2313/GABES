@@ -254,6 +254,10 @@ def test_budker_minimal_real_backend_integration():
     assert all(0 < value <= 1 for value in data["transmission"])
     assert data["reference_centroid_mhz"] == raw["backend"]["reference_centroid_mhz"]
     assert data["conditions"]["qwp_deg"] == 0.0
+    expected_peak = float(raw["detunings_mhz"][int(np.argmax(raw["backend"]["optical_depth"][2]))])
+    assert data["abs_peak_delta_mhz"] == expected_peak
+    if data["improvement_over_abs_peak"] is not None:
+        assert data["improvement_over_abs_peak"] >= 1.0
     json.dumps(data, allow_nan=False)
 
 
@@ -285,3 +289,42 @@ def test_budker_handles_missing_virtual_bound_in_mock(synthetic_backend):
     table_md = view["tables"][0]["markdown"]
     assert "| Excited fraction / virtual bound | unavailable |" in table_md
     json.dumps(view["magneto_readout"], allow_nan=False)
+
+
+def test_budker_exposes_shifted_absorption_peak_and_snr_improvement(monkeypatch):
+    def shifted_peak(delta, **kw):
+        result = _fake_backend(delta, **kw)
+        d = np.asarray(delta, dtype=float)
+        od = 0.02 + 0.08 * np.exp(-((d + 200.0) / 150.0) ** 2)
+        result["optical_depth"] = np.broadcast_to(od, (len(kw["b_ut"]), d.size)).copy()
+        result["transmission"] = np.exp(-result["optical_depth"])
+        return result
+
+    monkeypatch.setattr(budker.magneto_multilevel, "multilevel_response", shifted_peak)
+    params = _params()
+    view = budker.observables(budker.compute(params), params, include_figures=False)
+    data = view["magneto_readout"]
+    assert data["abs_peak_delta_mhz"] == -200.0
+    asd = np.asarray(data["sensitivity"]["field_asd_t_per_sqrt_hz"], dtype=float)
+    peak_idx = data["abs_peak_index"]
+    best_idx = data["optimum_index"]
+    assert data["improvement_over_abs_peak"] == pytest.approx(asd[peak_idx] / asd[best_idx])
+    assert data["improvement_over_abs_peak"] > 1.0
+    peak_metric = next(m for m in view["metrics"] if m["label"] == "SNR relative to absorption peak")
+    assert "-200 MHz" in peak_metric["help"]
+    table_md = view["tables"][0]["markdown"]
+    assert "| Sampled absorption peak | -200 MHz" in table_md
+    json.dumps(data, allow_nan=False)
+
+
+def test_budker_flat_od_reports_unavailable_absorption_peak(synthetic_backend):
+    params = _params()
+    view = budker.observables(budker.compute(params), params, include_figures=False)
+    data = view["magneto_readout"]
+    assert data["abs_peak_index"] is None
+    assert data["abs_peak_delta_mhz"] is None
+    assert data["abs_peak_field_asd_t_per_sqrt_hz"] is None
+    assert data["improvement_over_abs_peak"] is None
+    assert all(m["label"] != "SNR relative to absorption peak" for m in view["metrics"])
+    assert "| Sampled absorption peak | unavailable |" in view["tables"][0]["markdown"]
+    json.dumps(data, allow_nan=False)
