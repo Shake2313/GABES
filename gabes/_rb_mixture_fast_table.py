@@ -41,39 +41,27 @@ _MIXTURE_TABLES = {
         '18c9a2c20874fed204182db4beaa92cb39a6db64c42beecf606963c5a188f05d',
     ),
     ('Rb85', 'D2'): (
-        'rb_mixture_fast_rb85_d2_v1.npz',
-        '83d69c908c89db5327f7509a10f84a36ad98be74e729825f7fe5b76f7fa612b3',
+        'rb_mixture_fast_rb85_d2_v2.npz',
+        '38df1c0fd32500241d5bef8ecd1cd89461f3e6b8f4b28a5ed5dbb1997051f055',
     ),
     ('Rb87', 'D1'): (
-        'rb_mixture_fast_rb87_d1_v1.npz',
-        'e698be21cd2280a82aa82aee17bbf46a12b3aed1ae85c82d084aef80e0730641',
+        'rb_mixture_fast_rb87_d1_v2.npz',
+        '36ab958e1a7bc8c3c5a2bf470dd19d3bcd9364912822c9b25d118a7d0db06011',
     ),
     ('Rb87', 'D2'): (
-        'rb_mixture_fast_rb87_d2_v1.npz',
-        '98b775ce282aae4a9575f4a7f4c9eaccce827eb8b0d670ae57870bcdc3a43727',
+        'rb_mixture_fast_rb87_d2_v2.npz',
+        '99b1b40afa649739ae2405bdb3de56b22e6ef33438134c106ca39873199318ad',
     ),
 }
 
 
-# Exact (published, shared flight constructor) signatures. All four lines
-# retain the same thermal, free, sparse and driven arrays on their g grids.
-# Keep these separate from the checksums of the immutable table files.
+# Exact (published, shared flight constructor) signature pairs for retained v1
+# tables only. The three v2 tables rebuilt for Steck rev. 2.3.4 match live
+# source_signature() directly and intentionally carry no legacy override pair.
 _SHARED_FLIGHT_SIGNATURES = {
     ('Rb85', 'D1'): (
         '1b84e2c40d5b5d9f7f57df91d87ad71c4596aef87fa374b65975b56251135bc9',
         '0f46e447349858c345c5c0db207b92c5a75999baed27707e338553cd65adacac',
-    ),
-    ('Rb85', 'D2'): (
-        '3aa1367565a83ce5eb08d36478ffa6aa3e25525f6a97318330ba59c5faa10063',
-        'bfb95bfa3278bf4e3a78b33a73b5e2ae939a80149bd64b55560d415dfeeb0319',
-    ),
-    ('Rb87', 'D1'): (
-        '3aa1684dde238fa7d81733e871909c3de22466f678d85b8f88f031bb876f3eb2',
-        '11fe191aad33911df429aa062dced38b2f0f8ea18b17d044d1cc3febbb96546f',
-    ),
-    ('Rb87', 'D2'): (
-        'ade4e614b705ecc4500ba2d27a5b0f4e8770a86f49c92f14a81a60eea9a55d1a',
-        'd10b342454220d0ae4ebb2a1d374d5a15ada1930cae65688cdae0e05867308e5',
     ),
 }
 
