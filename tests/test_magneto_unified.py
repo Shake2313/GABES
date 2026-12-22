@@ -317,3 +317,51 @@ def test_shot_noise_toggle_changes_visible_figure_and_metrics_without_solving(ax
     import matplotlib.pyplot as plt
     plt.close(on["figure"])
     plt.close(off["figure"])
+
+
+def test_optical_detection_channel_labels_rotation_summary_and_export(backend):
+    import matplotlib.pyplot as plt
+    from gabes_ui.export import _curve_csv_bytes
+
+    sc = UnifiedMagnetoScheme()
+    # Linear optical scan with finite transmission AND finite rotation sensitivity.
+    p = dict(sc.defaults(), scan_axis=OPTICAL_SCAN, qwp_deg=0.0, b_offset_ut=0.0002,
+             detuning_points=5, detuning_max_mhz=20.0, doppler="off", show_shot_noise=True)
+    raw = sc.compute(p)
+    view = sc.observables(raw, p, include_figures=True)
+    try:
+        ro = view["magneto_readout"]
+        # D18: transmission stays primary on optical scan.
+        assert ro["sensitivity_channel"] == "transmission"
+        assert any("transmission ∂T/∂B" in m["label"] for m in view["metrics"])
+        assert "| Sensitivity detection channel | transmission ∂T/∂B |" in view["tables"][0]["markdown"]
+        rot = ro["rotation_channel_sampled_minimum"]
+        assert rot is not None and rot["status"] == "available" and rot["channel"] == "rotation"
+        assert np.isfinite(rot["field_asd_t_per_sqrt_hz"])
+        assert any(m["label"] == "rotation ∂θ/∂B sampled minimum" and "fT/√Hz" in m["value"]
+                   for m in view["metrics"])
+        payloads = collect_view_plot_payloads(view, view["figure"])
+        sens_trace = next(tr for tr in payloads[0]["traces"]
+                          if "Photon-limited field ASD" in tr["figure_curve_label"])
+        assert "transmission dT/dB" in sens_trace["figure_curve_label"]
+        assert sens_trace["quantity_metadata"]["sensitivity_channel"] == "transmission"
+        csv_hdr = _curve_csv_bytes(sens_trace).decode("utf-8").splitlines()[0]
+        assert "transmission dT/dB" in csv_hdr
+    finally:
+        plt.close(view["figure"])
+
+    # Rotation-supported (linear) scan where rotation slope is zero -> explicit unavailable reason.
+    def zero_rot(delta, **conditions):
+        out = fake_response(delta, **conditions)
+        out["rotation_slope_rad_per_t"] = np.zeros_like(out["rotation_slope_rad_per_t"])
+        out["rotation_rad"] = np.zeros_like(out["rotation_rad"])
+        return out
+
+    with patch.object(unified.magneto_multilevel, "multilevel_response", side_effect=zero_rot):
+        raw_z = sc.compute(p)
+    view_z = sc.observables(raw_z, p, include_figures=False)
+    rot_z = view_z["magneto_readout"]["rotation_channel_sampled_minimum"]
+    assert rot_z is not None and rot_z["status"] == "unavailable"
+    assert rot_z["channel"] == "rotation" and rot_z["reason"]
+    assert any(m["label"] == "rotation ∂θ/∂B sampled minimum" and m["value"].startswith("unavailable · ")
+               for m in view_z["metrics"])

@@ -342,3 +342,30 @@ def test_other_polarization_ids_do_not_depend_on_rounded_labels(scheme_name, set
     ids = [row["id"] for row in data["series"]]
     assert len(ids) == len(set(ids))
     assert anchor in data["varied"]["values"]
+
+
+def test_magneto_comparison_and_export_carry_detection_channel():
+    from gabes_ui.spectral_compare import comparison_plots
+    from gabes_ui.export import _curve_csv_bytes
+
+    s = schemes.get("magneto")
+    p = {**s.defaults(), "scan_axis": OPTICAL_SCAN, "detuning_points": 5,
+         "detuning_max_mhz": 20., "doppler": "off", "intensity_mw_cm2": .7, "b_offset_ut": .0002}
+    data, _, view = compare(s, p)
+    linear = next(c for c in data["series"] if c["parameter"]["value"] == 0.)
+    readings = {r["key"]: r for r in linear["readouts"]}
+    assert readings["photon_field_asd"]["channel"] == "transmission"
+    assert "transmission ∂T/∂B" in readings["photon_field_asd"]["label"]
+    assert readings["rotation_channel_sampled_minimum"]["channel"] == "rotation"
+    assert readings["rotation_channel_sampled_minimum"]["status"] == "available"
+    assert linear["scope"]["sensitivity_channel"] == "transmission"
+    assert linear["scope"]["rotation_channel_sampled_minimum"] == view["magneto_readout"]["rotation_channel_sampled_minimum"]
+    panel = next(pn for pn in data["panels"] if pn["key"] == "photon_field_asd")
+    assert "transmission ∂T/∂B" in panel["title"]
+    assert "transmission ∂T/∂B" in panel["y_label"]
+    plots = comparison_plots(data)
+    sens_plot = next(pl for pl in plots if "transmission ∂T/∂B" in pl["label"])
+    trace = sens_plot["traces"][0]
+    assert trace["quantity_metadata"]["sensitivity_channel"] == "transmission"
+    hdr = _curve_csv_bytes(trace).decode("utf-8").splitlines()[0]
+    assert "transmission ∂T/∂B" in hdr

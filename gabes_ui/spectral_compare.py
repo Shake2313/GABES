@@ -88,6 +88,9 @@ def comparison_plots(dataset):
                 status = curve.get("observable_status", {}).get(definition["observable"])
                 if status is not None:
                     metadata["observable_status"] = status
+                scope_channel = (curve.get("scope") or {}).get("sensitivity_channel")
+                if scope_channel is not None:
+                    metadata["sensitivity_channel"] = scope_channel
             result.append({"label": panel["title"], "source": source, "traces": traces})
     return result
 

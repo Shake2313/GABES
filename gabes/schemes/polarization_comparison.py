@@ -107,11 +107,25 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
                      reason="A signed sampled contrast; check the physical field and scan extent."),
         ]
         if show_noise:
-            readouts.append(_reading(
+            psd_reading = _reading(
                 "photon_field_asd", (f"Best sampled photon shot-noise field limit · {channel_label}" if optical else
                 f"Photon shot-noise field limit at command zero · {channel_label}"), None if asd is None else asd*1e15,
                 "fT/√Hz", status=status,
-                reason="Selected signal's photon shot-noise limit; atomic and technical noise are excluded."))
+                reason="Selected signal's photon shot-noise limit; atomic and technical noise are excluded.")
+            psd_reading["channel"] = channel
+            readouts.append(psd_reading)
+            rot_summary = readout.get("rotation_channel_sampled_minimum")
+            if optical and rot_summary is not None:
+                rot_val = (None if rot_summary.get("field_asd_t_per_sqrt_hz") is None
+                           else rot_summary["field_asd_t_per_sqrt_hz"] * 1e15)
+                rot_reading = _reading(
+                    "rotation_channel_sampled_minimum",
+                    "Rotation ∂θ/∂B sampled minimum",
+                    rot_val, "fT/√Hz",
+                    status=rot_summary.get("status", "unavailable"),
+                    reason=rot_summary.get("reason") or rot_summary.get("scope"))
+                rot_reading["channel"] = "rotation"
+                readouts.append(rot_reading)
             if optical:
                 readouts.extend([
                     _reading("sensitivity_optical_detuning", "Optical detuning at sampled photon-limit minimum",
@@ -142,6 +156,7 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
                        velocity_quadrature=readout["velocity_quadrature"],
                        diagnostics=readout["diagnostics"], sensitivity=selected_budget,
                        sensitivity_channel=channel,
+                       rotation_channel_sampled_minimum=readout.get("rotation_channel_sampled_minimum"),
                        sensitivity_selection=dict(
                            coordinate=None if picked is None else float(x[picked]),
                            unit=readout["x_unit"], status=readout["optimum_status"],
@@ -170,8 +185,16 @@ def magneto_comparison(scheme, params, *, resolve_raw, current_raw=None, current
     if expected_signal != ROTATION:
         panels.reverse()
     if show_noise:
-        panel = _panel("photon_field_asd", "Photon shot-noise magnetic sensitivity", "Field ASD", "fT/√Hz",
-                       result_series, "photon_field_asd_ft_per_sqrt_hz")
+        panel_channel = first.get("sensitivity_channel", "rotation" if expected_signal == ROTATION else "transmission")
+        panel_channel_label = "rotation ∂θ/∂B" if panel_channel == "rotation" else "transmission ∂T/∂B"
+        panel = _panel(
+            "photon_field_asd",
+            f"Photon shot-noise magnetic sensitivity · {panel_channel_label}",
+            f"Field ASD ({panel_channel_label})",
+            "fT/√Hz",
+            result_series,
+            "photon_field_asd_ft_per_sqrt_hz",
+        )
         panel["scale"] = "log"
         panels.append(panel)
     return dict(
