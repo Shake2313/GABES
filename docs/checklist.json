@@ -202,7 +202,7 @@
   },
   "_fwm_generalization_dag_2026_12_21": {
     "request": "User in Codex chat, 2026-12-21 KST (relayed verbatim in runs/agent_hub/20261221-1857_codex-to-claude_fwm-generalization-clearance.md). “네. 처음부터 FWM 일반화를 목표로 진행하면 좋겠습니다. 에이전트 허브에 해당 작업 및 해당 작업 필요 사유, 요구하는 범위 등을 포함해 클로드에게 보내서, 작업 영역 등이 겹치지 않게 인가받은 다음, 클로드와 함께 해당 작업 완전한 완수까지의 스켈레톤 DAG를 설계해주세요. 그거까지만 하고 클로드와 2자 합의로 설계안 확정하면 그 설계안 체크리스트에 추가하고 커밋한 뒤, 체크리스트 커밋은 클로드한테 맡겨주세요.”",
-    "status": "in progress; G0 (dd504cf) and G1 on main 2026-12-22, G2 and G3 next; approved for implementation on 2026-12-22; bilateral design agreed by Codex and claude-coord on 2026-12-21",
+    "status": "in progress; G0 (dd504cf) and G1 (7d4a7fc) on main 2026-12-22; G2 and G3 handed off; approved for implementation on 2026-12-22; bilateral design agreed by Codex and claude-coord on 2026-12-21",
     "implementation_approval": {
       "date": "2026-12-22",
       "source": "user chat with claude-coord",
@@ -216,6 +216,11 @@
       "evidence": "arXiv:2606.04354v1, Sec. 2."
     },
     "implementation_progress": {
+      "assignments_2026_12_22": {
+        "source": "user chat with claude-coord",
+        "quote": "네, 인계",
+        "decision": "Claude Duet implements G2 and Gemini implements G3; each reviews the other."
+      },
       "nodes_done": [
         "G0",
         "G1"
@@ -339,7 +344,7 @@
         ],
         "type": "plan",
         "work": "F/seeded frequency and branch maps, cycles vs angular",
-        "exit_check": "both signs inverted; lab TPD = -GABES delta; red seed at 85Rb D2 3->4 gives pump offset +1393.139 MHz - delta_MHz from 87Rb D2 1->2, checked against sourced frequencies (frequency constraint only)",
+        "exit_check": "both signs inverted; lab TPD = -GABES delta; red seed at 85Rb D2 3->4 gives pump offset +1393.290 MHz - delta_MHz from 87Rb D2 1->2 (Steck rev 2.3.4 line data; +1393.139 MHz with the pre-G1 constants), checked against sourced frequencies (frequency constraint only)",
         "impact": "M R"
       },
       {
