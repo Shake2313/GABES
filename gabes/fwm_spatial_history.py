@@ -1,9 +1,8 @@
 """Spatial phase and SI polarization along a moving Zeeman24 trajectory.
 
-The local-axial approximation samples beam envelopes at a fixed z. It still
-moves the atom in 3D for the carrier phases. A finite-cell caller instead
-supplies the envelopes at the true positions on the chord. Both use one
-velocity, one Doppler shift for the pump and one grating per weak carrier.
+In a local slice the beam envelopes and weak grating phases share a fixed
+z. In a finite cell both follow the 3D chord. In both cases the Doppler
+shift of the pump uses the full atomic velocity exactly once.
 """
 
 from dataclasses import dataclass
@@ -14,7 +13,7 @@ import numpy as np
 from . import constants, core, hyperfine, observables
 from .fwm_spatial_atom import evolve_atom
 from .fwm_spatial_beams import TransversePathSet
-from .fwm_spatial_contracts import Path, Setup
+from .fwm_spatial_contracts import Path, Setup, _scalar
 from .quantum.contracts import readonly_array
 
 
@@ -36,13 +35,22 @@ class Sources:
     diagnostics: dict
 
 
-def path_response(setup, path, time_s, pump_field, weak_field=None):
+def _grating(setup, path, times, phase_z_m):
+    r = path.at(times)
+    if phase_z_m is not None:
+        r[..., 2] = phase_z_m
+    return setup.grating_phases(r)[..., None]
+
+
+def path_response(setup, path, time_s, pump_field, weak_field=None, *, phase_z_m=None):
     """Return unweighted chi times field at each supplied sample.
 
     Pump and optional weak envelopes must span the full flight in shapes
     (n,) and (n,2,2). Weak rows are A_s and A_c*, both already missing
     their respective plane carriers. This procedure also works at a field
     node with nonzero transported polarization. No division by local field.
+    With phase_z_m specified, omit axial grating motion and hence the
+    axial Raman Doppler shift. The pump still sees the physical v_z.
     """
     if not isinstance(setup, Setup) or not isinstance(path, Path):
         raise TypeError("a spatial Setup and Path are required")
@@ -56,8 +64,12 @@ def path_response(setup, path, time_s, pump_field, weak_field=None):
 
     k = setup.wavevectors_rad_m
     deff = setup.detuning_rad_s - k[0] @ path.velocity_m_s
+    phase_velocity = np.array(path.velocity_m_s)
+    if phase_z_m is not None:
+        phase_z_m = _scalar(phase_z_m, "slice z")
+        phase_velocity[2] = 0.
     if weak is not None:
-        phases = setup.grating_phases(path.at(t))[:, :, None]
+        phases = _grating(setup, path, t, phase_z_m)
         weak = weak * phases * _RABI_PER_FIELD
     hist = evolve_atom(setup.temperature_k, deff, setup.beat_rad_s, t,
                        pump * _RABI_PER_FIELD, weak)
@@ -70,7 +82,7 @@ def path_response(setup, path, time_s, pump_field, weak_field=None):
     source = None if weak is None else coefficient * hist.weak_polarization * phases.conj()
     diagnostics = dict(hist.diagnostics)
     diagnostics["max_grating_step_rad"] = float(
-        np.max(abs((k[1:]-k[0]) @ path.velocity_m_s)) * diagnostics["max_time_step_s"])
+        np.max(abs((k[1:]-k[0]) @ phase_velocity)) * diagnostics["max_time_step_s"])
     return Sources(coefficient * hist.pump_polarization, source, diagnostics)
 
 
@@ -99,7 +111,7 @@ def transverse_mean(setup, crossings, steps, sample_fields):
             xyz = path.at(t)
             xyz[:, 2] = crossings.z_m
             pump, weak = sample_fields(xyz)
-            hist = path_response(setup, path, t, pump, weak)
+            hist = path_response(setup, path, t, pump, weak, phase_z_m=crossings.z_m)
             if not i:
                 stats = dict(hist.diagnostics)
                 if weak is not None:

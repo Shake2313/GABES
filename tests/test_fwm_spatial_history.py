@@ -157,3 +157,35 @@ def test_face_splitting_at_corners_endpoints_and_both_velocity_signs():
     t, ids = history.chord_times(backward, edges, edges)
     np.testing.assert_array_equal(t, [0., 1.])
     np.testing.assert_array_equal(ids, [[1, 1]])
+
+
+def test_slice_phase_keeps_pump_doppler_but_suppresses_axial_grating_motion():
+    path = Path((0., 0., .004), (0., 0., 162.), 1e-6, .2)
+    t = np.linspace(0., path.duration_s, 101)
+    pump = 500*np.exp(-np.linspace(-4., 4., len(t))**2)
+    weak = np.broadcast_to(np.eye(2), (len(t), 2, 2))
+    moving = history.path_response(SIM, path, t, pump, weak)
+    local = history.path_response(SIM, path, t, pump, weak, phase_z_m=0.)
+    # At r=0 the change of optical wavevectors in this control has no
+    # phase effect. The physical axial velocity is entirely in Delta_eff.
+    detuning = SIM.detuning_rad_s - SIM.wavevectors_rad_m[0] @ path.velocity_m_s
+    static = replace(path, position_m=(0., 0., 0.), velocity_m_s=(0., 0., 0.))
+    ref = history.path_response(replace(SIM, detuning_rad_s=detuning), static, t, pump, weak)
+    np.testing.assert_array_equal(local.pump_source, moving.pump_source)
+    np.testing.assert_array_equal(local.weak_source, ref.weak_source)
+    assert local.diagnostics["max_grating_step_rad"] == 0.
+    assert moving.diagnostics["max_grating_step_rad"] > 0.
+    assert _relative(moving.weak_source, local.weak_source) > 1e-3
+    with pytest.raises(ValueError):
+        history.path_response(SIM, path, t, pump, phase_z_m=np.nan)
+
+
+def test_zero_axial_motion_agrees_with_slice_on_same_plane():
+    path = Path((.0001, .0002, .004), (130., 73., 0.), 2e-6, .2)
+    t = np.linspace(0., path.duration_s, 33)
+    pump = 1j*np.exp(-np.linspace(-4., 4., len(t))**2)
+    weak = np.broadcast_to(np.eye(2), (len(t), 2, 2))
+    full = history.path_response(SIM, path, t, pump, weak)
+    local = history.path_response(SIM, path, t, pump, weak, phase_z_m=path.position_m[2])
+    np.testing.assert_array_equal(local.weak_source, full.weak_source)
+    assert full.diagnostics["max_grating_step_rad"] == local.diagnostics["max_grating_step_rad"]
