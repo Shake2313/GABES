@@ -1620,6 +1620,7 @@
   "items": [
     {
       "id": "fwm-spatial-zeeman24-transport",
+      "backend_only": "2026-12-23 KST · Claude 허브 전달 결정. 정밀 계산과 최적화·GC 대조용 Python 백엔드에 한정한다. GABES·SABES 화면과 스킴 선택기에 노출하지 않는다. docs/fwm_precision_backend.md 참조.",
       "area": "FWM · practical Zeeman24",
       "title": "실용 FWM의 공간 분해 원자 수송과 복소 광장 전파 (1~4단계)",
       "origin": "user_request",
