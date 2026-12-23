@@ -7,7 +7,11 @@ when the sample positions follow full cell chords. No empirical gain, local
 index correction or extra geometric overlap enters this calculation.
 """
 
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import dataclass
+from multiprocessing import get_context
 from operator import index
 
 import numpy as np
@@ -30,17 +34,20 @@ class Controls:
 
     Relaxation acts on the pump iteration. Weak propagation is linear once
     the pump is fixed. An iteration limit counts full map evaluations.
+    Multiple path workers use spawned processes. Guard the caller with
+    if __name__ == "__main__" and use picklable response functions.
     """
     steps: int
     max_calls: int = LIMITS.iterations
     relaxation: float = 1.
     boundary_tolerance: float | None = 1e-5
     integrator: str = "sdirk2"
+    workers: int = 1
 
     def __post_init__(self):
         if self.integrator not in ("sdirk2", "radau5"):
             raise ValueError("integrator must be sdirk2 or radau5")
-        for value in (self.steps, self.max_calls):
+        for value in (self.steps, self.max_calls, self.workers):
             if isinstance(value, (bool, np.bool_)) or index(value) < 1:
                 raise ValueError("positive integer counts required")
         if self.max_calls > LIMITS.iterations:
@@ -196,6 +203,8 @@ class _Material:
                                 max_response_trace_error=0., max_grating_step_rad=0.,
                                 max_time_step_s=0., steps=0)
         self.occupancy = None
+        self.pool = None
+        self.workers = 1
 
     def _segments(self):
         for group in self.groups:
@@ -233,11 +242,11 @@ class _Material:
             error = max(error, float(np.max(abs(values[..., interior]-1.))))
         return error
 
-    def _response(self, path, t, coords, pump, weak, options):
+    def _samples(self, path, t, coords, pump, weak, options):
         args = (self.setup, path, t, _sample(pump, coords),
                 None if weak is None else _sample(weak, coords))
         if self.integrator == "sdirk2":
-            return self.response(*args, **options)
+            return args, options
         from .fwm_spatial_atom_fast import RADAU_NODES
         # Coordinates are linear, but the field need not be. Interpolate
         # the grid itself at each stage, including nodes across pixel centres.
@@ -250,16 +259,33 @@ class _Material:
             return a.reshape((len(t)-1, 3) + a.shape[1:])
 
         pair = values(pump), None if weak is None else values(weak)
-        return self.response(*args, stage_samples=pair, **options)
+        return args, dict(options, stage_samples=pair)
+
+    def _responses(self, pump, weak):
+        # Only sampled drives cross the process boundary. Keep a bounded
+        # queue and deposit in path order even if later paths finish first.
+        pending = deque()
+        for path, t, indices, coords, weight, phase_z in self._segments():
+            options = {"phase_z_m": phase_z} if self.response is path_response else {}
+            args, kwargs = self._samples(path, t, coords, pump, weak, options)
+            if self.pool is None:
+                yield indices, weight, coords, self.response(*args, **kwargs)
+                continue
+            job = self.pool.submit(self.response, *args, **kwargs)
+            pending.append((indices, weight, coords, job))
+            if len(pending) >= 2*self.workers:
+                ids, weights, points, task = pending.popleft()
+                yield ids, weights, points, task.result()
+        while pending:
+            ids, weights, points, task = pending.popleft()
+            yield ids, weights, points, task.result()
 
     def __call__(self, pump, weak=None):
         out = np.zeros(self.shape + (() if weak is None else (2, 2)), complex)
         first = self.occupancy is None
         if first:
             density = np.zeros(self.shape)
-        for path, t, indices, coords, weight, phase_z in self._segments():
-            options = {"phase_z_m": phase_z} if self.response is path_response else {}
-            sources = self._response(path, t, coords, pump, weak, options)
+        for indices, weight, coords, sources in self._responses(pump, weak):
             if first:
                 np.add.at(density, indices, weight)
             d = sources.diagnostics
@@ -360,7 +386,11 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     pump_field = vacuum_p.field if initial is None else initial.pump.field
     weak = budget = measurement = None
     weak_calls, weak_error = 0, np.inf
-    with core.blas_single_thread():
+    pool = (nullcontext() if controls.workers == 1 else
+            ProcessPoolExecutor(controls.workers, mp_context=get_context("spawn")))
+    with core.blas_single_thread(), pool as executor:
+        material.pool = executor
+        material.workers = controls.workers
         pending = None
         for pump_calls in range(1, controls.max_calls+1):
             pump = propagate_pump(*common, entrance[0], source_per_m=material(pump_field),
@@ -401,6 +431,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     edge = max(pump.max_boundary_power_fraction,
                weak.max_boundary_power_fraction if weak is not None else 0.)
     diagnostics = material.diagnostics
+    diagnostics["workers"] = controls.workers
     diagnostics["integrator"] = controls.integrator
     diagnostics["edge_fraction"] = edge
     diagnostics["edge_resolved"] = (controls.boundary_tolerance is not None and

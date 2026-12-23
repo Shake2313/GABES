@@ -209,3 +209,19 @@ def test_radau_stage_gather_and_deposition_at_nonuniform_faces():
         np.testing.assert_allclose(actual[0, 3, ix], expected)
     with pytest.raises(ValueError, match="integrator"):
         Controls(5, integrator="unknown")
+
+
+def test_path_workers_preserve_deposit_order():
+    s = replace(comparison_setup("Sim", radius_m=.01), pump_power_w=0.)
+    grid = ParaxialGrid.square(.0027, 64)
+    z = [0., s.cell.length_m]
+    paths = transverse_crossing_paths(s.pump, s.temperature_k, z_m=z[-1]/2,
+                                      n_impact=2, n_speed=1, n_axial=2, n_azimuth=2)
+    controls = Controls(3, max_calls=1)
+    a = solve_local(s, grid, z, [paths], controls)
+    b = solve_local(s, grid, z, [paths], replace(controls, workers=2))
+    np.testing.assert_array_equal(a.occupancy, b.occupancy)
+    np.testing.assert_array_equal(a.weak.field, b.weak.field)
+    assert a.diagnostics["workers"] == 1 and b.diagnostics["workers"] == 2
+    with pytest.raises(ValueError):
+        replace(controls, workers=0)
