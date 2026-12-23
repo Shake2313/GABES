@@ -144,3 +144,25 @@ def test_fixed_position_energy_and_dark_pixels():
     assert not dark.net.stable_against(dark.net)
     assert dark.budget_exceeded
     assert evaluate(work, power=0., seed=0.).net.cumulative == 0.
+
+
+def test_local_envelopes_and_grating_phase_share_one_z():
+    from gabes.fwm_spatial_local import _Material
+
+    s = comparison_setup("Sim", radius_m=.01)
+    grid = ParaxialGrid.square(.001, 8)
+    z = np.array([0., s.cell.length_m])
+    mid = z[-1]/2
+    width = np.sqrt(grid.pixel_area_m2)
+    path = Path((0., 0., mid), (120., 0., 300.), width/120., 1.)
+    group = _Group((path,), width, (0., 0.), grid.pixel_area_m2, 0)
+    from gabes.fwm_spatial_history import path_response
+    material = _Material(s, grid, z, (group,), 8, path_response)
+    p = np.full((2,)+grid.shape, 10.+1.j)
+    w = np.ones(p.shape+(2, 2), complex)
+    material(p, w)
+    # q_z v_z would be nonzero for this path. Only q_x v_x contributes.
+    k = s.wavevectors_rad_m
+    qv = np.max(abs(k[1:, 0]-k[0, 0]))*120.
+    d = material.diagnostics
+    assert d["max_grating_step_rad"] == pytest.approx(qv*d["max_time_step_s"])

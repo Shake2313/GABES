@@ -1,8 +1,8 @@
 """Local-axial limit of the spatial FWM backend.
 
 The slowly varying fields for a transverse transit are sampled on one
-material plane. Optical phases and Doppler shifts retain the actual 3D
-velocity. The same gather, residence deposit and optical solvers are used
+material plane. Only the pump Doppler shift uses the axial velocity in
+this limit. The same gather, residence deposit and optical solvers are used
 when the sample positions follow full cell chords. No empirical gain, local
 index correction or extra geometric overlap enters this calculation.
 """
@@ -212,7 +212,8 @@ class _Material:
                     ids = np.column_stack((np.full(len(ids), layer), ids))
                 coords = ((r-self.origin)/self.spacing).T[::-1]
                 weight = (factor*path.weight/path.duration_s)*np.diff(t)
-                yield path, t, tuple(ids.T), coords, weight
+                phase_z = None if layer is None else (self.z[layer]+self.z[layer+1])/2
+                yield path, t, tuple(ids.T), coords, weight, phase_z
 
     def _density_error(self, density):
         # Edge pixels cover only part of a disk. Their full volume still
@@ -233,9 +234,10 @@ class _Material:
         first = self.occupancy is None
         if first:
             density = np.zeros(self.shape)
-        for path, t, indices, coords, weight in self._segments():
+        for path, t, indices, coords, weight, phase_z in self._segments():
+            options = {"phase_z_m": phase_z} if self.response is path_response else {}
             sources = self.response(self.setup, path, t, _sample(pump, coords),
-                                    None if weak is None else _sample(weak, coords))
+                                    None if weak is None else _sample(weak, coords), **options)
             if first:
                 np.add.at(density, indices, weight)
             d = sources.diagnostics
@@ -382,9 +384,11 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
 def solve_local(setup, grid, z_m, slices, controls, *, response=path_response):
     """One TransversePathSet per segment at its midpoint, no axial transport.
 
-    Keep the full physical velocity for the optical phases. Only the slow
-    envelope position is clamped. The response callback uses the F contract
-    and permits controlled tests or an explicitly selected integration method.
+    Clamp both grating phases and envelopes to the slice. The axial
+    velocity enters only through the pump Doppler shift. Full chords
+    restore the omitted axial two-photon Doppler contribution. Custom
+    response callbacks define their own synthetic phase convention
+    for controlled tests. Select the integration method in Controls.
     A single grid never certifies precision.
     """
     if not isinstance(setup, Setup) or not isinstance(grid, ParaxialGrid):
