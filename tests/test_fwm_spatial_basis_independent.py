@@ -62,7 +62,7 @@ def _modal_run(order, n=48, nz=10, rows=24, steps=240):
 
 def test_modal_solver_reaches_the_analytic_gain_on_a_coarse_mesh():
     """At dx/w = 0.30 the pixel version misses ln G by about 0.1."""
-    error, log_gain, solution = _modal_run(3, nz=6, rows=44, steps=1000)
+    error, log_gain, solution = _modal_run(3, nz=10, rows=44, steps=1200)
     assert solution.fixed_point_converged
     assert solution.occupancy_error < LIMITS.relative_occupancy
     assert np.max(abs(log_gain)) < LIMITS.log_gain_change
