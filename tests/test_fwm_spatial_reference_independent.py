@@ -8,7 +8,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from gabes.fwm_spatial_chords import AxialVelocityMixture
+from gabes import constants, hyperfine
+from gabes.fwm_spatial_chords import (
+    AxialVelocityMixture,
+    cylinder_importance_paths,
+    intersect_cell,
+)
 from gabes.fwm_spatial_contracts import LIMITS, comparison_setup
 from gabes.fwm_spatial_local import Controls, Conversion, LocalBudget
 from gabes.fwm_spatial_modes import Receiver
@@ -20,6 +25,7 @@ from gabes.fwm_spatial_reference import (
     check_density,
     compare_receivers,
     refinements,
+    resonance_proposal,
     run_reference,
 )
 
@@ -431,6 +437,7 @@ def test_independent_importance_validation_and_sobol_refinements():
         "direction",
         "entry_z",
         "paths",
+        "maxwell",
         "scramble_1",
         "scramble_2",
         "scramble_3",
@@ -442,15 +449,16 @@ def test_independent_importance_validation_and_sobol_refinements():
         "relaxation",
         "radius",
         "modes",
-        "maxwell",
     }
     assert set(expected) == expected_keys
-    # The proposal must be tested against plain Maxwell sampling.
-    assert expected["maxwell"].importance.axial_velocity_mixture is None
-    plain = replace(r, importance=replace(q, axial_velocity_mixture=None))
-    assert "maxwell" not in refinements(BASE_SETUP, plain)
     for old_key in ("entry", "speed", "angle"):
         assert old_key not in expected
+
+    assert expected["maxwell"].importance == replace(q, axial_velocity_mixture=None)
+    r_no_mix = replace(r, importance=replace(q, axial_velocity_mixture=None))
+    assert "maxwell" not in refinements(BASE_SETUP, r_no_mix)
+    r_m1 = replace(r, importance=replace(q, axial_velocity_mixture=AxialVelocityMixture((), (), maxwell_fraction=1.0)))
+    assert "maxwell" not in refinements(BASE_SETUP, r_m1)
 
     for axis_i, key in enumerate(("impact", "axial_speed", "radial_speed", "direction", "entry_z")):
         var = expected[key]
@@ -468,12 +476,69 @@ def test_independent_importance_validation_and_sobol_refinements():
     assert assess_refinements(base_run, variants).status == "RESOLVED"
     assert assess_refinements(base_run, variants).usable is True
 
-    for omit_key in ("impact", "axial_speed", "paths", "scramble_3"):
+    for omit_key in ("impact", "axial_speed", "paths", "maxwell", "scramble_3"):
         subset = {k: v for k, v in variants.items() if k != omit_key}
         out = assess_refinements(base_run, subset)
         assert out.status == "REFINEMENT_REQUIRED"
         assert not out.usable
         assert omit_key in out.issues
+
+
+def test_independent_resonance_proposal_physics_signs_and_guards():
+    with pytest.raises(TypeError):
+        resonance_proposal("not-a-setup", extra_width_hz=1e7)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        resonance_proposal(BASE_SETUP, extra_width_hz=-1.0)
+    with pytest.raises(ValueError):
+        resonance_proposal(BASE_SETUP, extra_width_hz=0.0)
+
+    extra_hz = 60e6
+    for label in ("Sim", "P"):
+        setup = comparison_setup(label, radius_m=0.010)
+        mix = resonance_proposal(setup, extra_width_hz=extra_hz, maxwell_fraction=0.5)
+        rho = hyperfine.number_density(setup.temperature_k)
+        gamma_base = 0.5 * (
+            hyperfine.self_broadened_gamma(rho)
+            + constants.ground_coherence_dephasing(setup.temperature_k, rho, floor=0.0)
+        )
+        k_p, k_s, _ = setup.wavevectors_rad_m
+        exp_centers = (
+            setup.detuning_rad_s / k_p[2],
+            (setup.detuning_rad_s + constants.OMEGA_EXCITED_HF) / k_p[2],
+            (setup.detuning_rad_s + setup.delta_rad_s) / k_s[2],
+            (setup.detuning_rad_s + setup.delta_rad_s + constants.OMEGA_EXCITED_HF) / k_s[2],
+        )
+        exp_slopes = (0.0, 0.0, -math.tan(setup.probe.angle_rad), -math.tan(setup.probe.angle_rad))
+        w_num = gamma_base + 2.0 * math.pi * extra_hz
+        exp_widths = (w_num / k_p[2], w_num / k_p[2], w_num / k_s[2], w_num / k_s[2])
+        np.testing.assert_allclose(mix.centers_m_s, exp_centers, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(mix.vx_slopes, exp_slopes, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(mix.widths_m_s, exp_widths, rtol=1e-12, atol=1e-12)
+
+    # Pump-off accepts extra_width_hz=0.0 and emits only the two probe F=3 lines.
+    s_off = replace(
+        comparison_setup("Sim", radius_m=0.010),
+        temperature_k=328.15,
+        detuning_rad_s=2.0 * math.pi * (-0.600e9),
+        delta_rad_s=0.0,
+        pump_power_w=0.0,
+    )
+    mix_off = resonance_proposal(s_off, extra_width_hz=0.0, maxwell_fraction=0.5)
+    assert len(mix_off.centers_m_s) == 2
+    cell = s_off.cell.sampled(3.0 * s_off.pump.waist_m)
+    pset = cylinder_importance_paths(
+        cell, s_off.temperature_k, n_paths=1024, background_fraction=0.25, seed=0,
+        axial_velocity_mixture=mix_off,
+    )
+    w = np.array([p.weight for p in pset.paths])
+    assert np.all(w > 0.0)
+    assert float(np.max(w)) <= (1.0 / (0.25 * 0.5 * 1024)) * (1.0 + 1e-12)
+    assert abs(pset.total_weight - 1.0) < 0.01
+    for p in pset.paths:
+        hit = intersect_cell(cell, p.position_m, p.velocity_m_s)
+        assert hit is not None
+        assert abs(hit[0]) <= LIMITS.relative_boundary_hit * p.duration_s + 1e-14
+        assert abs(hit[1] - p.duration_s) <= LIMITS.relative_boundary_hit * p.duration_s + 1e-14
 
 
 def test_independent_check_density_grid_modal_and_radius_guard():
