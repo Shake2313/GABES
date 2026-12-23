@@ -170,3 +170,30 @@ def test_reject_invalid_column_shapes():
     with pytest.raises(ValueError, match="stage samples"):
         fast.evolve_atom(T, D, BETA, t, t, np.ones((8, 2, 3)),
                          stage_samples=(fast.stage_times(t), np.ones((7, 3, 2, 2))))
+
+
+@compiled
+def test_pump_residual_correction_on_slow_complex_crossing():
+    # A stiff, chirped Gaussian flight exercises the solve at all three
+    # stages. Only linear accuracy is tested here, not mesh convergence.
+    duration = 1.2e-3
+    t = np.linspace(0., duration, 201)
+
+    def field(times):
+        x = 6*times/duration-3
+        return OMEGA*np.exp(-x*x+1j*(1.3*x-.4))
+
+    args = (T, D, BETA, t, field(t))
+    ps = field(fast.stage_times(t))
+    corrected = fast.evolve_atom(*args, stage_samples=(ps, None))
+    _check(corrected)
+    assert corrected.diagnostics["max_pump_trace_error"] < 1.e-12
+    assert corrected.diagnostics["max_radau_solve_residual"] < 1.e-15
+
+    # Both arms use the same corrected pump stages as the isolated pump.
+    weak = np.broadcast_to(np.eye(2), (len(t), 2, 2))
+    ws = np.broadcast_to(np.eye(2), (*ps.shape, 2, 2))
+    coupled = fast.evolve_atom(*args, weak, stage_samples=(ps, ws))
+    _check(coupled)
+    np.testing.assert_array_equal(coupled.density, corrected.density)
+    np.testing.assert_array_equal(coupled.stage_pump_polarization, corrected.stage_pump_polarization)

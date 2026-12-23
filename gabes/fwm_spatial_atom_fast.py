@@ -163,6 +163,14 @@ def _solve(system, base, a, rhs, scratch, pump, inv_h):
             for j in range(nr):
                 rhs[i, j] -= a[i*n+high[m]]*rhs[high[m], j]
 
+    return _residual(system, rhs, saved, values, scale, residue)
+
+
+@njit(cache=True, nogil=True)
+def _residual(system, rhs, saved, values, scale, residue):
+    """Overwrite the saved right-hand side with b - A*x and check its norm."""
+    n, nr = rhs.shape
+    rows, cols = system.row, system.col
     # Normwise residual per input column using the original, unscaled equations.
     # Work across contiguous RHS columns, retaining each column's sum order.
     scale[:] = 0.
@@ -187,12 +195,33 @@ def _solve(system, base, a, rhs, scratch, pump, inv_h):
 
 
 @njit(cache=True, nogil=True)
+def _refine_pump(system, a, rhs, scratch, original):
+    """One residual correction with the existing pump LU, then recheck."""
+    values, delta, scale, residue = scratch
+    n = rhs.shape[0]
+    # The first solve left b - A*x in delta. Reuse the pivots of the
+    # lower factor and the unit diagonal of the upper factor.
+    for i in range(n):
+        delta[i, 0] /= a[i*n+i]
+        for k in range(system.low_ptr[i], system.low_ptr[i+1]):
+            r = system.low[k]
+            delta[r, 0] -= a[r*n+i]*delta[i, 0]
+    for i in range(n-1, -1, -1):
+        for k in range(system.high_ptr[i], system.high_ptr[i+1]):
+            c = system.high[k]
+            delta[i, 0] -= a[i*n+c]*delta[c, 0]
+        rhs[i, 0] += delta[i, 0]
+    return _residual(system, rhs, original, values, scale, residue)
+
+
+@njit(cache=True, nogil=True)
 def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
            rho, pump_out, weak_out, error):
     """One compiled batch, one allocation of all small linear-solve buffers."""
     nb, steps = dt.shape
     npump, nw = len(initial), readout.shape[1]
     r = np.empty((3*npump, 1))
+    original = np.empty_like(r)
     ncol = weak.shape[-1]
     y = np.empty((3*nw, ncol), np.complex128)
     pa = np.empty((3*npump)**2)
@@ -212,7 +241,10 @@ def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
             for i in range(npump):
                 for stage in range(3):
                     r[3*i+stage, 0] = inv_h*_RHS[stage]*rho[path, k, i]
-            err = _solve(ps, pbase, pa, r, pwork, fields, inv_h)
+            for i in range(3*npump):
+                original[i, 0] = r[i, 0]
+            _solve(ps, pbase, pa, r, pwork, fields, inv_h)
+            err = _refine_pump(ps, pa, r, pwork, original)
             for i in range(npump):
                 rho[path, k+1, i] = r[3*i+2, 0]
                 for stage in range(3):
@@ -317,6 +349,9 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     (at least six samples for varying fields). Check the time grid and
     interpolation accuracy separately from the reported linear residual.
     As in the reference, state diagnostics apply to the returned endpoints.
+    Each pump step solves once more with the residual using the pump LU.
+    The corrected stages source both arms. No state normalization is used.
+    max_radau_solve_residual measures the final solve at each step.
     """
     if not NUMBA_AVAILABLE:
         raise RuntimeError("Radau acceleration requires enabled Numba")
