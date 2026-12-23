@@ -107,3 +107,42 @@ def test_no_implicit_grid_or_disabled_edge_check():
         replace(R, velocity=(2, 3))
     with pytest.raises(ValueError):
         run_reference(SETUP, replace(R, radius_m=.01))
+
+
+def test_joint_quadrature_uses_both_nested_and_new_scrambles():
+    from gabes.fwm_spatial_reference import Importance, _ensembles
+    r = replace(R, importance=Importance(32))
+    plans = refinements(SETUP, r)
+    assert r.path_counts == (8, 32)
+    assert plans["paths"].path_counts == (8, 64)
+    assert "angle" not in plans
+    a = _ensembles(SETUP, r)
+    b = _ensembles(SETUP, plans["scramble_1"])
+    assert len(a) == len(b) == 32 and a[0] != b[0]
+    assert not assess_refinements(_control(r), {}).usable
+    with pytest.raises(ValueError):
+        Importance(31, antithetic=True)
+
+
+def test_velocity_mixture_and_split_axis_are_applied_before_propagation():
+    from gabes.fwm_spatial_chords import AxialVelocityMixture
+    from gabes.fwm_spatial_reference import Importance, _ensembles, check_density
+
+    q = Importance(64, antithetic=True)
+    r = replace(R, importance=q, controls=replace(R.controls, mode_order=2))
+    mix = AxialVelocityMixture((120., -80.), (3., 5.), vx_slopes=(-.004, -.004))
+    proposal = replace(r, importance=replace(q, axial_velocity_mixture=mix))
+    rays = _ensembles(SETUP, proposal)
+    assert rays[0].velocity_m_s != _ensembles(SETUP, r)[0].velocity_m_s
+    plans = refinements(SETUP, proposal)
+    for i, key in enumerate(("impact", "axial_speed", "radial_speed", "direction", "entry_z")):
+        variant = plans[key]
+        assert variant.importance.split_axis == i and variant.importance.paths == 64
+        assert variant.path_counts[1] == len(_ensembles(SETUP, variant)) == 128
+        assert variant.importance.axial_velocity_mixture == mix
+    assert plans["modes"].controls.mode_order == 4
+    assert not check_density(SETUP, proposal).resolved
+    with pytest.raises(ValueError):
+        refinements(SETUP, plans["impact"])
+    with pytest.raises(TypeError):
+        replace(q, axial_velocity_mixture=(1., 2.))

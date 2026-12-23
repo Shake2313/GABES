@@ -92,6 +92,30 @@ Kim seed of 8 µW and centred focus and crossing are assumptions. Sim
 uses an OD-based 107 °C with a ±5 K axis systematic. The line-strength
 multiplier is one and gain calibration is off.
 
+### Thermal sampling
+
+`Resolution` uses the deterministic window and wall quadrature unless
+you pass `importance=Importance(paths=..., seed=...)`. Import
+`Importance` and `check_density` from `gabes.fwm_spatial_reference`.
+Use `check_density(setup, plan)` to check full-cell sampling before
+solving for the optical response.
+
+With this option, a scrambled Sobol sequence samples impact parameter,
+axial velocity, transverse speed, direction and axial position jointly.
+The `entry` and `velocity` tuples are ignored. The local initializer
+still uses `local` and `speed_cut`. To concentrate samples around known
+Doppler resonances, pass `axial_velocity_mixture=AxialVelocityMixture(...)`
+to `Importance`. The mixture takes axial velocity centres and Lorentzian
+half-widths in m/s, plus optional dimensionless slopes for changes in
+centre with transverse velocity. Keep a positive Maxwell component.
+The engine corrects each weight by the physical density divided by the
+sampling density. It does not renormalize the set.
+
+The refinement plan doubles one Sobol coordinate at a time. It also
+doubles the total path count independently and repeats the original
+count with three new scrambles. Leave `split_axis=None` on the base plan.
+These checks test numerical sampling of a fixed thermal distribution.
+
 ### Reading the result
 
 - `run.local` supplies the initial field. In that calculation the axial

@@ -12,11 +12,50 @@ from time import perf_counter
 import numpy as np
 
 from .fwm_spatial_beams import transverse_crossing_paths
-from .fwm_spatial_chords import cylinder_inflow_paths
+from .fwm_spatial_chords import AxialVelocityMixture, cylinder_inflow_paths, cylinder_importance_paths
 from .fwm_spatial_contracts import LIMITS, Setup, _scalar
 from .fwm_spatial_global_solve import solve_global
 from .fwm_spatial_local import Controls, FieldSolution, solve_local
 from .paraxial import ParaxialGrid
+
+
+@dataclass(frozen=True)
+class Importance:
+    """Scrambled Sobol sampling of the joint position and velocity law.
+
+    For this option, entry and velocity orders are unused. speed_cut
+    applies only to the local initializer. Use background_fraction=1
+    for uniform volume sampling.
+    """
+    paths: int
+    seed: int = 0
+    background_fraction: float = .25
+    core_radii_m: tuple[float, ...] | None = None
+    antithetic: bool = False
+    split_axis: int | None = None
+    axial_velocity_mixture: AxialVelocityMixture | None = None
+
+    def __post_init__(self):
+        for x in (self.paths, self.seed):
+            if isinstance(x, (bool, np.bool_)) or index(x) < 0:
+                raise ValueError("nonnegative integer path count and seed required")
+        if not isinstance(self.antithetic, bool):
+            raise ValueError("antithetic must be a boolean")
+        if (self.axial_velocity_mixture is not None
+                and not isinstance(self.axial_velocity_mixture, AxialVelocityMixture)):
+            raise TypeError("AxialVelocityMixture required")
+        if self.split_axis is not None and (isinstance(self.split_axis, (bool, np.bool_))
+                                            or index(self.split_axis) not in range(5)):
+            raise ValueError("expected one of the five Sobol coordinates")
+        if self.paths < 1 or (self.antithetic and self.paths % 2):
+            raise ValueError("positive path count, even for paired sampling, required")
+        if _scalar(self.background_fraction, "background", positive=True) > 1:
+            raise ValueError("background fraction exceeds one")
+        if self.core_radii_m is not None:
+            radii = tuple(_scalar(x, "core radius", positive=True) for x in self.core_radii_m)
+            if not radii:
+                raise ValueError("empty core distribution")
+            object.__setattr__(self, "core_radii_m", radii)
 
 
 @dataclass(frozen=True)
@@ -40,6 +79,7 @@ class Resolution:
     speed_cut: float
     controls: Controls
     start: str = "local"
+    importance: Importance | None = None
 
     def __post_init__(self):
         for name, size in (("local", 4), ("entry", 4), ("velocity", 3)):
@@ -56,6 +96,8 @@ class Resolution:
             raise ValueError("even transverse count of at least eight required")
         if self.start not in ("local", "vacuum") or not isinstance(self.controls, Controls):
             raise ValueError("spatial Controls and local or vacuum start required")
+        if self.importance is not None and not isinstance(self.importance, Importance):
+            raise TypeError("Importance configuration required")
         if self.controls.boundary_tolerance is None:
             raise ValueError("reference runs require an optical boundary check")
 
@@ -64,7 +106,8 @@ class Resolution:
         """Paths per material call, for the local and full-chord solves."""
         a, b, c, d = self.entry
         return (prod(self.local)*self.layers if self.start == "local" else 0,
-                (2*a*b+c*d)*prod(self.velocity))
+                (2*a*b+c*d)*prod(self.velocity) if self.importance is None
+                else self.importance.paths*(1 if self.importance.split_axis is None else 2))
 
 
 @dataclass(frozen=True)
@@ -89,12 +132,28 @@ class Run:
 
 
 def _ensembles(setup, r):
+    if r.importance is not None:
+        q = r.importance
+        return cylinder_importance_paths(
+            setup.cell.sampled(r.radius_m), setup.temperature_k, n_paths=q.paths,
+            background_fraction=q.background_fraction, core_radii_m=q.core_radii_m,
+            antithetic=q.antithetic, seed=q.seed, split_axis=q.split_axis,
+            axial_velocity_mixture=q.axial_velocity_mixture)
     a, b, c, d = r.entry
     u, v, w = r.velocity
     return cylinder_inflow_paths(
         setup.cell.sampled(r.radius_m), setup.temperature_k,
         n_window_radius=a, n_window_azimuth=b, n_wall_z=c, n_wall_azimuth=d,
         n_normal_speed=u, n_tangent_speed=v, n_velocity_azimuth=w, speed_cut=r.speed_cut)
+
+
+def check_density(setup, resolution):
+    """Test the actual full-cell sampling before calculating any gain."""
+    from .fwm_spatial_local import density_preflight
+    r = resolution
+    grid = ParaxialGrid.square(r.half_width_m, r.pixels)
+    z = np.linspace(0., setup.cell.length_m, r.layers+1)
+    return density_preflight(setup, grid, z, _ensembles(setup, r), r.controls)
 
 
 def run_reference(setup, resolution):
@@ -152,6 +211,20 @@ def refinements(setup, resolution):
         "start": replace(r, start="vacuum" if r.start == "local" else "local"),
         "relaxation": replace(r, controls=replace(c, relaxation=.5 if c.relaxation > .75 else 1.)),
     }
+    if r.importance is not None:
+        # Each Sobol draw jointly samples transverse impact, both
+        # velocity components, direction and entry. Check both single
+        # coordinates and the whole measure with independent scrambles.
+        for key in ("entry", "speed", "angle"):
+            del tests[key]
+        q = r.importance
+        if q.split_axis is not None:
+            raise ValueError("use the reference quadrature as the base")
+        for i, name in enumerate(("impact", "axial_speed", "radial_speed", "direction", "entry_z")):
+            tests[name] = replace(r, importance=replace(q, split_axis=i))
+        tests["paths"] = replace(r, importance=replace(q, paths=2*q.paths))
+        for j in (1, 2, 3):
+            tests[f"scramble_{j}"] = replace(r, importance=replace(q, seed=q.seed+j))
     if r.radius_m < setup.cell.radius_m:
         tests["radius"] = replace(r, radius_m=min(1.5*r.radius_m, setup.cell.radius_m))
     if getattr(c, "mode_order", None) is not None:
