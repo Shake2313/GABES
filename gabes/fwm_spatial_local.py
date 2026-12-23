@@ -35,8 +35,11 @@ class Controls:
     max_calls: int = LIMITS.iterations
     relaxation: float = 1.
     boundary_tolerance: float | None = 1e-5
+    integrator: str = "sdirk2"
 
     def __post_init__(self):
+        if self.integrator not in ("sdirk2", "radau5"):
+            raise ValueError("integrator must be sdirk2 or radau5")
         for value in (self.steps, self.max_calls):
             if isinstance(value, (bool, np.bool_)) or index(value) < 1:
                 raise ValueError("positive integer counts required")
@@ -179,7 +182,8 @@ def _sample(field, coordinates):
 class _Material:
     """Evaluate the complex source without dividing by the local field."""
 
-    def __init__(self, setup, grid, z, groups, steps, response):
+    def __init__(self, setup, grid, z, groups, steps, response, integrator="sdirk2"):
+        self.integrator = integrator
         self.setup, self.grid, self.z = setup, grid, z
         self.groups = tuple(groups)
         self.steps, self.response = steps, response
@@ -229,6 +233,25 @@ class _Material:
             error = max(error, float(np.max(abs(values[..., interior]-1.))))
         return error
 
+    def _response(self, path, t, coords, pump, weak, options):
+        args = (self.setup, path, t, _sample(pump, coords),
+                None if weak is None else _sample(weak, coords))
+        if self.integrator == "sdirk2":
+            return self.response(*args, **options)
+        from .fwm_spatial_atom_fast import RADAU_NODES
+        # Coordinates are linear, but the field need not be. Interpolate
+        # the grid itself at each stage, including nodes across pixel centres.
+        stages = coords[:, :-1, None] + np.diff(coords, axis=1)[..., None]*RADAU_NODES
+        stages[:, :, -1] = coords[:, 1:]
+        stage_coords = stages.reshape(3, -1)
+
+        def values(field):
+            a = _sample(field, stage_coords)
+            return a.reshape((len(t)-1, 3) + a.shape[1:])
+
+        pair = values(pump), None if weak is None else values(weak)
+        return self.response(*args, stage_samples=pair, **options)
+
     def __call__(self, pump, weak=None):
         out = np.zeros(self.shape + (() if weak is None else (2, 2)), complex)
         first = self.occupancy is None
@@ -236,8 +259,7 @@ class _Material:
             density = np.zeros(self.shape)
         for path, t, indices, coords, weight, phase_z in self._segments():
             options = {"phase_z_m": phase_z} if self.response is path_response else {}
-            sources = self.response(self.setup, path, t, _sample(pump, coords),
-                                    None if weak is None else _sample(weak, coords), **options)
+            sources = self._response(path, t, coords, pump, weak, options)
             if first:
                 np.add.at(density, indices, weight)
             d = sources.diagnostics
@@ -245,9 +267,15 @@ class _Material:
             for key in self.diagnostics.keys() - {"state_valid"}:
                 op = min if key == "minimum_pump_eigenvalue" else max
                 self.diagnostics[key] = op(self.diagnostics[key], d[key])
-            sample = sources.pump_source if weak is None else sources.weak_source
+            if self.integrator == "radau5":
+                mean = sources.pump_interval_mean if weak is None else sources.weak_interval_mean
+                if mean is None:
+                    raise ValueError("Radau interval means required")
+            else:
+                sample = sources.pump_source if weak is None else sources.weak_source
+                mean = .5*(sample[:-1]+sample[1:])
             weights = weight if weak is None else weight[:, None, None]
-            np.add.at(out, indices, .5*(sample[:-1]+sample[1:])*weights)
+            np.add.at(out, indices, mean*weights)
         if first:
             self.occupancy = readonly_array(density, real=True)
             self.occupancy_error = self._density_error(density)
@@ -321,7 +349,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     common = (setup, grid, z)
     vacuum_p = propagate_pump(*common, entrance[0], boundary_tolerance=None)
     vacuum_w = propagate_weak(*common, entrance[1], boundary_tolerance=None)
-    material = _Material(*common, groups, controls.steps, response)
+    material = _Material(*common, groups, controls.steps, response, controls.integrator)
     if initial is not None:
         if (initial.setup != setup or not np.array_equal(initial.pump.z_m, z)
                 or not np.array_equal(initial.grid.x_m, grid.x_m)
@@ -373,6 +401,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     edge = max(pump.max_boundary_power_fraction,
                weak.max_boundary_power_fraction if weak is not None else 0.)
     diagnostics = material.diagnostics
+    diagnostics["integrator"] = controls.integrator
     diagnostics["edge_fraction"] = edge
     diagnostics["edge_resolved"] = (controls.boundary_tolerance is not None and
                                     edge <= controls.boundary_tolerance)

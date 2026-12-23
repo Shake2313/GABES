@@ -166,3 +166,46 @@ def test_local_envelopes_and_grating_phase_share_one_z():
     qv = np.max(abs(k[1:, 0]-k[0, 0]))*120.
     d = material.diagnostics
     assert d["max_grating_step_rad"] == pytest.approx(qv*d["max_time_step_s"])
+
+
+def test_radau_stage_gather_and_deposition_at_nonuniform_faces():
+    from gabes.fwm_spatial_atom_fast import RADAU_NODES
+    from gabes.fwm_spatial_local import _Material
+
+    s = comparison_setup("Sim", radius_m=.01)
+    grid = ParaxialGrid.square(.001, 8)
+    z = np.array([0., s.cell.length_m])
+    width = np.sqrt(grid.pixel_area_m2)
+    x = grid.x_m[3]
+    y = grid.y_m[3]
+    path = Path((x, y, 0.), (100., 0., 200.), width/100., 1.)
+    group = _Group((path,), width, (x, y), grid.pixel_area_m2, 0)
+    pump = np.zeros((2,)+grid.shape, complex)
+    pump[:, 3, 3:5] = np.array([[.1j, 2.+.2j], [2.-.1j, 4.-.2j]])
+    weak = pump[..., None, None]*np.eye(2)
+
+    def stages(setup, path, time, p, w, *, stage_samples):
+        a, b = stage_samples
+        ts = time[:-1, None]+RADAU_NODES*np.diff(time)[:, None]
+        np.testing.assert_allclose(a, 1.+2.*ts/time[-1], atol=1e-13)
+        np.testing.assert_allclose(a[:, -1], p[1:])
+        mean = np.ones(len(time)-1)
+        arm = None
+        if w is not None:
+            np.testing.assert_allclose(b, a[..., None, None]*np.eye(2))
+            arm = mean[:, None, None]*np.eye(2)
+        d = dict(state_valid=True, minimum_pump_eigenvalue=0., max_pump_trace_error=0.,
+                 max_pump_hermiticity_error=0., max_response_trace_error=0.,
+                 max_grating_step_rad=0., max_time_step_s=time[-1], steps=len(mean))
+        # Endpoints deliberately zero. Only the supplied means can contribute.
+        return Sources(p*0., None if w is None else w*0., d, mean, arm)
+
+    material = _Material(s, grid, z, (group,), 3, stages, "radau5")
+    k = 2*np.pi/s.wavelengths_m
+    np.testing.assert_allclose(material(pump)[0, 3, 3:5], .25j*k[0])
+    actual = material(pump, weak)
+    expected = .25j*np.diag([k[1], -k[2]])
+    for ix in (3, 4):
+        np.testing.assert_allclose(actual[0, 3, ix], expected)
+    with pytest.raises(ValueError, match="integrator"):
+        Controls(5, integrator="unknown")
