@@ -269,43 +269,39 @@ def _weak_map_solve(propagate, vacuum, initial, max_calls, relaxation):
     """Solve X - (map(X)-map(0)) = map(0) on both incident columns.
 
     The pump is fixed, and both input columns share the atomic operator.
-    Reserve one call to evaluate the actual residual after the Krylov solve.
+    Reserve calls to evaluate the actual residual after the Krylov solve.
     """
     calls = 0
-    best = None
-    residual = np.inf
     shape = vacuum.field.shape
     n = vacuum.field.size
 
-    def evaluate(value):
-        nonlocal calls, best, residual
-        candidate = value.reshape(shape)
-        result = propagate(candidate)
-        calls += 1
-        err = max(_relative(result.field[..., j], candidate[..., j]) for j in range(2))
-        if err < residual:
-            best = result
-            residual = err
-        return result
-
     def apply(value):
-        if calls >= max_calls-1:
+        nonlocal calls
+        if calls >= max_calls-2:
             raise _CallLimit
-        result = evaluate(value)
+        result = propagate(value.reshape(shape))
+        calls += 1
         return value + (vacuum.field - result.field).ravel()
 
     operator = LinearOperator((n, n), matvec=apply, dtype=np.complex128)
     start = relaxation*initial + (1.-relaxation)*vacuum.field
     try:
         x, _ = gmres(operator, vacuum.field.ravel(), x0=start.ravel(),
-                        rtol=LIMITS.residual*.05, atol=0., restart=min(12, max_calls),
-                        maxiter=max_calls)
+                     rtol=LIMITS.residual*.05, atol=0., restart=min(12, max_calls),
+                     maxiter=max_calls)
+        candidate = x.reshape(shape)
     except _CallLimit:
-        if best is None:
-            evaluate(start)
-    else:
-        evaluate(x)
-    return best, residual, calls
+        candidate = start
+    stack = propagate(candidate)
+    calls += 1
+    if np.array_equal(stack.field, candidate):
+        return stack, 0., calls
+    if calls == max_calls:
+        return stack, np.inf, calls
+    # A nonnormal map can amplify a tiny update, so test M(stack) - stack.
+    check = propagate(stack.field)
+    residual = max(_relative(check.field[..., j], stack.field[..., j]) for j in range(2))
+    return stack, residual, calls+1
 
 
 def _solve(setup, grid, z, groups, controls, *, initial=None,
@@ -335,15 +331,30 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     weak = budget = measurement = None
     weak_calls, weak_error = 0, np.inf
     with core.blas_single_thread():
+        pending = None
         for pump_calls in range(1, controls.max_calls+1):
             pump = propagate_pump(*common, entrance[0], source_per_m=material(pump_field),
                                   boundary_tolerance=None)
             field_error = _relative(pump.field, pump_field)
             previous = np.array([grid.pixel_area_m2*np.sum(abs(pump_field[-1])**2)])
             transmission_error = _relative(pump.power_w[-1:], previous)
-            if max(field_error, transmission_error) <= LIMITS.residual:
+            small = max(field_error, transmission_error) <= LIMITS.residual
+            if np.array_equal(pump.field, pump_field):
                 break
-            pump_field = pump_field + controls.relaxation*(pump.field-pump_field)
+            if pending is not None and (small or pump_calls == controls.max_calls):
+                # The residual just computed belongs to the input of this
+                # evaluation. Return its own material work and optical planes.
+                pump = pending
+                break
+            if pump_calls == controls.max_calls:
+                field_error = transmission_error = np.inf
+                break
+            if small or controls.relaxation == 1.:
+                pending = pump
+                pump_field = pump.field
+            else:
+                pending = None
+                pump_field = pump_field + controls.relaxation*(pump.field-pump_field)
 
         def weak_map(field):
             source = material(pump.field, field)

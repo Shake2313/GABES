@@ -9,7 +9,7 @@ from scipy.linalg import expm
 from gabes.fwm_spatial_beams import transverse_crossing_paths
 from gabes.fwm_spatial_contracts import LIMITS, Path, comparison_setup
 from gabes.fwm_spatial_history import Sources
-from gabes.fwm_spatial_local import (Controls, _Group, _solve, local_budget,
+from gabes.fwm_spatial_local import (Controls, _Group, _solve, _weak_map_solve, local_budget,
                                      solve_local)
 from gabes.fwm_spatial_modes import project
 from gabes.paraxial import ParaxialGrid
@@ -91,6 +91,29 @@ def test_no_material_work_and_weak_call_cap():
     np.testing.assert_allclose(sol.receiver.transfer, np.eye(2), atol=1e-12)
     assert sol.budget.net.cumulative == 0.
     assert sol.budget.resolved_against(sol.budget)
+
+
+def test_nonnormal_true_residual_belongs_to_the_returned_stack():
+    start = np.zeros((3, 2), complex)
+    start[0] = 1.
+    vacuum = SimpleNamespace(field=start)
+
+    def propagate(value):
+        field = start.copy()
+        field[1] = 2e-8*value[0]
+        field[2] = 2000.*value[1]
+        return SimpleNamespace(field=field)
+
+    for cap in (1, 2, 8):
+        result, residual, calls = _weak_map_solve(propagate, vacuum, start, cap, 1.)
+        check = propagate(result.field).field
+        measured = np.linalg.norm(check-result.field)/np.linalg.norm(check)
+        assert calls <= cap
+        if cap == 1:
+            assert np.isinf(residual)
+        else:
+            assert residual == pytest.approx(measured)
+            assert residual > LIMITS.residual
 
 
 def test_fixed_position_energy_and_dark_pixels():
