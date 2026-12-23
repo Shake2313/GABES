@@ -4,14 +4,15 @@ For AI agents that choose a seeded-FWM gain model, scan operating points or
 prepare a Grand Challenge comparison.
 
 **User decision, 2026-12-23.** The spatial FWM reference (`gabes/fwm_spatial_*`)
-will be very precise and very slow. It stays in the backend and never appears in
-the GABES or SABES front-end. Use it for optimization such as the squeezing
+is intended for precision work and can be very slow. It stays in the backend
+and never appears in the GABES or SABES front-end. Use it for optimization such as the squeezing
 frontier, and for Grand Challenge work.
 
-**Status, 2026-12-23.** Planned, not yet usable. The modules are being written
-(nodes A to J, practical FWM stages 1–4). Until node J has passed its independent
-check, use the 24-level model below. The writer of node J updates this line, adds
-the entry point and replaces the cost line with measured times.
+**⟦AI⟧ Status, 2026-12-23.** The backend for practical stages 1–4 is
+available. Its Python entry point passed the independent numerical
+workflow checks. No Kim or Sim operating point has passed all spatial,
+time, mode and velocity refinements. Keep gain claims separate from
+software verification.
 
 ## ⟦AI⟧ Which model to use
 
@@ -26,7 +27,7 @@ the entry point and replaces the cost line with measured times.
 
 The scheme treats transit as a constant relaxation rate (100 kHz by default).
 The spatial reference follows thermal atoms through the beams and the finite
-cell. It includes:
+cell. It includes the following effects.
 
 - pump, probe and conjugate beams with their waists, crossing angle and offset
 - 24-level ⁸⁵Rb D1 pumping during each crossing, with no transit reset rate
@@ -38,13 +39,102 @@ cell. It includes:
 ## ⟦AI⟧ Limits
 
 - It is a small-signal model. It flags points where the converted power reaches
-  1 % of the local pump energy. Results at such points, including many at
-  negative one-photon detuning, are upper estimates.
+  1 % of the local pump energy. At negative one-photon detuning, results
+  beyond this limit are at most heuristic upper estimates.
+  This is not a rigorous bound.
 - It returns mean fields and gains. It does not return noise, covariance or
   squeezing. A squeezing value computed from its gains needs a separate noise
   model, and the result must name that model.
 - Scope: pure ⁸⁵Rb, D1, zero magnetic field, crossed linear polarizations.
-- Agreement with an experiment is evidence, not calibration. Do not fit it.
+- Compare uncalibrated results with measurements separately.
+
+## ⟦AI⟧ Python entry point
+
+Use `gabes.fwm_spatial_reference.run_reference` from a Python script. For
+more than one process, put the call under `if __name__ == "__main__"`.
+Each solve starts a bounded pool and deposits results in input order.
+The default integrator is SDIRK2. Select `radau5` explicitly for the
+Numba implementation. It requires an enabled JIT compiler.
+
+The following small example checks the connection between the numerical
+stages. The temperature, pump power and glass radius are synthetic. This
+coarse discretization should return `UNRESOLVED`.
+
+```python
+from dataclasses import replace
+from gabes.fwm_spatial_contracts import comparison_setup
+from gabes.fwm_spatial_local import Controls
+from gabes.fwm_spatial_reference import Resolution, run_reference
+
+setup = replace(comparison_setup("Sim", radius_m=.004),
+                temperature_k=275., pump_power_w=.0001)
+plan = Resolution(
+    half_width_m=.0027, pixels=64, layers=2, radius_m=.00106,
+    local=(1, 1, 2, 2), entry=(1, 2, 1, 2), velocity=(2, 1, 2),
+    speed_cut=3., controls=Controls(steps=96, max_calls=12, integrator="radau5"),
+)
+run = run_reference(setup, plan)
+print(run.status, run.path_evaluations, run.local_seconds, run.global_seconds)
+```
+
+The equivalent one-process calculation with the local and global solvers
+took 1.64 s for 8 local paths and 2.46 s for 24 full chords on the
+development machine. Each solve needed four pump and six weak-field
+evaluations. The mesh had at most 122 intervals per path including cell
+faces. The peak process working set was 175 MiB. These timings describe
+one coarse test. Actual costs depend on the time grid, thermal quadrature,
+optical grid, convergence and worker count.
+
+For a comparison, use `comparison_setup(label, radius_m=...)` directly
+with label `"P"`, `"C"`, `"D"` or `"Sim"`. Supply the physical wall radius
+in metres. `Resolution.radius_m` is the sampled thermal boundary. The
+Kim seed of 8 µW and centred focus and crossing are assumptions. Sim
+uses an OD-based 107 °C with a ±5 K axis systematic. The line-strength
+multiplier is one and gain calibration is off.
+
+### Reading the result
+
+- `run.local` supplies the initial field. In that calculation the axial
+  velocity shifts the pump frequency. The envelopes and grating phases
+  stay on a single slice. `run.solution` follows complete paths and
+  includes axial transport and the axial two-photon Doppler shift.
+- The final `receiver` holds `transfer`, `whole_gain` and `modal_gain`.
+  Rows and columns use (probe, conjugate*). Column zero describes the
+  physical probe seed. Both columns refer to unit incident power at
+  the vapor entrance. Collection uses the vacuum continuation of each
+  input mode at the vapor exit.
+- `budget` rescales column zero to the specified seed. At fixed transverse
+  position it accumulates each step's positive material work divided by
+  the local pump intensity at the same step. It reports both the sum
+  of positive arm contributions and positive net work. The 1 % flag
+  uses the first quantity. The 100 % budget flag uses the second.
+  Positive work at zero pump gives an infinite ratio. A maximum moving
+  by more than 10 % on transverse refinement, or more than 0.1 % of
+  conversion where pump intensity falls below a millionth of its peak,
+  leaves the diagnostic unresolved.
+- `UNCONVERGED` means the iterations failed. `UNRESOLVED` includes failed
+  state, density or boundary checks. A fixed point on one eligible mesh
+  still has status `REFINEMENT_REQUIRED`. Use `refinements(setup, plan)`
+  to build separate runs, then pass the mapping from axis to run into
+  `assess_refinements(run, variants)`. Examine `issues` and `differences`.
+  Only `usable` permits a numerical small-signal comparison. This is
+  separate from agreement with data.
+- The grid method tests free-gas density in the interior pixels. Set
+  `Controls(mode_order=p, ...)` to use Hermite–Gaussian modes up to
+  total order p for coupling to the atoms. Optical propagation still
+  uses FFT planes. The density check then uses the largest spectral
+  error of the free-gas mode overlap from identity and the mode sampling
+  error on the optical grid. Use `density_preflight` from
+  `gabes.fwm_spatial_local` before an expensive run. Passing the 2 %
+  density test does not establish Doppler or optical convergence.
+- Check the velocity cutoff separately from increasing quadrature
+  orders. Near a Doppler resonance, resolve velocities within an optical
+  half-width of the resonant velocity. Compare both arms and columns
+  under independent changes in entry, speed, direction, time, axial
+  and transverse spacing, window and any truncated thermal radius or
+  modal order. The thresholds for the largest changes in log power
+  gain and complex transfer are both 0.02. At an amplitude of 10⁻⁶ or
+  below, compare normalized amplitudes instead of log gain.
 
 ## ⟦AI⟧ How to use it
 
