@@ -259,3 +259,31 @@ def test_default_reference_omits_interval_means_and_rejects_partial_stages():
     with pytest.raises(ValueError):
         history.path_response(SIM, p, t, [0., 0.], np.zeros((2, 2, 2)),
                               stage_samples=(np.zeros((1, 3)), None))
+
+
+@pytest.mark.skipif(not kernels.NUMBA_AVAILABLE, reason="optional Radau JIT not enabled")
+def test_modal_source_columns_match_separate_phase_resolved_pairs():
+    path = Path((.0001, -.0001, .004), (65., 70., -135.), 2e-6, .15)
+    t = np.linspace(0., path.duration_s, 49)
+
+    def fields(age):
+        x = age/path.duration_s
+        p = 85.*np.exp(-49*(x-.5)**2+.7j*x)
+        w = np.exp(1j*x[..., None, None]*np.arange(6))*np.array([[1.], [.7j]])
+        return p, w
+
+    pump, weak = fields(t)
+    p, w = fields(radau.stage_times(t))
+    together = history.path_response(SIM, path, t, pump, weak, stage_samples=(p, w))
+    for j in range(0, 6, 2):
+        pair = history.path_response(SIM, path, t, pump, weak[..., j:j+2],
+                                     stage_samples=(p, w[..., j:j+2]))
+        for name in ("weak_source", "weak_stages", "weak_interval_mean"):
+            np.testing.assert_allclose(getattr(together, name)[..., j:j+2],
+                                       getattr(pair, name), rtol=1e-12, atol=1e-24)
+    with pytest.raises(ValueError, match="two weak"):
+        history.path_response(SIM, path, t, pump, weak)
+    with pytest.raises(ValueError, match="matching"):
+        history.path_response(SIM, path, t, pump, weak, stage_samples=(p, w[..., :1]))
+    with pytest.raises(ValueError, match="ncol"):
+        history.path_response(SIM, path, t, pump, weak[..., :0], stage_samples=(p, w[..., :0]))

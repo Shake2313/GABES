@@ -130,3 +130,43 @@ def test_invalid_drive_or_times():
         fast.evolve_atom(T, D, BETA, [0., 1e-9], [1., 2.], stage_samples=(np.ones((1, 3)), None))
     with pytest.raises(ValueError, match="time"):
         fast.evolve_atom(T, D, BETA, [0., 0.], [1., 1.])
+
+
+@compiled
+@pytest.mark.parametrize("columns", [1, 5, 12, 40])
+def test_shared_factorization_agrees_with_independent_drive_pairs(columns):
+    rng = np.random.default_rng(121)
+    t = np.linspace(0., 1e-6, 17)
+    pump = OMEGA*np.exp(-np.linspace(-4., 4., len(t))**2)
+    # An unrelated second detuning, time grid and pump also exercise
+    # independence between paths sharing the compiled batch.
+    drives = rng.normal(size=(2, len(t), 2, columns)) + 1j*rng.normal(size=(2, len(t), 2, columns))
+    if columns > 1:
+        drives[..., 1] = 0.
+    args = ([D, -D], [BETA, BETA], [t, t*.8], [pump, pump*.3j])
+    paths = fast.evolve_batch(T, *args, drives)
+    for i, path in enumerate(paths):
+        assert path.weak_polarization.shape == (len(t), 2, columns)
+        assert path.stage_weak_polarization.shape == (len(t)-1, 3, 2, columns)
+        if columns > 1:
+            assert not path.stage_weak_polarization[..., 1].any()
+        for j in range(0, columns, 2):
+            pair = np.zeros((len(t), 2, 2), complex)
+            count = min(2, columns-j)
+            pair[..., :count] = drives[i, ..., j:j+count]
+            ref = fast.evolve_atom(T, *(a[i] for a in args), pair)
+            np.testing.assert_array_equal(path.density, ref.density)
+            for name in ("weak_polarization", "stage_weak_polarization"):
+                np.testing.assert_allclose(getattr(path, name)[..., j:j+count],
+                                           getattr(ref, name)[..., :count], rtol=1e-12, atol=1e-24)
+
+
+@compiled
+def test_reject_invalid_column_shapes():
+    t = np.linspace(0., 1e-6, 8)
+    for shape in [(8, 2, 0), (8, 1, 3), (8, 2)]:
+        with pytest.raises(ValueError, match="ncol"):
+            fast.evolve_atom(T, D, BETA, t, t, np.zeros(shape))
+    with pytest.raises(ValueError, match="stage samples"):
+        fast.evolve_atom(T, D, BETA, t, t, np.ones((8, 2, 3)),
+                         stage_samples=(fast.stage_times(t), np.ones((7, 3, 2, 2))))

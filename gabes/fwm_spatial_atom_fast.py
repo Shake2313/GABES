@@ -1,5 +1,6 @@
 """Opt-in, batched order-five Radau IIA integration of the finite-age atom.
 
+Each step shares one weak factorization across all incident columns.
 The physical operators, axial sectors, thermal entry and Nambu ordering are
 those of fwm_spatial_atom. This solver requires Numba. It neither invokes
 the reference time stepper nor selects a different model on a bad solve.
@@ -129,7 +130,7 @@ def _solve(system, base, a, rhs, scratch, pump, inv_h):
     low, high, li, hi = system.low, system.high, system.low_ptr, system.high_ptr
     rows, cols = system.row, system.col
     n, nr = rhs.shape
-    values, saved = scratch
+    values, saved, scale, residue = scratch
     for pos in system.fill:
         a[pos] = 0.
     for j in range(len(rows)):
@@ -163,20 +164,23 @@ def _solve(system, base, a, rhs, scratch, pump, inv_h):
                 rhs[i, j] -= a[i*n+high[m]]*rhs[high[m], j]
 
     # Normwise residual per input column using the original, unscaled equations.
-    worst = 0.
-    for j in range(nr):
-        scale = 0.
-        for k in range(len(rows)):
+    # Work across contiguous RHS columns, retaining each column's sum order.
+    scale[:] = 0.
+    residue[:] = 0.
+    for k in range(len(rows)):
+        for j in range(nr):
             v = values[k] * rhs[cols[k], j]
             saved[rows[k], j] -= v
-            scale += v.real*v.real + v.imag*v.imag
-        residue = 0.
-        for i in range(n):
+            scale[j] += v.real*v.real + v.imag*v.imag
+    for i in range(n):
+        for j in range(nr):
             v = saved[i, j]
-            residue += v.real*v.real + v.imag*v.imag
-        if not np.isfinite(residue+scale):
+            residue[j] += v.real*v.real + v.imag*v.imag
+    worst = 0.
+    for j in range(nr):
+        if not np.isfinite(residue[j]+scale[j]):
             raise ArithmeticError("nonfinite Radau solve")
-        worst = max(worst, residue/max(scale, 1.e-300))
+        worst = max(worst, residue[j]/max(scale[j], 1.e-300))
     if worst > 1.e-20:
         raise ArithmeticError("Radau solve failed residual check")
     return worst
@@ -189,11 +193,12 @@ def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
     nb, steps = dt.shape
     npump, nw = len(initial), readout.shape[1]
     r = np.empty((3*npump, 1))
-    y = np.empty((3*nw, 2), np.complex128)
+    ncol = weak.shape[-1]
+    y = np.empty((3*nw, ncol), np.complex128)
     pa = np.empty((3*npump)**2)
     wa = np.empty((3*nw)**2, np.complex128)
-    pwork = (np.empty(len(ps.row)), r.copy())
-    wwork = (np.empty(len(ws.row), np.complex128), y.copy())
+    pwork = (np.empty(len(ps.row)), r.copy(), np.empty(1), np.empty(1))
+    wwork = (np.empty(len(ws.row), np.complex128), y.copy(), np.empty(ncol), np.empty(ncol))
     inputs, rows, cols, val = sources
     has_weak = weak.size > 0
     for path in range(nb):
@@ -214,21 +219,21 @@ def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
                     pump_out[path, k, stage] += pol[i]*r[3*i+stage, 0]
             if has_weak:
                 for i in range(nw):
-                    for j in range(2):
+                    for j in range(ncol):
                         prev = y[3*i+2, j]
                         for stage in range(3):
                             y[3*i+stage, j] = inv_h*_RHS[stage]*prev
                 for l in range(len(val)):
                     for stage in range(3):
                         x = val[l] * r[3*cols[l]+stage, 0]
-                        for j in range(2):
+                        for j in range(ncol):
                             y[3*rows[l]+stage, j] += x*weak[path, k, stage, inputs[l], j]
                 err = max(err, _solve(ws, wbase, wa, y, wwork, fields, inv_h))
                 for i in range(nw):
                     for arm in range(2):
                         if readout[arm, i] != 0.:
                             for stage in range(3):
-                                for j in range(2):
+                                for j in range(ncol):
                                     weak_out[path, k, stage, arm, j] += readout[arm, i]*y[3*i+stage, j]
             error[path] = max(error[path], err)
 
@@ -293,7 +298,7 @@ def _history(b, inverse, rho, pump, weak, dt, err, sampling):
                        integrator="radau_iia_5_numba", stage_sampling=sampling)
     # Stiff accuracy. The third collocation stage is the next endpoint.
     polarization = np.r_[0j, pump[:, -1]]
-    response = None if weak is None else np.concatenate((np.zeros((1, 2, 2)), weak[:, -1]))
+    response = None if weak is None else np.concatenate((np.zeros((1, 2, weak.shape[-1])), weak[:, -1]))
     return RadauHistory(density, polarization, response, diagnostics, pump, weak)
 
 
@@ -301,7 +306,10 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                  pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None):
     """Solve equal-length batches at a shared temperature, returning a tuple.
 
-    time_s and pump have shape (paths, n), weak (paths, n, 2, 2). Each
+    time_s and pump have shape (paths, n), weak (paths, n, 2, ncol).
+    Weak rows always denote probe and conjugate*. Each of the ncol > 0
+    columns can drive both arms. For every path and step these columns
+    share one weak factorization and keep independent histories. Each
     detuning and beat is scalar or a vector of length paths. Each path may
     have its own mesh. Optional stage_samples=(pump, weak) uses arrays of
     shape (paths, n-1, 3, ...) at stage_times(time_s). Omit weak by using
@@ -331,8 +339,13 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
         if psamp is None or (wsamp is not None) != has_weak:
             raise ValueError("stage samples required for all supplied fields")
     pump = _samples(pump_rabi_rad_s, psamp, t, ())
-    weak = (_samples(weak_rabi_rad_s, wsamp, t, (2, 2)) if has_weak
-            else np.empty((0, 0, 0, 2, 2), complex))
+    if has_weak:
+        shape = np.shape(weak_rabi_rad_s)
+        if len(shape) != 4 or shape[-2] != 2 or shape[-1] < 1:
+            raise ValueError("expected weak fields (paths, n, 2, ncol) with ncol > 0")
+        weak = _samples(weak_rabi_rad_s, wsamp, t, (2, shape[-1]))
+    else:
+        weak = np.empty((0, 0, 0, 2, 0), complex)
     with core.blas_single_thread():
         b, inv, init, ps, ws, src, read, pol = _plans(temp)
         rho = np.empty((nb, steps+1, len(init)))
@@ -350,6 +363,7 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None):
     """Single-path interface of the finite-age backend, with optional stage samples.
 
+    Supply weak samples (n, 2, ncol) with any positive number of columns.
     Use stage_times(time_s) for the analytic field and grating samples. To
     integrate a stage quantity multiply by RADAU_WEIGHTS and step duration.
     """

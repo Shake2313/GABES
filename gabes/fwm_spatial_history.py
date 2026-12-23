@@ -27,11 +27,11 @@ class Sources:
 
     Single-path arrays retain the time axis, with no occupancy multiplier.
     Slice averages remove that axis. The complex weak source uses Nambu
-    rows (probe, conjugate*) and the supplied two input columns.
+    rows (probe, conjugate*) and the supplied input columns.
     Optional Radau means have one value per time interval, before
     multiplication by its duration and the path occupancy factor. The
     optional Radau stages are demodulated but unweighted, with shape
-    (intervals, 3) for the pump and (intervals, 3, 2, 2) for weak fields.
+    (intervals, 3) for the pump and (intervals, 3, 2, ncol) for weak fields.
     Apply any varying receiver weights at these positions before averaging.
     """
 
@@ -56,7 +56,7 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
     """Return unweighted chi times field at each supplied sample.
 
     Pump and optional weak envelopes must span the full flight in shapes
-    (n,) and (n,2,2). Weak rows are A_s and A_c*, both already missing
+    (n,) and (n,2,ncol). Weak rows are A_s and A_c*, both already missing
     their respective plane carriers. This procedure also works at a field
     node with nonzero transported polarization. No division by local field.
     With phase_z_m specified, omit axial grating motion and hence the
@@ -64,7 +64,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
 
     The default uses the SDIRK reference. Providing stage_samples selects
     Radau with envelopes (pump, weak) at stage_times(time_s). Shapes are
-    (n-1,3) and (n-1,3,2,2), with weak=None for a pump-only flight. Supply
+    (n-1,3) and (n-1,3,2,ncol), with weak=None for a pump-only flight.
+    SDIRK requires ncol=2. Radau supports any positive ncol. Supply
     bare envelopes, as at endpoints. The same path sets the grating phases
     at each drive and readout before interval averaging.
     """
@@ -75,8 +76,13 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
         raise ValueError("samples must span the whole path from entry to exit")
     pump = readonly_array(pump_field)
     weak = None if weak_field is None else readonly_array(weak_field)
-    if pump.shape != t.shape or (weak is not None and weak.shape != (len(t), 2, 2)):
-        raise ValueError("expected pump (n,) and optional weak (n,2,2) samples")
+    if pump.shape != t.shape:
+        raise ValueError("expected pump (n,) samples")
+    if weak is not None:
+        if weak.ndim != 3 or weak.shape[:2] != (len(t), 2) or weak.shape[2] < 1:
+            raise ValueError("expected weak (n,2,ncol) samples with ncol > 0")
+        if stage_samples is None and weak.shape[2] != 2:
+            raise ValueError("SDIRK requires exactly two weak input columns")
 
     k = setup.wavevectors_rad_m
     deff = setup.detuning_rad_s - k[0] @ path.velocity_m_s
@@ -101,8 +107,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
             raise ValueError("expected (n-1,3) pump stage samples")
         if w is not None:
             w = readonly_array(w)
-            if w.shape != (*stage_t.shape, 2, 2):
-                raise ValueError("expected (n-1,3,2,2) weak stage samples")
+            if w.shape != (*stage_t.shape, 2, weak.shape[-1]):
+                raise ValueError("expected (n-1,3,2,ncol) weak stages matching endpoints")
             stage_phases = _grating(setup, path, stage_t, phase_z_m)
             w = w * stage_phases * _RABI_PER_FIELD
         hist = radau.evolve_atom(*args, stage_samples=(p * _RABI_PER_FIELD, w))
