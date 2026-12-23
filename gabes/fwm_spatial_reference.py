@@ -11,12 +11,42 @@ from time import perf_counter
 
 import numpy as np
 
+from . import constants, hyperfine
 from .fwm_spatial_beams import transverse_crossing_paths
 from .fwm_spatial_chords import AxialVelocityMixture, cylinder_inflow_paths, cylinder_importance_paths
 from .fwm_spatial_contracts import LIMITS, Setup, _scalar
 from .fwm_spatial_global_solve import solve_global
 from .fwm_spatial_local import Controls, FieldSolution, solve_local
 from .paraxial import ParaxialGrid
+
+
+def resonance_proposal(setup, *, extra_width_hz, maxwell_fraction=.5):
+    """Optionally oversample the *bare* pump and probe resonant velocities.
+
+    The weak probe addresses F=3 and the pump addresses F=2. Each has
+    two excited hyperfine resonances. With no pump, include the probe
+    alone. Specify a positive extra HWHM in cyclic Hz for a powered run
+    to cover the estimated light shifts. This only changes quadrature.
+    The atomic evolution computes the actual response to the fields.
+    """
+    if not isinstance(setup, Setup):
+        raise TypeError("spatial Setup required")
+    width = _scalar(extra_width_hz, "extra width")
+    if width < 0 or (setup.pump_power_w > 0 and width == 0):
+        raise ValueError("allow for light shifts in the powered velocity proposal")
+    rho = hyperfine.number_density(setup.temperature_k)
+    gamma = .5*(hyperfine.self_broadened_gamma(rho)
+                + constants.ground_coherence_dephasing(setup.temperature_k, rho, floor=0.))
+    centers, widths, slopes = [], [], []
+    for arm in ((0, 1) if setup.pump_power_w > 0 else (1,)):
+        kx, _, kz = setup.wavevectors_rad_m[arm]
+        detuning = setup.detuning_rad_s + (setup.delta_rad_s if arm else 0.)
+        for offset in (0., constants.OMEGA_EXCITED_HF):
+            centers.append((detuning+offset)/kz)
+            slopes.append(-kx/kz)
+            widths.append((gamma+2*np.pi*width)/kz)
+    return AxialVelocityMixture(tuple(centers), tuple(widths), maxwell_fraction,
+                                vx_slopes=tuple(slopes))
 
 
 @dataclass(frozen=True)
@@ -222,6 +252,8 @@ def refinements(setup, resolution):
             raise ValueError("use the reference quadrature as the base")
         for i, name in enumerate(("impact", "axial_speed", "radial_speed", "direction", "entry_z")):
             tests[name] = replace(r, importance=replace(q, split_axis=i))
+        if q.axial_velocity_mixture is not None and q.axial_velocity_mixture.maxwell_fraction < 1.:
+            tests["maxwell"] = replace(r, importance=replace(q, axial_velocity_mixture=None))
         tests["paths"] = replace(r, importance=replace(q, paths=2*q.paths))
         for j in (1, 2, 3):
             tests[f"scramble_{j}"] = replace(r, importance=replace(q, seed=q.seed+j))

@@ -111,6 +111,14 @@ centre with transverse velocity. Keep a positive Maxwell component.
 The engine corrects each weight by the physical density divided by the
 sampling density. It does not renormalize the set.
 
+The optional `resonance_proposal(setup, extra_width_hz=...)` uses the
+two bare probe lines from F=3 and, when powered, the two pump lines
+from F=2. It includes the signed projection of transverse velocity.
+Supply an extra half-width in Hz wide enough to span the expected light
+shifts. This leaves the physical detuning unchanged. A mixture run
+requires a check against plain Maxwell sampling to test sensitivity to
+the chosen centres and widths.
+
 The refinement plan doubles one Sobol coordinate at a time. It also
 doubles the total path count independently and repeats the original
 count with three new scrambles. Leave `split_axis=None` on the base plan.

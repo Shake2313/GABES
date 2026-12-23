@@ -146,3 +146,23 @@ def test_velocity_mixture_and_split_axis_are_applied_before_propagation():
         refinements(SETUP, plans["impact"])
     with pytest.raises(TypeError):
         replace(q, axial_velocity_mixture=(1., 2.))
+
+
+def test_powered_velocity_proposal_changes_only_sampling():
+    from gabes import constants
+    from gabes.fwm_spatial_reference import Importance, resonance_proposal
+    with pytest.raises(ValueError):
+        resonance_proposal(SETUP, extra_width_hz=0.)
+    mix = resonance_proposal(SETUP, extra_width_hz=80e6)
+    cold = resonance_proposal(replace(SETUP, pump_power_w=0.), extra_width_hz=0.)
+    assert len(mix.centers_m_s) == 4
+    assert mix.centers_m_s[2:] == cold.centers_m_s
+    pump, probe, _ = SETUP.wavevectors_rad_m
+    for j, k in enumerate((pump, probe)):
+        det = SETUP.detuning_rad_s + j*(SETUP.beat_rad_s+constants.OMEGA_HF)
+        assert mix.centers_m_s[2*j]*k[2] == pytest.approx(det)
+        assert mix.centers_m_s[2*j+1]*k[2] == pytest.approx(det+constants.OMEGA_EXCITED_HF)
+        assert mix.vx_slopes[2*j]*k[2] == pytest.approx(-k[0])
+    assert (mix.widths_m_s[2]-cold.widths_m_s[0])*probe[2] == pytest.approx(2*np.pi*80e6)
+    r = replace(R, importance=Importance(128, axial_velocity_mixture=mix))
+    assert refinements(SETUP, r)["maxwell"].importance == Importance(128)
