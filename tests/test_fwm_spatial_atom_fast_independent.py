@@ -71,3 +71,29 @@ def test_crossing_integral_against_extrapolated_reference(detuning, delta, tempe
 def test_radau_rule_is_exact_to_degree_four():
     for power in range(5):
         assert RADAU_WEIGHTS @ RADAU_NODES**power == pytest.approx(1/(power + 1), rel=1e-14)
+
+
+def test_many_columns_are_independent_linear_responses():
+    """Superposition with random complex mixing, and one column at a time."""
+    length = 2e-6
+    t = np.linspace(0., length, 201)
+    ts = stage_times(t)
+    rng = np.random.default_rng(4)
+    shape = rng.normal(size=(2, 5)) + 1j*rng.normal(size=(2, 5))
+    speed = rng.uniform(-6., 6., 5)
+
+    def fields(x):
+        g = np.exp(-((np.asarray(x)/length - .5)/.2)**2)
+        return OMEGA*g, g[..., None, None]*shape*np.exp(1j*speed*np.asarray(x)[..., None, None]/length)
+
+    def run(select):
+        p, w = fields(t)
+        sp, sw = fields(ts)
+        return evolve_atom(T, D, BETA, t, p, w @ select, stage_samples=(sp, sw @ select))
+
+    full = run(np.eye(5)).stage_weak_polarization
+    mix = rng.normal(size=(5, 2)) + 1j*rng.normal(size=(5, 2))
+    np.testing.assert_allclose(run(mix).stage_weak_polarization, full @ mix,
+                               atol=1e-11*np.max(abs(full)))
+    one = run(np.eye(5)[:, 3:4]).stage_weak_polarization
+    np.testing.assert_allclose(one[..., 0], full[..., 3], atol=1e-12*np.max(abs(full)))
