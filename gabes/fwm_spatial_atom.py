@@ -1,0 +1,167 @@
+"""Finite-age, small-signal Zeeman24 response to prescribed complex fields.
+
+All amplitudes are angular Rabi frequencies. The caller supplies the pump
+detuning in the moving frame and the signed LAB beat. The two weak drives
+already contain their spatial phases. This module has no wavevectors,
+propagation model, transit reset or gain correction.
+"""
+
+from dataclasses import dataclass
+from functools import lru_cache
+
+import numpy as np
+
+from . import core, fwm_zeeman_response as zeeman
+from .ballistic_pumping import SDIRK_DIAGONAL
+from .fwm_spatial_contracts import LIMITS, _scalar
+from .quantum.contracts import readonly_array
+
+
+@dataclass(frozen=True)
+class AtomHistory:
+    """Endpoint density and dimensionless dipoles in the pump frame.
+
+    The weak readout is in Nambu order (probe, conjugate*), with columns
+    following the two supplied drives. No further conjugation is needed.
+    The two weak perturbations have zero trace. Only the pump state must
+    be positive. State checks do not certify time or velocity refinement.
+    """
+
+    density: np.ndarray
+    pump_polarization: np.ndarray
+    weak_polarization: np.ndarray | None
+    diagnostics: dict
+
+
+@dataclass(frozen=True)
+class _Blocks:
+    model: zeeman.ZeemanModel
+    basis: np.ndarray
+    initial: np.ndarray
+    pump: tuple
+    weak: tuple
+    sources: np.ndarray
+    readout: np.ndarray
+
+
+@lru_cache(maxsize=4)
+def _blocks(temperature_k):
+    """Use the stationary solver's signed dipoles, basis and dissipator.
+
+    Thermal entry and a pi pump are even under signed m reflection at
+    every age. The crossed weak polarization is odd. The two weak sectors
+    therefore give equal readouts even for a complex time-varying pump.
+    This symmetry of the initial-value problem requires no stationary
+    uniqueness. The q=-1 state remains complex and retains both inputs.
+    """
+    m = zeeman.build_model(temperature_k, transit_rate=0.)
+    maps = zeeman._model_pump_cache(m)
+    basis, dual = maps["basis"], maps["dual"]
+    initial = (dual @ m.thermal.ravel()[m.sectors[0]]).real
+    # H_drive = (Omega P† + Omega* P)/2, P lowers the atom.
+    imag_h = .5j * (m.pump_coupling.conj().T - m.pump_coupling)
+
+    def coefficients(q):
+        i = m.sectors[q]
+        return (m.sector_bases[q] + m.sector_lindblad[q],
+                np.diag(np.diag(m.atom.S_v)[i]), .5 * m.sector_pump[q],
+                zeeman._sector_commutator(imag_h, i))
+
+    pump = tuple(np.ascontiguousarray((dual @ a @ basis).real)
+                 for a in coefficients(0))
+    q = -1
+    w = .5 * m.weak_coupling
+    sources = np.stack([core.comm_super(h)[np.ix_(m.sectors[q], m.sectors[0])] @ basis
+                        for h in (w.conj().T, w)])
+    return _Blocks(m, basis, initial, pump, coefficients(q),
+                   sources, 2 * maps["readouts"][q])
+
+
+def _generators(blocks, detuning, beat):
+    """L0 and Lweak+i*beat in the exp(-i*beat*t) frame before the pump."""
+    p, w = blocks.pump, blocks.weak
+    return (p[0] - detuning*p[1],
+            w[0] - detuning*w[1] + 1j*beat*np.eye(len(w[0])))
+
+
+def _integrate(blocks, detuning, beat, times, pump, weak):
+    """L-stable two-stage SDIRK with linear interpolation of field samples.
+
+    At each implicit stage the joint system is block triangular. First
+    solve for rho, then use that stage's rho in both weak commutators.
+    """
+    p, w = blocks.pump, blocks.weak
+    ap, aw = _generators(blocks, detuning, beat)
+    ip, iw = np.eye(len(ap)), np.eye(len(aw))
+    rho = np.empty((len(times), len(ap)))
+    rho[0] = blocks.initial
+    y = np.zeros((len(aw), 2), complex)
+    out = None if weak is None else np.zeros_like(weak)
+    g = SDIRK_DIAGONAL
+    ratio = (1.-g)/g
+    # (-i[W†/2,rho], -i[W/2,rho]) as a linear function of rho.
+    sources = blocks.sources.reshape(-1, len(ap))
+
+    def stage(h, om, drive, r_rhs, y_rhs):
+        r = np.linalg.solve(ip - h*(ap + om.real*p[2] + om.imag*p[3]), r_rhs)
+        if drive is None:
+            return r, None
+        src = (sources @ r).reshape(2, len(aw)).T @ drive
+        a = iw - h*(aw + om.real*w[2] + om.imag*w[3])
+        return r, np.linalg.solve(a, y_rhs + h*src)
+
+    for i, h in enumerate(g*np.diff(times)):
+        r = rho[i]
+        om = pump[i] + g*(pump[i+1] - pump[i])
+        drive = None if weak is None else weak[i] + g*(weak[i+1] - weak[i])
+        r1, y1 = stage(h, om, drive, r, y)
+        y_rhs = None if weak is None else y + ratio*(y1-y)
+        rho[i+1], y = stage(h, pump[i+1], None if weak is None else weak[i+1],
+                            r + ratio*(r1-r), y_rhs)
+        if weak is not None:
+            out[i+1] = blocks.readout @ y
+    return rho, out
+
+
+def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
+                pump_rabi_rad_s, weak_rabi_rad_s=None):
+    """Evolve one uninterrupted chord from a thermal entry and zero response.
+
+    time_s starts at zero and increases strictly. The pump has shape (n,).
+    Each optional (n,2,2) weak sample has rows (probe, conjugate*) and
+    arbitrary input columns. All fields are linearly interpolated in the
+    complex plane. Repeat with a finer sampling to establish convergence.
+    """
+    temperature = _scalar(temperature_k, "temperature", positive=True)
+    detuning = _scalar(detuning_eff_rad_s, "pump detuning")
+    beat = _scalar(beat_rad_s, "beat")
+    t = readonly_array(time_s, real=True)
+    if t.ndim != 1 or len(t) < 2 or t[0] != 0. or np.any(np.diff(t) <= 0):
+        raise ValueError("time must increase strictly from zero")
+    pump = readonly_array(pump_rabi_rad_s)
+    if pump.shape != t.shape:
+        raise ValueError("expected one complex pump sample per time")
+    weak = None if weak_rabi_rad_s is None else readonly_array(weak_rabi_rad_s)
+    if weak is not None and weak.shape != (len(t), 2, 2):
+        raise ValueError("expected two Nambu input columns per time")
+    with core.blas_single_thread():
+        b = _blocks(temperature)
+        values, out = _integrate(b, detuning, beat, t, pump, weak)
+        m = b.model
+        density = np.zeros((len(t), m.thermal.size), complex)
+        density[:, m.sectors[0]] = values @ b.basis.T
+        density = density.reshape((len(t),) + m.thermal.shape)
+        pol = np.einsum("ij,tji->t", m.pump_coupling, density)
+        if not np.isfinite(density).all() or (out is not None and not np.isfinite(out).all()):
+            raise ArithmeticError("nonfinite trajectory response")
+        low = zeeman._minimum_pump_eigenvalue(density, m.level_m, True)
+    trace = float(np.max(abs(density.trace(axis1=1, axis2=2) - 1.)))
+    herm = float(np.max(abs(density - density.conj().swapaxes(1, 2))))
+    # The propagated weak sectors have Delta m = ±1, so their trace vanishes
+    # identically. No trace repair, population clipping or normalization.
+    diagnostics = dict(max_pump_trace_error=trace, max_pump_hermiticity_error=herm,
+                       minimum_pump_eigenvalue=low, max_response_trace_error=0.,
+                       state_valid=bool(trace <= LIMITS.trace and herm <= LIMITS.hermiticity
+                                        and low >= LIMITS.min_eigenvalue),
+                       steps=len(t)-1, max_time_step_s=float(np.max(np.diff(t))))
+    return AtomHistory(density, pol, out, diagnostics)
