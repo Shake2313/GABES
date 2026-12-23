@@ -1,0 +1,137 @@
+"""Complex transverse Maxwell planes for the backend spatial reference.
+
+The field has units sqrt(W/m²), with the optical plane carrier removed.
+An additive polarization source is the *complete* material contribution
+to dA/dz in this frame. An intensity-local susceptibility is an alternative
+for synthetic media. The same material cannot enter through both paths.
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import paraxial
+from .fwm_spatial_contracts import LIMITS, Setup
+from .quantum.contracts import readonly_array
+
+
+@dataclass(frozen=True)
+class PlaneStack:
+    """Power and complex field at each z, including the medium boundaries.
+
+    The segment arrays sample the material plane between the two vacuum
+    half-steps. Their leading axis has one fewer entry than z_m. Positive
+    material work adds optical power. Weak channels retain their trailing
+    (output arm, incident arm) axes even for power diagnostics.
+    """
+
+    z_m: np.ndarray
+    field: np.ndarray
+    power_w: np.ndarray
+    incident_material_intensity_w_m2: np.ndarray
+    material_power_density_change_w_m2: np.ndarray
+    material_power_change_w: np.ndarray
+    power_balance_error_w: np.ndarray
+    max_boundary_power_fraction: float
+
+
+def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
+                      susceptibility, boundary_tolerance):
+    if not isinstance(setup, Setup) or not isinstance(grid, paraxial.ParaxialGrid):
+        raise TypeError("Setup and ParaxialGrid required")
+    z = readonly_array(z_m, real=True)
+    if (z.ndim != 1 or len(z) < 2 or z[0] != 0. or z[-1] != setup.cell.length_m
+            or not np.allclose(np.diff(z), z[-1]/(len(z)-1), rtol=1e-10, atol=0)):
+        raise ValueError("uniform z planes from zero to cell length required")
+    if boundary_tolerance is not None and not 0 < boundary_tolerance < 1:
+        raise ValueError("boundary_tolerance must be in (0, 1) or None")
+    if susceptibility is not None and (
+            not callable(susceptibility) or source_per_m is not None or weak):
+        raise ValueError("use one material model, pump susceptibility(I) or explicit source")
+    n = len(z)-1
+    dz = z[-1]/n
+    channels = (2, 2) if weak else ()
+    shape = grid.shape + channels
+    a = np.asarray(entrance, dtype=complex)
+    if a.shape != shape or not np.isfinite(a).all():
+        raise ValueError(f"finite entrance field of shape {shape} required")
+    source = None if source_per_m is None else np.asarray(source_per_m, dtype=complex)
+    if source is not None and (source.shape != (n,) + shape or not np.isfinite(source).all()):
+        raise ValueError("one finite source_per_m array per z interval required")
+
+    k, ks, kc = 2*np.pi/setup.wavelengths_m
+    if weak:
+        # Complex conjugation reverses diffraction, but not translation.
+        s = paraxial._half_diffraction(grid, ks, dz, slope_x=np.tan(setup.probe.angle_rad))
+        c = paraxial._half_diffraction(grid, -kc, dz, slope_x=np.tan(setup.conjugate.angle_rad))
+        half = np.stack((s, c), axis=-1)[..., None]
+    else:
+        half = paraxial._half_diffraction(grid, k, dz)
+    edge = paraxial._edge_mask(grid)
+    fields = np.empty((n+1,) + shape, dtype=complex)
+    powers = np.empty((n+1,) + channels)
+    incident = np.empty((n,) + shape)
+    work = np.zeros_like(incident)
+    largest = 0.
+    area = grid.pixel_area_m2
+    with np.errstate(over="raise", invalid="raise"):
+        for index in range(n+1):
+            if index:
+                step = index-1
+                a = paraxial._diffract(a, half)
+                incident[step] = abs(a)**2
+                if source is not None:
+                    increment = dz*source[step]
+                    # Signed midpoint work, including initially dark channels.
+                    work[step] = ((2*a + increment).conj()*increment).real
+                    a += increment
+                elif susceptibility is not None:
+                    paraxial._material_step(a, incident[step], susceptibility, k, dz)
+                    work[step] = abs(a)**2 - incident[step]
+                a = paraxial._diffract(a, half)
+            if not np.isfinite(a).all():
+                raise ValueError("nonfinite propagated field")
+            fields[index] = a
+            intensity = abs(a)**2
+            total = intensity.sum(axis=(0, 1))
+            powers[index] = total*area
+            edge_fraction = np.divide(intensity[edge].sum(axis=0), total,
+                                      out=np.zeros_like(total), where=total > 0)
+            largest = max(largest, float(np.max(edge_fraction)))
+            if boundary_tolerance is not None and largest > boundary_tolerance:
+                raise ValueError(f"boundary power fraction {largest:.3g} at z={z[index]:.6g} m")
+        material = np.asarray(work.sum(axis=(0, 1, 2))*area)
+        error = np.asarray(powers[-1] - powers[0] - material)
+        # Each driven column has its own power, including the dark output row.
+        residual, scale = abs(error), powers[0]
+        if weak:
+            residual, scale = residual.sum(axis=0), scale.sum(axis=0)
+        # A prescribed source may illuminate a completely dark entrance.
+        # In this synthetic case measure roundoff against absolute work.
+        tolerance = LIMITS.power_balance*scale
+        if np.any(scale == 0):
+            absolute_work = abs(work).sum(axis=(0, 1, 2))*area
+            if weak:
+                absolute_work = absolute_work.sum(axis=0)
+            tolerance = np.where(scale == 0, 64*n*np.finfo(float).eps*absolute_work, tolerance)
+        if np.any(residual > tolerance):
+            raise ValueError("power balance error exceeds incident-power tolerance")
+    for values in (fields, powers, incident, work, material, error):
+        values.setflags(write=False)
+    return PlaneStack(z, fields, powers, incident, work, material, error, largest)
+
+
+def propagate_pump(setup, grid, z_m, entrance, *, source_per_m=None,
+                   susceptibility=None, boundary_tolerance=1e-5):
+    """Propagate a prescribed complex pump from the entrance to the exit.
+
+    Supply a (ny, nx) entrance field and uniform z_m including both endpoints.
+    Supply either a (nz, ny, nx) array of dA/dz at segment midpoints, or a
+    callable chi(intensity) with positive imaginary part for absorption.
+    With neither, only vacuum diffraction acts. A source already includes the
+    complex ik/2 factor. No scalar pump-index correction is applied downstream.
+    Set boundary_tolerance=None for periodic analytic controls only.
+    """
+    return _propagate_planes(setup, grid, z_m, entrance, weak=False,
+                             source_per_m=source_per_m, susceptibility=susceptibility,
+                             boundary_tolerance=boundary_tolerance)

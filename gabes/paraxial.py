@@ -158,6 +158,46 @@ class ParaxialResult:
         object.__setattr__(self, "final_field", field)
 
 
+def _half_diffraction(grid, k, dz, *, slope_x=0.):
+    """FFT half-step phase, signed diffraction and optional x walk-off."""
+    qx = 2*np.pi*np.fft.fftfreq(len(grid.x_m), d=grid.x_m[1]-grid.x_m[0])
+    qy = 2*np.pi*np.fft.fftfreq(len(grid.y_m), d=grid.y_m[1]-grid.y_m[0])
+    half_diffraction = np.exp(-0.25j*dz*(qy[:, None]**2+qx[None, :]**2)/k)
+    if slope_x:
+        half_diffraction *= np.exp(-0.5j*dz*slope_x*qx)
+    return half_diffraction
+
+
+def _diffract(a, phase):
+    """Transverse axes first, independent fields on any trailing axes."""
+    return np.fft.ifft2(np.fft.fft2(a, axes=(0, 1))*phase, axes=(0, 1))
+
+
+def _edge_mask(grid):
+    edge = np.zeros(grid.shape, dtype=bool)
+    by, bx = max(1, int(np.ceil(.05*grid.shape[0]))), max(1, int(np.ceil(.05*grid.shape[1])))
+    edge[:by, :] = edge[-by:, :] = True
+    edge[:, :bx] = edge[:, -bx:] = True
+    return edge
+
+
+def _material_step(a, intensity, susceptibility, k, dz):
+    """Apply one local exponential-midpoint material step in place."""
+    def chi(intensity):
+        result = np.asarray(susceptibility(intensity), dtype=complex)
+        try:
+            result = np.broadcast_to(result, intensity.shape)
+        except ValueError as error:
+            raise ValueError("susceptibility must broadcast to grid shape") from error
+        if not np.isfinite(result).all():
+            raise ValueError("susceptibility returned nonfinite values")
+        return result
+
+    with np.errstate(over="raise", invalid="raise"):
+        mid_intensity = intensity*np.exp(-.5*k*dz*chi(intensity).imag)
+        a *= np.exp(.5j*k*dz*chi(mid_intensity))
+
+
 def propagate(field, grid, *, wavelength_m, length_m, steps,
               susceptibility=None, snapshot_stride=1, boundary_tolerance=1e-5):
     """Strang FFT diffraction plus exponential-midpoint local material steps.
@@ -187,13 +227,8 @@ def propagate(field, grid, *, wavelength_m, length_m, steps,
         raise TypeError("susceptibility must be callable or None")
     a = _field(field, grid)
     k, dz = 2*np.pi/wavelength_m, length_m/steps
-    qx = 2*np.pi*np.fft.fftfreq(len(grid.x_m), d=grid.x_m[1]-grid.x_m[0])
-    qy = 2*np.pi*np.fft.fftfreq(len(grid.y_m), d=grid.y_m[1]-grid.y_m[0])
-    half_diffraction = np.exp(-0.25j*dz*(qy[:, None]**2+qx[None, :]**2)/k)
-    edge = np.zeros(grid.shape, dtype=bool)
-    by, bx = max(1, int(np.ceil(.05*grid.shape[0]))), max(1, int(np.ceil(.05*grid.shape[1])))
-    edge[:by, :] = edge[-by:, :] = True
-    edge[:, :bx] = edge[:, -bx:] = True
+    half_diffraction = _half_diffraction(grid, k, dz)
+    edge = _edge_mask(grid)
     row = int(np.argmin(abs(grid.y_m)))
     r2, area = grid.radius_squared_m2, grid.pixel_area_m2
     z_values, cuts, radii, powers, edges = [], [], [], [], []
@@ -217,28 +252,16 @@ def propagate(field, grid, *, wavelength_m, length_m, steps,
             powers.append(total*area)
             edges.append(edge_fraction)
 
-    def chi(intensity):
-        result = np.asarray(susceptibility(intensity), dtype=complex)
-        try:
-            result = np.broadcast_to(result, grid.shape)
-        except ValueError as error:
-            raise ValueError("susceptibility must broadcast to grid shape") from error
-        if not np.isfinite(result).all():
-            raise ValueError("susceptibility returned nonfinite values")
-        return result
-
     inspect(0, True)
     if length_m > 0:
         for index in range(1, steps+1):
-            a = np.fft.ifft2(np.fft.fft2(a)*half_diffraction)
+            a = _diffract(a, half_diffraction)
             if susceptibility is not None:
                 intensity = abs(a)**2
                 before = float(np.sum(intensity))*area
-                with np.errstate(over="raise", invalid="raise"):
-                    mid_intensity = intensity*np.exp(-.5*k*dz*chi(intensity).imag)
-                    a *= np.exp(.5j*k*dz*chi(mid_intensity))
+                _material_step(a, intensity, susceptibility, k, dz)
                 material_change += float(np.sum(abs(a)**2))*area-before
-            a = np.fft.ifft2(np.fft.fft2(a)*half_diffraction)
+            a = _diffract(a, half_diffraction)
             if not np.isfinite(a).all():
                 raise ValueError("field became nonfinite during propagation")
             inspect(index, index % snapshot_stride == 0 or index == steps)
