@@ -142,6 +142,9 @@ def test_velocity_mixture_and_split_axis_are_applied_before_propagation():
         assert variant.importance.axial_velocity_mixture == mix
     assert plans["modes"].controls.mode_order == 4
     assert not check_density(SETUP, proposal).resolved
+    for pair in ((SETUP, None), (None, proposal)):
+        with pytest.raises(TypeError):
+            check_density(*pair)
     with pytest.raises(ValueError):
         refinements(SETUP, plans["impact"])
     with pytest.raises(TypeError):

@@ -180,6 +180,8 @@ def _ensembles(setup, r):
 def check_density(setup, resolution):
     """Test the actual full-cell sampling before calculating any gain."""
     from .fwm_spatial_local import density_preflight
+    if not isinstance(setup, Setup) or not isinstance(resolution, Resolution):
+        raise TypeError("spatial Setup and Resolution required")
     r = resolution
     grid = ParaxialGrid.square(r.half_width_m, r.pixels)
     z = np.linspace(0., setup.cell.length_m, r.layers+1)
