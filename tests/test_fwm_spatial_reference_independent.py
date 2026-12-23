@@ -597,3 +597,51 @@ def test_real_run_reference_with_importance_and_velocity_mixture():
     assert abs(rec.transfer[0, 1]) < 1e-6
     assert abs(rec.transfer[1, 0]) < 1e-6
     assert not assess_refinements(run, {}).usable
+
+
+def test_independent_path_evaluations_cached_uncached_and_unconverged():
+    n_loc, n_glob = BASE_RES.path_counts
+
+    # 1. Both None -> (0, 0)
+    assert Run(BASE_SETUP, BASE_RES, None, None, 0.0, 0.0).path_evaluations == (0, 0)
+
+    # 2. Uncached ("operator_paths" absent) -> n * (pump_calls + weak_calls)
+    loc_unc = SimpleNamespace(pump_calls=3, weak_calls=5, diagnostics={})
+    glob_unc = SimpleNamespace(pump_calls=4, weak_calls=7, diagnostics={})
+    assert Run(BASE_SETUP, BASE_RES, loc_unc, glob_unc, 0.0, 0.0).path_evaluations == (
+        n_loc * 8,
+        n_glob * 11,
+    )
+
+    # 3. Cached ("operator_paths" present) -> optical iterations do not inflate count
+    loc_c = SimpleNamespace(pump_calls=3, weak_calls=9, diagnostics={"operator_paths": n_loc})
+    glob_c = SimpleNamespace(pump_calls=4, weak_calls=23, diagnostics={"operator_paths": n_glob})
+    assert Run(BASE_SETUP, BASE_RES, loc_c, glob_c, 0.0, 0.0).path_evaluations == (
+        n_loc * (3 + 1),
+        n_glob * (4 + 1),
+    )
+
+    # 4. Unconverged pump with cache_operator=True and weak_calls=0
+    r_cached = replace(
+        BASE_RES,
+        controls=Controls(steps=8, max_calls=10, integrator="radau5", mode_order=0, cache_operator=True),
+    )
+    loc_fail = SimpleNamespace(pump_calls=3, weak_calls=0, diagnostics={})
+    glob_fail = SimpleNamespace(pump_calls=4, weak_calls=0, diagnostics={})
+    assert Run(BASE_SETUP, r_cached, loc_fail, glob_fail, 0.0, 0.0).path_evaluations == (
+        n_loc * 3,
+        n_glob * 4,
+    )
+
+    # 5. Real lightweight cached operator run on Sim 275 K pump-off
+    s_real = replace(BASE_SETUP, pump_power_w=0.0, temperature_k=275.0)
+    r_real = replace(
+        r_cached,
+        start="vacuum",
+        importance=Importance(16, seed=0, background_fraction=0.25),
+    )
+    run = run_reference(s_real, r_real)
+    assert run.solution is not None
+    assert run.solution.weak_calls > 1
+    assert run.solution.diagnostics["operator_paths"] == 16
+    assert run.path_evaluations == (0, 16 * (run.solution.pump_calls + 1))
