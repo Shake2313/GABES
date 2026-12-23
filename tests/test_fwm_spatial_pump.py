@@ -103,3 +103,94 @@ def test_rejects_invalid_planes_sources_and_edge_power():
         propagate_pump(SETUP, grid, z, plane, susceptibility=lambda i: np.nan, boundary_tolerance=None)
     dark = propagate_pump(SETUP, grid, z, plane*0., source_per_m=[plane*0.])
     assert dark.max_boundary_power_fraction == dark.material_power_change_w == 0.
+
+
+def test_lagged_update_preserves_additive_fixed_point_with_diffraction_and_work():
+    grid = paraxial.ParaxialGrid.square(.0004, 16)
+    z = np.linspace(0., LENGTH, 6)
+    rng = np.random.default_rng(892)
+    shape = (5,)+grid.shape
+    source = (rng.normal(size=shape)+1j*rng.normal(size=shape))/LENGTH
+    field = np.exp(-grid.radius_squared_m2/(.00014)**2)*(1.+.45j)
+    args = dict(source_per_m=source, boundary_tolerance=None)
+    direct = propagate_pump(SETUP, grid, z, field, **args)
+    split = propagate_pump(SETUP, grid, z, field, lagged_field=direct.field, **args)
+    np.testing.assert_allclose(split.field, direct.field, atol=1.e-12, rtol=1.e-12)
+    np.testing.assert_allclose(split.material_power_density_change_w_m2,
+                               direct.material_power_density_change_w_m2,
+                               atol=1.e-12, rtol=1.e-12)
+    assert abs(split.power_balance_error_w) < 1.e-12*split.power_w[0]
+
+
+def test_lagged_iteration_agrees_with_additive_map_for_a_saturable_plane():
+    grid = paraxial.ParaxialGrid.square(.001, 8)
+    z = np.linspace(0., LENGTH, 9)
+    entrance = np.ones(grid.shape, complex)
+    args = SETUP, grid, z, entrance
+
+    def solve(lag):
+        fields = propagate_pump(*args, boundary_tolerance=None).field
+        for calls in range(1, 81):
+            mid = .5*(fields[1:]+fields[:-1])
+            source = (-.2+4.7j)/LENGTH*mid/(1.+.1*abs(mid)**2)
+            direct = propagate_pump(*args, source_per_m=source, boundary_tolerance=None)
+            if np.linalg.norm(direct.field-fields) < 1.e-10*np.linalg.norm(fields):
+                return calls, fields
+            if lag:
+                fields = propagate_pump(*args, source_per_m=source, lagged_field=fields,
+                                        boundary_tolerance=None).field
+            else:
+                fields = direct.field
+        pytest.fail("unmodified additive residual did not converge")
+
+    plain, direct = solve(False)
+    fast, split = solve(True)
+    assert fast < plain
+    np.testing.assert_allclose(split, direct, rtol=1.e-9, atol=1.e-10)
+
+
+def test_lagged_dark_plane_pole_and_input_validation():
+    grid = paraxial.ParaxialGrid.square(.001, 8)
+    z = [0., LENGTH]
+    field = np.ones(grid.shape, complex)
+    args = SETUP, grid, z, field
+    previous = np.stack((field, field))
+    source = field[None]*(2.*(1.+1.e-6)/LENGTH)
+    for lag in (previous, 0.*previous):
+        # The first coefficient is at the Cayley pole, the second is dark.
+        # Both must transfer the entire source into the additive remainder.
+        out = propagate_pump(*args, source_per_m=source, lagged_field=lag,
+                             boundary_tolerance=None)
+        np.testing.assert_allclose(out.field[1], field+LENGTH*source[0], atol=1.e-12)
+        np.testing.assert_allclose(np.diff(out.power_w)[0], out.material_power_change_w)
+    for lag in (field, previous*np.nan):
+        with pytest.raises(ValueError, match="lagged_field"):
+            propagate_pump(*args, source_per_m=source, lagged_field=lag)
+    with pytest.raises(ValueError, match="lagged_field"):
+        propagate_pump(*args, lagged_field=previous)
+    with pytest.raises(ValueError, match="lagged_field"):
+        propagate_pump(*args, susceptibility=lambda i: 0j, lagged_field=previous)
+
+
+def test_lagged_driven_fourier_mode_uses_old_midpoint_and_new_incident_field():
+    grid = paraxial.ParaxialGrid.square(.0004, 16)
+    z = np.linspace(0., LENGTH, 3)
+    h = z[1]
+    q = 2*np.pi*3/.0008
+    ramp = np.broadcast_to(np.exp(1j*q*grid.x_m), grid.shape)
+    half = np.exp(-.25j*h*q*q/K)
+    old = np.array([1., 1.2+.4j, -.5+.7j])
+    forcing = np.array([-.3+.25j, .12+.18j])/h
+    result = propagate_pump(SETUP, grid, z, ramp, lagged_field=old[:, None, None]*ramp,
+                            source_per_m=forcing[:, None, None]*ramp, boundary_tolerance=None)
+    value = 1.
+    for j, source in enumerate(forcing):
+        mid = .5*(old[j]*half+old[j+1]/half)
+        a = source/(mid*(1.+1.e-6))
+        residual = source-a*mid
+        incident = value*half
+        outgoing = ((1.+.5*h*a)*incident+h*residual)/(1.-.5*h*a)
+        value = outgoing*half
+        np.testing.assert_allclose(result.field[j+1], value*ramp, atol=1.e-12, rtol=1.e-12)
+        np.testing.assert_allclose(result.material_power_density_change_w_m2[j],
+                                   abs(outgoing)**2-abs(incident)**2, atol=1.e-12, rtol=1.e-12)

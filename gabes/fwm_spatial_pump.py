@@ -35,8 +35,28 @@ class PlaneStack:
     max_boundary_power_fraction: float
 
 
+def _lagged_increment(incident, previous, half, source, dz):
+    """Solve dA = dz [a (incident + dA/2) + R] at one material plane.
+
+    Undo the second vacuum half-step on the previous exit before forming
+    its midpoint M. Splitting the old source as a*M + R alters the update
+    but leaves the prescribed-source fixed point invariant.
+    """
+    mid = .5*(paraxial._diffract(previous[0], half)
+              + paraxial._diffract(previous[1], half.conj()))
+    magnitude = abs(mid)
+    eps = 1.e-3*magnitude.max()
+    density = magnitude**2 + eps**2
+    a = np.divide(source*mid.conj(), density, out=np.zeros_like(mid), where=density > 0.)
+    # Near a pole move the entire source back into R. The inverse
+    # denominator otherwise amplifies the update by at most a factor 10.
+    a[abs(1.-.5*dz*a) < .1] = 0.
+    residual = source - a*mid
+    return dz*(a*incident + residual)/(1.-.5*dz*a)
+
+
 def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
-                      susceptibility, boundary_tolerance):
+                      susceptibility, boundary_tolerance, lagged_field=None):
     if not isinstance(setup, Setup) or not isinstance(grid, paraxial.ParaxialGrid):
         raise TypeError("Setup and ParaxialGrid required")
     z = readonly_array(z_m, real=True)
@@ -58,6 +78,14 @@ def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
     source = None if source_per_m is None else np.asarray(source_per_m, dtype=complex)
     if source is not None and (source.shape != (n,) + shape or not np.isfinite(source).all()):
         raise ValueError("one finite source_per_m array per z interval required")
+
+    previous = None
+    if lagged_field is not None:
+        if weak or source is None or susceptibility is not None:
+            raise ValueError("lagged_field requires an explicit pump source_per_m")
+        previous = np.asarray(lagged_field, dtype=complex)
+        if previous.shape != (n+1,) + shape or not np.isfinite(previous).all():
+            raise ValueError("finite lagged_field at every pump face required")
 
     k, ks, kc = 2*np.pi/setup.wavelengths_m
     if weak:
@@ -81,7 +109,11 @@ def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
                 a = paraxial._diffract(a, half)
                 incident[step] = abs(a)**2
                 if source is not None:
-                    increment = dz*source[step]
+                    if previous is None:
+                        increment = dz*source[step]
+                    else:
+                        increment = _lagged_increment(a, previous[step:step+2], half,
+                                                      source[step], dz)
                     # Signed midpoint work, including initially dark channels.
                     work[step] = ((2*a + increment).conj()*increment).real
                     a += increment
@@ -122,7 +154,7 @@ def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
 
 
 def propagate_pump(setup, grid, z_m, entrance, *, source_per_m=None,
-                   susceptibility=None, boundary_tolerance=1e-5):
+                   susceptibility=None, boundary_tolerance=1e-5, lagged_field=None):
     """Propagate a prescribed complex pump from the entrance to the exit.
 
     Supply a (ny, nx) entrance field and uniform z_m including both endpoints.
@@ -130,8 +162,11 @@ def propagate_pump(setup, grid, z_m, entrance, *, source_per_m=None,
     callable chi(intensity) with positive imaginary part for absorption.
     With neither, only vacuum diffraction acts. A source already includes the
     complex ik/2 factor. No scalar pump-index correction is applied downstream.
+    With source_per_m, an optional (nz+1, ny, nx) lagged_field from
+    the preceding iteration gives a preconditioned update. Evaluate
+    convergence against the original map without lagged_field.
     Set boundary_tolerance=None for periodic analytic controls only.
     """
     return _propagate_planes(setup, grid, z_m, entrance, weak=False,
                              source_per_m=source_per_m, susceptibility=susceptibility,
-                             boundary_tolerance=boundary_tolerance)
+                             boundary_tolerance=boundary_tolerance, lagged_field=lagged_field)
