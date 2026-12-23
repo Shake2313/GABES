@@ -5,7 +5,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from gabes import constants, hyperfine, observables, fwm_zeeman_response as stationary
+from gabes import constants, hyperfine, kernels, observables, fwm_zeeman_response as stationary
+from gabes import fwm_spatial_atom_fast as radau
 from gabes import fwm_spatial_beams as beams
 from gabes import fwm_spatial_history as history
 from gabes.fwm_spatial_contracts import LIMITS, Path, comparison_setup
@@ -189,3 +190,63 @@ def test_zero_axial_motion_agrees_with_slice_on_same_plane():
     local = history.path_response(SIM, path, t, pump, weak, phase_z_m=path.position_m[2])
     np.testing.assert_array_equal(local.weak_source, full.weak_source)
     assert full.diagnostics["max_grating_step_rad"] == local.diagnostics["max_grating_step_rad"]
+
+
+@pytest.mark.skipif(not kernels.NUMBA_AVAILABLE, reason="optional Radau JIT not enabled")
+@pytest.mark.parametrize("slice_z", [None, .003])
+def test_radau_interval_means_demodulate_before_integration(slice_z):
+    path = Path((.0001, .0002, .004), (115., 35., -144.), 1e-6, .2)
+    t = np.linspace(0., 1., 65)**1.2 * path.duration_s
+    nodes = radau.stage_times(t)
+
+    def envelope(age):
+        x = age/path.duration_s
+        p = 400.*np.exp(-32*(x-.5)**2 + 1.7j*x)
+        w = np.exp(-48*(x-.4)**2 + 2j*x)[..., None, None]*np.array([[1j, .5], [-.4j, 1.]])
+        return p, w
+
+    pump, weak = envelope(t)
+    ps, ws = envelope(nodes)
+    full = history.path_response(SIM, path, t, pump, weak, phase_z_m=slice_z,
+                                 stage_samples=(ps, ws))
+    only = history.path_response(SIM, path, t, pump, phase_z_m=slice_z, stage_samples=(ps, None))
+    assert only.weak_interval_mean is None
+    assert full.pump_interval_mean.shape == (len(t)-1,)
+    assert full.weak_interval_mean.shape == (len(t)-1, 2, 2)
+    np.testing.assert_array_equal(only.pump_interval_mean, full.pump_interval_mean)
+
+    # Explicit stage-by-stage drive and readout phases, including motion
+    # in z only for a full flight. The pump Doppler shift is identical.
+    k0, ks, kc = SIM.wavevectors_rad_m
+    xyz = path.at(nodes)
+    if slice_z is not None:
+        xyz[..., 2] = slice_z
+    phase = np.exp(1j*np.stack([xyz @ (ks-k0), xyz @ (k0-kc)], axis=-1))[..., None]
+    rabi = constants.rabi_freq(np.pi/2, 1.)
+    points = path.at(t)
+    if slice_z is not None:
+        points[:, 2] = slice_z
+    drive = weak * SIM.grating_phases(points)[:, :, None] * rabi
+    atomic = radau.evolve_atom(SIM.temperature_k, SIM.detuning_rad_s-k0@path.velocity_m_s,
+                               SIM.beat_rad_s, t, rabi*pump, drive,
+                               stage_samples=(rabi*ps, ws*phase*rabi))
+    scale = observables.chi_phys(1./rabi, hyperfine.number_density(SIM.temperature_k),
+                                 line_strength=1./3.)
+    expected_p = sum(b * scale * atomic.stage_pump_polarization[:, i]
+                     for i, b in enumerate(radau.RADAU_WEIGHTS))
+    expected_w = sum(b * scale * atomic.stage_weak_polarization[:, i] * phase[:, i].conj()
+                     for i, b in enumerate(radau.RADAU_WEIGHTS))
+    assert _relative(full.pump_interval_mean, expected_p) < 1e-12
+    assert _relative(full.weak_interval_mean, expected_w) < 1e-12
+    assert _relative(full.weak_source[1:], scale * atomic.stage_weak_polarization[:, -1]
+                     * phase[:, -1].conj()) < 1e-12
+
+
+def test_default_reference_omits_interval_means_and_rejects_partial_stages():
+    p = Path((0., 0., 0.), (0., 0., 0.), 1e-6, 1.)
+    t = [0., p.duration_s]
+    a = history.path_response(SIM, p, t, [0., 0.])
+    assert a.pump_interval_mean is None and a.weak_interval_mean is None
+    with pytest.raises(ValueError):
+        history.path_response(SIM, p, t, [0., 0.], np.zeros((2, 2, 2)),
+                              stage_samples=(np.zeros((1, 3)), None))
