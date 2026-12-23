@@ -5,10 +5,21 @@ spectrum-analyser trace combines detector noise and supplied source PSDs; it is
 synthetic because the atomic model has no frequency-dependent covariance.
 """
 from dataclasses import dataclass
+import math
 
 import numpy as np
+from scipy.signal import lfilter
 
-from gabes.spectrum_analyzer import DSA875_DANL_BANDS_DBM_PER_HZ
+from gabes.spectrum_analyzer import (
+    DSA875_DANL_BANDS_DBM_PER_HZ,
+    PDB450A_MONITOR_BANDWIDTH_HZ,
+    PDB450A_MONITOR_GAIN_V_PER_A,
+    PDB450A_MONITOR_MAX_V,
+    PDB450A_MONITOR_NOISE_RMS_V,
+    check_monitor_saturation,
+    check_rf_saturation,
+    rf_output_max_swing_v,
+)
 
 from .base import (COMPUTED, HEAD_OPTICAL, HEAD_PHOTOCURRENT,
                    PhotocurrentSignal, Quantity, Reading, SYNTHESISED,
@@ -24,7 +35,11 @@ class Photodiode:
     transimpedance_v_per_a: float = 1e5
     bandwidth_hz: float = 4.0e6
     nep_w_per_rthz: float = 3.3e-12
-    saturation_w: float = 9.0e-3
+    rf_max_swing_v: float | None = None
+    monitor_gain_v_per_a: float = PDB450A_MONITOR_GAIN_V_PER_A
+    monitor_max_v: float = PDB450A_MONITOR_MAX_V
+    monitor_bandwidth_hz: float = PDB450A_MONITOR_BANDWIDTH_HZ
+    monitor_noise_rms_v: float = PDB450A_MONITOR_NOISE_RMS_V
 
     def convert(self, beam) -> PhotocurrentSignal:
         power = beam.total_power_w
@@ -40,19 +55,54 @@ class Photodiode:
             transimpedance_v_per_a=self.transimpedance_v_per_a,
             bandwidth_hz=self.bandwidth_hz,
             label=self.name,
+            rf_max_swing_v=self.rf_max_swing_v,
+            monitor_gain_v_per_a=self.monitor_gain_v_per_a,
+            monitor_max_v=self.monitor_max_v,
+            monitor_bandwidth_hz=self.monitor_bandwidth_hz,
+            monitor_noise_rms_v=self.monitor_noise_rms_v,
         )
 
-    def measure(self, beam) -> Reading:
+    def measure(self, beam, *, reference_current_a=None) -> Reading:
         signal = self.convert(beam)
         warnings = []
-        if signal.optical_power_w > self.saturation_w:
-            warnings.append(
-                f"{signal.optical_power_w * 1e3:.1f} mW exceeds the "
-                f"{self.saturation_w * 1e3:.0f} mW CW saturation of the amplifier")
+        rf_swing = (
+            float(self.rf_max_swing_v)
+            if self.rf_max_swing_v is not None
+            else rf_output_max_swing_v(self.transimpedance_v_per_a)
+        )
+        balanced = reference_current_a is not None
+        rf_sat, _, _, rf_msg = check_rf_saturation(
+            signal.dc_current_a,
+            float(reference_current_a) if balanced else None,
+            transimpedance_v_per_a=self.transimpedance_v_per_a,
+            balanced=balanced,
+            max_swing_v=rf_swing,
+        )
+        if rf_sat and rf_msg is not None:
+            warnings.append(rf_msg)
+        mon_sat, _, mon_msg = check_monitor_saturation(
+            self.name,
+            signal.dc_current_a,
+            monitor_gain_v_per_a=self.monitor_gain_v_per_a,
+            monitor_max_v=self.monitor_max_v,
+        )
+        if mon_sat and mon_msg is not None:
+            warnings.append(mon_msg)
+
+        i_rf = (
+            signal.dc_current_a - float(reference_current_a)
+            if balanced
+            else signal.dc_current_a
+        )
+        rf_voltage_v = float(np.clip(i_rf * self.transimpedance_v_per_a, -rf_swing, rf_swing))
+        monitor_voltage_v = float(
+            np.clip(signal.dc_current_a * self.monitor_gain_v_per_a, 0.0, self.monitor_max_v)
+        )
         quantities = (
             Quantity("Optical power", signal.optical_power_w * 1e6, "µW"),
             Quantity("Photocurrent", signal.dc_current_a * 1e6, "µA"),
-            Quantity("DC output", signal.dc_voltage_v, "V"),
+            Quantity("Monitor output", monitor_voltage_v, "V"),
+            Quantity("RF output", rf_voltage_v, "V"),
             Quantity("Shot noise", signal.shot_noise_a_per_rthz * 1e12,
                      "pA/√Hz"),
             Quantity("Amplifier noise",
@@ -84,7 +134,15 @@ class Oscilloscope:
         """
         x = np.asarray(x, dtype=float)
         power = np.asarray(optical_power_w, dtype=float)
-        volts = power * signal.responsivity_a_per_w * signal.transimpedance_v_per_a
+        volts_raw = power * signal.responsivity_a_per_w * signal.monitor_gain_v_per_a
+        mon_max = float(signal.monitor_max_v)
+        volts = np.clip(volts_raw, 0.0, mon_max)
+        warnings = ()
+        if np.any(volts_raw > mon_max) or np.any(volts_raw < 0.0):
+            warnings = (
+                f"Monitor output clipped to 0-{mon_max:.3g} V "
+                f"(peak unclipped {float(np.max(volts_raw)):.3g} V)",
+            )
         quantities = (
             Quantity("Sweep span", float(x.max() - x.min()), x_unit),
             Quantity("Peak", float(volts.max()), "V"),
@@ -92,38 +150,64 @@ class Oscilloscope:
             Quantity("Contrast", float(volts.max() - volts.min()), "V"),
         )
         trace = Trace(x=x, series={"signal": volts}, x_label=x_label,
-                      x_unit=x_unit, y_label="Detector output", y_unit="V")
-        return Reading(self.name, quantities, trace, (), COMPUTED,
+                      x_unit=x_unit, y_label="Monitor output", y_unit="V")
+        return Reading(self.name, quantities, trace, warnings, COMPUTED,
                        note="Swept-laser trace, computed from the Bloch solve.")
 
     def timeseries(self, signal, *, duration_s=2e-5, sample_rate_hz=5e7,
                    excess_a_per_rthz=0.0, seed=0) -> Reading:
-        """Noise samples drawn from the PSD the model already knows.
+        """Stationary single-pole noise trace at the Monitor +/- output (high-Z).
 
-        Looks like a scope and is statistically right, but it re-expresses the
-        noise budget rather than deriving anything, so it is SYNTHESISED.
+        Uses shot noise converted through the Monitor gain plus the Monitor
+        electronic voltage noise (never the RF amplifier NEP), shaped by a
+        stationary Ornstein-Uhlenbeck process with corner ``monitor_bandwidth_hz``.
         """
         count = max(int(duration_s * sample_rate_hz), 16)
         rng = np.random.default_rng(seed)
-        # White within the detector bandwidth: sigma = ASD * sqrt(BW).
-        density = signal.total_noise_a_per_rthz(excess_a_per_rthz)
-        sigma_a = density * np.sqrt(min(signal.bandwidth_hz,
-                                        sample_rate_hz / 2.0))
-        noise = rng.normal(0.0, sigma_a, count)
-        volts = (signal.dc_current_a + noise) * signal.transimpedance_v_per_a
-        time = np.arange(count) / sample_rate_hz
+        g_mon = float(signal.monitor_gain_v_per_a)
+        f_c = float(signal.monitor_bandwidth_hz)
+        mon_max = float(signal.monitor_max_v)
+        enbw_hz = 0.5 * math.pi * f_c
+
+        s_shot_v0 = (
+            (signal.shot_noise_a_per_rthz * g_mon) ** 2
+            + (float(excess_a_per_rthz) * g_mon) ** 2
+        )
+        s_elec_v0 = (float(signal.monitor_noise_rms_v) ** 2) / enbw_hz
+        s_v0 = s_shot_v0 + s_elec_v0
+        sigma_v = math.sqrt(s_v0 * enbw_hz)
+
+        dt = 1.0 / float(sample_rate_hz)
+        phi = math.exp(-2.0 * math.pi * f_c * dt)
+        eps = rng.standard_normal(count)
+        inputs = np.empty(count, dtype=float)
+        inputs[0] = sigma_v * eps[0]
+        if count > 1:
+            inputs[1:] = sigma_v * math.sqrt(max(1.0 - phi * phi, 0.0)) * eps[1:]
+        noise_v = lfilter([1.0], [1.0, -phi], inputs)
+
+        dc_raw = signal.dc_current_a * g_mon
+        volts_raw = dc_raw + noise_v
+        volts = np.clip(volts_raw, 0.0, mon_max)
+        warnings = ()
+        if np.any(volts_raw > mon_max) or np.any(volts_raw < 0.0):
+            warnings = (
+                f"Monitor output clipped to 0-{mon_max:.3g} V "
+                f"(peak unclipped {float(np.max(volts_raw)):.3g} V)",
+            )
+        time = np.arange(count) / float(sample_rate_hz)
 
         quantities = (
-            Quantity("DC level", signal.dc_voltage_v, "V"),
-            Quantity("RMS noise", float(np.std(volts)) * 1e3, "mV"),
-            Quantity("Noise density", density * 1e12, "pA/√Hz"),
-            Quantity("Bandwidth", signal.bandwidth_hz / 1e6, "MHz"),
+            Quantity("DC level", float(np.clip(dc_raw, 0.0, mon_max)), "V"),
+            Quantity("RMS noise", sigma_v * 1e3, "mV"),
+            Quantity("Noise density", math.sqrt(s_v0) * 1e9, "nV/√Hz"),
+            Quantity("Bandwidth", f_c / 1e6, "MHz"),
         )
         trace = Trace(x=time * 1e6, series={"signal": volts},
                       x_label="Time", x_unit="µs",
-                      y_label="Detector output", y_unit="V")
+                      y_label="Monitor output", y_unit="V")
         return Reading(
-            self.name, quantities, trace, (), SYNTHESISED,
+            self.name, quantities, trace, warnings, SYNTHESISED,
             note="Samples drawn from the modelled noise PSD — statistically "
                  "correct, but it says nothing the PSD did not already.")
 
@@ -465,7 +549,11 @@ class BenchSpectrumAnalyzer:
                          scales=(0.5, 1.0, 2.0),
                          electronic_dark_psd_a2_per_hz=0.0,
                          fractional_rin_per_hz=0.0,
-                         rin_mode="common_mode", weight=1.0):
+                         rin_mode="common_mode", weight=1.0,
+                         rf_transimpedance_v_per_a=None,
+                         rf_max_swing_v=None,
+                         monitor_gain_v_per_a=None,
+                         monitor_max_v=None):
         from gabes import spectrum_analyzer as sa
         return sa.generate_three_power_cases(
             base_probe_current_a,
@@ -475,6 +563,10 @@ class BenchSpectrumAnalyzer:
             fractional_rin_per_hz=fractional_rin_per_hz,
             rin_mode=rin_mode,
             weight=weight,
+            rf_transimpedance_v_per_a=rf_transimpedance_v_per_a,
+            rf_max_swing_v=rf_max_swing_v,
+            monitor_gain_v_per_a=monitor_gain_v_per_a,
+            monitor_max_v=monitor_max_v,
         )
 
     def analyze_budget(self, reference_budget, *, transimpedance_v_per_a=1.0e5,

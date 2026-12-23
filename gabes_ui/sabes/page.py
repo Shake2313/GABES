@@ -689,14 +689,29 @@ INSTRUMENTS = ("Power meter", "Beam profiler", "Wavemeter", "Photodiode",
 
 
 def _detector_from_calibration(calibration, geometry=None):
+    from gabes import spectrum_analyzer as sa
+
     c = calibration.value
+    z = c("bpd_transimpedance_v_per_a")
     return instruments.Photodiode(
         responsivity_a_per_w=getattr(geometry, "responsivity_a_per_w",
                                      c("pd_responsivity_a_per_w")),
-        transimpedance_v_per_a=c("bpd_transimpedance_v_per_a"),
+        transimpedance_v_per_a=z,
         bandwidth_hz=c("bpd_bandwidth_hz"),
         nep_w_per_rthz=c("bpd_nep_w_per_rthz"),
-        saturation_w=c("bpd_cw_saturation_w"))
+        rf_max_swing_v=sa.rf_output_max_swing_v(
+            z,
+            low_gain_swing_v=c("bpd_rf_max_swing_v"),
+            high_gain_swing_v=c("bpd_rf_max_swing_1e7_v"),
+        ),
+        monitor_gain_v_per_a=(
+            c("bpd_monitor_conversion_v_per_w")
+            / c("bpd_stock_peak_responsivity_a_per_w")
+        ),
+        monitor_max_v=c("bpd_monitor_max_v"),
+        monitor_bandwidth_hz=c("bpd_monitor_bandwidth_hz"),
+        monitor_noise_rms_v=c("bpd_monitor_noise_rms_v"),
+    )
 
 
 def _read_instrument(choice, reading, result, calibration, detection):
@@ -727,7 +742,15 @@ def _read_instrument(choice, reading, result, calibration, detection):
 
     detector = _detector_from_calibration(calibration, result.geometry)
     if choice == "Photodiode":
-        return detector.measure(beam)
+        ref_i = None
+        if reading.link.beam in ("probe", "conjugate") and result.readout is not None:
+            partner = "conjugate" if reading.link.beam == "probe" else "probe"
+            partner_arm = next(
+                (a for a in result.readout.arms if a.name == partner), None
+            )
+            if partner_arm is not None:
+                ref_i = detector.responsivity_a_per_w * partner_arm.power_w
+        return detector.measure(beam, reference_current_a=ref_i)
 
     signal = detector.convert(beam)
     if choice == "Oscilloscope":
@@ -1069,12 +1092,15 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
             name=probed.link.beam,
             light_current_a=tap_sig.dc_current_a,
             optical_power_w=tap_sig.optical_power_w,
-            cw_saturation_w=det_obj.saturation_w,
         )
         bench_budget = sa.compute_reference_budget(
             tap_arm, None,
             electronic_dark_psd_a2_per_hz=elec_psd,
             mode="local_tap", plane="local_tap",
+            rf_transimpedance_v_per_a=det_obj.transimpedance_v_per_a,
+            rf_max_swing_v=det_obj.rf_max_swing_v,
+            monitor_gain_v_per_a=det_obj.monitor_gain_v_per_a,
+            monitor_max_v=det_obj.monitor_max_v,
         )
         include_single = False
     elif bench_source == "Explicit powers":
@@ -1097,18 +1123,20 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
             probe_current_a=det_obj.responsivity_a_per_w * probe_w,
             conjugate_current_a=det_obj.responsivity_a_per_w * conj_w,
         )
-        # C4: Enforce CW saturation limit for explicit powers/currents too.
+        # Enforce RF swing and Monitor saturation limits for explicit powers too.
         bench_budget = sa.compute_reference_budget(
             sa.ArmOperatingState("probe", explicit.probe_current_a,
-                                 optical_power_w=probe_w,
-                                 cw_saturation_w=det_obj.saturation_w),
+                                 optical_power_w=probe_w),
             sa.ArmOperatingState("conjugate", explicit.conjugate_current_a,
-                                 optical_power_w=conj_w,
-                                 cw_saturation_w=det_obj.saturation_w),
+                                 optical_power_w=conj_w),
             electronic_dark_psd_a2_per_hz=elec_psd,
             mode="balanced",
             bypass_available_w=bypass_mw * 1e-3,
             ledger=explicit.initial_ledger,
+            rf_transimpedance_v_per_a=det_obj.transimpedance_v_per_a,
+            rf_max_swing_v=det_obj.rf_max_swing_v,
+            monitor_gain_v_per_a=det_obj.monitor_gain_v_per_a,
+            monitor_max_v=det_obj.monitor_max_v,
         )
         include_single = show_single_arms
     else:
@@ -1159,6 +1187,10 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         electronic_dark_psd_a2_per_hz=bench_budget.dark_total_psd_a2_per_hz,
         fractional_rin_per_hz=rin_per_hz,
         rin_mode=rin_mode_key,
+        rf_transimpedance_v_per_a=det_obj.transimpedance_v_per_a,
+        rf_max_swing_v=det_obj.rf_max_swing_v,
+        monitor_gain_v_per_a=det_obj.monitor_gain_v_per_a,
+        monitor_max_v=det_obj.monitor_max_v,
     )
     bench_reading = bench_sa.analyze_budget(
         bench_budget,
@@ -1277,6 +1309,8 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         three_pwr, bench_eval.settings, float(marker_mhz) * 1e6,
         det_obj.responsivity_a_per_w)
     st.markdown("###### Power test")
+    for tp_warn in three_pwr.warnings:
+        st.warning(tp_warn, icon="⚠️")
     _render_power_test_plot(fit_data)
 
     with st.expander("Power test table"):

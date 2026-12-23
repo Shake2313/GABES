@@ -114,10 +114,32 @@ class PhotocurrentSignal:
     transimpedance_v_per_a: float
     bandwidth_hz: float
     label: str = "photodiode"
+    rf_max_swing_v: Optional[float] = None
+    monitor_gain_v_per_a: float = 10000.0 / 0.53
+    monitor_max_v: float = 10.0
+    monitor_bandwidth_hz: float = 1.0e6
+    monitor_noise_rms_v: float = 1.8e-4
 
     @property
     def dc_voltage_v(self):
         return self.dc_current_a * self.transimpedance_v_per_a
+
+    @property
+    def rf_swing_limit_v(self):
+        from gabes import spectrum_analyzer as sa
+        return (
+            float(self.rf_max_swing_v)
+            if self.rf_max_swing_v is not None
+            else sa.rf_output_max_swing_v(self.transimpedance_v_per_a)
+        )
+
+    @property
+    def unclipped_monitor_voltage_v(self):
+        return self.dc_current_a * self.monitor_gain_v_per_a
+
+    @property
+    def monitor_voltage_v(self):
+        return float(np.clip(self.unclipped_monitor_voltage_v, 0.0, self.monitor_max_v))
 
     @property
     def clearance_db(self):

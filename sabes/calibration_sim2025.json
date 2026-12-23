@@ -17,17 +17,74 @@
     "value": 0.009,
     "unit": "W",
     "provenance": "datasheet",
-    "note": "PDB450A CW saturation power at 820 nm. Optical damage threshold is 20 mW.",
+    "note": "PDB450A CW saturation power at 820 nm for gain 1e3 V/A only (4.6 mA / 0.53 A/W = 8.7 mW); not used as a threshold at gain 1e5 V/A. Optical damage threshold is 20 mW. Manual p. 19.",
     "evidence": {
-      "source": "https://www.thorlabs.com/catalogpages/V21/1583.pdf",
+      "source": "references/PDB450A-Manual.pdf (printed p. 19)",
       "applicability": {
         "status": "reference_only",
-        "scope": "Stock PDB450A; the installed S3883 assembly is modified."
+        "scope": "Stock PDB450A at gain 1e3 V/A; the installed S3883 assembly is modified."
       },
       "role": "manufacturer_reference",
       "conditions": {
-        "wavelength_nm": 820.0
+        "wavelength_nm": 820.0,
+        "gain_V_per_A": 1000.0
       }
+    }
+  },
+  "bpd_monitor_bandwidth_hz": {
+    "value": 1000000.0,
+    "unit": "Hz",
+    "provenance": "datasheet",
+    "note": "PDB450A MONITOR +/- bandwidth (DC to 1 MHz). Manual p. 14.",
+    "evidence": {
+      "source": "references/PDB450A-Manual.pdf (printed p. 14)",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "Stock PDB450A MONITOR +/- outputs; the installed S3883 assembly is modified."
+      },
+      "role": "manufacturer_reference"
+    }
+  },
+  "bpd_monitor_conversion_v_per_w": {
+    "value": 10000.0,
+    "unit": "V/W",
+    "provenance": "datasheet",
+    "note": "PDB450A MONITOR +/- conversion gain (10 V/mW) at peak responsivity (0.53 A/W), high-Z load. Manual pp. 13, 14.",
+    "evidence": {
+      "source": "references/PDB450A-Manual.pdf (printed pp. 13, 14)",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "Stock PDB450A MONITOR +/- outputs, high-Z load; the installed S3883 assembly is modified."
+      },
+      "role": "manufacturer_reference"
+    }
+  },
+  "bpd_monitor_max_v": {
+    "value": 10.0,
+    "unit": "V",
+    "provenance": "datasheet",
+    "note": "PDB450A MONITOR +/- max output voltage swing for high-Z load (1.55 V into 50 ohm). Manual pp. 5, 8, 14.",
+    "evidence": {
+      "source": "references/PDB450A-Manual.pdf (printed pp. 5, 8, 14)",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "Stock PDB450A MONITOR +/- outputs, high-Z load."
+      },
+      "role": "manufacturer_reference"
+    }
+  },
+  "bpd_monitor_noise_rms_v": {
+    "value": 0.00018,
+    "unit": "V",
+    "provenance": "datasheet",
+    "note": "PDB450A MONITOR +/- voltage noise upper limit (<180 uV rms over Monitor band). Manual p. 14.",
+    "evidence": {
+      "source": "references/PDB450A-Manual.pdf (printed p. 14)",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "Stock PDB450A MONITOR +/- outputs; upper limit over DC-1 MHz."
+      },
+      "role": "manufacturer_reference"
     }
   },
   "bpd_nep_w_per_rthz": {
@@ -49,6 +106,57 @@
           4000000.0
         ]
       }
+    }
+  },
+  "bpd_rf_max_swing_1e7_v": {
+    "value": 10.0,
+    "unit": "V",
+    "provenance": "datasheet",
+    "note": "PDB450A RF OUTPUT max voltage swing (high-Z) at gain 1e7 V/A; halves into 50 ohm. Manual p. 14.",
+    "evidence": {
+      "source": "references/PDB450A-Manual.pdf (printed p. 14)",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "Stock PDB450A RF OUTPUT at gain 1e7 V/A, high-Z load."
+      },
+      "role": "manufacturer_reference",
+      "conditions": {
+        "gain_V_per_A": 10000000.0
+      }
+    }
+  },
+  "bpd_rf_max_swing_v": {
+    "value": 4.6,
+    "unit": "V",
+    "provenance": "datasheet",
+    "note": "PDB450A RF OUTPUT max voltage swing (high-Z) for gains 1e3 to 1e6 V/A; halves into 50 ohm. Manual pp. 14, 19.",
+    "evidence": {
+      "source": "references/PDB450A-Manual.pdf (printed pp. 14, 19)",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "Stock PDB450A RF OUTPUT at gains 1e3-1e6 V/A, high-Z load."
+      },
+      "role": "manufacturer_reference",
+      "conditions": {
+        "gain_range_V_per_A": [
+          1000.0,
+          1000000.0
+        ]
+      }
+    }
+  },
+  "bpd_stock_peak_responsivity_a_per_w": {
+    "value": 0.53,
+    "unit": "A/W",
+    "provenance": "datasheet",
+    "note": "PDB450A stock Si PIN typical peak responsivity (gives Monitor transimpedance 10000/0.53 = 18868 V/A). Manual p. 19.",
+    "evidence": {
+      "source": "references/PDB450A-Manual.pdf (printed p. 19)",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "Stock PDB450A Si PIN photodiode."
+      },
+      "role": "manufacturer_reference"
     }
   },
   "bpd_transimpedance_v_per_a": {

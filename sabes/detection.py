@@ -300,9 +300,21 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
     active_radius = 0.5 * c("pd_active_diameter_mm") * 1e-3
     # Keep the photocurrent/noise conversion consistent with an independently
     # supplied QE. With no override this reconstructs the calibration exactly.
+    from gabes import spectrum_analyzer as sa
+
     responsivity = geom.responsivity_a_per_w
     nep = c("bpd_nep_w_per_rthz")
-    saturation = c("bpd_cw_saturation_w")
+    transimpedance = c("bpd_transimpedance_v_per_a")
+    rf_swing = sa.rf_output_max_swing_v(
+        transimpedance,
+        low_gain_swing_v=c("bpd_rf_max_swing_v"),
+        high_gain_swing_v=c("bpd_rf_max_swing_1e7_v"),
+    )
+    mon_gain = (
+        c("bpd_monitor_conversion_v_per_w")
+        / c("bpd_stock_peak_responsivity_a_per_w")
+    )
+    mon_max = c("bpd_monitor_max_v")
 
     eom_noise = build_eom_noise_budget(
         chain=chain,
@@ -344,10 +356,6 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
                 f"{arm.name}: {density:.1f} W/cm^2 on the diode exceeds the "
                 f"{density_limit:.0f} W/cm^2 linearity limit -- use a longer "
                 f"focal length or move the diode off focus")
-        if power > saturation:
-            warnings.append(
-                f"{arm.name}: {power * 1e3:.1f} mW exceeds the "
-                f"{saturation * 1e3:.0f} mW CW saturation of the amplifier")
         if arm.spot_radius_m > active_radius:
             warnings.append(
                 f"{arm.name}: spot radius {arm.spot_radius_m * 1e6:.0f} um is "
@@ -361,6 +369,26 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
                 warnings.append(
                     f"{arm.name}: no transmitted signal; residual pump is still "
                     f"an independently supplied detector input")
+
+    arm_currents = {arm.name: responsivity * arm.power_w for arm in arms}
+    rf_sat, _, _, rf_msg = sa.check_rf_saturation(
+        arm_currents.get("probe", 0.0),
+        arm_currents.get("conjugate", 0.0),
+        transimpedance_v_per_a=transimpedance,
+        balanced=True,
+        max_swing_v=rf_swing,
+    )
+    if rf_sat and rf_msg is not None:
+        warnings.append(rf_msg)
+    for arm in arms:
+        mon_sat, _, mon_msg = sa.check_monitor_saturation(
+            arm.name,
+            arm_currents[arm.name],
+            monitor_gain_v_per_a=mon_gain,
+            monitor_max_v=mon_max,
+        )
+        if mon_sat and mon_msg is not None:
+            warnings.append(mon_msg)
 
     bandwidth = 1.0
     shot = math.sqrt(photodetection.shot_noise_current_psd(responsivity * total) * bandwidth)
@@ -424,7 +452,17 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
     c = calibration.value
     responsivity = geom.responsivity_a_per_w
     density_limit = c("pd_max_power_density_w_per_cm2")
-    saturation_w = c("bpd_cw_saturation_w")
+    transimpedance = c("bpd_transimpedance_v_per_a")
+    rf_swing = sa.rf_output_max_swing_v(
+        transimpedance,
+        low_gain_swing_v=c("bpd_rf_max_swing_v"),
+        high_gain_swing_v=c("bpd_rf_max_swing_1e7_v"),
+    )
+    mon_gain = (
+        c("bpd_monitor_conversion_v_per_w")
+        / c("bpd_stock_peak_responsivity_a_per_w")
+    )
+    mon_max = c("bpd_monitor_max_v")
 
     eom = getattr(detector_readout, "eom_noise", None)
     unwanted_eom_w = (float(eom.unwanted_detector_power_w)
@@ -441,7 +479,6 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
         if arm_ro is None:
             return sa.ArmOperatingState(
                 name=name, light_current_a=0.0, optical_power_w=0.0,
-                cw_saturation_w=saturation_w,
                 max_power_density_w_per_cm2=density_limit)
         total_w = float(arm_ro.power_w)
         wanted_w = max(total_w - unwanted_w, 0.0)
@@ -450,7 +487,6 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
             light_current_a=responsivity * wanted_w,
             optical_power_w=total_w,
             power_density_w_per_cm2=float(arm_ro.power_density_w_per_cm2),
-            cw_saturation_w=saturation_w,
             max_power_density_w_per_cm2=density_limit,
         )
 
@@ -477,4 +513,8 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
         mode="balanced",
         plane="photodiode_current",
         bypass_available_w=bypass_available_w,
+        rf_transimpedance_v_per_a=transimpedance,
+        rf_max_swing_v=rf_swing,
+        monitor_gain_v_per_a=mon_gain,
+        monitor_max_v=mon_max,
     )

@@ -274,7 +274,8 @@ def test_scope_scan_uses_the_selected_twin_gain_and_current_path_power(
         beam=sabes_page._twin_states(result)["conjugate"],
     )
     detector = sabes_page.instruments.Photodiode(
-        responsivity_a_per_w=0.5, transimpedance_v_per_a=2.0)
+        responsivity_a_per_w=0.5, transimpedance_v_per_a=2.0,
+        monitor_gain_v_per_a=2.0)
     signal = detector.convert(reading.beam)
     monkeypatch.setattr(
         sabes_page.st, "session_state",

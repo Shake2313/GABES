@@ -177,9 +177,14 @@ def test_the_photodiode_turns_power_into_current_and_its_noise(chain):
 
 
 def test_the_photodiode_warns_about_saturation(chain):
-    detector = I.Photodiode(saturation_w=1e-6)
-    reading = detector.measure(chain.seed.scaled(14.0))
-    assert any("saturation" in w for w in reading.warnings)
+    # Single-arm 106 uW at 0.58 A/W -> 61.5 uA > 46 uA (4.6 V / 1e5 V/A)
+    scale = 106e-6 / chain.seed.total_power_w
+    beam = chain.seed.scaled(scale)
+    detector = I.Photodiode(responsivity_a_per_w=0.58, transimpedance_v_per_a=1e5)
+    reading = detector.measure(beam)
+    assert any("saturation" in w.lower() for w in reading.warnings)
+    assert reading.quantity("RF output").value == pytest.approx(4.6, abs=1e-9)
+    assert reading.quantity("Monitor output").value == pytest.approx(1.16, abs=0.01)
 
 
 def test_the_scope_scan_is_computed_and_the_time_series_is_not(chain):
@@ -195,10 +200,13 @@ def test_the_scope_scan_is_computed_and_the_time_series_is_not(chain):
 
 
 def test_the_scope_scan_converts_power_to_volts_through_the_head(chain):
+    mon_gain = 10000.0 / 0.53
     signal = I.Photodiode(responsivity_a_per_w=0.5,
-                          transimpedance_v_per_a=1e5).convert(chain.seed)
+                          transimpedance_v_per_a=1e5,
+                          monitor_gain_v_per_a=mon_gain).convert(chain.seed)
     scan = I.Oscilloscope().scan(signal, [0.0, 1.0], [1e-5, 2e-5])
-    assert scan.trace.series["signal"][1] == pytest.approx(2e-5 * 0.5 * 1e5)
+    assert scan.trace.series["signal"][1] == pytest.approx(2e-5 * 0.5 * mon_gain)
+    assert scan.trace.y_label == "Monitor output"
 
 
 def test_the_time_series_is_reproducible_and_matches_its_own_density(chain):
@@ -208,12 +216,19 @@ def test_the_time_series_is_reproducible_and_matches_its_own_density(chain):
     again = scope.timeseries(signal, duration_s=2e-4, seed=7)
     assert np.array_equal(first.trace.series["signal"],
                           again.trace.series["signal"])
-    # The sampled spread must agree with the density it was drawn from.
-    expected_v = (signal.total_noise_a_per_rthz()
-                  * np.sqrt(signal.bandwidth_hz)
-                  * signal.transimpedance_v_per_a)
-    assert np.std(first.trace.series["signal"]) == pytest.approx(expected_v,
-                                                                 rel=0.1)
+    # Expected RMS is reported from the analytical single-pole formula (not sample std).
+    g_mon = signal.monitor_gain_v_per_a
+    f_c = signal.monitor_bandwidth_hz
+    enbw = 0.5 * np.pi * f_c
+    s_v0 = (signal.shot_noise_a_per_rthz * g_mon) ** 2 + (signal.monitor_noise_rms_v ** 2) / enbw
+    expected_v = np.sqrt(s_v0 * enbw)
+    assert first.quantity("RMS noise").value == pytest.approx(expected_v * 1e3, rel=1e-12)
+    assert first.quantity("Noise density").value == pytest.approx(np.sqrt(s_v0) * 1e9, rel=1e-12)
+    assert first.quantity("Bandwidth").value == pytest.approx(f_c / 1e6, rel=1e-12)
+    assert first.trace.y_label == "Monitor output"
+    # Long trace sample std agrees closely with the analytical RMS.
+    long_tr = scope.timeseries(signal, duration_s=2e-3, sample_rate_hz=5e7, seed=7)
+    assert np.std(long_tr.trace.series["signal"]) == pytest.approx(expected_v, rel=0.05)
 
 
 # ------------------------------------------------------------ analyser
@@ -546,3 +561,147 @@ def test_sa02f_wanted_only_scaling_under_leakage_and_no_eom_rin_double_count(cha
     assert observed_mw == pytest.approx(
         rin_loaded_mw + leak_rin_mw + dark_mw, rel=1e-9)
     assert snl_mw > 0.0
+
+
+def test_pdb450a_gain_swings_and_balanced_vs_single_saturation_limits(chain):
+    """Test every PDB450A gain swing, load-invariance, and 45.9/46.1 uA boundary."""
+    from gabes import spectrum_analyzer as sa
+
+    expected_swings = {
+        1e3: 4.6,
+        1e4: 4.6,
+        1e5: 4.6,
+        1e6: 4.6,
+        1e7: 10.0,
+    }
+    for gain, swing in expected_swings.items():
+        assert sa.rf_output_max_swing_v(gain) == pytest.approx(swing, abs=1e-12)
+        assert sa.rf_saturation_current_a(gain) == pytest.approx(swing / gain, rel=1e-12)
+
+    # Load does not change I_max (46 uA at 1e5 V/A).
+    i_max = sa.rf_saturation_current_a(1e5)
+    assert i_max == pytest.approx(46e-6, rel=1e-12)
+
+    # Single-arm just below (45.9 uA) vs just above (46.1 uA) I_max
+    pd = I.Photodiode(responsivity_a_per_w=0.58, transimpedance_v_per_a=1e5)
+    beam_below = chain.seed.scaled((45.9e-6 / 0.58) / chain.seed.total_power_w)
+    beam_above = chain.seed.scaled((46.1e-6 / 0.58) / chain.seed.total_power_w)
+    r_below = pd.measure(beam_below)
+    r_above = pd.measure(beam_above)
+    assert not any("RF output saturation" in w for w in r_below.warnings)
+    assert any("RF output saturation" in w for w in r_above.warnings)
+    assert r_below.quantity("RF output").value == pytest.approx(4.59, abs=1e-6)
+    assert r_above.quantity("RF output").value == pytest.approx(4.60, abs=1e-6)
+
+    # Balanced just below (diff 45.9 uA) vs just above (diff 46.1 uA) I_max
+    beam_arm = chain.seed.scaled((200e-6 / 0.58) / chain.seed.total_power_w)
+    rb_below = pd.measure(beam_arm, reference_current_a=200e-6 - 45.9e-6)
+    rb_above = pd.measure(beam_arm, reference_current_a=200e-6 - 46.1e-6)
+    assert not any("RF output saturation" in w for w in rb_below.warnings)
+    assert any("RF output saturation" in w for w in rb_above.warnings)
+    assert rb_below.quantity("RF output").value == pytest.approx(4.59, abs=1e-6)
+    assert rb_above.quantity("RF output").value == pytest.approx(4.60, abs=1e-6)
+
+    # Paper profile twins 105.86 / 98.28 uW -> diff 7.58 uW -> ~0.44 V, no warning
+    p1 = 105.86e-6
+    p2 = 98.28e-6
+    beam_twin = chain.seed.scaled(p1 / chain.seed.total_power_w)
+    r_twin = pd.measure(beam_twin, reference_current_a=0.58 * p2)
+    assert r_twin.quantity("RF output").value == pytest.approx(0.58 * (p1 - p2) * 1e5, abs=1e-6)
+    assert r_twin.quantity("RF output").value == pytest.approx(0.43964, abs=1e-4)
+    assert not r_twin.warnings
+
+    # Monitor reaches 10 V at 0.914 mW for 0.58 A/W and warns separately above 10 V
+    p_mon_lim = 10.0 / (0.58 * sa.PDB450A_MONITOR_GAIN_V_PER_A)
+    assert p_mon_lim * 1e3 == pytest.approx(0.91379, abs=1e-4)
+    beam_over_mon = chain.seed.scaled((0.95e-3) / chain.seed.total_power_w)
+    r_mon = pd.measure(beam_over_mon, reference_current_a=0.58 * 0.95e-3)
+    assert r_mon.quantity("Monitor output").value == pytest.approx(10.0, abs=1e-9)
+    assert any("Monitor output" in w for w in r_mon.warnings)
+    assert not any("RF output saturation" in w for w in r_mon.warnings)
+
+
+def test_oscilloscope_monitor_clipping_and_single_pole_psd_matches_theory(chain):
+    """Monitor clips at 0-10 V with one warning; long OU trace PSD matches single pole."""
+    from scipy.signal import welch
+
+    pd = I.Photodiode(responsivity_a_per_w=0.58, transimpedance_v_per_a=1e5)
+    beam_clip = chain.seed.scaled(1.2e-3 / chain.seed.total_power_w)
+    sig_clip = pd.convert(beam_clip)
+    scope = I.Oscilloscope()
+
+    # Scan clipping
+    scan = scope.scan(sig_clip, [0.0, 1.0, 2.0], [0.5e-3, 1.2e-3, 0.2e-3])
+    assert np.max(scan.trace.series["signal"]) == pytest.approx(10.0, abs=1e-12)
+    assert np.min(scan.trace.series["signal"]) >= 0.0
+    assert len(scan.warnings) == 1
+    assert "clipped" in scan.warnings[0].lower()
+
+    # Time-trace clipping
+    ts_clip = scope.timeseries(sig_clip, duration_s=1e-5, seed=1)
+    assert np.max(ts_clip.trace.series["signal"]) == pytest.approx(10.0, abs=1e-12)
+    assert len(ts_clip.warnings) == 1
+    assert "clipped" in ts_clip.warnings[0].lower()
+
+    # Long unclipped time trace PSD vs exact single pole at 0.1, 1.0, and 5.0 MHz
+    beam_ok = chain.seed.scaled(100e-6 / chain.seed.total_power_w)
+    sig_ok = pd.convert(beam_ok)
+    fs = 1.0e8
+    dur = 0.02  # 2,000,000 samples
+    ts = scope.timeseries(sig_ok, duration_s=dur, sample_rate_hz=fs, seed=42)
+    assert not ts.warnings
+    g_mon = sig_ok.monitor_gain_v_per_a
+    f_c = sig_ok.monitor_bandwidth_hz
+    enbw = 0.5 * np.pi * f_c
+    s_v0 = (sig_ok.shot_noise_a_per_rthz * g_mon) ** 2 + (sig_ok.monitor_noise_rms_v ** 2) / enbw
+    expected_rms_v = np.sqrt(s_v0 * enbw)
+
+    assert ts.quantity("RMS noise").value == pytest.approx(expected_rms_v * 1e3, rel=1e-12)
+    y = ts.trace.series["signal"] - np.mean(ts.trace.series["signal"])
+    assert np.std(y) == pytest.approx(expected_rms_v, rel=0.03)
+
+    freqs, psd = welch(y, fs=fs, nperseg=4096)
+    for target_hz in (0.1e6, 1.0e6, 5.0e6):
+        idx = int(np.argmin(np.abs(freqs - target_hz)))
+        f_bin = freqs[idx]
+        expected_psd = s_v0 / (1.0 + (f_bin / f_c) ** 2)
+        err_db = 10.0 * np.log10(psd[idx] / expected_psd)
+        assert abs(err_db) < 0.5, f"At {f_bin/1e6:.3f} MHz: err_db={err_db:.3f}"
+
+
+def test_detection_readout_uses_balanced_rf_limit_and_not_9mw(chain):
+    """detection.readout checks |I_p - I_c| vs 46 uA (not 9 mW) and keeps density limit."""
+    from sabes import detection as det_mod
+    from sabes.beamline import SetupSettings
+    from sabes.calibration import default_calibration
+
+    cal = default_calibration()
+    settings = SetupSettings()
+    det = det_mod.DetectionSettings(pd_defocus_mm=30.0)
+    geom = det_mod.geometry(chain, settings, det, cal)
+    seed_w = chain.seed_power_w
+    t_p = next(a.optics_transmission for a in geom.arms if a.name == "probe")
+    t_c = next(a.optics_transmission for a in geom.arms if a.name == "conjugate")
+    resp = geom.responsivity_a_per_w
+
+    # Equal ~100 uW arms -> balanced diff near 0 -> no RF saturation
+    eom_extra = det_mod.build_eom_noise_budget(
+        chain=chain, gains=(100e-6 / (seed_w * t_p), 100e-6 / (seed_w * t_c)),
+        optics_transmission=geom.optics_transmission,
+        probe_transmission=t_p, conjugate_transmission=t_c,
+        responsivity_a_per_w=resp,
+        rin_db_per_hz=det.eom_unwanted_rin_db_per_hz,
+        analysis_bandwidth_hz=det.analysis_bandwidth_hz,
+    ).unwanted_detector_power_w
+    p_target = 150e-6
+    g_p = (p_target - eom_extra) / (seed_w * t_p)
+    g_c_bal = p_target / (seed_w * t_c)
+    ro_bal = det_mod.readout(geom, chain, (g_p, g_c_bal), settings, det, cal)
+    assert not any("RF output saturation" in w for w in ro_bal.warnings)
+    assert not any("9 mW" in w for w in ro_bal.warnings)
+
+    # Imbalanced by 50 uA (> 46 uA) -> RF saturation warning
+    p_c_imbal = p_target - 50e-6 / resp
+    g_c_imbal = p_c_imbal / (seed_w * t_c)
+    ro_sat = det_mod.readout(geom, chain, (g_p, g_c_imbal), settings, det, cal)
+    assert any("RF output saturation" in w for w in ro_sat.warnings)

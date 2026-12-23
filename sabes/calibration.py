@@ -189,8 +189,19 @@ class Calibration:
             parts.ROUTE_SEED_DELIVERY) | {"t_m_seed_out", "t_noise_eater"})
         post_cell = route_coefficients(
             parts.ROUTE_POST_CELL_PROBE, parts.ROUTE_POST_CELL_CONJUGATE)
-        instrument = coefficients & {"bpd_nep_w_per_rthz", "bpd_cw_saturation_w",
-                                     "pd_active_diameter_mm", "pd_max_power_density_w_per_cm2"}
+        instrument = coefficients & {
+            "bpd_nep_w_per_rthz",
+            "bpd_cw_saturation_w",
+            "bpd_rf_max_swing_v",
+            "bpd_rf_max_swing_1e7_v",
+            "bpd_monitor_conversion_v_per_w",
+            "bpd_stock_peak_responsivity_a_per_w",
+            "bpd_monitor_max_v",
+            "bpd_monitor_bandwidth_hz",
+            "bpd_monitor_noise_rms_v",
+            "pd_active_diameter_mm",
+            "pd_max_power_density_w_per_cm2",
+        }
         external = (set() if recorded_transmission
                     else coefficients & (post_cell | {"loss_post_cell_residual"}))
         if not recorded_qe:

@@ -517,6 +517,19 @@ __all__ = [
     "OperationLedger",
     "ExplicitCurrentInput",
     "SATraceRecord",
+    "PDB450A_RF_MAX_SWING_LOW_GAIN_V",
+    "PDB450A_RF_MAX_SWING_1E7_V",
+    "PDB450A_MONITOR_CONVERSION_V_PER_W",
+    "PDB450A_STOCK_PEAK_RESPONSIVITY_A_PER_W",
+    "PDB450A_MONITOR_GAIN_V_PER_A",
+    "PDB450A_MONITOR_MAX_V",
+    "PDB450A_MONITOR_BANDWIDTH_HZ",
+    "PDB450A_MONITOR_NOISE_RMS_V",
+    "rf_output_max_swing_v",
+    "rf_saturation_current_a",
+    "monitor_voltage_v",
+    "check_rf_saturation",
+    "check_monitor_saturation",
     "BypassResult",
     "same_detector_bypass_attenuation",
     "ArmOperatingState",
@@ -574,6 +587,121 @@ def _ratio_db(numerator: float, denominator: float) -> float | None:
     return 10.0 * math.log10(numerator / denominator)
 
 
+# ---------------------------------------------------------------------------
+# PDB450A RF OUTPUT and MONITOR +/- shared limits (Manual pp. 5, 8, 13, 14, 19)
+# ---------------------------------------------------------------------------
+
+PDB450A_RF_MAX_SWING_LOW_GAIN_V = 4.6
+PDB450A_RF_MAX_SWING_1E7_V = 10.0
+PDB450A_MONITOR_CONVERSION_V_PER_W = 10000.0
+PDB450A_STOCK_PEAK_RESPONSIVITY_A_PER_W = 0.53
+PDB450A_MONITOR_GAIN_V_PER_A = (
+    PDB450A_MONITOR_CONVERSION_V_PER_W / PDB450A_STOCK_PEAK_RESPONSIVITY_A_PER_W
+)
+PDB450A_MONITOR_MAX_V = 10.0
+PDB450A_MONITOR_BANDWIDTH_HZ = 1.0e6
+PDB450A_MONITOR_NOISE_RMS_V = 1.8e-4
+
+
+def rf_output_max_swing_v(
+    transimpedance_v_per_a: float,
+    *,
+    low_gain_swing_v: float = PDB450A_RF_MAX_SWING_LOW_GAIN_V,
+    high_gain_swing_v: float = PDB450A_RF_MAX_SWING_1E7_V,
+) -> float:
+    """High-Z RF output max swing [V] for a PDB450A transimpedance gain [V/A].
+
+    Gains 1e3..1e6 V/A swing +/-4.6 V; gain 1e7 V/A swings +/-10 V (Manual p. 14).
+    """
+    gain = float(transimpedance_v_per_a)
+    if not (math.isfinite(gain) and gain > 0.0):
+        raise ValueError("transimpedance_v_per_a must be finite and positive")
+    return float(high_gain_swing_v if gain >= 5.0e6 else low_gain_swing_v)
+
+
+def rf_saturation_current_a(
+    transimpedance_v_per_a: float,
+    *,
+    max_swing_v: float | None = None,
+    low_gain_swing_v: float = PDB450A_RF_MAX_SWING_LOW_GAIN_V,
+    high_gain_swing_v: float = PDB450A_RF_MAX_SWING_1E7_V,
+) -> float:
+    """Load-invariant RF amplifier current limit I_max = swing / gain [A]."""
+    gain = float(transimpedance_v_per_a)
+    if not (math.isfinite(gain) and gain > 0.0):
+        raise ValueError("transimpedance_v_per_a must be finite and positive")
+    swing = (
+        float(max_swing_v)
+        if max_swing_v is not None
+        else rf_output_max_swing_v(
+            gain,
+            low_gain_swing_v=low_gain_swing_v,
+            high_gain_swing_v=high_gain_swing_v,
+        )
+    )
+    if not (math.isfinite(swing) and swing > 0.0):
+        raise ValueError("max_swing_v must be finite and positive")
+    return swing / gain
+
+
+def monitor_voltage_v(
+    current_a: float,
+    *,
+    monitor_gain_v_per_a: float = PDB450A_MONITOR_GAIN_V_PER_A,
+) -> float:
+    """Unclipped high-Z Monitor output voltage [V] for one arm current [A]."""
+    return float(current_a) * float(monitor_gain_v_per_a)
+
+
+def check_rf_saturation(
+    probe_current_a: float,
+    conjugate_current_a: float | None = None,
+    *,
+    transimpedance_v_per_a: float,
+    balanced: bool,
+    max_swing_v: float | None = None,
+) -> tuple[bool, float, float, str | None]:
+    """Single shared RF saturation check (balanced difference vs single arm).
+
+    Returns ``(saturated, i_eff_a, i_max_a, warning_or_none)``.
+    """
+    i_max = rf_saturation_current_a(transimpedance_v_per_a, max_swing_v=max_swing_v)
+    if balanced and conjugate_current_a is not None:
+        i_eff = abs(float(probe_current_a) - float(conjugate_current_a))
+        kind = "balanced current difference"
+    else:
+        i_eff = abs(float(probe_current_a))
+        kind = "single-arm current"
+    if i_eff > i_max:
+        swing = i_max * float(transimpedance_v_per_a)
+        msg = (
+            f"RF output saturation: {kind} {i_eff * 1e6:.3g} uA exceeds "
+            f"{i_max * 1e6:.3g} uA limit (±{swing:.3g} V at "
+            f"{float(transimpedance_v_per_a):.0e} V/A)"
+        )
+        return True, i_eff, i_max, msg
+    return False, i_eff, i_max, None
+
+
+def check_monitor_saturation(
+    arm_name: str,
+    current_a: float,
+    *,
+    monitor_gain_v_per_a: float = PDB450A_MONITOR_GAIN_V_PER_A,
+    monitor_max_v: float = PDB450A_MONITOR_MAX_V,
+) -> tuple[bool, float, str | None]:
+    """Single shared Monitor output limit check for one arm (high-Z 10 V max)."""
+    v_mon = abs(monitor_voltage_v(current_a, monitor_gain_v_per_a=monitor_gain_v_per_a))
+    limit = float(monitor_max_v)
+    if v_mon > limit:
+        msg = (
+            f"{arm_name}: Monitor output {v_mon:.3g} V exceeds "
+            f"{limit:.3g} V saturation limit"
+        )
+        return True, v_mon, msg
+    return False, v_mon, None
+
+
 @dataclass(frozen=True)
 class BypassResult:
     """Same-detector coherent bypass attenuation result."""
@@ -584,6 +712,8 @@ class BypassResult:
     target_power_w: float
     available_power_w: float
     reason: str = ""
+    balanced: bool | None = None
+    warnings: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         att = self.attenuation_db
@@ -595,6 +725,8 @@ class BypassResult:
             "target_power_w": self.target_power_w,
             "available_power_w": self.available_power_w,
             "reason": self.reason,
+            "balanced": self.balanced,
+            "warnings": list(self.warnings),
         }
 
 
@@ -770,6 +902,7 @@ class SAReferenceBudget:
     bypass: BypassResult | None = None
     background: OpticalBackgroundSpec = field(default_factory=OpticalBackgroundSpec)
     ledger: OperationLedger = field(default_factory=OperationLedger)
+    monitor_overloaded: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -793,6 +926,7 @@ class SAReferenceBudget:
             "clearance_db": self.clearance_db,
             "wanted_over_background_db": self.wanted_over_background_db,
             "overloaded": self.overloaded,
+            "monitor_overloaded": self.monitor_overloaded,
             "ratio_eligible": self.ratio_eligible,
             "valid": self.valid,
             "reasons": list(self.reasons),
@@ -814,6 +948,10 @@ def compute_reference_budget(
     plane: str = "photodiode_current",
     bypass_available_w: float | None = None,
     ledger: OperationLedger | None = None,
+    rf_transimpedance_v_per_a: float | None = None,
+    rf_max_swing_v: float | None = None,
+    monitor_gain_v_per_a: float | None = None,
+    monitor_max_v: float | None = None,
 ) -> SAReferenceBudget:
     """Compute exact per-arm current-domain shot, dark and background budget.
 
@@ -891,10 +1029,54 @@ def compute_reference_budget(
     overload_reasons = list(probe_arm.overload_reasons)
     if conjugate_arm is not None:
         overload_reasons.extend(conjugate_arm.overload_reasons)
+
+    i_p_total = i_p + bg.probe_extra_current_a + d_p
+    i_c_total = (
+        i_c + bg.conjugate_extra_current_a + d_c
+        if conjugate_arm is not None
+        else None
+    )
+    is_balanced = (mode == "balanced") and (conjugate_arm is not None)
+    if rf_transimpedance_v_per_a is not None:
+        rf_sat, _, _, rf_msg = check_rf_saturation(
+            i_p_total,
+            i_c_total,
+            transimpedance_v_per_a=rf_transimpedance_v_per_a,
+            balanced=is_balanced,
+            max_swing_v=rf_max_swing_v,
+        )
+        if rf_sat and rf_msg is not None:
+            overload_reasons.append(rf_msg)
+
+    monitor_overloaded = False
+    monitor_reasons: list[str] = []
+    if monitor_gain_v_per_a is not None and monitor_max_v is not None:
+        m_sat_p, _, m_msg_p = check_monitor_saturation(
+            probe_arm.name,
+            i_p_total,
+            monitor_gain_v_per_a=monitor_gain_v_per_a,
+            monitor_max_v=monitor_max_v,
+        )
+        if m_sat_p and m_msg_p is not None:
+            monitor_overloaded = True
+            monitor_reasons.append(m_msg_p)
+        if conjugate_arm is not None and i_c_total is not None:
+            m_sat_c, _, m_msg_c = check_monitor_saturation(
+                conjugate_arm.name,
+                i_c_total,
+                monitor_gain_v_per_a=monitor_gain_v_per_a,
+                monitor_max_v=monitor_max_v,
+            )
+            if m_sat_c and m_msg_c is not None:
+                monitor_overloaded = True
+                monitor_reasons.append(m_msg_c)
+
     overloaded = bool(overload_reasons)
     if overloaded:
         valid = False
         reasons.extend(overload_reasons)
+    if monitor_reasons:
+        reasons.extend(monitor_reasons)
 
     bypass: BypassResult | None = None
     if bypass_available_w is not None:
@@ -904,6 +1086,53 @@ def compute_reference_budget(
         bypass = same_detector_bypass_attenuation(target_p, bypass_available_w)
         if not bypass.valid and bypass.reason:
             reasons.append(f"bypass unavailable: {bypass.reason}")
+        elif bypass.valid:
+            balanced_bypass = (
+                is_balanced and i_p_total > 0.0 and (i_c_total or 0.0) > 0.0
+            )
+            target_i = i_p_total + (i_c_total or 0.0)
+            bp_warnings: list[str] = []
+            if rf_transimpedance_v_per_a is not None:
+                if balanced_bypass:
+                    bp_sat, _, _, bp_msg = check_rf_saturation(
+                        0.5 * target_i,
+                        0.5 * target_i,
+                        transimpedance_v_per_a=rf_transimpedance_v_per_a,
+                        balanced=True,
+                        max_swing_v=rf_max_swing_v,
+                    )
+                else:
+                    bp_sat, _, _, bp_msg = check_rf_saturation(
+                        target_i,
+                        None,
+                        transimpedance_v_per_a=rf_transimpedance_v_per_a,
+                        balanced=False,
+                        max_swing_v=rf_max_swing_v,
+                    )
+                if bp_sat and bp_msg is not None:
+                    bp_warnings.append(f"bypass: {bp_msg}")
+            if monitor_gain_v_per_a is not None and monitor_max_v is not None:
+                arm_i = 0.5 * target_i if balanced_bypass else target_i
+                bm_sat, _, bm_msg = check_monitor_saturation(
+                    "bypass arm",
+                    arm_i,
+                    monitor_gain_v_per_a=monitor_gain_v_per_a,
+                    monitor_max_v=monitor_max_v,
+                )
+                if bm_sat and bm_msg is not None:
+                    bp_warnings.append(bm_msg)
+            bypass = BypassResult(
+                valid=bypass.valid,
+                transmission=bypass.transmission,
+                attenuation_db=bypass.attenuation_db,
+                target_power_w=bypass.target_power_w,
+                available_power_w=bypass.available_power_w,
+                reason=bypass.reason,
+                balanced=balanced_bypass,
+                warnings=tuple(bp_warnings),
+            )
+            if bp_warnings:
+                reasons.extend(bp_warnings)
 
     ratio_eligible = valid and (all_light_shot > 0.0)
     clearance_db: float | None = None
@@ -953,6 +1182,7 @@ def compute_reference_budget(
         bypass=bypass,
         background=bg,
         ledger=ledger,
+        monitor_overloaded=monitor_overloaded,
     )
 
 
@@ -971,6 +1201,9 @@ class ThreePowerCase:
     shot_step_db: float | None = None
     rin_step_db: float | None = None
     total_step_db: float | None = None
+    rf_saturated: bool = False
+    monitor_saturated: bool = False
+    warnings: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -985,6 +1218,9 @@ class ThreePowerCase:
             "shot_step_db": self.shot_step_db,
             "rin_step_db": self.rin_step_db,
             "total_step_db": self.total_step_db,
+            "rf_saturated": self.rf_saturated,
+            "monitor_saturated": self.monitor_saturated,
+            "warnings": list(self.warnings),
         }
 
 
@@ -996,6 +1232,8 @@ class ThreePowerTestResult:
     power_cases: tuple[ThreePowerCase, ...]
     fractional_rin_per_hz: float
     rin_mode: str = "common_mode"
+    balanced: bool = False
+    warnings: tuple[str, ...] = ()
 
     @property
     def all_cases(self) -> tuple[ThreePowerCase, ...]:
@@ -1005,6 +1243,8 @@ class ThreePowerTestResult:
         return {
             "fractional_rin_per_hz": self.fractional_rin_per_hz,
             "rin_mode": self.rin_mode,
+            "balanced": self.balanced,
+            "warnings": list(self.warnings),
             "dark_case": self.dark_case.to_dict(),
             "power_cases": [c.to_dict() for c in self.power_cases],
         }
@@ -1021,6 +1261,10 @@ def generate_three_power_cases(
     weight: float | complex = 1.0,
     probe_response: float | complex = 1.0,
     conjugate_response: float | complex = 1.0,
+    rf_transimpedance_v_per_a: float | None = None,
+    rf_max_swing_v: float | None = None,
+    monitor_gain_v_per_a: float | None = None,
+    monitor_max_v: float | None = None,
 ) -> ThreePowerTestResult:
     """Generate dark plus three fixed-split power cases for linearity checks.
 
@@ -1060,6 +1304,8 @@ def generate_three_power_cases(
 
     cases: list[ThreePowerCase] = []
     prev: ThreePowerCase | None = None
+    is_balanced = (base_p > 0.0) and (base_c > 0.0)
+    all_warnings: list[str] = []
     if rin_mode == "common_mode":
         eff_rin_amp_base = abs(h_p * base_p - (w * h_c) * base_c)
     else:
@@ -1071,6 +1317,35 @@ def generate_three_power_cases(
             i_p, i_c, weight=w, probe_response=h_p, conjugate_response=h_c))
         rin_psd = rin * ((s * eff_rin_amp_base) ** 2)
         total_psd = shot_psd + rin_psd + dark
+        case_warnings: list[str] = []
+        rf_sat = False
+        mon_sat = False
+        if rf_transimpedance_v_per_a is not None:
+            rf_sat, _, _, rf_msg = check_rf_saturation(
+                i_p if is_balanced else max(i_p, i_c),
+                i_c if is_balanced else None,
+                transimpedance_v_per_a=rf_transimpedance_v_per_a,
+                balanced=is_balanced,
+                max_swing_v=rf_max_swing_v,
+            )
+            if rf_sat and rf_msg is not None:
+                msg = f"{s:g}x: {rf_msg}"
+                case_warnings.append(msg)
+                all_warnings.append(msg)
+        if monitor_gain_v_per_a is not None and monitor_max_v is not None:
+            for arm_lbl, arm_i in (("probe", i_p), ("conjugate", i_c)):
+                if arm_i > 0.0:
+                    m_sat, _, m_msg = check_monitor_saturation(
+                        arm_lbl,
+                        arm_i,
+                        monitor_gain_v_per_a=monitor_gain_v_per_a,
+                        monitor_max_v=monitor_max_v,
+                    )
+                    if m_sat and m_msg is not None:
+                        mon_sat = True
+                        msg = f"{s:g}x: {m_msg}"
+                        case_warnings.append(msg)
+                        all_warnings.append(msg)
         case = ThreePowerCase(
             label=f"{s:g}x",
             scale=s,
@@ -1086,6 +1361,9 @@ def generate_three_power_cases(
                          if prev is not None else None),
             total_step_db=(_ratio_db(total_psd, prev.total_psd_a2_per_hz)
                            if prev is not None else None),
+            rf_saturated=rf_sat,
+            monitor_saturated=mon_sat,
+            warnings=tuple(case_warnings),
         )
         cases.append(case)
         prev = case
@@ -1095,6 +1373,8 @@ def generate_three_power_cases(
         power_cases=tuple(cases),
         fractional_rin_per_hz=rin,
         rin_mode=rin_mode,
+        balanced=is_balanced,
+        warnings=tuple(all_warnings),
     )
 
 

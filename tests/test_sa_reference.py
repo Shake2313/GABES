@@ -190,3 +190,84 @@ def test_sabes_detection_and_bridge_adapters_leave_solve_key_untouched():
     assert dark_ref.mode == "dark"
     assert dark_ref.ratio_eligible is False
     assert bridge.solve_key(res_no_solve.params) == key_before
+
+
+def test_budget_three_power_and_bypass_use_shared_balanced_vs_single_rf_limit():
+    # Balanced budget: arms at 200 uA and 154.1 uA (diff 45.9 uA < 46 uA) -> OK
+    b_ok = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 200e-6, optical_power_w=200e-6 / 0.58),
+        sa.ArmOperatingState("conjugate", 154.1e-6, optical_power_w=154.1e-6 / 0.58),
+        electronic_dark_psd_a2_per_hz=1e-24,
+        rf_transimpedance_v_per_a=1e5,
+        monitor_gain_v_per_a=sa.PDB450A_MONITOR_GAIN_V_PER_A,
+        monitor_max_v=10.0,
+    )
+    assert b_ok.overloaded is False
+    assert b_ok.monitor_overloaded is False
+
+    # Balanced budget: arms at 200 uA and 153.9 uA (diff 46.1 uA > 46 uA) -> overloaded
+    b_sat = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 200e-6, optical_power_w=200e-6 / 0.58),
+        sa.ArmOperatingState("conjugate", 153.9e-6, optical_power_w=153.9e-6 / 0.58),
+        electronic_dark_psd_a2_per_hz=1e-24,
+        rf_transimpedance_v_per_a=1e5,
+    )
+    assert b_sat.overloaded is True
+    assert any("RF output saturation" in r for r in b_sat.reasons)
+
+    # Single-arm local tap at 46.1 uA -> overloaded; 45.9 uA -> OK
+    b_tap_ok = sa.compute_reference_budget(
+        sa.ArmOperatingState("tap", 45.9e-6, optical_power_w=45.9e-6 / 0.58),
+        None,
+        mode="local_tap",
+        rf_transimpedance_v_per_a=1e5,
+    )
+    b_tap_sat = sa.compute_reference_budget(
+        sa.ArmOperatingState("tap", 46.1e-6, optical_power_w=46.1e-6 / 0.58),
+        None,
+        mode="local_tap",
+        rf_transimpedance_v_per_a=1e5,
+    )
+    assert b_tap_ok.overloaded is False
+    assert b_tap_sat.overloaded is True
+
+    # SQL bypass: balanced (two arms illuminated) has diff 0 -> no RF bypass warning;
+    # single-arm bypass carries total current > 46 uA -> RF bypass warning.
+    b_bp_bal = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 30e-6, optical_power_w=30e-6 / 0.58),
+        sa.ArmOperatingState("conjugate", 30e-6, optical_power_w=30e-6 / 0.58),
+        mode="balanced",
+        bypass_available_w=1e-3,
+        rf_transimpedance_v_per_a=1e5,
+    )
+    assert b_bp_bal.bypass.balanced is True
+    assert not b_bp_bal.bypass.warnings
+
+    b_bp_single = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 60e-6, optical_power_w=60e-6 / 0.58),
+        sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0),
+        mode="balanced",
+        bypass_available_w=1e-3,
+        rf_transimpedance_v_per_a=1e5,
+    )
+    assert b_bp_single.bypass.balanced is False
+    assert any("RF output saturation" in w for w in b_bp_single.bypass.warnings)
+
+    # Three-power test: balanced vs single-arm decided from modelled currents
+    tp_bal = sa.generate_three_power_cases(
+        30e-6, 30e-6,
+        rf_transimpedance_v_per_a=1e5,
+        monitor_gain_v_per_a=sa.PDB450A_MONITOR_GAIN_V_PER_A,
+        monitor_max_v=10.0,
+    )
+    assert tp_bal.balanced is True
+    assert not any(c.rf_saturated for c in tp_bal.power_cases)
+
+    tp_single = sa.generate_three_power_cases(
+        30e-6, 0.0,
+        rf_transimpedance_v_per_a=1e5,
+    )
+    assert tp_single.balanced is False
+    # 0.5x = 15 uA (OK), 1x = 30 uA (OK), 2x = 60 uA (saturated!)
+    assert [c.rf_saturated for c in tp_single.power_cases] == [False, False, True]
+    assert tp_single.warnings
