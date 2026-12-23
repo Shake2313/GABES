@@ -1619,6 +1619,196 @@
   ],
   "items": [
     {
+      "id": "fwm-spatial-zeeman24-transport",
+      "area": "FWM · practical Zeeman24",
+      "title": "실용 FWM의 공간 분해 원자 수송과 복소 광장 전파 (1~4단계)",
+      "origin": "user_request",
+      "source": "2026-12-23 KST · 사용자 요청. 실용 GABES의 1~4단계 공동 개발과 5~7단계 후속 기록.",
+      "status": "in_progress",
+      "priority": "P1",
+      "effort": "research",
+      "user_request": "좋습니다. 그러면 1~4단계는 하나의 개발 프로젝트로 묶어서 진행하고, 5~7단계는 일단 체크리스트에 올려둡시다. 이 내용을 메인 채팅에 전달해주세요.",
+      "owner": "Claude 배정, Codex 구현 중심, Gemini 독립 검증 참여",
+      "related_items": [
+        "fwm-practical-ballistic-transit-transfer",
+        "od-ballistic-finite-cell-and-profile-reference",
+        "fwm-pump-transverse-profile-and-self-focusing",
+        "field-history-fast-across-schemes",
+        "fwm-finite-field-whole-beam-transport",
+        "fwm-zeeman24-overgain-residual"
+      ],
+      "implementation_dag": {
+        "A": [],
+        "B": [
+          "A"
+        ],
+        "C": [
+          "A"
+        ],
+        "D": [
+          "A"
+        ],
+        "E": [
+          "B"
+        ],
+        "F": [
+          "B",
+          "C"
+        ],
+        "G": [
+          "B",
+          "D"
+        ],
+        "H": [
+          "F",
+          "G"
+        ],
+        "I": [
+          "E",
+          "H"
+        ],
+        "J": [
+          "I"
+        ]
+      },
+      "nodes": [
+        {
+          "id": "A",
+          "stage": 1,
+          "module": "gabes/fwm_spatial_contracts.py",
+          "title": "SI 단위와 좌표계, 빔·검출면, 허용 오차와 검증 입력 계약",
+          "independent_checker": "Claude",
+          "check": "⟦AI⟧ SI, 1/e² 반경, exp(−iωt), F=2→F′=3 기준 Δ, 내부 δ, (프로브, 켤레광*) 순서를 고정한다. 비유한 값, 모순, 위상 중복 및 지원하지 않는 설정을 거절한다."
+        },
+        {
+          "id": "B",
+          "stage": 1,
+          "module": "gabes/fwm_spatial_beams.py",
+          "title": "열적 원자 플럭스와 체류시간, 초점·변위·교차점·교차각을 포함한 Gaussian 빔",
+          "independent_checker": "Claude",
+          "check": "⟦AI⟧ 해석적인 빔 정규화와 입사 플럭스×체류시간의 체적 적분 일치 오차 ≤1e−6."
+        },
+        {
+          "id": "C",
+          "stage": 2,
+          "module": "gabes/fwm_spatial_atom.py",
+          "title": "시간 의존 Zeeman24 펌프 밀도행렬과 독립적인 두 약한 광장 구동 열",
+          "independent_checker": "Claude",
+          "check": "⟦AI⟧ 공통 양자화축. ⁸⁵Rb D1, 영자장, 직교 선편광. build_model(transit_rate=0), 자연방출·광학 자체 넓어짐 초과분의 절반·바닥상태 충돌만 적용. 궤적, 각 광학장의 부호 있는 도플러 위상은 같은 속도를 사용하고 한 번만 센다. 펌프 trace·에르미트성, 약한 응답 trace·짝대칭 및 지수 연령 항등식 오차 ≤1e−10, 최소 고윳값 ≥−1e−9. 균일 장시간 χ 상대 오차 ≤1e−6, 시간 간격 절반에서 복소 응답 상대 변화 ≤1e−5. 장시간 검산은 강한 펌프에서 최소 14개 느린 이완시간, 무펌프에서는 열적 입사 상태로 검산한다. 양쪽 구동은 시간별 복소 입력을 받는다."
+        },
+        {
+          "id": "D",
+          "stage": 3,
+          "module": "gabes/fwm_spatial_pump.py",
+          "title": "회절·흡수·비선형 굴절이 있는 복소 펌프 전파",
+          "independent_checker": "Gemini",
+          "check": "⟦AI⟧ 공통 paraxial 2D 해와 독립 축대칭 대조. 진공·상수 χ 해석해 오차 ≤1e−6. Im χ>0 흡수, 파워 수지 오차 ≤입사량의 1e−3."
+        },
+        {
+          "id": "E",
+          "stage": 4,
+          "module": "gabes/fwm_spatial_chords.py",
+          "title": "유한 원통 셀의 창과 옆면에서 입사하는 원자의 첫 출구와 경로 분할",
+          "independent_checker": "Claude",
+          "check": "⟦AI⟧ 양방향 v_z, 축방향 경로, 접선 분기. 벽·창에서 바닥상태 I/12, 약한 응답 0. 일반 경로의 셀 치수 대비 경계 오차 ≤1e−10, 독립 점유율 오차 ≤0.02."
+        },
+        {
+          "id": "F",
+          "stage": 2,
+          "module": "gabes/fwm_spatial_history.py",
+          "title": "횡단 이력, 비공선 위상과 속도 적분 및 경로 비용 측정",
+          "independent_checker": "Claude",
+          "check": "⟦AI⟧ 두 독립 구동, 속력·방향·시간 세분화. I 착수 전 경로당 비용과 예상 자원을 보고한다. 시험 1회당 10분·4 GiB·작업자 4개 이내."
+        },
+        {
+          "id": "G",
+          "stage": 3,
+          "module": "gabes/fwm_spatial_modes.py",
+          "title": "두 약한 광장의 횡단면 전파, 전체 파워와 상반 모드 투영",
+          "independent_checker": "Gemini",
+          "check": "⟦AI⟧ 전체 출구 파워가 투영 파워 이상. 모드 단위 정규화·위상 게이지·상쇄 오차 ≤1e−10. 구동 위치와 검출 위치를 구별한다."
+        },
+        {
+          "id": "H",
+          "stage": 3,
+          "module": "gabes/fwm_spatial_local.py",
+          "title": "축방향 원자 이동을 생략한 국소 결합 해",
+          "independent_checker": "Claude",
+          "check": "⟦AI⟧ 균일 평면파 상대 오차 ≤1e−6. 국소 쌍생성 위상 유지. Gouy 위상, 펌프 굴절률, 기하 중첩, 약한 광장 굴절률과 펌프 전력 차감을 중복하지 않는다."
+        },
+        {
+          "id": "I",
+          "stage": 4,
+          "module": "gabes/fwm_spatial_global_solve.py",
+          "title": "양방향 축 이동과 비국소 결맞음을 포함한 전역 경계값 문제",
+          "independent_checker": "Claude",
+          "check": "⟦AI⟧ H로 초기화해 펌프 전역 고정점과 두 구동의 선형 비국소 문제를 순서대로 푼다. 반대 방향 수송, 초기 추정·완화율 의존성과 I−H 차이를 점검한다."
+        },
+        {
+          "id": "J",
+          "stage": 4,
+          "module": "gabes/fwm_spatial_reference.py",
+          "title": "실험용 Python 진입점과 수렴·적용 범위·실험 비교 보고",
+          "independent_checker": "Gemini",
+          "check": "⟦AI⟧ 입사 시드 기준 두 팔 전체 이득·모드 투영과 두 복소 열, 검출면, 국소 변환율, 미수렴과 비용을 보고한다. 실험 일치도는 물리·수치 검증과 분리한다."
+        }
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 계산마다 펌프 복소장·투과율과 전역 약한 광장의 정규화 잔차 ≤1e−6, 최대 100회. 실패 시 명시적으로 미수렴 처리한다. 독립 검산자는 구현과 분리된 수학적 기준을 쓴다.",
+        "⟦AI⟧ 속도, 충돌매개변수, z, 횡격자, 모드 수(해당 시), 경계, 시간 간격을 각각 세분화해 양팔 Δln G와 정규화 복소 전달 변화가 각각 0.02 미만이어야 한다. 암부는 절대 정규화 진폭으로 평가한다.",
+        "⟦AI⟧ 실제 시드로 환산한 국소 양의 변환 에너지/가용 펌프의 최댓값이 1% 이상이면 소신호 신뢰 범위 밖, 100% 이상이면 국소 수지 위반으로 표시한다. 펌프 0에서 양의 변환은 위반이다. 위반한 적색점은 6단계 전까지 상한 추정치로만 표시하고 엄밀한 상계로 쓰지 않는다.",
+        "⟦AI⟧ 실측 일치도와 무관하게 물리·수치 검증을 통과한 개선을 채택할 수 있다. 기존 기본값과 보정, GC 판정은 유지한다. 이득만으로 잡음·스퀴징을 예측하지 않는다."
+      ],
+      "comparison": "⟦AI⟧ 실험 대조 전용. 매질 입구와 출구 기준. Kim P/C는 OPD −1.04858/−1.13258 GHz, 내부 δ −16 MHz, 89 °C, 0.45°. D는 −1.04858 GHz, +26 MHz, 91 °C, 0.50°. 12 mm, 1 W, 반경 950/300 µm. Sim Gold는 +0.900 GHz, 내부 +8 MHz, 107 °C(온도 계통오차 별도), 0.32°, 12.5 mm, 600 mW, 530/330 µm. 시드 8 µW(Kim 가정), 잔여 계수 1, 경험 보정 끔.",
+      "prior_decisions": "2026-12-01 “지금은 보류하고, 장기 과제로 GC 쪽에 넘기는 걸로 할까요? 결국 모든 구간에서 FWM Gain을 잘 예측하는 깔끔한 모델을 만들 시점에는 정밀한 통과시간 모델이 필요하게 될 겁니다.” 2026-12-09 “gabes/ 공용 모듈로.” ⟦AI⟧ 종전 F1/F2 보류 기록은 유지한다. 이번 독립 선택형 모듈의 D/G/H를 후속 유한광장 수송에서도 공유한다.",
+      "agreement": {
+        "date": "2026-12-23 KST",
+        "decision": "⟦AI⟧ Codex·Claude·Gemini 3자 동결 v2 및 A 검증 부록. 독립 검산 담당은 Claude 배정표를 따른다.",
+        "plan_sha256": "1f8c5495e81160a0fb5654213982225a4c11e34c81669b1e1f05d17f87c2d769",
+        "annex_sha256": "1a603994b6abab5c8388a1d575e939c8b26cfd3de229ab406e946f9a7dc6d4dd",
+        "assignment": "⟦AI⟧ B·E는 Gemini가, 나머지는 Codex가 작성한다. 체크리스트 등록 후 A부터 시작한다. 선행 노드 검산 후 통합한다."
+      }
+    },
+    {
+      "id": "fwm-spatial-zeeman24-transport-fields-mixture",
+      "area": "FWM · practical Zeeman24",
+      "title": "5단계 · 잔류 자기장, 실제 편광과 동위원소 혼합",
+      "origin": "user_request",
+      "source": "2026-12-23 KST · 사용자 요청. 실용 GABES의 1~4단계 공동 개발과 5~7단계 후속 기록.",
+      "status": "parked",
+      "related_items": [
+        "fwm-spatial-zeeman24-transport",
+        "field-history-fast-across-schemes"
+      ],
+      "scope": "사용자 결정으로 후속 항목만 등록. 1~4단계 개발 범위에서 제외."
+    },
+    {
+      "id": "fwm-spatial-zeeman24-transport-backaction",
+      "area": "FWM · practical Zeeman24",
+      "title": "6단계 · 유한 시드에서 펌프·프로브·켤레광의 자기일관 전파와 역작용",
+      "origin": "user_request",
+      "source": "2026-12-23 KST · 사용자 요청. 실용 GABES의 1~4단계 공동 개발과 5~7단계 후속 기록.",
+      "status": "parked",
+      "related_items": [
+        "fwm-spatial-zeeman24-transport",
+        "fwm-finite-field-whole-beam-transport"
+      ],
+      "scope": "사용자 결정으로 후속 항목만 등록. 1~4단계 개발 범위에서 제외."
+    },
+    {
+      "id": "fwm-spatial-zeeman24-transport-covariance",
+      "area": "FWM · practical Zeeman24",
+      "title": "7단계 · 스퀴징을 위한 분포 미시 잡음과 공분산 수송",
+      "origin": "user_request",
+      "source": "2026-12-23 KST · 사용자 요청. 실용 GABES의 1~4단계 공동 개발과 5~7단계 후속 기록.",
+      "status": "parked",
+      "related_items": [
+        "fwm-spatial-zeeman24-transport",
+        "fwm-zeeman24-overgain-residual"
+      ],
+      "scope": "사용자 결정으로 후속 항목만 등록. 1~4단계 개발 범위에서 제외."
+    },
+    {
       "id": "review-20261219-a1",
       "area": "FWM · 잡음 판독",
       "title": "이득 출처와 Jasperse 유효 추정의 적용 범위를 구분",
