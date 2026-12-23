@@ -336,3 +336,169 @@ def test_modal_local_preflight_pixel_control_and_worker_order():
     assert a.occupancy_error == b.occupancy_error == modal.occupancy_error
     np.testing.assert_array_equal(a.pump.field, b.pump.field)
     assert a.diagnostics["mode_count"] == 6
+
+
+def _short_modal_case(local):
+    """Interior test chords of both signs. Only the middle two slabs are active."""
+    from gabes.fwm_spatial_contracts import Beam, Cell, Setup
+
+    s = Setup(310., 2*np.pi*.41e9, 2*np.pi*3e6, .003, 1e-9, Cell(.002, .002),
+              Beam(.00035, .001, .001), Beam(.00021, .001, .001, angle_rad=.006),
+              Beam(.00024, .001, .001, (.00003, 0.), angle_rad=-.005))
+    grid = ParaxialGrid.square(.002, 40)
+    z = np.linspace(0., s.cell.length_m, 5)
+    paths = tuple(Path((-.00025, sign*.00008, .001-sign*.00035),
+                       (180., 25., sign*280.), 2.5e-6, .5) for sign in (-1., 1.))
+    groups = [_Group(paths, .0005, (0., 0.), 2.e-7, 1)] if local else [
+        _Group(paths, .0005, (0., 0.), 4.e-10, None)]
+    return s, grid, z, groups
+
+
+def _random_drives(basis):
+    rng = np.random.default_rng(292)
+    shape = (len(basis.z_m), basis.count)
+
+    def complex_normal(dims):
+        return rng.normal(size=dims)+1j*rng.normal(size=dims)
+
+    pump = basis.synthesize(.01*complex_normal(shape))
+    weak = basis.synthesize(complex_normal(shape+(2, 2)))
+    return pump, weak
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_fixed_pump_operator_matches_zeeman_for_random_complex_columns(local):
+    from gabes.fwm_spatial_history import path_response
+    from gabes.fwm_spatial_local import _Material
+    from gabes.fwm_spatial_modal_operator import build_operator
+
+    s, grid, z, groups = _short_modal_case(local)
+    m = _Material(s, grid, z, groups, 24, path_response, "radau5", mode_order=1)
+    pump, weak = _random_drives(m.basis)
+    expected = m(pump, weak)
+    assert np.linalg.norm(expected) > 0.
+    diagnostics = dict(m.diagnostics)
+    apply = build_operator(m, pump)
+    assert m.diagnostics["operator_paths"] == 2
+    # The slice uses one set of columns for its two faces. The two
+    # finite-cell trajectories each cross one internal face in opposite
+    # directions. Three of the five faces carry active drive columns.
+    cols = 6 if local else 18
+    assert m.diagnostics["operator_max_columns"] == cols
+    assert m.diagnostics["operator_columns"] == 2*cols
+    assert m.diagnostics["operator_bytes"] == 16*4*6*5*6
+    assert diagnostics["max_grating_step_rad"] == m.diagnostics["max_grating_step_rad"]
+    assert np.linalg.norm(apply(weak)-expected) < 1e-12*np.linalg.norm(expected)
+    # Rebuilding changes the susceptibility without invalidating the old map.
+    other = build_operator(m, 0.*pump)
+    assert np.linalg.norm(other(weak)-expected) > 1e-5*np.linalg.norm(expected)
+    mix = np.array([[1.+.3j, 0.], [-.4, 2.j]])
+    assert np.linalg.norm(apply(weak@mix)-expected@mix) < 1e-12*np.linalg.norm(expected)
+
+
+def _causal_response(setup, path, time, p, weak, *, stage_samples):
+    """Manufactured complex arm mixing with time-ordered memory."""
+    pump, drive = stage_samples
+    stages = None
+    if weak is not None:
+        drift = np.array([[1.+.7j, -.3j], [.2-.6j, .5j]])
+        weight = (np.diff(time)/time[-1])[:, None, None, None]
+        stages = 2.e-7*(drift @ np.cumsum(weight*drive, axis=0))
+    return _echo(setup, path, time, p, weak, stage_samples=(pump*0., stages))
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_operator_transports_one_face_drive_across_an_undriven_layer(direction):
+    from gabes.fwm_spatial_local import _Material
+    from gabes.fwm_spatial_modal_operator import build_operator
+
+    s, grid, z, groups = _short_modal_case(False)
+    group = groups[0]
+    path = next(p for p in group.paths if direction*p.velocity_m_s[2] > 0.)
+    m = _Material(s, grid, z, [replace(group, paths=(path,))], 8, _causal_response,
+                  "radau5", mode_order=1)
+    pump, weak = _random_drives(m.basis)
+    origin, dest = (1, 2) if direction == 1 else (3, 1)
+    weak[np.arange(len(z)) != origin] = 0.
+    direct = m(pump, weak)
+    assert np.linalg.norm(direct[dest]) > 1e-4
+    cached = build_operator(m, pump)(weak)
+    np.testing.assert_allclose(cached, direct, rtol=1.e-12, atol=1.e-12)
+    np.testing.assert_array_equal(cached[[0, 3]], 0.)
+
+
+def test_fixed_pump_krylov_reuses_one_build_and_workers_preserve_order():
+    s, grid = _unit_modal_setup()
+    z = np.linspace(0., s.cell.length_m, 3)
+    paths = [transverse_crossing_paths(s.pump, s.temperature_k, z_m=mid,
+                                       n_impact=3, n_speed=1, n_axial=2, n_azimuth=2,
+                                       speed_cut=3., axial_cut=2.)
+             for mid in .5*(z[1:]+z[:-1])]
+    c = Controls(8, mode_order=1, integrator="radau5")
+    direct = solve_local(s, grid, z, paths, c, response=_causal_response)
+    npaths = sum(len(group.paths) for group in paths)
+    calls = []
+
+    def counted(setup, path, time, p, weak, *, stage_samples):
+        if weak is not None:
+            calls.append(weak.shape[-1])
+        return _causal_response(setup, path, time, p, weak, stage_samples=stage_samples)
+
+    c = replace(c, cache_operator=True)
+    cached = solve_local(s, grid, z, paths, c, response=counted)
+    parallel = solve_local(s, grid, z, paths, replace(c, workers=2), response=_causal_response)
+    assert calls == [6]*npaths
+    assert not direct.diagnostics["cache_operator"]
+    assert cached.diagnostics["cache_operator"] and cached.diagnostics["operator_build_s"] > 0.
+    assert parallel.diagnostics["operator_paths"] == npaths
+    assert direct.fixed_point_converged and cached.fixed_point_converged
+    assert direct.weak_calls == cached.weak_calls > 2
+    assert abs(direct.receiver.transfer[1, 0]) > 1e-6
+    assert direct.occupancy_error == cached.occupancy_error
+    np.testing.assert_allclose(direct.weak.field, cached.weak.field, atol=2.e-11, rtol=1.e-12)
+    np.testing.assert_array_equal(cached.weak.field, parallel.weak.field)
+    np.testing.assert_allclose(direct.receiver.transfer, cached.receiver.transfer, atol=1.e-12)
+
+
+def test_modal_operator_rejects_unsupported_settings_and_missing_stage_sources():
+    from gabes.fwm_spatial_local import _Material
+    from gabes.fwm_spatial_modal_operator import build_operator
+
+    with pytest.raises(ValueError, match="cache_operator"):
+        Controls(5, mode_order=1, cache_operator=True)
+    with pytest.raises(ValueError, match="cache_operator"):
+        Controls(5, integrator="radau5", cache_operator=True)
+    with pytest.raises(TypeError, match="cache_operator"):
+        Controls(5, integrator="radau5", mode_order=1, cache_operator=1)
+
+    def endpoints(setup, path, time, p, weak, *, stage_samples):
+        return _echo(setup, path, time, p, weak)
+
+    m = _Material(*_short_modal_case(False), 6, endpoints, "radau5", mode_order=0)
+    pump, _ = _random_drives(m.basis)
+    with pytest.raises(ValueError, match="stage sources"):
+        build_operator(m, pump)
+
+
+def test_global_cached_zeeman_preserves_unresolved_density_and_field_solution():
+    from gabes import constants
+    from gabes.fwm_spatial_chords import CylinderPathSet
+    from gabes.fwm_spatial_global_solve import solve_global
+
+    s, _, z, _ = _short_modal_case(False)
+    grid = ParaxialGrid.square(.002, 56)
+    paths = tuple(Path((-.00025, sign*.00008, .001-sign*.001),
+                       (80., 12., sign*280.), .002/280., .01) for sign in (-1., 1.))
+    rays = CylinderPathSet(paths, s.cell, s.temperature_k, constants.MASS_85RB, 1., 1., 0.)
+    c = Controls(40, mode_order=1, integrator="radau5")
+    direct = solve_global(s, grid, z, rays, c, initial=None)
+    cached = solve_global(s, grid, z, rays, replace(c, cache_operator=True), initial=None)
+    assert direct.fixed_point_converged and cached.fixed_point_converged
+    assert direct.status == cached.status == "UNRESOLVED"
+    assert direct.occupancy_error == cached.occupancy_error > LIMITS.relative_occupancy
+    assert cached.diagnostics["state_valid"] and cached.diagnostics["operator_paths"] == 2
+    assert cached.diagnostics["operator_max_columns"] == 30
+    np.testing.assert_array_equal(cached.pump.field, direct.pump.field)
+    np.testing.assert_allclose(cached.receiver.transfer, direct.receiver.transfer, atol=1.e-12,
+                               rtol=1.e-12)
+    assert np.linalg.norm(cached.weak.field-direct.weak.field) < 1e-12*np.linalg.norm(direct.weak.field)

@@ -121,17 +121,43 @@ class HermiteBasis:
             raise ValueError("sample outside cell length")
         return points, xyz.shape[:-1]
 
+    def _axial(self, xyz_m):
+        points, shape = self._points(xyz_m)
+        z = np.clip(points[:, 2], 0., self.z_m[-1])
+        i = np.clip(np.searchsorted(self.z_m, z)-1, 0, len(self.z_m)-2)
+        u = ((z-self.z_m[i])/(self.z_m[i+1]-self.z_m[i]))[:, None]
+        return points, shape, i, u
+
+    def weak_columns(self, xyz_m, first, stop, *, local):
+        """Drive each active (face, mode, arm) independently along one chord.
+
+        The active slabs have indices first through stop-1. A local slice
+        uses the same midpoint value for the entire path, so a single face
+        basis suffices. Its response is divided equally between both faces
+        at assembly. The finite-cell case retains every active face.
+        """
+        points, shape, i, u = self._axial(xyz_m)
+        if not 0 <= first < stop < len(self.z_m) or (local and stop != first+1):
+            raise ValueError("invalid active modal layers")
+        if local:
+            hats = np.ones((len(points), 1))
+        else:
+            faces = np.arange(first, stop+1)
+            hats = (1.-u)*(i[:, None] == faces) + u*(i[:, None]+1 == faces)
+            if not np.allclose(hats.sum(axis=1), 1., atol=1e-11, rtol=0.):
+                raise ValueError("missing active interpolation face")
+        values = np.zeros((len(points), 2, hats.shape[1], self.count, 2), complex)
+        for row in (0, 1):
+            values[:, row, :, :, row] = hats[..., None]*self._basis(points, row+1)[:, None, :]
+        return values.reshape(shape + (2, hats.shape[1]*self.count*2))
+
     def sample(self, coeff, xyz_m):
         """Evaluate at arbitrary (...,3) samples, including all Radau stages.
 
         Only z is interpolated, between the two optical faces of each slice.
         No nearest-pixel clamp is applied in x or y.
         """
-        points, shape = self._points(xyz_m)
-        z = np.clip(points[:, 2], 0., self.z_m[-1])
-        i = np.clip(np.searchsorted(self.z_m, z)-1, 0, len(self.z_m)-2)
-        u = ((z-self.z_m[i])/(self.z_m[i+1]-self.z_m[i]))[:, None]
-
+        points, shape, i, u = self._axial(xyz_m)
         def evaluate(c, family):
             return np.einsum("pm,pm->p", self._basis(points, family),
                              (1.-u)*c[i]+u*c[i+1]).reshape(shape)
@@ -170,13 +196,28 @@ class HermiteBasis:
         if out.shape != (len(self.z_m)-1, self.count)+tail or not np.iscomplexobj(out):
             raise ValueError("invalid output coefficient buffer")
         values = _finite(source, np.shape(xyz_m)[:-1]+tail).reshape((-1,)+tail)
-        for layer, mask, points, weights in self._blocks(xyz_m, layers, area_weights_m2):
-            if weak:
-                for i in range(2):
-                    b = self._basis(points, i+1)
-                    out[layer, :, i, :] += b.T@(weights[:, None]*values[mask, i, :])
-            else:
+        if weak:
+            self._deposit_columns(out, values, xyz_m, layers, area_weights_m2, 0)
+        else:
+            for layer, mask, points, weights in self._blocks(xyz_m, layers, area_weights_m2):
                 out[layer] += self._basis(points, 0).T@(weights*values[mask])
+
+    def _deposit_columns(self, out, values, xyz_m, layers, area_weights_m2, first):
+        for layer, mask, points, weights in self._blocks(xyz_m, layers, area_weights_m2):
+            for i in range(2):
+                b = self._basis(points, i+1)
+                out[layer-first, :, i, :] += b.T@(weights[:, None]*values[mask, i, :])
+
+    def deposit_block(self, source, xyz_m, layers, area_weights_m2, first, stop, *, local):
+        """Deposit the response to weak_columns into an active path block."""
+        ncols = self.count*2*(1 if local else stop-first+1)
+        values = _finite(source, np.shape(xyz_m)[:-1]+(2, ncols)).reshape(-1, 2, ncols)
+        if (not 0 <= first < stop < len(self.z_m)
+                or first != np.min(layers) or stop != np.max(layers)+1):
+            raise ValueError("invalid modal block limits")
+        out = np.zeros((stop-first, self.count, 2, ncols), complex)
+        self._deposit_columns(out, values, xyz_m, layers, area_weights_m2, first)
+        return out.reshape(-1, ncols)
 
     def empty_overlap(self):
         """One free-gas overlap matrix per segment and per pump/s/c profile."""

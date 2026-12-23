@@ -22,6 +22,7 @@ from . import constants, core
 from .fwm_spatial_beams import beam_field, TransversePathSet
 from .fwm_spatial_contracts import LIMITS, Setup, _scalar
 from .fwm_spatial_history import path_response, chord_times
+from .fwm_spatial_modal_operator import build_operator, modal_nodes, modal_drives
 from .fwm_spatial_modes import incident_modes, propagate_weak, readout, Receiver
 from .fwm_spatial_pump import propagate_pump, PlaneStack
 from .paraxial import ParaxialGrid
@@ -36,6 +37,10 @@ class Controls:
     total Hermite order samples the transverse fields directly along the
     chord, splitting only at z faces. FFT propagation stays on the full grid.
 
+    cache_operator=True builds a modal map once after pump convergence.
+    It requires Radau and a response linear in arbitrarily many columns.
+    The cache is private to this solve and cannot survive a pump change.
+
     Relaxation acts on the pump iteration. Weak propagation is linear once
     the pump is fixed. An iteration limit counts full map evaluations.
     Multiple path workers use spawned processes. Guard the caller with
@@ -48,6 +53,7 @@ class Controls:
     integrator: str = "sdirk2"
     workers: int = 1
     mode_order: int | None = None
+    cache_operator: bool = False
 
     def __post_init__(self):
         if self.mode_order is not None and (
@@ -55,6 +61,10 @@ class Controls:
             raise ValueError("mode_order must be None or a nonnegative integer")
         if self.integrator not in ("sdirk2", "radau5"):
             raise ValueError("integrator must be sdirk2 or radau5")
+        if not isinstance(self.cache_operator, bool):
+            raise TypeError("cache_operator must be a bool")
+        if self.cache_operator and (self.mode_order is None or self.integrator != "radau5"):
+            raise ValueError("cache_operator requires mode_order and radau5")
         for value in (self.steps, self.max_calls, self.workers):
             if isinstance(value, (bool, np.bool_)) or index(value) < 1:
                 raise ValueError("positive integer counts required")
@@ -267,15 +277,6 @@ class _Material:
             error = max(error, float(np.max(abs(values[..., interior]-1.))))
         return error
 
-    def _modal_nodes(self, coords):
-        """Endpoints for trapezoids or all three Radau abscissas."""
-        if self.integrator == "sdirk2":
-            return np.stack((coords[:-1], coords[1:]), axis=1), .5
-        from .fwm_spatial_atom_fast import RADAU_NODES, RADAU_WEIGHTS
-        nodes = coords[:-1, None] + np.diff(coords, axis=0)[:, None]*RADAU_NODES[:, None]
-        nodes[:, -1] = coords[1:]
-        return nodes, RADAU_WEIGHTS
-
     def measure_density(self):
         """Use the same residence and modal quadrature as the material step."""
         density = np.zeros(self.shape)
@@ -293,21 +294,23 @@ class _Material:
         if modal:
             overlap = self.basis.empty_overlap()
             for _, _, indices, coords, weights, _ in self._segments():
-                points, w = self._modal_nodes(coords)
+                points, w = modal_nodes(coords, self.integrator)
                 self.basis.add_overlap(overlap, points, indices[0][:, None], weights[:, None]*w)
             self.diagnostics.update(grid_occupancy_error=self.occupancy_error,
                                     mode_order=self.basis.order, mode_count=self.basis.count,
                                     mode_grid_error=self.basis.grid_error)
             self.occupancy_error = self.basis.overlap_error(overlap)
 
+    def _phase_options(self, phase_z):
+        return {"phase_z_m": phase_z} if self.response is path_response else {}
+
     def _samples(self, path, t, coords, pump, weak, options):
         if self.basis is not None:
-            sample = self.basis.sample
-            args = (self.setup, path, t, sample(pump, coords),
-                    None if weak is None else sample(weak, coords))
+            sample = None if weak is None else lambda points: self.basis.sample(weak, points)
+            args = (self.setup, path, t, *modal_drives(self.basis, pump, sample, coords))
             if self.integrator == "radau5":
-                points, _ = self._modal_nodes(coords)
-                pair = sample(pump, points), None if weak is None else sample(weak, points)
+                points, _ = modal_nodes(coords, self.integrator)
+                pair = modal_drives(self.basis, pump, sample, points)
                 options = dict(options, stage_samples=pair)
             return args, options
         args = (self.setup, path, t, _sample(pump, coords),
@@ -328,24 +331,37 @@ class _Material:
         pair = values(pump), None if weak is None else values(weak)
         return args, dict(options, stage_samples=pair)
 
-    def _responses(self, pump, weak):
-        # Only sampled drives cross the process boundary. Keep a bounded
-        # queue and deposit in path order even if later paths finish first.
+    def _ordered(self, function, tasks):
+        # Limit queued drives and reduce responses in trajectory order
+        # even if the workers finish out of order.
         pending = deque()
-        for path, t, indices, coords, weight, phase_z in self._segments():
-            options = {"phase_z_m": phase_z} if self.response is path_response else {}
-            args, kwargs = self._samples(path, t, coords, pump, weak, options)
+        for metadata, args, kwargs in tasks:
             if self.pool is None:
-                yield indices, weight, coords, self.response(*args, **kwargs)
+                yield metadata, function(*args, **kwargs)
                 continue
-            job = self.pool.submit(self.response, *args, **kwargs)
-            pending.append((indices, weight, coords, job))
+            pending.append((metadata, self.pool.submit(function, *args, **kwargs)))
             if len(pending) >= 2*self.workers:
-                ids, weights, points, task = pending.popleft()
-                yield ids, weights, points, task.result()
+                info, job = pending.popleft()
+                yield info, job.result()
         while pending:
-            ids, weights, points, task = pending.popleft()
-            yield ids, weights, points, task.result()
+            info, job = pending.popleft()
+            yield info, job.result()
+
+    def _responses(self, pump, weak):
+        def tasks():
+            for path, t, indices, coords, weight, phase_z in self._segments():
+                options = self._phase_options(phase_z)
+                args, kwargs = self._samples(path, t, coords, pump, weak, options)
+                yield (indices, weight, coords), args, kwargs
+
+        for data, sources in self._ordered(self.response, tasks()):
+            yield (*data, sources)
+
+    def _update_diagnostics(self, d):
+        self.diagnostics["state_valid"] &= bool(d["state_valid"])
+        for key in self._source_metrics:
+            op = min if key == "minimum_pump_eigenvalue" else max
+            self.diagnostics[key] = op(self.diagnostics[key], d[key])
 
     def __call__(self, pump, weak=None):
         if self.occupancy is None:
@@ -357,13 +373,9 @@ class _Material:
             weak = None if weak is None else self.basis.project(weak)
             out = self.basis.zeros(weak is not None)
         for indices, weight, coords, sources in self._responses(pump, weak):
-            d = sources.diagnostics
-            self.diagnostics["state_valid"] &= bool(d["state_valid"])
-            for key in self._source_metrics:
-                op = min if key == "minimum_pump_eigenvalue" else max
-                self.diagnostics[key] = op(self.diagnostics[key], d[key])
+            self._update_diagnostics(sources.diagnostics)
             if self.basis is not None:
-                xyz, w = self._modal_nodes(coords)
+                xyz, w = modal_nodes(coords, self.integrator)
                 if self.integrator == "radau5":
                     values = sources.pump_stages if weak is None else sources.weak_stages
                     if values is None:
@@ -382,10 +394,13 @@ class _Material:
                 mean = .5*(sample[:-1]+sample[1:])
             weights = weight if weak is None else weight[:, None, None]
             np.add.at(out, indices, mean*weights)
+        return self._maxwell(out, weak=weak is not None)
+
+    def _maxwell(self, out, *, weak):
         if self.basis is not None:
             out = self.basis.synthesize(out)
         k = 2*np.pi/self.setup.wavelengths_m
-        sign_k = k[0] if weak is None else np.array([k[1], -k[2]])[:, None]
+        sign_k = np.array([k[1], -k[2]])[:, None] if weak else k[0]
         return .5j*sign_k*out
 
 
@@ -496,12 +511,14 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 pending = None
                 pump_field = pump_field + controls.relaxation*(pump.field-pump_field)
 
-        def weak_map(field):
-            source = material(pump.field, field)
-            return propagate_weak(*common, entrance[1], source_per_m=source,
-                                  boundary_tolerance=None)
-
         if max(field_error, transmission_error) <= LIMITS.residual:
+            operator = build_operator(material, pump.field) if controls.cache_operator else None
+
+            def weak_map(field):
+                source = operator(field) if operator is not None else material(pump.field, field)
+                return propagate_weak(*common, entrance[1], source_per_m=source,
+                                      boundary_tolerance=None)
+
             guess = vacuum_w.field if initial is None else initial.weak.field
             weak, weak_error, weak_calls = _weak_map_solve(
                 weak_map, vacuum_w, guess, controls.max_calls, controls.relaxation)
@@ -512,6 +529,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                weak.max_boundary_power_fraction if weak is not None else 0.)
     diagnostics = material.diagnostics
     diagnostics["workers"] = controls.workers
+    diagnostics["cache_operator"] = controls.cache_operator
     diagnostics["integrator"] = controls.integrator
     diagnostics["edge_fraction"] = edge
     diagnostics["edge_resolved"] = (controls.boundary_tolerance is not None and
