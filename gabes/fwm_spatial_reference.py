@@ -157,8 +157,19 @@ class Run:
 
     @property
     def path_evaluations(self):
-        return tuple(n*(sol.pump_calls+sol.weak_calls) if sol is not None else 0
-                     for n, sol in zip(self.resolution.path_counts, (self.local, self.solution)))
+        """Count actual atomic trajectories for the local and full-cell solves.
+
+        A cached weak operator integrates each trajectory once, regardless
+        of how many optical iterations use the resulting matrix.
+        """
+        def count(n, sol):
+            if sol is None:
+                return 0
+            weak = sol.diagnostics.get("operator_paths", n*sol.weak_calls)
+            return n*sol.pump_calls + weak
+
+        return tuple(count(n, sol) for n, sol in
+                     zip(self.resolution.path_counts, (self.local, self.solution)))
 
 
 def _ensembles(setup, r):

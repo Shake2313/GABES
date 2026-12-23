@@ -169,3 +169,12 @@ def test_powered_velocity_proposal_changes_only_sampling():
     assert (mix.widths_m_s[2]-cold.widths_m_s[0])*probe[2] == pytest.approx(2*np.pi*80e6)
     r = replace(R, importance=Importance(128, axial_velocity_mixture=mix))
     assert refinements(SETUP, r)["maxwell"].importance == Importance(128)
+
+
+def test_cached_path_counts_exclude_optical_iterations():
+    setup = replace(SETUP, pump_power_w=0., temperature_k=275.)
+    controls = Controls(steps=10, integrator="radau5", mode_order=0, cache_operator=True)
+    run = run_reference(setup, replace(R, controls=controls))
+    for sol, n, count in zip((run.local, run.solution), R.path_counts, run.path_evaluations):
+        assert sol.weak_calls > 1 and sol.diagnostics["operator_paths"] == n
+        assert count == n*(sol.pump_calls+1)
