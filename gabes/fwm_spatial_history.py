@@ -1,0 +1,190 @@
+"""Spatial phase and SI polarization along a moving Zeeman24 trajectory.
+
+The local-axial approximation samples beam envelopes at a fixed z. It still
+moves the atom in 3D for the carrier phases. A finite-cell caller instead
+supplies the envelopes at the true positions on the chord. Both use one
+velocity, one Doppler shift for the pump and one grating per weak carrier.
+"""
+
+from dataclasses import dataclass
+from operator import index
+
+import numpy as np
+
+from . import constants, core, hyperfine, observables
+from .fwm_spatial_atom import evolve_atom
+from .fwm_spatial_beams import TransversePathSet
+from .fwm_spatial_contracts import Path, Setup
+from .quantum.contracts import readonly_array
+
+
+# A Gaussian of power pi/2 W and radius 1 m has unit axial intensity.
+_RABI_PER_FIELD = constants.rabi_freq(np.pi/2, 1.)
+
+
+@dataclass(frozen=True)
+class Sources:
+    """Material sources in sqrt(W/m²) before the signed i*k/2 factors.
+
+    Single-path arrays retain the time axis, with no occupancy multiplier.
+    Slice averages remove that axis. The complex weak source uses Nambu
+    rows (probe, conjugate*) and the supplied two input columns.
+    """
+
+    pump_source: np.ndarray
+    weak_source: np.ndarray | None
+    diagnostics: dict
+
+
+def path_response(setup, path, time_s, pump_field, weak_field=None):
+    """Return unweighted chi times field at each supplied sample.
+
+    Pump and optional weak envelopes must span the full flight in shapes
+    (n,) and (n,2,2). Weak rows are A_s and A_c*, both already missing
+    their respective plane carriers. This procedure also works at a field
+    node with nonzero transported polarization. No division by local field.
+    """
+    if not isinstance(setup, Setup) or not isinstance(path, Path):
+        raise TypeError("a spatial Setup and Path are required")
+    t = readonly_array(time_s, real=True)
+    if t.ndim != 1 or len(t) < 2 or t[0] != 0. or t[-1] != path.duration_s:
+        raise ValueError("samples must span the whole path from entry to exit")
+    pump = readonly_array(pump_field)
+    weak = None if weak_field is None else readonly_array(weak_field)
+    if pump.shape != t.shape or (weak is not None and weak.shape != (len(t), 2, 2)):
+        raise ValueError("expected pump (n,) and optional weak (n,2,2) samples")
+
+    k = setup.wavevectors_rad_m
+    deff = setup.detuning_rad_s - k[0] @ path.velocity_m_s
+    if weak is not None:
+        phases = setup.grating_phases(path.at(t))[:, :, None]
+        weak = weak * phases * _RABI_PER_FIELD
+    hist = evolve_atom(setup.temperature_k, deff, setup.beat_rad_s, t,
+                       pump * _RABI_PER_FIELD, weak)
+
+    # chi_phys is a real prefactor. C returns the conjugate-star row
+    # directly. Undo the plane grating at the current readout position.
+    coefficient = observables.chi_phys(
+        1./_RABI_PER_FIELD, hyperfine.number_density(setup.temperature_k),
+        dipole=constants.DIPOLE_D1, line_strength=1./3.)
+    source = None if weak is None else coefficient * hist.weak_polarization * phases.conj()
+    diagnostics = dict(hist.diagnostics)
+    diagnostics["max_grating_step_rad"] = float(
+        np.max(abs((k[1:]-k[0]) @ path.velocity_m_s)) * diagnostics["max_time_step_s"])
+    return Sources(coefficient * hist.pump_polarization, source, diagnostics)
+
+
+def transverse_mean(setup, crossings, steps, sample_fields):
+    """Volume-average the complex sources in a local disk for diagnostics.
+
+    sample_fields(xyz) receives (steps+1,3) positions at the slice z and
+    returns (pump, weak) as for path_response. The average includes the
+    whole-chord time mean exactly once per occupancy weight. No adjustment
+    is made for missing probability. This is not a spatial propagation
+    operator. The latter needs local deposition before advancing each field.
+    """
+    if not isinstance(crossings, TransversePathSet) or not len(crossings.paths):
+        raise ValueError("a nonempty transverse path set is required")
+    if crossings.temperature_k != setup.temperature_k or crossings.mass_kg != constants.MASS_85RB:
+        raise ValueError("thermal velocity measure must match 85Rb and the setup temperature")
+    if isinstance(steps, (bool, np.bool_)) or index(steps) < 1:
+        raise ValueError("positive integer step count required")
+    mean_pump = 0j
+    mean_weak = None
+    stats = {}
+    unit_age = np.linspace(0., 1., steps+1)
+    with core.blas_single_thread():
+        for i, path in enumerate(crossings.paths):
+            t = unit_age * path.duration_s
+            xyz = path.at(t)
+            xyz[:, 2] = crossings.z_m
+            pump, weak = sample_fields(xyz)
+            hist = path_response(setup, path, t, pump, weak)
+            if not i:
+                stats = dict(hist.diagnostics)
+                if weak is not None:
+                    mean_weak = np.zeros((2, 2), complex)
+            elif (mean_weak is None) != (weak is None):
+                raise ValueError("inconsistent weak field sampling")
+            mean_pump += path.weight * np.trapezoid(hist.pump_source, unit_age)
+            if mean_weak is not None:
+                mean_weak += path.weight * np.trapezoid(hist.weak_source, unit_age, axis=0)
+            for key, value in hist.diagnostics.items():
+                if key.startswith("max_"):
+                    stats[key] = max(stats[key], value)
+                elif key == "minimum_pump_eigenvalue":
+                    stats[key] = min(stats[key], value)
+            stats["state_valid"] &= hist.diagnostics["state_valid"]
+    stats.update(path_count=len(crossings.paths), occupancy=crossings.total_weight)
+    return Sources(np.asarray(mean_pump), mean_weak, stats)
+
+
+def _edges(edges):
+    x = readonly_array(edges, real=True)
+    if x.ndim != 1 or len(x) < 2 or np.any(np.diff(x) <= 0):
+        raise ValueError("increasing pixel or voxel edges required")
+    return x
+
+
+def _ticks(path, axes, steps):
+    flight = path.duration_s
+    ticks = [np.linspace(0., flight, steps+1)]
+    for edges, start, speed in zip(axes, path.position_m, path.velocity_m_s):
+        if speed != 0.:
+            # Only divide for faces within the actual displacement.
+            finish = start + speed*flight
+            lo, hi = sorted((start, finish))
+            faces = edges[(edges > lo) & (edges < hi)]
+            ticks.append((faces-start)/speed)
+    tol = 64*np.finfo(float).eps*flight
+    t = np.sort(np.concatenate(ticks))
+    t = t[(t > tol) & (t < flight-tol)]
+    t = np.r_[0., t[np.diff(t, prepend=0.) > tol], flight]
+
+    mid = .5*(t[:-1]+t[1:])
+    ids = np.empty((len(mid), len(axes)), dtype=np.intp)
+    inside = np.ones(len(mid), bool)
+    for d, (edges, start, speed) in enumerate(zip(axes, path.position_m, path.velocity_m_s)):
+        coord = start + speed*mid
+        inside &= (coord >= edges[0]) & (coord <= edges[-1])
+        ids[:, -1-d] = np.minimum(np.searchsorted(edges, coord, side="right")-1, len(edges)-2)
+    ids[~inside] = -1
+    return t, ids
+
+
+def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1):
+    """Union of uniform time samples and exact face hits on the full path.
+
+    Return ticks from zero through duration, plus integer rows (iy,ix)
+    or (iz,iy,ix) for each interval midpoint. Rows outside are ALL -1,
+    so mask them before indexing. On a parallel face choose the higher
+    index and include the final outer edge. Merge roundoff-coincident hits.
+    """
+    if not isinstance(path, Path):
+        raise TypeError("a spatial Path is required")
+    if isinstance(steps, (bool, np.bool_)) or index(steps) < 1:
+        raise ValueError("positive integer step count required")
+    axes = (_edges(x_edges_m), _edges(y_edges_m))
+    if z_edges_m is not None:
+        axes += (_edges(z_edges_m),)
+    return _ticks(path, axes, steps)
+
+
+def transverse_occupancy(crossings, x_edges_m, y_edges_m):
+    """Free-gas density in rectangular pixels fully inside the sampled disk.
+
+    For a gas with no fields the local pump state equals this density times
+    I_ground/12. Face splitting is independent of the ODE time step.
+    """
+    x, y = _edges(x_edges_m), _edges(y_edges_m)
+    cx, cy = crossings.center_xy_m
+    if np.hypot(max(abs(x-cx)), max(abs(y-cy))) > crossings.support_radius_m:
+        raise ValueError("pixel corners outside transverse support")
+    area = np.outer(np.diff(y), np.diff(x))
+    occ = np.zeros_like(area)
+    for path in crossings.paths:
+        t, ids = _ticks(path, (x, y), 1)
+        keep = ids[:, 0] >= 0
+        fraction = np.diff(t)[keep] / path.duration_s
+        np.add.at(occ, tuple(ids[keep].T), path.weight*fraction)
+    return crossings.support_area_m2 * occ / area
