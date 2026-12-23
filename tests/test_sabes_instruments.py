@@ -622,7 +622,7 @@ def test_pdb450a_gain_swings_and_balanced_vs_single_saturation_limits(chain):
 
 
 def test_oscilloscope_monitor_clipping_and_single_pole_psd_matches_theory(chain):
-    """Monitor clips at 0-10 V with one warning; long OU trace PSD matches single pole."""
+    """Monitor clips at 10 V with one warning; long OU trace PSD matches single pole."""
     from scipy.signal import welch
 
     pd = I.Photodiode(responsivity_a_per_w=0.58, transimpedance_v_per_a=1e5)
@@ -642,6 +642,12 @@ def test_oscilloscope_monitor_clipping_and_single_pole_psd_matches_theory(chain)
     assert np.max(ts_clip.trace.series["signal"]) == pytest.approx(10.0, abs=1e-12)
     assert len(ts_clip.warnings) == 1
     assert "clipped" in ts_clip.warnings[0].lower()
+
+    # A dark input keeps the noise on both sides of 0 V and is not clipped.
+    ts_dark = scope.timeseries(pd.convert(chain.seed.scaled(0.0)), duration_s=1e-4, seed=1)
+    assert not ts_dark.warnings
+    dark = ts_dark.trace.series["signal"]
+    assert np.min(dark) < 0.0 < np.max(dark)
 
     # Long unclipped time trace PSD vs exact single pole at 0.1, 1.0, and 5.0 MHz
     beam_ok = chain.seed.scaled(100e-6 / chain.seed.total_power_w)

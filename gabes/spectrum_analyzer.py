@@ -675,8 +675,8 @@ def check_rf_saturation(
     if i_eff > i_max:
         swing = i_max * float(transimpedance_v_per_a)
         msg = (
-            f"RF output saturation: {kind} {i_eff * 1e6:.3g} uA exceeds "
-            f"{i_max * 1e6:.3g} uA limit (±{swing:.3g} V at "
+            f"RF output saturation: {kind} {i_eff * 1e6:.3g} µA exceeds "
+            f"{i_max * 1e6:.3g} µA limit (±{swing:.3g} V at "
             f"{float(transimpedance_v_per_a):.0e} V/A)"
         )
         return True, i_eff, i_max, msg

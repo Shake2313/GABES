@@ -26,6 +26,13 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 
 from gabes import constants, detection
+from gabes.spectrum_analyzer import (
+    PDB450A_MONITOR_BANDWIDTH_HZ,
+    PDB450A_MONITOR_GAIN_V_PER_A,
+    PDB450A_MONITOR_MAX_V,
+    PDB450A_MONITOR_NOISE_RMS_V,
+    rf_output_max_swing_v,
+)
 
 #: A reading whose numbers come from the model's physics.
 COMPUTED = "computed"
@@ -115,10 +122,10 @@ class PhotocurrentSignal:
     bandwidth_hz: float
     label: str = "photodiode"
     rf_max_swing_v: Optional[float] = None
-    monitor_gain_v_per_a: float = 10000.0 / 0.53
-    monitor_max_v: float = 10.0
-    monitor_bandwidth_hz: float = 1.0e6
-    monitor_noise_rms_v: float = 1.8e-4
+    monitor_gain_v_per_a: float = PDB450A_MONITOR_GAIN_V_PER_A
+    monitor_max_v: float = PDB450A_MONITOR_MAX_V
+    monitor_bandwidth_hz: float = PDB450A_MONITOR_BANDWIDTH_HZ
+    monitor_noise_rms_v: float = PDB450A_MONITOR_NOISE_RMS_V
 
     @property
     def dc_voltage_v(self):
@@ -126,11 +133,10 @@ class PhotocurrentSignal:
 
     @property
     def rf_swing_limit_v(self):
-        from gabes import spectrum_analyzer as sa
         return (
             float(self.rf_max_swing_v)
             if self.rf_max_swing_v is not None
-            else sa.rf_output_max_swing_v(self.transimpedance_v_per_a)
+            else rf_output_max_swing_v(self.transimpedance_v_per_a)
         )
 
     @property

@@ -136,11 +136,11 @@ class Oscilloscope:
         power = np.asarray(optical_power_w, dtype=float)
         volts_raw = power * signal.responsivity_a_per_w * signal.monitor_gain_v_per_a
         mon_max = float(signal.monitor_max_v)
-        volts = np.clip(volts_raw, 0.0, mon_max)
+        volts = np.minimum(volts_raw, mon_max)
         warnings = ()
-        if np.any(volts_raw > mon_max) or np.any(volts_raw < 0.0):
+        if np.any(volts_raw > mon_max):
             warnings = (
-                f"Monitor output clipped to 0-{mon_max:.3g} V "
+                f"Monitor output clipped at {mon_max:.3g} V "
                 f"(peak unclipped {float(np.max(volts_raw)):.3g} V)",
             )
         quantities = (
@@ -188,11 +188,11 @@ class Oscilloscope:
 
         dc_raw = signal.dc_current_a * g_mon
         volts_raw = dc_raw + noise_v
-        volts = np.clip(volts_raw, 0.0, mon_max)
+        volts = np.minimum(volts_raw, mon_max)
         warnings = ()
-        if np.any(volts_raw > mon_max) or np.any(volts_raw < 0.0):
+        if np.any(volts_raw > mon_max):
             warnings = (
-                f"Monitor output clipped to 0-{mon_max:.3g} V "
+                f"Monitor output clipped at {mon_max:.3g} V "
                 f"(peak unclipped {float(np.max(volts_raw)):.3g} V)",
             )
         time = np.arange(count) / float(sample_rate_hz)
