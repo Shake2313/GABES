@@ -4,11 +4,16 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from numpy.polynomial.legendre import leggauss
 import pytest
 
 from gabes import constants
-from gabes.fwm_spatial_chords import cylinder_inflow_paths, intersect_cell
-from gabes.fwm_spatial_contracts import Cell
+from gabes.fwm_spatial_chords import (
+    cylinder_importance_paths,
+    cylinder_inflow_paths,
+    intersect_cell,
+)
+from gabes.fwm_spatial_contracts import LIMITS, Cell, comparison_setup
 
 
 def test_intersect_cell_exact_axial_radial_tangent_and_both_vz_signs():
@@ -133,3 +138,245 @@ def test_cylinder_inflow_paths_rejects_bad_inputs():
         cylinder_inflow_paths(cell, 300.0, n_wall_z=True)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         cylinder_inflow_paths(cell, 300.0, speed_cut=float("nan"))
+
+
+def _chord_gauss_rule(n: int = 128) -> tuple[np.ndarray, np.ndarray]:
+    x, wt = leggauss(n)
+    return 0.5 * (x + 1.0), 0.5 * wt
+
+
+def test_cylinder_importance_paths_strict_weights_boundaries_and_no_renorm():
+    setup = comparison_setup("Sim", radius_m=0.010)
+    cell = setup.cell.sampled(3.0 * setup.pump.waist_m)
+    bg_frac = 0.25
+
+    small = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=64, background_fraction=bg_frac, seed=0
+    )
+    assert len(small) == 64
+    w_small = np.array([p.weight for p in small.paths])
+    assert np.all(w_small > 0.0)
+    assert float(np.max(w_small)) <= (1.0 / (bg_frac * 64)) * (1.0 + 1e-12)
+    # Must NOT post-renormalize sum(w) to 1.0.
+    assert abs(small.total_weight - 1.0) > 1e-7
+
+    # Pure background proposal produces uniform weights 1/N with exact sum 1.
+    unif = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=128, background_fraction=1.0, seed=0
+    )
+    w_unif = np.array([p.weight for p in unif.paths])
+    np.testing.assert_allclose(w_unif, 1.0 / 128, rtol=0.0, atol=1e-15)
+    assert abs(unif.total_weight - 1.0) < 1e-14
+
+    mid = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=512, background_fraction=bg_frac, seed=0
+    )
+    fine = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=1024, background_fraction=bg_frac, seed=0
+    )
+    assert abs(mid.total_weight - 1.0) < 0.01
+    assert abs(fine.total_weight - 1.0) < 1e-3
+
+    # Every chord starts and ends on the cylinder boundary and matches intersect_cell.
+    for p in fine.paths:
+        assert p.weight > 0.0
+        assert p.weight <= (1.0 / (bg_frac * 1024)) * (1.0 + 1e-12)
+        hit = intersect_cell(cell, p.position_m, p.velocity_m_s)
+        assert hit is not None
+        t0, t1 = hit
+        assert abs(t0) <= LIMITS.relative_boundary_hit * p.duration_s + 1e-14
+        assert abs(t1 - p.duration_s) <= LIMITS.relative_boundary_hit * p.duration_s + 1e-14
+        for pt in (p.position_m, p.at(p.duration_s)):
+            rp = math.hypot(float(pt[0]), float(pt[1]))
+            assert rp <= cell.radius_m * (1.0 + 1e-11)
+            assert -1e-11 * cell.length_m <= float(pt[2]) <= cell.length_m * (1.0 + 1e-11)
+            on_win = (
+                abs(float(pt[2])) <= 1e-11 * cell.length_m
+                or abs(float(pt[2]) - cell.length_m) <= 1e-11 * cell.length_m
+            )
+            on_wall = abs(rp - cell.radius_m) <= 1e-11 * cell.radius_m
+            assert on_win or on_wall
+
+    # Non-power-of-2 n_paths works cleanly without losing strict bounds.
+    odd = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=300, background_fraction=bg_frac, seed=1
+    )
+    assert len(odd) == 300
+    assert np.all(np.array([p.weight for p in odd.paths]) > 0.0)
+
+
+def test_cylinder_importance_paths_density_moments_flux_and_antithetic():
+    setup = comparison_setup("Sim", radius_m=0.010)
+    wp = setup.pump.waist_m
+    cell = setup.cell.sampled(3.0 * wp)
+    temp_k = setup.temperature_k
+    mass_kg = constants.MASS_85RB
+    sigma = math.sqrt(1.380649e-23 * temp_k / mass_kg)
+    r_c, l_c = cell.radius_m, cell.length_m
+
+    pset = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=1024, background_fraction=0.25, seed=0
+    )
+    assert abs(pset.total_weight - 1.0) < 1e-3
+
+    w = np.array([p.weight for p in pset.paths])
+    v = np.array([p.velocity_m_s for p in pset.paths])
+    starts = np.array([p.position_m for p in pset.paths])
+    durs = np.array([p.duration_s for p in pset.paths])
+
+    su, sw = _chord_gauss_rule(128)
+    pts = starts[:, None, :] + (durs[:, None] * su[None, :])[:, :, None] * v[:, None, :]
+    xx, yy, zz = pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
+
+    # Exact chord spatial moments: <z>=L/2, <z^2>=L^2/3, <r^2>=R^2/2.
+    assert float(w @ (zz @ sw)) == pytest.approx(0.5 * l_c, rel=0.02)
+    assert float(w @ ((zz * zz) @ sw)) == pytest.approx((l_c * l_c) / 3.0, rel=0.02)
+    assert float(w @ ((xx * xx + yy * yy) @ sw)) == pytest.approx(0.5 * r_c * r_c, rel=0.02)
+
+    # Isotropic velocity variance and equal v_z signs.
+    np.testing.assert_allclose(w @ (v * v), sigma * sigma, rtol=0.03)
+    assert abs(float(np.sum(w[v[:, 2] > 0.0]) - np.sum(w[v[:, 2] < 0.0]))) < 1e-4
+
+    # Zero position-velocity correlation (scaled per axis: [R, R, L] * sigma).
+    r_mean = np.einsum("ngk,g->nk", pts, sw)
+    r_center = r_mean - np.array([0.0, 0.0, 0.5 * l_c])
+    rv_corr = (w[:, None, None] * r_center[:, :, None] * v[:, None, :]).sum(axis=0)
+    rv_scale = np.array([r_c, r_c, l_c])[:, None] * sigma
+    assert float(np.max(np.abs(rv_corr) / rv_scale)) < 0.03
+
+    # 8-sector voxel density and inner beam-core cylinder (r <= w_p) density.
+    iz = (zz >= 0.5 * l_c).astype(int)
+    ix = (xx >= 0.0).astype(int)
+    iy = (yy >= 0.0).astype(int)
+    vid = 4 * iz + 2 * iy + ix
+    vox_density = np.array([8.0 * float(w @ ((vid == k) @ sw)) for k in range(8)])
+    np.testing.assert_allclose(vox_density, 1.0, rtol=0.05)
+
+    core_occ = float(w @ (((xx * xx + yy * yy) <= wp * wp) @ sw))
+    core_density = core_occ / ((wp / r_c) ** 2)
+    assert core_density == pytest.approx(1.0, rel=0.03)
+
+    # Effusive total boundary flux matches analytic (sigma / sqrt(2 pi)) * surface_area.
+    area_tot = 2.0 * math.pi * r_c * r_c + 2.0 * math.pi * r_c * l_c
+    flux_exact = (sigma / math.sqrt(2.0 * math.pi)) * area_tot
+    assert pset.flux_per_density_m3_s == pytest.approx(flux_exact, rel=0.05)
+
+    # Antithetic pairing gives exact machine-zero <v>, v_z balance, and <r x v>.
+    anti = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=256, background_fraction=0.25,
+        seed=0, antithetic=True,
+    )
+    wa = np.array([p.weight for p in anti.paths])
+    va = np.array([p.velocity_m_s for p in anti.paths])
+    sa = np.array([p.position_m for p in anti.paths])
+    da = np.array([p.duration_s for p in anti.paths])
+    ptsa = sa[:, None, :] + (da[:, None] * su[None, :])[:, :, None] * va[:, None, :]
+    rm_a = np.einsum("ngk,g->nk", ptsa, sw)
+    np.testing.assert_allclose(wa @ va, 0.0, atol=1e-13 * sigma)
+    assert abs(float(np.sum(wa[va[:, 2] > 0.0]) - np.sum(wa[va[:, 2] < 0.0]))) < 1e-14
+    rva = (wa[:, None, None] * rm_a[:, :, None] * va[:, None, :]).sum(axis=0)
+    np.testing.assert_allclose(rva, 0.0, atol=1e-13 * r_c * sigma)
+
+
+def _geometry_errors(label: str, n_paths: int, core_radii_m) -> tuple[float, float, float, float, float]:
+    setup = comparison_setup(label, radius_m=0.010)
+    wp, ws = setup.pump.waist_m, setup.probe.waist_m
+    cell = setup.cell.sampled(3.0 * wp)
+    r_c, l_c, vol = cell.radius_m, cell.length_m, cell.volume_m3
+    zc, tan_th = setup.pump.crossing_z_m, math.tan(setup.probe.angle_rad)
+    sigma = math.sqrt(1.380649e-23 * setup.temperature_k / constants.MASS_85RB)
+    q_s = setup.wavevectors_rad_m[1] - setup.wavevectors_rad_m[0]
+    tau_d = math.sqrt(2.0) / (float(np.linalg.norm(q_s)) * sigma)
+
+    su, sw = _chord_gauss_rule(128)
+    z_ref = l_c * su
+    wz_ref = l_c * sw
+    xs_ref = (z_ref - zc) * tan_th
+    ov_exact = float(
+        np.sum((2.0 / (math.pi * (wp * wp + ws * ws))) * np.exp(-2.0 * xs_ref ** 2 / (wp * wp + ws * ws)) * wz_ref)
+    ) / vol
+    pump_exact = (1.0 - math.exp(-2.0 * r_c * r_c / (wp * wp))) * l_c / vol
+    amp_ov = (2.0 / (math.pi * wp * wp)) * (2.0 / (math.pi * ws * ws))
+    amp_p = 2.0 / (math.pi * wp * wp)
+
+    pset = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=n_paths, core_radii_m=core_radii_m,
+        background_fraction=0.25, seed=0,
+    )
+    w = np.array([p.weight for p in pset.paths])
+    v = np.array([p.velocity_m_s for p in pset.paths])
+    starts = np.array([p.position_m for p in pset.paths])
+    durs = np.array([p.duration_s for p in pset.paths])
+    pts = starts[:, None, :] + (durs[:, None] * su[None, :])[:, :, None] * v[:, None, :]
+    xx, yy, zz = pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
+    xs = (zz - zc) * tan_th
+
+    ov_num = float(w @ (amp_ov * (np.exp(-2.0 * (xx * xx + yy * yy) / (wp * wp) - 2.0 * ((xx - xs) ** 2 + yy * yy) / (ws * ws)) @ sw)))
+    p_num = float(w @ (amp_p * (np.exp(-2.0 * (xx * xx + yy * yy) / (wp * wp)) @ sw)))
+    core_num = float(w @ (((xx * xx + yy * yy) <= wp * wp) @ sw)) / ((wp / r_c) ** 2)
+    cf_exact = math.exp(-0.5 * float(q_s @ q_s) * sigma * sigma * tau_d * tau_d)
+    cf_num = complex(np.sum(w * np.exp(1j * (v @ q_s) * tau_d)))
+    return (
+        abs(pset.total_weight - 1.0),
+        abs(ov_num - ov_exact) / ov_exact,
+        abs(p_num - pump_exact) / pump_exact,
+        abs(core_num - 1.0),
+        abs(cf_num - cf_exact),
+    )
+
+
+@pytest.mark.parametrize("label", ("Sim", "P", "D"))
+def test_cylinder_importance_paths_sim_and_kim_geometries_converge(label: str):
+    setup = comparison_setup(label, radius_m=0.010)
+    wp, ws = setup.pump.waist_m, setup.probe.waist_m
+    w_eff = 1.0 / math.hypot(1.0 / wp, 1.0 / ws)
+    core_radii = (0.5 * w_eff, 0.5 * wp)
+
+    coarse = _geometry_errors(label, 256, core_radii)
+    fine = _geometry_errors(label, 1024, core_radii)
+    assert fine[0] < 0.01
+    assert fine[1] < 0.02
+    assert fine[2] < 0.02
+    assert fine[3] < 0.02
+    assert fine[4] < 0.02
+    assert max(fine) < max(coarse)
+
+    if label in ("Sim", "P"):
+        default_err = _geometry_errors(label, 1024, None)
+        assert default_err[0] < 0.01
+        assert default_err[1] < 0.02
+        assert default_err[2] < 0.02
+        assert default_err[3] < 0.02
+        assert default_err[4] < 0.02
+
+
+def test_cylinder_importance_paths_rejects_bad_inputs():
+    cell = Cell(length_m=0.012, radius_m=0.004)
+    with pytest.raises(TypeError):
+        cylinder_importance_paths("not-a-cell", 300.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, -10.0)
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, n_paths=0)
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, n_paths=5, antithetic=True)
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, background_fraction=0.0)
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, background_fraction=1.2)
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, core_radii_m=())
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, core_radii_m=-1e-4)
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, core_radii_m=(1e-4, 2e-4), core_weights=(1.0,))
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, core_radii_m=(1e-4, 2e-4), core_weights=(0.3, 0.3))
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, seed=-1)
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, scramble=1)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, antithetic=1)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        cylinder_importance_paths(cell, 300.0, background_fraction=1.0, core_weights=(1.0,))
