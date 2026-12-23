@@ -56,6 +56,12 @@ Each solve starts a bounded pool and deposits results in input order.
 The default integrator is SDIRK2. Select `radau5` explicitly for the
 Numba implementation. It requires an enabled JIT compiler.
 
+For strong pump phase shifts, `Controls(lagged_pump=True, ...)` reuses
+the previous local pump response in an implicit midpoint update. The
+residual still measures the original additive source equation on the
+returned field. This option changes the iteration, with no additional
+atomic response or refractive term.
+
 For repeated weak-field iterations, set `integrator="radau5"`,
 `mode_order=p` and `cache_operator=True` in `Controls`. After solving for
 the pump, the backend computes the weak response once for each atom

@@ -15,7 +15,7 @@ from gabes.fwm_spatial_modes import project
 from gabes.paraxial import ParaxialGrid
 
 
-def _plane_case(nz=12, scale=1., controls=None):
+def _plane_case(nz=12, scale=1., controls=None, pump_phase=.03):
     s = comparison_setup("Sim", radius_m=.01)
     grid = ParaxialGrid.square(.001, 8)
     z = np.linspace(0., s.cell.length_m, nz+1)
@@ -31,7 +31,7 @@ def _plane_case(nz=12, scale=1., controls=None):
     k = 2*np.pi/s.wavelengths_m
     drift = scale * np.array([[-.015+.013j, .022+.027j],
                               [.017-.009j, -.011-.053j]])
-    pump_drift = scale*(-.06+.03j)
+    pump_drift = scale*(-.06+1j*pump_phase)
 
     def response(setup, path, time, p, weak):
         a = pump_drift*p/(.5j*k[0]*z[-1])
@@ -498,7 +498,46 @@ def test_global_cached_zeeman_preserves_unresolved_density_and_field_solution():
     assert direct.occupancy_error == cached.occupancy_error > LIMITS.relative_occupancy
     assert cached.diagnostics["state_valid"] and cached.diagnostics["operator_paths"] == 2
     assert cached.diagnostics["operator_max_columns"] == 30
+    lagged = solve_global(s, grid, z, rays,
+                          replace(c, cache_operator=True, lagged_pump=True), initial=None)
+    assert lagged.fixed_point_converged and lagged.diagnostics["lagged_pump"]
+    np.testing.assert_allclose(lagged.receiver.transfer, direct.receiver.transfer,
+                               atol=1.e-6, rtol=1.e-6)
+    assert np.linalg.norm(lagged.pump.field-direct.pump.field) < (
+        2.e-6*np.linalg.norm(direct.pump.field))
     np.testing.assert_array_equal(cached.pump.field, direct.pump.field)
     np.testing.assert_allclose(cached.receiver.transfer, direct.receiver.transfer, atol=1.e-12,
                                rtol=1.e-12)
     assert np.linalg.norm(cached.weak.field-direct.weak.field) < 1e-12*np.linalg.norm(direct.weak.field)
+
+
+def test_lagged_iteration_keeps_the_same_fixed_point_and_work():
+    cfg = Controls(3)
+    direct, _, _ = _plane_case(8, controls=cfg, pump_phase=4.7)
+    fast, _, _ = _plane_case(8, controls=replace(cfg, lagged_pump=True), pump_phase=4.7)
+    assert direct.fixed_point_converged and fast.fixed_point_converged
+    assert fast.pump_calls < direct.pump_calls
+    assert fast.diagnostics["lagged_pump"]
+    # The discrete midpoint map has an exact rational solution.
+    x = (-.06+4.7j)/16
+    target = ((1+x)/(1-x))**np.arange(9)
+    for sol in (direct, fast):
+        np.testing.assert_allclose(sol.pump.field[:, 0, 0]/sol.pump.field[0, 0, 0],
+                                   target, rtol=2e-6)
+    np.testing.assert_allclose(fast.pump.field, direct.pump.field, rtol=2e-6)
+    np.testing.assert_allclose(fast.pump.power_w, direct.pump.power_w, rtol=2e-6)
+
+
+def test_stagnant_lagged_field_cannot_pass_true_residual(monkeypatch):
+    from gabes import fwm_spatial_local as local
+    original = local.propagate_pump
+
+    def stuck(*args, **kw):
+        if kw.pop("lagged_field", None) is not None:
+            kw.pop("source_per_m")
+        return original(*args, **kw)
+
+    monkeypatch.setattr(local, "propagate_pump", stuck)
+    sol, _, _ = _plane_case(8, controls=Controls(3, max_calls=5, lagged_pump=True))
+    assert sol.status == "UNCONVERGED" and sol.weak is None
+    assert sol.pump_calls == 5 and sol.pump_residual > .01

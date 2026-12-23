@@ -38,6 +38,8 @@ class Controls:
     chord, splitting only at z faces. FFT propagation stays on the full grid.
 
     cache_operator=True builds a modal map once after pump convergence.
+    lagged_pump=True treats the local pump response implicitly during
+    iteration. Convergence is always tested on the full additive map.
     It requires Radau and a response linear in arbitrarily many columns.
     The cache is private to this solve and cannot survive a pump change.
 
@@ -54,6 +56,7 @@ class Controls:
     workers: int = 1
     mode_order: int | None = None
     cache_operator: bool = False
+    lagged_pump: bool = False
 
     def __post_init__(self):
         if self.mode_order is not None and (
@@ -61,6 +64,8 @@ class Controls:
             raise ValueError("mode_order must be None or a nonnegative integer")
         if self.integrator not in ("sdirk2", "radau5"):
             raise ValueError("integrator must be sdirk2 or radau5")
+        if not isinstance(self.lagged_pump, bool):
+            raise TypeError("lagged_pump must be a bool")
         if not isinstance(self.cache_operator, bool):
             raise TypeError("cache_operator must be a bool")
         if self.cache_operator and (self.mode_order is None or self.integrator != "radau5"):
@@ -488,7 +493,11 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         material.workers = controls.workers
         pending = None
         for pump_calls in range(1, controls.max_calls+1):
-            pump = propagate_pump(*common, entrance[0], source_per_m=material(pump_field),
+            # One atomic evaluation per map. The unmodified additive
+            # propagation always defines the residual, also for a lagged
+            # update. Its work refers to the field it actually produced.
+            source = material(pump_field)
+            pump = propagate_pump(*common, entrance[0], source_per_m=source,
                                   boundary_tolerance=None)
             field_error = _relative(pump.field, pump_field)
             previous = np.array([grid.pixel_area_m2*np.sum(abs(pump_field[-1])**2)])
@@ -504,6 +513,9 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
             if pump_calls == controls.max_calls:
                 field_error = transmission_error = np.inf
                 break
+            if controls.lagged_pump and not small:
+                pump = propagate_pump(*common, entrance[0], source_per_m=source,
+                                      lagged_field=pump_field, boundary_tolerance=None)
             if small or controls.relaxation == 1.:
                 pending = pump
                 pump_field = pump.field
@@ -528,6 +540,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     edge = max(pump.max_boundary_power_fraction,
                weak.max_boundary_power_fraction if weak is not None else 0.)
     diagnostics = material.diagnostics
+    diagnostics["lagged_pump"] = controls.lagged_pump
     diagnostics["workers"] = controls.workers
     diagnostics["cache_operator"] = controls.cache_operator
     diagnostics["integrator"] = controls.integrator
