@@ -8,7 +8,8 @@ from scipy.special import eval_hermite
 import test_fwm_spatial_local_independent as analytic
 from gabes.fwm_spatial_basis import HermiteBasis
 from gabes.fwm_spatial_beams import beam_field
-from gabes.fwm_spatial_chords import cylinder_importance_paths, intersect_cell
+from gabes.fwm_spatial_chords import (AxialVelocityMixture, cylinder_importance_paths,
+                                      intersect_cell)
 from gabes.fwm_spatial_contracts import LIMITS, Cell, Path, comparison_setup
 from gabes.fwm_spatial_local import Controls, _Group, _solve
 from gabes.fwm_spatial_modes import incident_modes
@@ -129,3 +130,34 @@ def test_mode_space_density_gate_flags_a_missing_ring():
         basis.add_overlap(overlap, points, np.zeros(xx.shape, int), weights)
         error = basis.overlap_error(overlap)
         assert error < 1e-6 if limit is None else error > limit
+
+
+@pytest.mark.parametrize("centre", [250., -40., 715.])
+def test_velocity_mixture_resolves_a_narrow_line_without_bias(centre):
+    """Mean Lorentzian of width 6 m/s in v_z - s v_x against direct quadrature."""
+    cell, t = Cell(.0125, .00159), 380.15
+    sigma, width, slope = math.sqrt(KB*t/MASS), 6., -.02
+    spread = sigma*math.sqrt(1 + slope**2)       # v_z - slope*v_x is Gaussian too
+    u = np.linspace(-8*sigma, 8*sigma, 400001)
+    pdf = np.exp(-.5*(u/spread)**2)/(math.sqrt(2*np.pi)*spread)
+    exact = np.sum(pdf/(1 + ((u - centre)/width)**2))*(u[1] - u[0])
+
+    def estimate(mixture, seed, **options):
+        paths = cylinder_importance_paths(cell, t, n_paths=1024, seed=seed,
+                                          axial_velocity_mixture=mixture, **options)
+        w = np.array([p.weight for p in paths])
+        v = np.array([p.velocity_m_s for p in paths])
+        assert np.all(w > 0) and w.max() <= 1/(.25*.5*len(w))*(1 + 1e-12)
+        line = 1/(1 + ((v[:, 2] - slope*v[:, 0] - centre)/width)**2)
+        return w @ line, w.sum(), w @ v[:, 2]**2/sigma**2, w @ v[:, 2]/sigma
+
+    mixture = AxialVelocityMixture(centers_m_s=(centre,), widths_m_s=(width,), vx_slopes=(slope,))
+    runs = np.array([estimate(mixture, seed) for seed in range(8)])
+    target = np.array([exact, 1., 1., 0.])
+    error = abs(runs.mean(axis=0) - target)
+    noise = runs.std(axis=0, ddof=1)/math.sqrt(8)
+    assert np.all(error < 5*noise + 1e-4*np.maximum(target, 1e-2)), (error, noise)
+    assert error[0] < .01*exact
+    # Doubling only the axial-speed coordinate stays unbiased as well.
+    split = np.mean([estimate(mixture, seed, split_axis=1)[0] for seed in range(8)])
+    assert split == pytest.approx(exact, rel=.01)
