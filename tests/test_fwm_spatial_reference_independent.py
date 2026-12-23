@@ -8,13 +8,16 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from gabes.fwm_spatial_chords import AxialVelocityMixture
 from gabes.fwm_spatial_contracts import LIMITS, comparison_setup
 from gabes.fwm_spatial_local import Controls, Conversion, LocalBudget
 from gabes.fwm_spatial_modes import Receiver
 from gabes.fwm_spatial_reference import (
+    Importance,
     Resolution,
     Run,
     assess_refinements,
+    check_density,
     compare_receivers,
     refinements,
     run_reference,
@@ -378,3 +381,149 @@ def test_real_converged_pump_off_run_reference_never_resolves_single_run():
         0,
         g_cnt * (run_vac.solution.pump_calls + run_vac.solution.weak_calls),
     )
+
+
+def test_independent_importance_validation_and_sobol_refinements():
+    mix = AxialVelocityMixture((120.0, -80.0), (5.0, 7.0), vx_slopes=(-0.005, -0.005))
+
+    for kwargs in (
+        dict(paths=0),
+        dict(paths=-4),
+        dict(paths=True),
+        dict(seed=-1),
+        dict(seed=True),
+        dict(paths=31, antithetic=True),
+        dict(antithetic=1),
+        dict(background_fraction=0.0),
+        dict(background_fraction=1.1),
+        dict(core_radii_m=()),
+        dict(core_radii_m=(-1e-4,)),
+        dict(split_axis=-1),
+        dict(split_axis=5),
+        dict(split_axis=True),
+    ):
+        params = dict(paths=32)
+        params.update(kwargs)
+        with pytest.raises(ValueError):
+            Importance(**params)  # type: ignore[arg-type]
+
+    with pytest.raises(TypeError):
+        Importance(paths=32, axial_velocity_mixture="not-a-mixture")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        replace(BASE_RES, importance="not-importance")  # type: ignore[arg-type]
+
+    q = Importance(
+        paths=64,
+        seed=2,
+        core_radii_m=(1.5e-4, 2.65e-4),
+        background_fraction=0.25,
+        antithetic=True,
+        axial_velocity_mixture=mix,
+    )
+    r = replace(BASE_RES, importance=q, controls=Controls(steps=6, max_calls=10, mode_order=2))
+    assert r.path_counts == (8, 64)
+
+    expected = refinements(BASE_SETUP, r)
+    expected_keys = {
+        "impact",
+        "axial_speed",
+        "radial_speed",
+        "direction",
+        "entry_z",
+        "paths",
+        "scramble_1",
+        "scramble_2",
+        "scramble_3",
+        "longitudinal",
+        "transverse",
+        "window",
+        "time",
+        "start",
+        "relaxation",
+        "radius",
+        "modes",
+    }
+    assert set(expected) == expected_keys
+    for old_key in ("entry", "speed", "angle"):
+        assert old_key not in expected
+
+    for axis_i, key in enumerate(("impact", "axial_speed", "radial_speed", "direction", "entry_z")):
+        var = expected[key]
+        assert var.path_counts == (8, 128)
+        assert var.importance == replace(q, split_axis=axis_i)
+        with pytest.raises(ValueError):
+            refinements(BASE_SETUP, var)
+
+    assert expected["paths"].importance == replace(q, paths=128)
+    for j in (1, 2, 3):
+        assert expected[f"scramble_{j}"].importance == replace(q, seed=2 + j)
+
+    base_run = _mk_run(r)
+    variants = {k: _mk_run(vr) for k, vr in expected.items()}
+    assert assess_refinements(base_run, variants).status == "RESOLVED"
+    assert assess_refinements(base_run, variants).usable is True
+
+    for omit_key in ("impact", "axial_speed", "paths", "scramble_3"):
+        subset = {k: v for k, v in variants.items() if k != omit_key}
+        out = assess_refinements(base_run, subset)
+        assert out.status == "REFINEMENT_REQUIRED"
+        assert not out.usable
+        assert omit_key in out.issues
+
+
+def test_independent_check_density_grid_modal_and_radius_guard():
+    r_grid = replace(BASE_RES, importance=Importance(64, seed=0, background_fraction=0.25))
+    r_modal = replace(
+        BASE_RES,
+        importance=Importance(64, seed=0, background_fraction=0.25),
+        controls=Controls(steps=6, max_calls=10, mode_order=2),
+    )
+    assert not check_density(BASE_SETUP, r_grid).resolved
+    assert not check_density(BASE_SETUP, r_modal).resolved
+
+    with pytest.raises(ValueError):
+        check_density(BASE_SETUP, replace(r_grid, radius_m=0.01))
+
+    # Independently verify the 2056 pilot preflight: Sim 3w, 64^2, 2 layers, order 2, N=4096.
+    pilot_setup = comparison_setup("Sim", radius_m=0.004)
+    pilot_res = Resolution(
+        half_width_m=0.0027,
+        pixels=64,
+        layers=2,
+        radius_m=3.0 * pilot_setup.pump.waist_m,
+        local=(1, 1, 2, 2),
+        entry=(1, 2, 1, 2),
+        velocity=(2, 1, 2),
+        speed_cut=3.0,
+        controls=Controls(steps=96, max_calls=25, mode_order=2),
+        importance=Importance(4096, seed=0, background_fraction=0.25),
+    )
+    dc = check_density(pilot_setup, pilot_res)
+    assert dc.resolved is True
+    assert dc.occupancy_error <= LIMITS.relative_occupancy
+
+
+def test_real_run_reference_with_importance_and_velocity_mixture():
+    s = replace(BASE_SETUP, pump_power_w=0.0, temperature_k=275.0)
+    mix = AxialVelocityMixture((100.0,), (10.0,), maxwell_fraction=0.5)
+    r = replace(
+        BASE_RES,
+        start="vacuum",
+        importance=Importance(32, seed=0, background_fraction=0.25, axial_velocity_mixture=mix),
+    )
+    run = run_reference(s, r)
+    assert run.solution is not None
+    assert run.solution.fixed_point_converged
+    assert run.status != "RESOLVED"
+    assert run.solution.diagnostics["path_count"] == 32
+    assert run.solution.diagnostics["resolution"] == r
+    assert run.path_evaluations == (
+        0,
+        32 * (run.solution.pump_calls + run.solution.weak_calls),
+    )
+    rec = run.solution.receiver
+    assert rec is not None and rec.transfer.shape == (2, 2)
+    assert np.all(np.isfinite(rec.transfer))
+    assert abs(rec.transfer[0, 1]) < 1e-6
+    assert abs(rec.transfer[1, 0]) < 1e-6
+    assert not assess_refinements(run, {}).usable
