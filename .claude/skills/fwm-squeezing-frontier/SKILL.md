@@ -57,6 +57,13 @@ anti-squeezed sum noise ∝ G, spontaneous Raman ∝ pump, collisional dephasing
 density — all minimised at low T / low gain. So the frontier is not just "cheap",
 it is the recommended operating regime.
 
+## Check the final candidates with the precise reference
+This scan uses the engine's scheme model and is the right tool for the wide grid.
+`docs/fwm_precision_backend.md` describes a slower and more precise spatial
+reference for the few best points. Read its status line first: while it says
+"not yet usable", report the frontier as a result of the scheme model only. The
+reference returns gains, not squeezing.
+
 ## Run it
 The work is done by the bundled script. From the repo root:
 

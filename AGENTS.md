@@ -62,6 +62,10 @@ The archive publication policy also applies to scientific editions.
     `tests/fixtures/` and record its source and hash in `tests/fixtures/README.md`.
   - `tests/test_repo_size_guard.py` keeps main light. New results, captures and
     reports go to the archive.
+- `docs/fwm_precision_backend.md`: the slow, precise spatial FWM reference
+  (`gabes/fwm_spatial_*`): when to use it, its limits and its status. Backend
+  only, by user decision: use it to check frontier or other optimization
+  candidates and for Grand Challenge, never in the front-end or a scheme option.
 - `docs/repo_restructure/README.md`: the repository split and its boundary tool
   `gabes_lab/tools/split_boundary.py`.
 
