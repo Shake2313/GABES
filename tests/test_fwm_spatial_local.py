@@ -225,3 +225,114 @@ def test_path_workers_preserve_deposit_order():
     assert a.diagnostics["workers"] == 1 and b.diagnostics["workers"] == 2
     with pytest.raises(ValueError):
         replace(controls, workers=0)
+
+
+def _unit_modal_setup():
+    s = comparison_setup("Sim", radius_m=.004)
+    s = replace(s, probe=s.pump, conjugate=s.pump)
+    grid = ParaxialGrid.square(.0027, 64)
+    return s, grid
+
+
+def _echo(setup, path, time, p, weak, *, stage_samples=None):
+    """Synthetic local response proportional to the sampled drive."""
+    d = dict(state_valid=True, minimum_pump_eigenvalue=0., max_pump_trace_error=0.,
+             max_pump_hermiticity_error=0., max_response_trace_error=0.,
+             max_grating_step_rad=0., max_time_step_s=np.diff(time).max(), steps=len(time)-1)
+    if stage_samples is None:
+        return Sources(p, weak, d)
+    # Poison endpoints and interval means. A modal receiver must use
+    # the unaveraged collocation samples and the receiver at those stages.
+    return Sources(p*0., None if weak is None else weak*0., d,
+                   np.zeros_like(time[:-1]), None, *stage_samples)
+
+
+@pytest.mark.parametrize("integrator", ["sdirk2", "radau5"])
+def test_modal_transit_gather_and_deposit_with_exact_gaussian_overlap(integrator):
+    from gabes.fwm_spatial_local import _Material
+
+    s, grid = _unit_modal_setup()
+    z = np.array([0., s.cell.length_m])
+    w = s.pump.waist_m
+    # One full-diameter transit. Along y a single Gauss-Hermite node
+    # integrates the fundamental-mode intensity exactly.
+    width = 12*w
+    area = width*w*np.sqrt(np.pi/2)
+    path = Path((-width/2, 0., z[1]/2), (200., 0., 400.), width/200., 1.)
+    group = _Group((path,), width/2, (0., 0.), area, 0)
+    m = _Material(s, grid, z, (group,), 96, _echo, integrator, mode_order=0)
+    u = np.sqrt(2/np.pi)/w*np.exp(-grid.radius_squared_m2/w**2)
+    p = np.stack((u*(1.+1j), u*(2.-1j)))
+    basis = np.array([[1j, .5-.2j], [.9+.4j, -2j]])
+    weak = p[..., None, None]*basis
+    ks = 2*np.pi/s.wavelengths_m
+    np.testing.assert_allclose(m(p)[0], .5j*ks[0]*1.5*u, rtol=2e-12)
+    expected = (.5j*1.5*u[..., None, None]*np.array([ks[1], -ks[2]])[:, None]*basis)
+    np.testing.assert_allclose(m(p, weak)[0], expected, rtol=2e-12)
+    assert m.occupancy_error < 1.e-12
+    assert m.diagnostics["grid_occupancy_error"] > 1.
+    assert m.diagnostics["mode_count"] == 1
+    assert m.diagnostics["mode_grid_error"] < 1.e-12
+    assert m.diagnostics["steps"] == 96
+    # The two outer ends of the trajectory lie beyond the FFT box.
+    assert m.occupancy[0, -1, -1] == 0.
+
+
+def _vacuum_response(setup, path, time, p, weak, *, stage_samples=None):
+    zeros = None if stage_samples is None else tuple(
+        None if a is None else 0.*a for a in stage_samples)
+    return _echo(setup, path, time, 0.*p, None if weak is None else 0.*weak,
+                 stage_samples=zeros)
+
+
+def test_modal_density_preflight_matches_both_axial_directions_and_detects_missing_modes():
+    from gabes import constants
+    from gabes.fwm_spatial_chords import CylinderPathSet
+    from gabes.fwm_spatial_global_solve import solve_global
+    from gabes.fwm_spatial_local import density_preflight
+
+    s, grid = _unit_modal_setup()
+    z = np.linspace(0., s.cell.length_m, 4)
+    # Two window paths with opposite velocities and exact HG00 weight.
+    # They cannot integrate any first-order intensity (zero on axis).
+    weight = .5*(s.pump.waist_m/s.cell.radius_m)**2
+    paths = tuple(Path((0., 0., z[i]), (0., 0., v), z[-1]/abs(v), weight/2)
+                  for i, v in ((0, 135.), (-1, -240.)))
+    rays = CylinderPathSet(paths, s.cell, s.temperature_k, constants.MASS_85RB, 1., 1., 0.)
+    controls = Controls(2, mode_order=0, integrator="radau5")
+    for order in (0, 1):
+        params = replace(controls, mode_order=order)
+        free = density_preflight(s, grid, z, rays, params)
+        solution = solve_global(s, grid, z, rays, params, initial=None, response=_vacuum_response)
+        assert solution.fixed_point_converged
+        assert free.occupancy_error == solution.occupancy_error
+        assert free.grid_occupancy_error == solution.diagnostics["grid_occupancy_error"]
+        assert free.grid_occupancy_error > 1.
+        assert free.mode_grid_error < 1.e-12
+        np.testing.assert_array_equal(free.occupancy, solution.occupancy)
+        assert free.resolved == (order == 0)
+        assert solution.status == ("REFINEMENT_REQUIRED" if order == 0 else "UNRESOLVED")
+        np.testing.assert_allclose(solution.receiver.transfer, np.eye(2), atol=LIMITS.mode)
+    with pytest.raises(ValueError):
+        replace(controls, mode_order=True)
+    with pytest.raises(ValueError):
+        replace(controls, mode_order=-1)
+
+
+def test_modal_local_preflight_pixel_control_and_worker_order():
+    from gabes.fwm_spatial_local import density_preflight
+
+    s, grid = _unit_modal_setup()
+    z = [0., s.cell.length_m]
+    paths = transverse_crossing_paths(s.pump, s.temperature_k, z_m=z[-1]/2,
+                                     n_impact=2, n_speed=1, n_axial=2, n_azimuth=2)
+    c = Controls(5, mode_order=2, max_calls=1)
+    pixel = density_preflight(s, grid, z, [paths], replace(c, mode_order=None))
+    modal = density_preflight(s, grid, z, [paths], c)
+    assert pixel.mode_grid_error is None
+    assert pixel.occupancy_error == pytest.approx(modal.grid_occupancy_error)
+    a = solve_local(s, grid, z, [paths], c, response=_echo)
+    b = solve_local(s, grid, z, [paths], replace(c, workers=2), response=_echo)
+    assert a.occupancy_error == b.occupancy_error == modal.occupancy_error
+    np.testing.assert_array_equal(a.pump.field, b.pump.field)
+    assert a.diagnostics["mode_count"] == 6

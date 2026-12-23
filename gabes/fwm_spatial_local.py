@@ -30,7 +30,11 @@ from .quantum.contracts import readonly_array
 
 @dataclass(frozen=True)
 class Controls:
-    """Time samples are augmented by all crossed voxel faces.
+    """Time samples are split at crossed grid faces.
+
+    mode_order=None uses pixel interpolation and deposits. A nonnegative
+    total Hermite order samples the transverse fields directly along the
+    chord, splitting only at z faces. FFT propagation stays on the full grid.
 
     Relaxation acts on the pump iteration. Weak propagation is linear once
     the pump is fixed. An iteration limit counts full map evaluations.
@@ -43,8 +47,12 @@ class Controls:
     boundary_tolerance: float | None = 1e-5
     integrator: str = "sdirk2"
     workers: int = 1
+    mode_order: int | None = None
 
     def __post_init__(self):
+        if self.mode_order is not None and (
+                isinstance(self.mode_order, (bool, np.bool_)) or index(self.mode_order) < 0):
+            raise ValueError("mode_order must be None or a nonnegative integer")
         if self.integrator not in ("sdirk2", "radau5"):
             raise ValueError("integrator must be sdirk2 or radau5")
         for value in (self.steps, self.max_calls, self.workers):
@@ -129,7 +137,12 @@ def local_budget(pump, weak, seed_power_w):
 
 @dataclass(frozen=True)
 class FieldSolution:
-    """Numerical iterate. Refinement and weak validity are separate checks."""
+    """Numerical iterate. Refinement and weak validity are separate checks.
+
+    occupancy always records the free gas in FFT pixels. occupancy_error
+    uses those pixels for the grid method and the spectral overlap error
+    for modal coupling. Both diagnostics remain available in modal runs.
+    """
     setup: Setup
     grid: ParaxialGrid
     pump: PlaneStack
@@ -189,8 +202,13 @@ def _sample(field, coordinates):
 class _Material:
     """Evaluate the complex source without dividing by the local field."""
 
-    def __init__(self, setup, grid, z, groups, steps, response, integrator="sdirk2"):
+    def __init__(self, setup, grid, z, groups, steps, response, integrator="sdirk2",
+                 mode_order=None):
         self.integrator = integrator
+        self.basis = None
+        if mode_order is not None:
+            from .fwm_spatial_basis import HermiteBasis
+            self.basis = HermiteBasis(setup, grid, z, mode_order)
         self.setup, self.grid, self.z = setup, grid, z
         self.groups = tuple(groups)
         self.steps, self.response = steps, response
@@ -202,28 +220,35 @@ class _Material:
                                 max_pump_trace_error=0., max_pump_hermiticity_error=0.,
                                 max_response_trace_error=0., max_grating_step_rad=0.,
                                 max_time_step_s=0., steps=0)
+        self._source_metrics = self.diagnostics.keys() - {"state_valid"}
         self.occupancy = None
         self.pool = None
         self.workers = 1
 
-    def _segments(self):
+    def _segments(self, *, pixel_check=False):
+        modal = self.basis is not None and not pixel_check
+        # Actual wall/window chords can exceed the FFT window. The real
+        # Hermite profiles can be evaluated there without any clamping.
+        extent = 2*self.setup.cell.radius_m
+        edges = ((-extent, extent),)*2 if modal else self.edges
         for group in self.groups:
             layer = group.layer
             faces_z = self.z if layer is None else None
-            factor = group.measure/self.grid.pixel_area_m2
+            factor = group.measure if modal else group.measure/self.grid.pixel_area_m2
             if layer is None:
                 factor /= self.spacing[2]
             for path in group.paths:
                 if not path.weight:
                     continue
-                t, ids = chord_times(path, *self.edges, faces_z, steps=self.steps)
-                if (ids < 0).any():
+                t, ids = chord_times(path, *edges, faces_z,
+                                     steps=1 if pixel_check else self.steps)
+                if not pixel_check and (ids < 0).any():
                     raise ValueError("trajectory outside grid, enlarge the optical domain")
                 r = path.at(t)
                 if layer is not None:
                     r[:, 2] = (self.z[layer]+self.z[layer+1])/2
                     ids = np.column_stack((np.full(len(ids), layer), ids))
-                coords = ((r-self.origin)/self.spacing).T[::-1]
+                coords = r if modal else ((r-self.origin)/self.spacing).T[::-1]
                 weight = (factor*path.weight/path.duration_s)*np.diff(t)
                 phase_z = None if layer is None else (self.z[layer]+self.z[layer+1])/2
                 yield path, t, tuple(ids.T), coords, weight, phase_z
@@ -242,7 +267,49 @@ class _Material:
             error = max(error, float(np.max(abs(values[..., interior]-1.))))
         return error
 
+    def _modal_nodes(self, coords):
+        """Endpoints for trapezoids or all three Radau abscissas."""
+        if self.integrator == "sdirk2":
+            return np.stack((coords[:-1], coords[1:]), axis=1), .5
+        from .fwm_spatial_atom_fast import RADAU_NODES, RADAU_WEIGHTS
+        nodes = coords[:-1, None] + np.diff(coords, axis=0)[:, None]*RADAU_NODES[:, None]
+        nodes[:, -1] = coords[1:]
+        return nodes, RADAU_WEIGHTS
+
+    def measure_density(self):
+        """Use the same residence and modal quadrature as the material step."""
+        density = np.zeros(self.shape)
+        modal = self.basis is not None
+        for _, _, indices, _, weights, _ in self._segments(pixel_check=modal):
+            if modal:
+                # Parts of a complete path outside the FFT domain contribute
+                # to the modal overlap only, never to the last pixel via -1.
+                keep = indices[-1] >= 0
+                indices = tuple(i[keep] for i in indices)
+                weights = weights[keep]
+            np.add.at(density, indices, weights)
+        self.occupancy = readonly_array(density, real=True)
+        self.occupancy_error = self._density_error(density)
+        if modal:
+            overlap = self.basis.empty_overlap()
+            for _, _, indices, coords, weights, _ in self._segments():
+                points, w = self._modal_nodes(coords)
+                self.basis.add_overlap(overlap, points, indices[0][:, None], weights[:, None]*w)
+            self.diagnostics.update(grid_occupancy_error=self.occupancy_error,
+                                    mode_order=self.basis.order, mode_count=self.basis.count,
+                                    mode_grid_error=self.basis.grid_error)
+            self.occupancy_error = self.basis.overlap_error(overlap)
+
     def _samples(self, path, t, coords, pump, weak, options):
+        if self.basis is not None:
+            sample = self.basis.sample
+            args = (self.setup, path, t, sample(pump, coords),
+                    None if weak is None else sample(weak, coords))
+            if self.integrator == "radau5":
+                points, _ = self._modal_nodes(coords)
+                pair = sample(pump, points), None if weak is None else sample(weak, points)
+                options = dict(options, stage_samples=pair)
+            return args, options
         args = (self.setup, path, t, _sample(pump, coords),
                 None if weak is None else _sample(weak, coords))
         if self.integrator == "sdirk2":
@@ -281,18 +348,31 @@ class _Material:
             yield ids, weights, points, task.result()
 
     def __call__(self, pump, weak=None):
-        out = np.zeros(self.shape + (() if weak is None else (2, 2)), complex)
-        first = self.occupancy is None
-        if first:
-            density = np.zeros(self.shape)
+        if self.occupancy is None:
+            self.measure_density()
+        if self.basis is None:
+            out = np.zeros(self.shape + (() if weak is None else (2, 2)), complex)
+        else:
+            pump = self.basis.project(pump)
+            weak = None if weak is None else self.basis.project(weak)
+            out = self.basis.zeros(weak is not None)
         for indices, weight, coords, sources in self._responses(pump, weak):
-            if first:
-                np.add.at(density, indices, weight)
             d = sources.diagnostics
             self.diagnostics["state_valid"] &= bool(d["state_valid"])
-            for key in self.diagnostics.keys() - {"state_valid"}:
+            for key in self._source_metrics:
                 op = min if key == "minimum_pump_eigenvalue" else max
                 self.diagnostics[key] = op(self.diagnostics[key], d[key])
+            if self.basis is not None:
+                xyz, w = self._modal_nodes(coords)
+                if self.integrator == "radau5":
+                    values = sources.pump_stages if weak is None else sources.weak_stages
+                    if values is None:
+                        raise ValueError("Radau stage sources required for modal deposition")
+                else:
+                    sample = sources.pump_source if weak is None else sources.weak_source
+                    values = np.stack((sample[:-1], sample[1:]), axis=1)
+                self.basis.deposit(out, values, xyz, indices[0][:, None], weight[:, None]*w)
+                continue
             if self.integrator == "radau5":
                 mean = sources.pump_interval_mean if weak is None else sources.weak_interval_mean
                 if mean is None:
@@ -302,9 +382,8 @@ class _Material:
                 mean = .5*(sample[:-1]+sample[1:])
             weights = weight if weak is None else weight[:, None, None]
             np.add.at(out, indices, mean*weights)
-        if first:
-            self.occupancy = readonly_array(density, real=True)
-            self.occupancy_error = self._density_error(density)
+        if self.basis is not None:
+            out = self.basis.synthesize(out)
         k = 2*np.pi/self.setup.wavelengths_m
         sign_k = k[0] if weak is None else np.array([k[1], -k[2]])[:, None]
         return .5j*sign_k*out
@@ -375,7 +454,8 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     common = (setup, grid, z)
     vacuum_p = propagate_pump(*common, entrance[0], boundary_tolerance=None)
     vacuum_w = propagate_weak(*common, entrance[1], boundary_tolerance=None)
-    material = _Material(*common, groups, controls.steps, response, controls.integrator)
+    material = _Material(*common, groups, controls.steps, response, controls.integrator,
+                         controls.mode_order)
     if initial is not None:
         if (initial.setup != setup or not np.array_equal(initial.pump.z_m, z)
                 or not np.array_equal(initial.grid.x_m, grid.x_m)
@@ -441,16 +521,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                          material.occupancy_error, diagnostics)
 
 
-def solve_local(setup, grid, z_m, slices, controls, *, response=path_response):
-    """One TransversePathSet per segment at its midpoint, no axial transport.
-
-    Clamp both grating phases and envelopes to the slice. The axial
-    velocity enters only through the pump Doppler shift. Full chords
-    restore the omitted axial two-photon Doppler contribution. Custom
-    response callbacks define their own synthetic phase convention
-    for controlled tests. Select the integration method in Controls.
-    A single grid never certifies precision.
-    """
+def _slice_groups(setup, grid, z_m, slices):
     if not isinstance(setup, Setup) or not isinstance(grid, ParaxialGrid):
         raise TypeError("spatial Setup and ParaxialGrid required")
     z = readonly_array(z_m, real=True)
@@ -468,4 +539,63 @@ def solve_local(setup, grid, z_m, slices, controls, *, response=path_response):
             raise ValueError("transverse ensemble extends outside the glass wall")
         groups.append(_Group(s.paths, s.support_radius_m, s.center_xy_m,
                              s.support_area_m2, i))
+    return z, groups
+
+
+@dataclass(frozen=True)
+class DensityCheck:
+    """Free-gas quadrature only. A pass cannot certify the optical response."""
+    occupancy: np.ndarray
+    occupancy_error: float
+    grid_occupancy_error: float
+    mode_grid_error: float | None
+
+    @property
+    def resolved(self):
+        return self.occupancy_error <= LIMITS.relative_occupancy
+
+
+def density_preflight(setup, grid, z_m, paths, controls):
+    """Check a sequence of transverse slices or one CylinderPathSet.
+
+    No optical or atomic equation is solved. The grid method checks the
+    interior pixel density. The modal method checks every retained mode
+    against the free-space identity, for every layer and all three beams.
+    """
+    from .fwm_spatial_chords import CylinderPathSet
+
+    if not isinstance(controls, Controls) or not isinstance(grid, ParaxialGrid):
+        raise TypeError("Controls and ParaxialGrid required")
+    if not isinstance(setup, Setup):
+        raise TypeError("Setup required")
+    z = readonly_array(z_m, real=True)
+    if (z.ndim != 1 or len(z) < 2 or z[0] != 0. or z[-1] != setup.cell.length_m
+            or not np.allclose(np.diff(z), z[-1]/(len(z)-1), rtol=1e-10, atol=0)):
+        raise ValueError("uniform z planes from zero to cell length required")
+    if isinstance(paths, CylinderPathSet):
+        from .fwm_spatial_global_solve import _cell_group
+        groups = (_cell_group(setup, paths),)
+    else:
+        z, groups = _slice_groups(setup, grid, z, paths)
+    with core.blas_single_thread():
+        material = _Material(setup, grid, z, groups, controls.steps, path_response,
+                             controls.integrator, controls.mode_order)
+        material.measure_density()
+    info = material.diagnostics
+    return DensityCheck(material.occupancy, material.occupancy_error,
+                        info.get("grid_occupancy_error", material.occupancy_error),
+                        info.get("mode_grid_error"))
+
+
+def solve_local(setup, grid, z_m, slices, controls, *, response=path_response):
+    """One TransversePathSet per segment at its midpoint, no axial transport.
+
+    Clamp both grating phases and envelopes to the slice. The axial
+    velocity enters only through the pump Doppler shift. Full chords
+    restore the omitted axial two-photon Doppler contribution. Custom
+    response callbacks define their own synthetic phase convention
+    for controlled tests. Select the integration method in Controls.
+    A single grid never certifies precision.
+    """
+    z, groups = _slice_groups(setup, grid, z_m, slices)
     return _solve(setup, grid, z, groups, controls, response=response)
