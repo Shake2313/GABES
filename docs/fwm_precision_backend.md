@@ -5,14 +5,23 @@ prepare a Grand Challenge comparison.
 
 **User decision, 2026-12-23.** The spatial FWM reference (`gabes/fwm_spatial_*`)
 is intended for precision work and can be very slow. It stays in the backend
-and never appears in the GABES or SABES front-end. Use it for optimization such as the squeezing
-frontier, and for Grand Challenge work.
+and never appears in the GABES or SABES front-end. Use it for optimization such
+as the squeezing frontier, and for Grand Challenge work.
 
 **⟦AI⟧ Status, 2026-12-23.** The backend for practical stages 1–4 is
 available. Its Python entry point passed the independent numerical
 workflow checks. No Kim or Sim operating point has passed all spatial,
 time, mode and velocity refinements. Keep gain claims separate from
 software verification.
+
+⟦AI⟧ Largest runs so far: Sim, 107 °C, 600 mW, 4096 chords, six modes per arm,
+200 steps, 12 workers. 8 axial layers took 174 s and gave ln G 2.943 (probe)
+and 2.948 (conjugate). 16 layers took 236 s and gave 3.000 and 3.005. Both are
+`UNRESOLVED`: the density error per layer was 6 % and 16 %, and ln G still moved
+by more than 0.02 between them. Do not quote them as predictions. These runs used
+`Controls(steps=200, max_calls=100, integrator="radau5", mode_order=2,
+cache_operator=True, lagged_pump=True, anderson_pump=True, workers=12)`. Without
+the last two pump options the pump did not converge in 32 iterations.
 
 ## ⟦AI⟧ Which model to use
 
