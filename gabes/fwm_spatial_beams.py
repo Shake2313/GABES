@@ -279,7 +279,7 @@ def transverse_crossing_paths(
     area_sup = math.pi * r_sup * r_sup
 
     # 1D thermal velocity standard deviation sqrt(k_B T / m).
-    sigma = constants.thermal_speed(temp, mass) / math.sqrt(2.0)
+    sigma = float(constants.thermal_speed(temp, mass, sqrt=math.sqrt))
 
     # Impact angle alpha in (-pi/2, pi/2): b = R_s sin(alpha), db = R_s cos(alpha) dalpha,
     # chord length L(b) = 2 R_s cos(alpha) > 0 strictly at every interior GL node.

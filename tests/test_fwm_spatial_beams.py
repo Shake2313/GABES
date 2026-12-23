@@ -90,7 +90,8 @@ def test_transverse_crossing_paths_weight_flux_and_power_convergence():
     )
     temp_k = 107.0 + 273.15
     mass_kg = constants.MASS_85RB
-    sigma = constants.thermal_speed(temp_k, mass_kg) / math.sqrt(2.0)
+    # Independent SI 1D Maxwell velocity std sqrt(k_B T / m) (do not call thermal_speed).
+    sigma = math.sqrt(1.380649e-23 * temp_k / mass_kg)
 
     # Show monotonic convergence of sum(weight) -> 1 without post-normalization
     coarse = transverse_crossing_paths(
