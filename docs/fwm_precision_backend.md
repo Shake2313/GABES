@@ -56,11 +56,15 @@ Each solve starts a bounded pool and deposits results in input order.
 The default integrator is SDIRK2. Select `radau5` explicitly for the
 Numba implementation. It requires an enabled JIT compiler.
 
-For strong pump phase shifts, `Controls(lagged_pump=True, ...)` reuses
-the previous local pump response in an implicit midpoint update. The
-residual still measures the original additive source equation on the
-returned field. This option changes the iteration, with no additional
-atomic response or refractive term.
+For strong pump phase shifts, `Controls(lagged_pump=True, ...)` uses
+one complex coefficient per axial layer in an implicit midpoint update.
+It projects the source onto the pump in that plane and retains the rest
+of the source explicitly. This avoids dividing by the field in a dark
+pixel. `anderson_pump=True` mixes the last six updates by complex least
+squares. Both options default to off and can be combined. A mixed field
+gets a fresh propagation and a check against the original additive
+source equation before acceptance. Neither option changes the material
+response or adds a refractive term.
 
 For repeated weak-field iterations, set `integrator="radau5"`,
 `mode_order=p` and `cache_operator=True` in `Controls`. After solving for

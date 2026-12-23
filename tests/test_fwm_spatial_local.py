@@ -528,7 +528,8 @@ def test_lagged_iteration_keeps_the_same_fixed_point_and_work():
     np.testing.assert_allclose(fast.pump.power_w, direct.pump.power_w, rtol=2e-6)
 
 
-def test_stagnant_lagged_field_cannot_pass_true_residual(monkeypatch):
+@pytest.mark.parametrize("mix", [False, True])
+def test_stagnant_lagged_field_cannot_pass_true_residual(monkeypatch, mix):
     from gabes import fwm_spatial_local as local
     original = local.propagate_pump
 
@@ -538,6 +539,34 @@ def test_stagnant_lagged_field_cannot_pass_true_residual(monkeypatch):
         return original(*args, **kw)
 
     monkeypatch.setattr(local, "propagate_pump", stuck)
-    sol, _, _ = _plane_case(8, controls=Controls(3, max_calls=5, lagged_pump=True))
+    sol, _, _ = _plane_case(8, controls=Controls(3, max_calls=5, lagged_pump=True,
+                                                anderson_pump=mix))
     assert sol.status == "UNCONVERGED" and sol.weak is None
     assert sol.pump_calls == 5 and sol.pump_residual > .01
+
+
+@pytest.mark.parametrize("lagged", [False, True])
+def test_mixed_pump_keeps_the_entrance_and_the_physical_power_ledger(lagged):
+    cfg = Controls(3, anderson_pump=True, lagged_pump=lagged)
+    mixed, _, _ = _plane_case(8, controls=cfg, pump_phase=2.1)
+    direct, _, _ = _plane_case(8, controls=Controls(3), pump_phase=2.1)
+    assert mixed.fixed_point_converged and direct.fixed_point_converged
+    assert mixed.diagnostics["anderson_pump"] and not direct.diagnostics["anderson_pump"]
+    assert mixed.pump_calls < direct.pump_calls
+    np.testing.assert_array_equal(mixed.pump.field[0], direct.pump.field[0])
+    np.testing.assert_allclose(mixed.pump.field, direct.pump.field, rtol=4e-6)
+    change = mixed.pump.material_power_density_change_w_m2.sum(axis=(1, 2))
+    np.testing.assert_allclose(np.diff(mixed.pump.power_w),
+                               change*mixed.grid.pixel_area_m2, atol=1e-13)
+    np.testing.assert_allclose(mixed.pump.power_w[-1]-mixed.pump.power_w[0],
+                               mixed.pump.material_power_change_w, atol=1e-13)
+    np.testing.assert_allclose(mixed.pump.power_w, direct.pump.power_w, rtol=4e-6)
+
+
+def test_mixed_pump_does_not_accept_linear_dependence_as_convergence():
+    with pytest.raises(TypeError, match="anderson_pump"):
+        Controls(3, anderson_pump=1)
+    sol, _, _ = _plane_case(8, controls=Controls(3, max_calls=4, relaxation=1e-18,
+                                                anderson_pump=True), pump_phase=3.)
+    assert sol.status == "UNCONVERGED" and sol.weak is None
+    assert sol.pump_calls == 4 and sol.pump_residual > .01

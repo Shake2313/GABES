@@ -38,10 +38,12 @@ class Controls:
     chord, splitting only at z faces. FFT propagation stays on the full grid.
 
     cache_operator=True builds a modal map once after pump convergence.
-    lagged_pump=True treats the local pump response implicitly during
-    iteration. Convergence is always tested on the full additive map.
-    It requires Radau and a response linear in arbitrarily many columns.
-    The cache is private to this solve and cannot survive a pump change.
+    This cache requires Radau and a response linear in arbitrarily many
+    columns. It is private to this solve and cannot survive a pump change.
+
+    lagged_pump=True treats a common response in each layer implicitly.
+    anderson_pump=True mixes the last six pump updates. Either option
+    can be used alone. The full additive map tests convergence.
 
     Relaxation acts on the pump iteration. Weak propagation is linear once
     the pump is fixed. An iteration limit counts full map evaluations.
@@ -57,6 +59,7 @@ class Controls:
     mode_order: int | None = None
     cache_operator: bool = False
     lagged_pump: bool = False
+    anderson_pump: bool = False
 
     def __post_init__(self):
         if self.mode_order is not None and (
@@ -64,6 +67,8 @@ class Controls:
             raise ValueError("mode_order must be None or a nonnegative integer")
         if self.integrator not in ("sdirk2", "radau5"):
             raise ValueError("integrator must be sdirk2 or radau5")
+        if not isinstance(self.anderson_pump, bool):
+            raise TypeError("anderson_pump must be a bool")
         if not isinstance(self.lagged_pump, bool):
             raise TypeError("lagged_pump must be a bool")
         if not isinstance(self.cache_operator, bool):
@@ -459,6 +464,22 @@ def _weak_map_solve(propagate, vacuum, initial, max_calls, relaxation):
     return stack, residual, calls+1
 
 
+def _mix_pump(history, current, update):
+    """Anderson mixing on complex fields, restricted to this solve.
+
+    Minimize the residual over affine combinations of the stored
+    updates. The entrance plane is common to every iterate. Discard
+    numerically dependent directions in the small least-squares solve.
+    """
+    history.append(((update-current).ravel(), update.ravel()))
+    if len(history) == 1:
+        return update
+    errors, fields = map(np.stack, zip(*history))
+    d_errors = np.diff(errors, axis=0).T
+    coeff = np.linalg.lstsq(d_errors, errors[-1], rcond=1.e-10)[0]
+    return (fields[-1] - np.diff(fields, axis=0).T @ coeff).reshape(current.shape)
+
+
 def _solve(setup, grid, z, groups, controls, *, initial=None,
            response=path_response, entrance=None, receiver=readout):
     """Fixed-point pump followed by two incident columns on that pump.
@@ -492,6 +513,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         material.pool = executor
         material.workers = controls.workers
         pending = None
+        history = deque(maxlen=6) if controls.anderson_pump else None
         for pump_calls in range(1, controls.max_calls+1):
             # One atomic evaluation per map. The unmodified additive
             # propagation always defines the residual, also for a lagged
@@ -516,7 +538,16 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
             if controls.lagged_pump and not small:
                 pump = propagate_pump(*common, entrance[0], source_per_m=source,
                                       lagged_field=pump_field, boundary_tolerance=None)
-            if small or controls.relaxation == 1.:
+            # A mixed field has no associated power ledger. Once close,
+            # take an unmixed step and recheck it against the full map.
+            # Reserve the last evaluation for this check also at the cap.
+            if history is not None and not small and pump_calls < controls.max_calls-1:
+                update = pump.field
+                if controls.relaxation != 1.:
+                    update = pump_field + controls.relaxation*(update-pump_field)
+                pump_field = _mix_pump(history, pump_field, update)
+                pending = None
+            elif small or controls.relaxation == 1. or history is not None:
                 pending = pump
                 pump_field = pump.field
             else:
@@ -541,6 +572,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                weak.max_boundary_power_fraction if weak is not None else 0.)
     diagnostics = material.diagnostics
     diagnostics["lagged_pump"] = controls.lagged_pump
+    diagnostics["anderson_pump"] = controls.anderson_pump
     diagnostics["workers"] = controls.workers
     diagnostics["cache_operator"] = controls.cache_operator
     diagnostics["integrator"] = controls.integrator
