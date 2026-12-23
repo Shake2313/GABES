@@ -56,6 +56,15 @@ Each solve starts a bounded pool and deposits results in input order.
 The default integrator is SDIRK2. Select `radau5` explicitly for the
 Numba implementation. It requires an enabled JIT compiler.
 
+For repeated weak-field iterations, set `integrator="radau5"`,
+`mode_order=p` and `cache_operator=True` in `Controls`. After solving for
+the pump, the backend computes the weak response once for each atom
+path on the optical planes the path visits. Both input columns reuse the
+same linear operator for the rest of that solve. A new run rebuilds it.
+For M transverse modes per arm and n axial layers, the dense matrix uses
+64 M² n(n+1) bytes. Allow additional memory for the paths, fields, workers
+and factorization. The numerical gates are unchanged.
+
 The following small example checks the connection between the numerical
 stages. The temperature, pump power and glass radius are synthetic. This
 coarse discretization should return `UNRESOLVED`.
