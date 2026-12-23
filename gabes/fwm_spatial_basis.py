@@ -1,0 +1,203 @@
+"""Optional transverse Galerkin coupling for spatial FWM.
+
+The FFT planes still carry the full paraxial fields. Only the map between
+those planes and moving atoms is truncated. A fixed real Hermite-Gaussian
+basis per optical arm leaves all tilt, grating, curvature and Gouy phases
+in the existing optical and atomic operators. Orders and the FFT domain
+must be refined independently.
+"""
+
+from operator import index
+
+import numpy as np
+
+from .beam import peak_intensity
+from .fwm_spatial_beams import beam_axis_xy
+from .fwm_spatial_contracts import Setup
+from .paraxial import ParaxialGrid
+from .quantum.contracts import readonly_array
+
+
+def _functions(x, center, waist, order):
+    """Normalized 1D oscillator functions in inverse square root metres."""
+    t = (x-center)/waist
+    u = np.empty((len(t), order+1))
+    u[:, 0] = peak_intensity(1., waist)**.25*np.exp(-t*t)
+    if order:
+        u[:, 1] = 2*t*u[:, 0]
+    for n in range(2, order+1):
+        u[:, n] = 2*t*u[:, n-1]/np.sqrt(n) - np.sqrt((n-1)/n)*u[:, n-2]
+    return u
+
+
+def _finite(value, shape):
+    a = np.asarray(value)
+    if a.shape != shape or not np.isfinite(a).all():
+        raise ValueError(f"expected a finite array of shape {shape}")
+    return a
+
+
+def _spectral_error(gram):
+    """Worst free-space overlap error for a unit superposition of modes."""
+    return float(np.max(np.linalg.norm(gram-np.eye(gram.shape[-1]), ord=2, axis=(-2, -1))))
+
+
+class HermiteBasis:
+    """Real transverse profiles with nx + ny <= order, centred at mid-cell axes.
+
+    The nominal waist sets the scale of each arm, even for displaced foci.
+    A field's trailing axes are empty for the pump or (2,2) for weak Nambu
+    rows and incident columns. There is no conjugation of field samples.
+    The same real functions are used on drive and reciprocal readout.
+    """
+
+    def __init__(self, setup, grid, z_m, order):
+        if not isinstance(setup, Setup) or not isinstance(grid, ParaxialGrid):
+            raise TypeError("Setup and ParaxialGrid required")
+        if isinstance(order, (bool, np.bool_)) or index(order) < 0:
+            raise ValueError("nonnegative integer HG order required")
+        z = readonly_array(z_m, real=True)
+        if (z.ndim != 1 or len(z) < 2 or z[0] != 0 or z[-1] != setup.cell.length_m
+                or np.any(np.diff(z) <= 0)):
+            raise ValueError("increasing z from zero to cell length required")
+        self.grid, self.z_m, self.order = grid, z, index(order)
+        self.modes = tuple((n-j, j) for n in range(self.order+1) for j in range(n+1))
+        self.count = len(self.modes)
+        self._ix, self._iy = np.asarray(self.modes).T
+        self._families = tuple((*beam_axis_xy(beam, z[-1]/2), beam.waist_m)
+                               for beam in (setup.pump, setup.probe, setup.conjugate))
+        self._axes = []
+        self.grid_error = 0.
+        for x, y, waist in self._families:
+            hx = _functions(grid.x_m, x, waist, self.order)
+            hy = _functions(grid.y_m, y, waist, self.order)
+            self._axes.append((hx, hy))
+            gx = (hx.T@hx)[np.ix_(self._ix, self._ix)]
+            gy = (hy.T@hy)[np.ix_(self._iy, self._iy)]
+            self.grid_error = max(self.grid_error, _spectral_error(gx*gy*grid.pixel_area_m2))
+
+    def _basis(self, points, family):
+        x, y, waist = self._families[family]
+        hx = _functions(points[:, 0], x, waist, self.order)
+        hy = _functions(points[:, 1], y, waist, self.order)
+        return hx[:, self._ix]*hy[:, self._iy]
+
+    def _map(self, values, prefix, function):
+        a = np.asarray(values)
+        if a.shape == prefix:
+            return function(_finite(a, prefix), 0)
+        _finite(a, prefix+(2, 2))
+        arms = [function(a[..., i, j], i+1) for i, j in np.ndindex(2, 2)]
+        return np.stack(arms, axis=-1).reshape(arms[0].shape+(2, 2))
+
+    def project(self, field):
+        """Project the FFT face fields to shape (nz+1, count[, 2, 2])."""
+        def reduce_plane(a, family):
+            x, y = self._axes[family]
+            return (y.T@a@x)[:, self._iy, self._ix]*self.grid.pixel_area_m2
+
+        return self._map(field, (len(self.z_m),)+self.grid.shape, reduce_plane)
+
+    def synthesize(self, out):
+        """Return modal sources or face fields to the FFT grid, without scaling."""
+        def plane(c, family):
+            x, y = self._axes[family]
+            a = np.zeros((n, self.order+1, self.order+1), dtype=c.dtype)
+            a[:, self._iy, self._ix] = c
+            return y@a@x.T
+
+        n = len(out)
+        if n not in (len(self.z_m)-1, len(self.z_m)):
+            raise ValueError("expected one array per material plane or z face")
+        return self._map(out, (n, self.count), plane)
+
+    def _points(self, xyz_m):
+        xyz = readonly_array(xyz_m, real=True)
+        if xyz.shape[-1:] != (3,):
+            raise ValueError("Cartesian positions required")
+        points = xyz.reshape(-1, 3)
+        tol = 128*np.finfo(float).eps*self.z_m[-1]
+        if np.any((points[:, 2] < -tol) | (points[:, 2] > self.z_m[-1]+tol)):
+            raise ValueError("sample outside cell length")
+        return points, xyz.shape[:-1]
+
+    def sample(self, coeff, xyz_m):
+        """Evaluate at arbitrary (...,3) samples, including all Radau stages.
+
+        Only z is interpolated, between the two optical faces of each slice.
+        No nearest-pixel clamp is applied in x or y.
+        """
+        points, shape = self._points(xyz_m)
+        z = np.clip(points[:, 2], 0., self.z_m[-1])
+        i = np.clip(np.searchsorted(self.z_m, z)-1, 0, len(self.z_m)-2)
+        u = ((z-self.z_m[i])/(self.z_m[i+1]-self.z_m[i]))[:, None]
+
+        def evaluate(c, family):
+            return np.einsum("pm,pm->p", self._basis(points, family),
+                             (1.-u)*c[i]+u*c[i+1]).reshape(shape)
+
+        return self._map(coeff, (len(self.z_m), self.count), evaluate)
+
+    def zeros(self, weak=False):
+        """Allocate additive source coefficients, one row per material plane."""
+        return np.zeros((len(self.z_m)-1, self.count) + ((2, 2) if weak else ()), complex)
+
+    def _blocks(self, xyz_m, layers, area_weights_m2):
+        points, shape = self._points(xyz_m)
+        ids = np.broadcast_to(layers, shape).ravel()
+        weights = np.broadcast_to(readonly_array(area_weights_m2, real=True), shape).ravel()
+        if (ids.dtype.kind not in 'iu' or np.any(ids < 0) or np.any(ids >= len(self.z_m)-1)
+                or np.any(weights < 0)):
+            raise ValueError("valid integer layers and nonnegative area weights required")
+        tol = 128*np.finfo(float).eps*self.z_m[-1]
+        if np.any((points[:, 2] < self.z_m[ids]-tol) | (points[:, 2] > self.z_m[ids+1]+tol)):
+            raise ValueError("sample outside its assigned axial layer")
+        for layer in np.unique(ids):
+            mask = ids == layer
+            yield layer, mask, points[mask], weights[mask]
+
+    def deposit(self, out, source, xyz_m, layers, area_weights_m2):
+        """Add a trajectory's response at the actual readout coordinates.
+
+        Multiply path weight by fractional duration and support area (or
+        volume divided by axial layer thickness). Include stage quadrature
+        weights. Do not divide by FFT pixel area. The layer IDs and area
+        weights broadcast to xyz_m.shape[:-1]. Shared faces can contribute
+        to either adjacent layer with the corresponding interval weight.
+        """
+        weak = out.ndim == 4
+        tail = (2, 2) if weak else ()
+        if out.shape != (len(self.z_m)-1, self.count)+tail or not np.iscomplexobj(out):
+            raise ValueError("invalid output coefficient buffer")
+        values = _finite(source, np.shape(xyz_m)[:-1]+tail).reshape((-1,)+tail)
+        for layer, mask, points, weights in self._blocks(xyz_m, layers, area_weights_m2):
+            if weak:
+                for i in range(2):
+                    b = self._basis(points, i+1)
+                    out[layer, :, i, :] += b.T@(weights[:, None]*values[mask, i, :])
+            else:
+                out[layer] += self._basis(points, 0).T@(weights*values[mask])
+
+    def empty_overlap(self):
+        """One free-gas overlap matrix per segment and per pump/s/c profile."""
+        return np.zeros((len(self.z_m)-1, 3, self.count, self.count))
+
+    def add_overlap(self, overlap, xyz_m, layers, area_weights_m2):
+        """Accumulate the free-gas overlap with the same rule as deposition."""
+        if overlap.shape != (len(self.z_m)-1, 3, self.count, self.count):
+            raise ValueError("invalid overlap buffer")
+        for layer, _, points, weights in self._blocks(xyz_m, layers, area_weights_m2):
+            for j in range(3):
+                b = self._basis(points, j)
+                overlap[layer, j] += b.T@(weights[:, None]*b)
+
+    def overlap_error(self, overlap):
+        """Worst spectral deviation from the untruncated free-space identity.
+
+        Includes FFT-grid quadrature and every thermal layer and optical arm.
+        Neither the finite atomic boundary nor the optical box is normalized
+        away. Compare with LIMITS.relative_occupancy, then separately check
+        changes of the complex transfer and gains with modal order.
+        """
+        expected = (len(self.z_m)-1, 3, self.count, self.count)
+        return max(self.grid_error, _spectral_error(_finite(overlap, expected)))
