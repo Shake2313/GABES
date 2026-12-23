@@ -10386,6 +10386,39 @@
       ]
     },
     {
+      "id": "sabes-bpd-outputs-and-scope-2026-12-23",
+      "area": "sabes/instruments/electrical.py + sabes/detection.py + gabes_ui/sabes/page.py",
+      "title": "SABES: correct the PDB450A saturation limit, the oscilloscope input and the oscilloscope noise trace",
+      "origin": "human_request",
+      "priority": "P2",
+      "status": "in_progress",
+      "owner": "Gemini",
+      "user_decision": "User in the claude-coord chat, 2026-12-23: 시작 (start the three detector and oscilloscope corrections).",
+      "problem": "⟦AI⟧ (1) The overload check compares each arm with 9 mW, which holds only at gain 1e3 V/A; at 1e5 V/A the RF output swing of ±4.6 V limits the arm difference to about 79 µW with the S3883 diodes. (2) The oscilloscope is wired to Monitor ± but uses the RF gain. (3) The time trace is white up to half the sample rate, so its density is 8 dB low at 0.5 MHz and its RMS 20 % low.",
+      "source": "⟦AI⟧ PDB450A manual pp. 5, 13, 14, 19 (printed): RF swing ±4.6 V at gains 1e3-1e6 and Monitor 10 V/mW at peak responsivity, DC to 1 MHz, 10 V maximum, all for a high-impedance load.",
+      "acceptance_criteria": [
+        "⟦AI⟧ Displayed voltages, noise and overload warnings change, with a before/after table. Gains, squeezing, shot noise in current units, clearance and analyser levels stay the same."
+      ]
+    },
+    {
+      "id": "sabes-device-detail-survey-2026-12-23",
+      "area": "sabes/ + gabes_ui/sabes/",
+      "title": "⟦AI⟧ SABES: remaining device details found in the 2026-12-23 survey",
+      "origin": "ai_proposal",
+      "priority": "P3",
+      "status": "pending",
+      "problem": "⟦AI⟧ Proposals only. Each value change needs its own user decision.",
+      "proposals": [
+        "⟦AI⟧ Etalons follow the EOM frequency automatically and are tuned in GHz. Model a temperature set point per etalon; the etalon material is not recorded.",
+        "⟦AI⟧ The solve uses ideal-telescope waists (540/324 µm). The recorded table distances give 489/457 µm at the cell centre; resolve the disagreement (review-20261219-b7).",
+        "⟦AI⟧ The loss of both cell windows is applied before the cell. Move the exit window after the cell once it is clear whether the 5.5 % loss of Sim et al. includes it.",
+        "⟦AI⟧ eom_v_pi_v belongs to the EOM model in the paper, not to the installed one.",
+        "⟦AI⟧ PBS reflection uses the transmission extinction (3000:1); the data sheet gives about 100:1.",
+        "⟦AI⟧ No map links heater set point, sensor voltage and OD temperature.",
+        "⟦AI⟧ With the 24-level reference the 2026-10-13 gain calibration returns G_s about 0.005 in the lab profile, because it was fitted to the lumped model (fwm-lab-refit-on-zeeman24)."
+      ]
+    },
+    {
       "id": "fwm-seeded-residual-unity-2026-12-08",
       "area": "gabes/schemes/fwm/common.py + scheme.py",
       "title": "Retire the inherited 0.74 FWM coupling residual; default to 1.0",
