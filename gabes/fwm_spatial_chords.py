@@ -27,13 +27,14 @@ import warnings
 
 import numpy as np
 from numpy.polynomial.legendre import leggauss
-from scipy.special import erf, ndtri
+from scipy.special import erf, ndtr, ndtri
 from scipy.stats import qmc
 
 from . import constants
 from .fwm_spatial_contracts import Cell, Path
 
 __all__ = [
+    "AxialVelocityMixture",
     "CylinderPathSet",
     "intersect_cell",
     "cylinder_inflow_paths",
@@ -469,6 +470,185 @@ def _invert_impact_mixture_cdf(
     return b, qb
 
 
+def _as_real_tuple(value, name: str, *, positive: bool = False) -> tuple[float, ...]:
+    if isinstance(value, (bool, np.bool_, str, bytes)):
+        raise ValueError(f"{name} must be a real scalar or sequence")
+    if isinstance(value, Real):
+        return (_finite_real(value, name, positive=positive),)
+    try:
+        raw = tuple(value)
+    except TypeError as exc:
+        raise ValueError(f"{name} must be a real scalar or sequence") from exc
+    return tuple(_finite_real(v, f"{name}[{i}]", positive=positive) for i, v in enumerate(raw))
+
+
+@dataclass(frozen=True)
+class AxialVelocityMixture:
+    """Maxwell + truncated-Lorentzian proposal for axial velocity ``v_z``.
+
+    Caller supplies resonant velocities (m/s), HWHM widths (m/s), and optional
+    transverse linear shift slopes (dimensionless, e.g. ``-k_x / k_z``), keeping
+    this module free of atomic physics.
+    """
+
+    centers_m_s: tuple[float, ...]
+    widths_m_s: tuple[float, ...]
+    maxwell_fraction: float = 0.5
+    component_weights: tuple[float, ...] | None = None
+    vx_slopes: tuple[float, ...] | None = None
+    vy_slopes: tuple[float, ...] | None = None
+    lorentz_cutoff_sigma: float = 6.0
+
+    def __post_init__(self) -> None:
+        m_frac = _finite_real(self.maxwell_fraction, "maxwell_fraction", positive=True)
+        if m_frac > 1.0:
+            raise ValueError("maxwell_fraction must be in (0, 1]")
+        cut = _finite_real(self.lorentz_cutoff_sigma, "lorentz_cutoff_sigma", positive=True)
+
+        centers = _as_real_tuple(self.centers_m_s, "centers_m_s", positive=False)
+        n_comp = len(centers)
+        if m_frac < 1.0 and n_comp < 1:
+            raise ValueError("centers_m_s must be non-empty when maxwell_fraction < 1.0")
+
+        if isinstance(self.widths_m_s, Real) and not isinstance(self.widths_m_s, (bool, np.bool_)):
+            w_val = _finite_real(self.widths_m_s, "widths_m_s", positive=True)
+            widths = tuple(w_val for _ in range(n_comp))
+        else:
+            widths = _as_real_tuple(self.widths_m_s, "widths_m_s", positive=True)
+            if len(widths) != n_comp:
+                raise ValueError("widths_m_s must match centers_m_s length")
+
+        comp_w: tuple[float, ...] | None
+        if self.component_weights is None:
+            comp_w = None
+        else:
+            if isinstance(self.component_weights, (bool, np.bool_, Real, str, bytes)):
+                raise ValueError("component_weights must be a sequence of positive reals")
+            comp_w = _as_real_tuple(self.component_weights, "component_weights", positive=True)
+            if len(comp_w) != n_comp:
+                raise ValueError("component_weights must match centers_m_s length")
+            if n_comp > 0 and abs(sum(comp_w) - 1.0) > 1e-9:
+                raise ValueError("component_weights must sum to 1")
+
+        def _parse_slopes(val, name: str) -> tuple[float, ...] | None:
+            if val is None:
+                return None
+            if isinstance(val, Real) and not isinstance(val, (bool, np.bool_)):
+                sv = _finite_real(val, name, positive=False)
+                return tuple(sv for _ in range(n_comp))
+            parsed = _as_real_tuple(val, name, positive=False)
+            if len(parsed) != n_comp:
+                raise ValueError(f"{name} must match centers_m_s length")
+            return parsed
+
+        object.__setattr__(self, "centers_m_s", centers)
+        object.__setattr__(self, "widths_m_s", widths)
+        object.__setattr__(self, "maxwell_fraction", m_frac)
+        object.__setattr__(self, "component_weights", comp_w)
+        object.__setattr__(self, "vx_slopes", _parse_slopes(self.vx_slopes, "vx_slopes"))
+        object.__setattr__(self, "vy_slopes", _parse_slopes(self.vy_slopes, "vy_slopes"))
+        object.__setattr__(self, "lorentz_cutoff_sigma", cut)
+
+
+def _atan_diff(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Cancellation-free ``arctan(a) - arctan(b)``."""
+    same = (a * b) > 0.0
+    return np.where(same, np.arctan((a - b) / (1.0 + a * b)), np.arctan(a) - np.arctan(b))
+
+
+def _sample_axial_velocity_mixture(
+    u: np.ndarray,
+    sigma: float,
+    vx: np.ndarray,
+    vy: np.ndarray,
+    mixture: AxialVelocityMixture,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Invert mixture CDF on ``u`` and return ``(v_z, f_Maxwell / q)``."""
+    m_frac = mixture.maxwell_fraction
+    if m_frac == 1.0 or not mixture.centers_m_s:
+        return sigma * ndtri(u), np.ones_like(u, dtype=float)
+
+    n = len(u)
+    n_comp = len(mixture.centers_m_s)
+    c0 = np.asarray(mixture.centers_m_s, dtype=float)[None, :]
+    widths = np.asarray(mixture.widths_m_s, dtype=float)
+    centers = np.broadcast_to(c0, (n, n_comp)).copy()
+    if mixture.vx_slopes is not None:
+        sx = np.asarray(mixture.vx_slopes, dtype=float)[None, :]
+        centers = centers + vx[:, None] * sx
+    if mixture.vy_slopes is not None:
+        sy = np.asarray(mixture.vy_slopes, dtype=float)[None, :]
+        centers = centers + vy[:, None] * sy
+
+    if mixture.component_weights is None:
+        log_s = -0.5 * (centers / sigma) ** 2
+        log_s = log_s - np.max(log_s, axis=1, keepdims=True)
+        raw_s = np.exp(log_s)
+        shares = raw_s / np.sum(raw_s, axis=1, keepdims=True)
+    else:
+        shares = np.broadcast_to(
+            np.asarray(mixture.component_weights, dtype=float)[None, :], (n, n_comp)
+        )
+
+    v_cut = mixture.lorentz_cutoff_sigma * sigma
+    a_lo = (-v_cut - centers) / widths[None, :]
+    a_hi = (v_cut - centers) / widths[None, :]
+    norm_atan = _atan_diff(a_hi, a_lo)
+
+    p_tail = m_frac * float(ndtr(-mixture.lorentz_cutoff_sigma))
+    vz = np.empty(n, dtype=float)
+    w_vz = np.empty(n, dtype=float)
+
+    left = u <= p_tail
+    right = u >= (1.0 - p_tail)
+    mid = ~(left | right)
+
+    if np.any(left):
+        vz[left] = sigma * ndtri(u[left] / m_frac)
+        w_vz[left] = 1.0 / m_frac
+    if np.any(right):
+        vz[right] = sigma * ndtri(1.0 - (1.0 - u[right]) / m_frac)
+        w_vz[right] = 1.0 / m_frac
+
+    if np.any(mid):
+        um = u[mid]
+        cm = centers[mid]
+        sm = shares[mid]
+        alo_m = a_lo[mid]
+        norm_m = norm_atan[mid]
+        m_n = len(um)
+
+        lo = np.full(m_n, -v_cut, dtype=float)
+        hi = np.full(m_n, v_cut, dtype=float)
+        v = np.clip(sigma * ndtri(um), -v_cut * (1.0 - 1e-12), v_cut * (1.0 - 1e-12))
+        inv_sqrt2pi_s = 1.0 / (math.sqrt(2.0 * math.pi) * sigma)
+        lor_pref = (1.0 - m_frac) * sm / (widths[None, :] * norm_m)
+
+        for _ in range(64):
+            fm = m_frac * ndtr(v / sigma)
+            av = (v[:, None] - cm) / widths[None, :]
+            fl = (1.0 - m_frac) * np.sum(sm * (_atan_diff(av, alo_m) / norm_m), axis=1)
+            err = (fm + fl) - um
+            lo = np.where(err < 0.0, v, lo)
+            hi = np.where(err > 0.0, v, hi)
+            if float(np.max(np.abs(err))) < 1e-14 and float(np.max(hi - lo)) <= 1e-12 * sigma:
+                break
+            q_max = m_frac * inv_sqrt2pi_s * np.exp(-0.5 * (v / sigma) ** 2)
+            q_lor = np.sum(lor_pref / (1.0 + av * av), axis=1)
+            q = q_max + q_lor
+            v_new = v - err / np.maximum(q, 1e-300)
+            v = np.where((v_new <= lo) | (v_new >= hi), 0.5 * (lo + hi), v_new)
+
+        av = (v[:, None] - cm) / widths[None, :]
+        f_max = inv_sqrt2pi_s * np.exp(-0.5 * (v / sigma) ** 2)
+        q_lor = np.sum(lor_pref / (1.0 + av * av), axis=1)
+        q = m_frac * f_max + q_lor
+        vz[mid] = v
+        w_vz[mid] = f_max / q
+
+    return vz, w_vz
+
+
 def cylinder_importance_paths(
     cell: Cell,
     temperature_k: float,
@@ -481,6 +661,8 @@ def cylinder_importance_paths(
     seed: int = 0,
     scramble: bool = True,
     antithetic: bool = False,
+    split_axis: int | None = None,
+    axial_velocity_mixture: AxialVelocityMixture | None = None,
 ) -> CylinderPathSet:
     """Build exact 5D Crofton-trapezoid impact-parameter importance-sampled chords.
 
@@ -488,10 +670,16 @@ def cylinder_importance_paths(
     over ``(b, v_z, v_perp, phi_v, z_*)``, concentrating impact parameter ``b`` near
     the optical core with a strictly positive background floor ``background_fraction``.
 
-    The Radon-Nikodym weight cancels ``duration_s``, ``v_perp``, ``v_z``, and ``z_*``:
-        ``weight = (1 / n_paths) * 2 sqrt(R^2 - b^2) / (pi R^2 q_b(b))``.
+    The Radon-Nikodym weight cancels ``duration_s``, ``v_perp``, and ``z_*``:
+        ``weight = (1 / N) * [2 sqrt(R^2 - b^2) / (pi R^2 q_b(b))] * [f_M(v_z) / q_z(v_z)]``.
     Every weight is strictly positive and bounded above by
-    ``1 / (background_fraction * n_paths)``. No post-renormalization is applied.
+    ``1 / (background_fraction * maxwell_fraction * N)``. No post-renormalization is applied.
+
+    Optional ``split_axis`` (``0..4`` corresponding to ``b, v_z, v_perp, phi_v, z_*``)
+    doubles the base ensemble by appending a twin shifted by ``+0.5 mod 1`` along that
+    single Sobol coordinate while keeping all other coordinates fixed.
+    Optional ``axial_velocity_mixture`` applies a caller-supplied Maxwell +
+    truncated-Lorentzian proposal on ``v_z`` without embedding atomic physics.
     """
     _require_cell(cell)
     temp = _finite_real(temperature_k, "temperature_k", positive=True)
@@ -501,6 +689,21 @@ def cylinder_importance_paths(
         raise ValueError("scramble and antithetic must be booleans")
     if antithetic and (n_total < 2 or n_total % 2 != 0):
         raise ValueError("n_paths must be an even integer >= 2 when antithetic=True")
+    if split_axis is not None:
+        if isinstance(split_axis, (bool, np.bool_)):
+            raise ValueError("split_axis must be an integer in 0..4 or None")
+        try:
+            split_idx = operator.index(split_axis)
+        except TypeError as exc:
+            raise ValueError("split_axis must be an integer in 0..4 or None") from exc
+        if split_idx < 0 or split_idx > 4:
+            raise ValueError("split_axis must be in 0..4")
+    else:
+        split_idx = None
+    if axial_velocity_mixture is not None and not isinstance(
+        axial_velocity_mixture, AxialVelocityMixture
+    ):
+        raise TypeError("axial_velocity_mixture must be an AxialVelocityMixture or None")
     seed_int = _nonneg_int(seed, "seed")
     bg_frac = _finite_real(background_fraction, "background_fraction", positive=True)
     if bg_frac > 1.0:
@@ -593,12 +796,26 @@ def cylinder_importance_paths(
             u = sobol.random(n_base)
     if not scramble:
         u = u + (0.5 / n_base)
+    if split_idx is not None:
+        u_twin = u.copy()
+        u_twin[:, split_idx] = (u_twin[:, split_idx] + 0.5) % 1.0
+        u = np.vstack((u, u_twin))
+        n_base *= 2
+        n_total *= 2
     u = np.clip(u, 1e-12, 1.0 - 1e-12)
 
     b, qb = _invert_impact_mixture_cdf(u[:, 0], r_cell, radii, core_probs, bg_frac)
-    vz = sigma * ndtri(u[:, 1])
     vp = sigma * np.sqrt(-2.0 * np.log(1.0 - u[:, 2]))
     phi_v = (2.0 * math.pi) * u[:, 3]
+    cos_phi = np.cos(phi_v)
+    sin_phi = np.sin(phi_v)
+    vx = vp * cos_phi
+    vy = vp * sin_phi
+    if axial_velocity_mixture is None:
+        vz = sigma * ndtri(u[:, 1])
+        w_vz = None
+    else:
+        vz, w_vz = _sample_axial_velocity_mixture(u[:, 1], sigma, vx, vy, axial_velocity_mixture)
     u_z = u[:, 4]
 
     half_chord = np.sqrt(np.maximum(r_cell * r_cell - b * b, 0.0))
@@ -632,14 +849,11 @@ def cylinder_importance_paths(
     )
 
     if bg_frac == 1.0:
-        weights = np.full(n_base, 1.0 / n_total, dtype=float)
+        w_b = np.ones(n_base, dtype=float)
     else:
-        weights = (2.0 * half_chord) / (math.pi * r_cell * r_cell * qb * n_total)
+        w_b = (2.0 * half_chord) / (math.pi * r_cell * r_cell * qb)
+    weights = (w_b if w_vz is None else w_b * w_vz) / n_total
 
-    cos_phi = np.cos(phi_v)
-    sin_phi = np.sin(phi_v)
-    vx = vp * cos_phi
-    vy = vp * sin_phi
     x_star = -b * sin_phi
     y_star = b * cos_phi
 

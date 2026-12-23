@@ -6,9 +6,11 @@ import math
 import numpy as np
 from numpy.polynomial.legendre import leggauss
 import pytest
+from scipy.special import wofz
 
 from gabes import constants
 from gabes.fwm_spatial_chords import (
+    AxialVelocityMixture,
     cylinder_importance_paths,
     cylinder_inflow_paths,
     intersect_cell,
@@ -380,3 +382,237 @@ def test_cylinder_importance_paths_rejects_bad_inputs():
         cylinder_importance_paths(cell, 300.0, antithetic=1)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         cylinder_importance_paths(cell, 300.0, background_fraction=1.0, core_weights=(1.0,))
+
+
+def test_cylinder_importance_paths_split_axis_exact_refinement():
+    setup = comparison_setup("Sim", radius_m=0.010)
+    cell = setup.cell.sampled(3.0 * setup.pump.waist_m)
+    n_base = 256
+
+    for scramble in (True, False):
+        base = cylinder_importance_paths(
+            cell, setup.temperature_k, n_paths=n_base, background_fraction=0.25,
+            seed=0, scramble=scramble,
+        )
+        for axis in range(5):
+            split = cylinder_importance_paths(
+                cell, setup.temperature_k, n_paths=n_base, background_fraction=0.25,
+                seed=0, scramble=scramble, split_axis=axis,
+            )
+            assert len(split) == 2 * n_base
+            assert abs(split.total_weight - 1.0) < 0.01
+
+            # First half matches unsplit positions, velocities, durations with half weight.
+            for p_ref, p_new in zip(base.paths, split.paths[:n_base]):
+                assert p_new.position_m == p_ref.position_m
+                assert p_new.velocity_m_s == p_ref.velocity_m_s
+                assert p_new.duration_s == p_ref.duration_s
+                assert p_new.weight == pytest.approx(0.5 * p_ref.weight, rel=1e-15, abs=0.0)
+
+            # Second half shifts ONLY the requested coordinate.
+            for p_a, p_b in zip(split.paths[:n_base], split.paths[n_base:]):
+                hit = intersect_cell(cell, p_b.position_m, p_b.velocity_m_s)
+                assert hit is not None
+                assert abs(hit[0]) <= LIMITS.relative_boundary_hit * p_b.duration_s + 1e-14
+                assert abs(hit[1] - p_b.duration_s) <= LIMITS.relative_boundary_hit * p_b.duration_s + 1e-14
+                va = np.asarray(p_a.velocity_m_s)
+                vb = np.asarray(p_b.velocity_m_s)
+                vpa = math.hypot(va[0], va[1])
+                vpb = math.hypot(vb[0], vb[1])
+                phia = math.atan2(va[1], va[0])
+                phib = math.atan2(vb[1], vb[0])
+                ba = (p_a.position_m[0] * va[1] - p_a.position_m[1] * va[0]) / vpa
+                bb = (p_b.position_m[0] * vb[1] - p_b.position_m[1] * vb[0]) / vpb
+
+                if axis == 0:  # b only
+                    np.testing.assert_allclose(vb, va, rtol=0.0, atol=1e-13)
+                    assert abs(bb - ba) > 0.0
+                elif axis == 1:  # v_z only
+                    np.testing.assert_allclose(vb[:2], va[:2], rtol=0.0, atol=1e-13)
+                    assert vb[2] != va[2]
+                elif axis == 2:  # v_perp only
+                    assert vb[2] == pytest.approx(va[2], abs=1e-13)
+                    assert phib == pytest.approx(phia, abs=1e-12)
+                    assert vpb != vpa
+                elif axis == 3:  # phi_v only
+                    assert vb[2] == pytest.approx(va[2], abs=1e-13)
+                    assert vpb == pytest.approx(vpa, rel=1e-13)
+                    assert abs(phib - phia) > 1e-6
+                elif axis == 4:  # z_star only
+                    np.testing.assert_allclose(vb, va, rtol=0.0, atol=1e-13)
+                    assert bb == pytest.approx(ba, abs=1e-12 * cell.radius_m)
+
+    # Works cleanly with antithetic=True as well.
+    base_a = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=128, background_fraction=0.25,
+        seed=2, antithetic=True,
+    )
+    split_a = cylinder_importance_paths(
+        cell, setup.temperature_k, n_paths=128, background_fraction=0.25,
+        seed=2, antithetic=True, split_axis=1,
+    )
+    assert len(split_a) == 256
+    for p_ref, p_new in zip(base_a.paths, split_a.paths[:128]):
+        assert p_new.weight == pytest.approx(0.5 * p_ref.weight, rel=1e-15, abs=0.0)
+
+
+def test_cylinder_importance_paths_axial_velocity_mixture_bounds_moments_and_antithetic():
+    setup = comparison_setup("Sim", radius_m=0.010)
+    wp = setup.pump.waist_m
+    cell = setup.cell.sampled(3.0 * wp)
+    temp_k = setup.temperature_k
+    mass_kg = constants.MASS_85RB
+    sigma = math.sqrt(1.380649e-23 * temp_k / mass_kg)
+    bg_frac = 0.25
+    m_frac = 0.5
+    mix = AxialVelocityMixture(
+        centers_m_s=(-250.0, 180.0),
+        widths_m_s=(4.0, 8.0),
+        maxwell_fraction=m_frac,
+        vx_slopes=(-0.0056, -0.0056),
+    )
+
+    # maxwell_fraction=1.0 reproduces default unmixed ensemble bit-for-bit.
+    ref = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=128, background_fraction=bg_frac, seed=0
+    )
+    unmix = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=128, background_fraction=bg_frac, seed=0,
+        axial_velocity_mixture=AxialVelocityMixture((), (), maxwell_fraction=1.0),
+    )
+    for pr, pu in zip(ref.paths, unmix.paths):
+        assert pu == pr
+
+    # Small run proves no post-renormalization.
+    small = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=64, background_fraction=bg_frac, seed=0,
+        axial_velocity_mixture=mix,
+    )
+    assert abs(small.total_weight - 1.0) > 1e-7
+
+    # N=1024 checks strict bounds, sum(w), moments, core density, flux, and boundaries.
+    pset = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=1024, background_fraction=bg_frac, seed=0,
+        axial_velocity_mixture=mix,
+    )
+    w = np.array([p.weight for p in pset.paths])
+    v = np.array([p.velocity_m_s for p in pset.paths])
+    starts = np.array([p.position_m for p in pset.paths])
+    durs = np.array([p.duration_s for p in pset.paths])
+    assert np.all(w > 0.0)
+    assert float(np.max(w)) <= (1.0 / (bg_frac * m_frac * 1024)) * (1.0 + 1e-12)
+    assert abs(pset.total_weight - 1.0) < 0.01
+    assert abs(float(w @ v[:, 2]) / sigma) < 0.03
+    assert float(w @ (v[:, 2] ** 2)) / (sigma * sigma) == pytest.approx(1.0, rel=0.03)
+
+    su, sw = _chord_gauss_rule(128)
+    pts = starts[:, None, :] + (durs[:, None] * su[None, :])[:, :, None] * v[:, None, :]
+    xx, yy, zz = pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
+    assert float(w @ ((xx * xx + yy * yy) @ sw)) == pytest.approx(0.5 * cell.radius_m ** 2, rel=0.03)
+    assert float(w @ (zz @ sw)) == pytest.approx(0.5 * cell.length_m, rel=0.03)
+    core_d = float(w @ (((xx * xx + yy * yy) <= wp * wp) @ sw)) / ((wp / cell.radius_m) ** 2)
+    assert core_d == pytest.approx(1.0, rel=0.04)
+
+    area_tot = 2.0 * math.pi * cell.radius_m ** 2 + 2.0 * math.pi * cell.radius_m * cell.length_m
+    flux_exact = (sigma / math.sqrt(2.0 * math.pi)) * area_tot
+    assert pset.flux_per_density_m3_s == pytest.approx(flux_exact, rel=0.08)
+
+    for p in pset.paths:
+        hit = intersect_cell(cell, p.position_m, p.velocity_m_s)
+        assert hit is not None
+        assert abs(hit[0]) <= LIMITS.relative_boundary_hit * p.duration_s + 1e-14
+        assert abs(hit[1] - p.duration_s) <= LIMITS.relative_boundary_hit * p.duration_s + 1e-14
+
+    # Far-tail Lorentzian center stays finite and strictly positive (_atan_diff stability).
+    far = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=128, background_fraction=bg_frac, seed=3,
+        axial_velocity_mixture=AxialVelocityMixture(
+            centers_m_s=(5000.0,), widths_m_s=(2.0,), maxwell_fraction=0.5,
+        ),
+    )
+    wf = np.array([p.weight for p in far.paths])
+    assert np.all(np.isfinite(wf)) and np.all(wf > 0.0)
+    assert float(np.max(wf)) <= (1.0 / (bg_frac * 0.5 * 128)) * (1.0 + 1e-12)
+
+    # Combined antithetic + split_axis + axial_velocity_mixture keeps exact <v> = 0.
+    combo = cylinder_importance_paths(
+        cell, temp_k, mass_kg=mass_kg, n_paths=128, background_fraction=bg_frac, seed=1,
+        antithetic=True, split_axis=1, axial_velocity_mixture=mix,
+    )
+    assert len(combo) == 256
+    wc = np.array([p.weight for p in combo.paths])
+    vc = np.array([p.velocity_m_s for p in combo.paths])
+    np.testing.assert_allclose(wc @ vc, 0.0, atol=1e-13 * sigma)
+
+
+def test_cylinder_importance_paths_velocity_mixture_resolves_narrow_voigt_resonance():
+    setup = comparison_setup("Sim", radius_m=0.010)
+    cell = setup.cell.sampled(3.0 * setup.pump.waist_m)
+    temp_k = 328.15
+    sigma = math.sqrt(1.380649e-23 * temp_k / constants.MASS_85RB)
+    v0 = -300.0
+    h = 2.3
+    slope = -0.0056
+    sigma_eff = sigma * math.sqrt(1.0 + slope * slope)
+    exact_voigt = float(
+        wofz(complex(v0, h) / (math.sqrt(2.0) * sigma_eff)).real
+        / (math.sqrt(2.0 * math.pi) * sigma_eff)
+    )
+
+    def eval_err(pset) -> float:
+        w = np.array([p.weight for p in pset.paths])
+        v = np.array([p.velocity_m_s for p in pset.paths])
+        dv = v[:, 2] - v0 - slope * v[:, 0]
+        g = (h / math.pi) / (dv * dv + h * h)
+        est = float(w @ g)
+        return abs(est - exact_voigt) / exact_voigt
+
+    mix = AxialVelocityMixture(
+        centers_m_s=(v0,), widths_m_s=(h,), maxwell_fraction=0.5, vx_slopes=(slope,)
+    )
+    err_mix = eval_err(
+        cylinder_importance_paths(
+            cell, temp_k, n_paths=1024, background_fraction=0.25, seed=0,
+            axial_velocity_mixture=mix,
+        )
+    )
+    err_plain = eval_err(
+        cylinder_importance_paths(
+            cell, temp_k, n_paths=1024, background_fraction=0.25, seed=0,
+        )
+    )
+    assert err_mix < 0.01
+    assert err_plain > 5.0 * err_mix
+
+
+def test_cylinder_importance_paths_new_option_validation():
+    cell = Cell(length_m=0.012, radius_m=0.004)
+    for bad_axis in (-1, 5, True, 1.5, "1"):
+        with pytest.raises(ValueError):
+            cylinder_importance_paths(cell, 300.0, split_axis=bad_axis)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        cylinder_importance_paths(cell, 300.0, axial_velocity_mixture="bad")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(0.0,), widths_m_s=(5.0,), maxwell_fraction=0.0)
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(0.0,), widths_m_s=(5.0,), maxwell_fraction=1.1)
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(), widths_m_s=(), maxwell_fraction=0.5)
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(0.0,), widths_m_s=(0.0,), maxwell_fraction=0.5)
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(0.0, 10.0), widths_m_s=(5.0, 5.0, 5.0))
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(
+            centers_m_s=(0.0, 10.0), widths_m_s=(5.0, 5.0), component_weights=(0.5,)
+        )
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(
+            centers_m_s=(0.0, 10.0), widths_m_s=(5.0, 5.0), component_weights=(0.3, 0.3)
+        )
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(0.0, 10.0), widths_m_s=5.0, vx_slopes=(0.1,))
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(0.0, 10.0), widths_m_s=5.0, vy_slopes=(0.1,))
+    with pytest.raises(ValueError):
+        AxialVelocityMixture(centers_m_s=(0.0,), widths_m_s=5.0, lorentz_cutoff_sigma=0.0)
