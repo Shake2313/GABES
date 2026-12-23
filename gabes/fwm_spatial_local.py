@@ -1,0 +1,396 @@
+"""Local-axial limit of the spatial FWM backend.
+
+The slowly varying fields for a transverse transit are sampled on one
+material plane. Optical phases and Doppler shifts retain the actual 3D
+velocity. The same gather, residence deposit and optical solvers are used
+when the sample positions follow full cell chords. No empirical gain, local
+index correction or extra geometric overlap enters this calculation.
+"""
+
+from dataclasses import dataclass
+from operator import index
+
+import numpy as np
+from scipy.ndimage import map_coordinates
+from scipy.sparse.linalg import LinearOperator, gmres
+
+from . import constants, core
+from .fwm_spatial_beams import beam_field, TransversePathSet
+from .fwm_spatial_contracts import LIMITS, Setup, _scalar
+from .fwm_spatial_history import path_response, chord_times
+from .fwm_spatial_modes import incident_modes, propagate_weak, readout, Receiver
+from .fwm_spatial_pump import propagate_pump, PlaneStack
+from .paraxial import ParaxialGrid
+from .quantum.contracts import readonly_array
+
+
+@dataclass(frozen=True)
+class Controls:
+    """Time samples are augmented by all crossed voxel faces.
+
+    Relaxation acts on the pump iteration. Weak propagation is linear once
+    the pump is fixed. An iteration limit counts full map evaluations.
+    """
+    steps: int
+    max_calls: int = LIMITS.iterations
+    relaxation: float = 1.
+    boundary_tolerance: float | None = 1e-5
+
+    def __post_init__(self):
+        for value in (self.steps, self.max_calls):
+            if isinstance(value, (bool, np.bool_)) or index(value) < 1:
+                raise ValueError("positive integer counts required")
+        if self.max_calls > LIMITS.iterations:
+            raise ValueError("iteration limit exceeds the contract")
+        if not 0 < _scalar(self.relaxation, "relaxation") <= 1:
+            raise ValueError("relaxation must be in (0,1]")
+        if self.boundary_tolerance is not None and not 0 < self.boundary_tolerance < 1:
+            raise ValueError("invalid boundary tolerance")
+
+
+@dataclass(frozen=True)
+class Conversion:
+    """Fixed-position energy ratios of one material step and of the column.
+
+    Ratios use the solved pump at each matched material plane. They are a
+    diagnostic, not a model of pump depletion or a Lagrangian ray budget.
+    """
+    cumulative: float
+    per_step: float
+    entrance_referenced: float
+    dark_fraction: float
+
+    def stable_against(self, previous):
+        if not np.isfinite([self.cumulative, previous.cumulative]).all():
+            return False
+        return (max(self.dark_fraction, previous.dark_fraction) <= 1e-3
+                and abs(self.cumulative - previous.cumulative) <= .1*previous.cumulative)
+
+
+@dataclass(frozen=True)
+class LocalBudget:
+    positive_arms: Conversion
+    net: Conversion
+
+    def resolved_against(self, previous):
+        """Require both maxima to survive a transverse mesh or window change."""
+        return (self.positive_arms.stable_against(previous.positive_arms)
+                and self.net.stable_against(previous.net))
+
+    @property
+    def budget_exceeded(self):
+        return self.net.cumulative >= LIMITS.budget_fraction
+
+    @property
+    def weak_limit_exceeded(self):
+        return self.positive_arms.cumulative >= LIMITS.weak_fraction
+
+
+def _positive_ratio(numerator, denominator):
+    out = np.zeros_like(numerator, dtype=float)
+    out[(denominator == 0) & (numerator > 0)] = np.inf
+    return np.divide(numerator, denominator, out=out, where=denominator > 0)
+
+
+def local_budget(pump, weak, seed_power_w):
+    """Scale the incident probe column to its physical seed, ignoring diffraction."""
+    _scalar(seed_power_w, "seed")
+    if seed_power_w < 0:
+        raise ValueError("negative seed power")
+    available = pump.incident_material_intensity_w_m2
+    entrance = abs(pump.field[0])**2
+    work = weak.material_power_density_change_w_m2[..., 0]*seed_power_w
+    if (work.shape != available.shape + (2,) or entrance.shape != available.shape[1:]
+            or not np.isfinite(work).all() or not np.isfinite(available).all()
+            or np.any(available < 0)):
+        raise ValueError("invalid or unmatched material planes")
+    dark = available <= 1e-6*available.max(axis=(1, 2), keepdims=True)
+
+    def summary(positive):
+        ratio = _positive_ratio(positive, available)
+        entry = _positive_ratio(positive.sum(axis=0), entrance)
+        total = float(positive.sum())
+        return Conversion(float(ratio.sum(axis=0).max()), float(ratio.max()),
+                          float(entry.max()), float(positive[dark].sum()/total) if total else 0.)
+
+    return LocalBudget(summary(np.maximum(0., work).sum(axis=-1)),
+                       summary(np.maximum(0., work.sum(axis=-1))))
+
+
+@dataclass(frozen=True)
+class FieldSolution:
+    """Numerical iterate. Refinement and weak validity are separate checks."""
+    setup: Setup
+    grid: ParaxialGrid
+    pump: PlaneStack
+    weak: PlaneStack | None
+    receiver: Receiver | None
+    budget: LocalBudget | None
+    pump_calls: int
+    weak_calls: int
+    pump_residual: float
+    transmission_residual: float
+    weak_residual: float
+    occupancy: np.ndarray
+    occupancy_error: float
+    diagnostics: dict
+
+    @property
+    def fixed_point_converged(self):
+        return (self.weak is not None
+                and max(self.pump_residual, self.transmission_residual,
+                        self.weak_residual) <= LIMITS.residual)
+
+    @property
+    def status(self):
+        if not self.fixed_point_converged:
+            return "UNCONVERGED"
+        if (not self.diagnostics["state_valid"] or not self.diagnostics["edge_resolved"]
+                or self.occupancy_error > LIMITS.relative_occupancy):
+            return "UNRESOLVED"
+        return "REFINEMENT_REQUIRED"
+
+
+@dataclass(frozen=True)
+class _Group:
+    """A slice disk or the whole integration cylinder."""
+    paths: tuple
+    radius: float
+    center: tuple
+    measure: float
+    layer: int | None
+
+
+def _pixel_edges(x):
+    delta = x[1] - x[0]
+    return np.r_[x, x[-1] + delta] - delta/2
+
+
+def _sample(field, coordinates):
+    """Trilinear complex envelopes on cell faces, with half-pixel outer caps."""
+    if field.ndim == 3:
+        return map_coordinates(field, coordinates, order=1, mode="nearest")
+    values = np.empty((coordinates.shape[1], 2, 2), complex)
+    for row, col in np.ndindex(2, 2):
+        values[:, row, col] = _sample(field[..., row, col], coordinates)
+    return values
+
+
+class _Material:
+    """Evaluate the complex source without dividing by the local field."""
+
+    def __init__(self, setup, grid, z, groups, steps, response):
+        self.setup, self.grid, self.z = setup, grid, z
+        self.groups = tuple(groups)
+        self.steps, self.response = steps, response
+        self.edges = (_pixel_edges(grid.x_m), _pixel_edges(grid.y_m))
+        self.shape = (len(z)-1,) + grid.shape
+        self.origin = np.array([grid.x_m[0], grid.y_m[0], 0.])
+        self.spacing = np.array([grid.x_m[1]-grid.x_m[0], grid.y_m[1]-grid.y_m[0], z[1]-z[0]])
+        self.diagnostics = dict(state_valid=True, minimum_pump_eigenvalue=np.inf,
+                                max_pump_trace_error=0., max_pump_hermiticity_error=0.,
+                                max_response_trace_error=0., max_grating_step_rad=0.,
+                                max_time_step_s=0., steps=0)
+        self.occupancy = None
+
+    def _segments(self):
+        for group in self.groups:
+            layer = group.layer
+            faces_z = self.z if layer is None else None
+            factor = group.measure/self.grid.pixel_area_m2
+            if layer is None:
+                factor /= self.spacing[2]
+            for path in group.paths:
+                if not path.weight:
+                    continue
+                t, ids = chord_times(path, *self.edges, faces_z, steps=self.steps)
+                if (ids < 0).any():
+                    raise ValueError("trajectory outside grid, enlarge the optical domain")
+                r = path.at(t)
+                if layer is not None:
+                    r[:, 2] = (self.z[layer]+self.z[layer+1])/2
+                    ids = np.column_stack((np.full(len(ids), layer), ids))
+                coords = ((r-self.origin)/self.spacing).T[::-1]
+                weight = (factor*path.weight/path.duration_s)*np.diff(t)
+                yield path, t, tuple(ids.T), coords, weight
+
+    def _density_error(self, density):
+        # Edge pixels cover only part of a disk. Their full volume still
+        # enters deposition, but only interior pixels have density one.
+        error = 0.
+        for group in self.groups:
+            x = abs(self.grid.x_m-group.center[0])+self.spacing[0]/2
+            y = abs(self.grid.y_m-group.center[1])+self.spacing[1]/2
+            interior = np.hypot(x[None, :], y[:, None]) <= group.radius
+            values = density if group.layer is None else density[group.layer]
+            if not interior.any():
+                return np.inf
+            error = max(error, float(np.max(abs(values[..., interior]-1.))))
+        return error
+
+    def __call__(self, pump, weak=None):
+        out = np.zeros(self.shape + (() if weak is None else (2, 2)), complex)
+        first = self.occupancy is None
+        if first:
+            density = np.zeros(self.shape)
+        for path, t, indices, coords, weight in self._segments():
+            sources = self.response(self.setup, path, t, _sample(pump, coords),
+                                    None if weak is None else _sample(weak, coords))
+            if first:
+                np.add.at(density, indices, weight)
+            d = sources.diagnostics
+            self.diagnostics["state_valid"] &= bool(d["state_valid"])
+            for key in self.diagnostics.keys() - {"state_valid"}:
+                op = min if key == "minimum_pump_eigenvalue" else max
+                self.diagnostics[key] = op(self.diagnostics[key], d[key])
+            sample = sources.pump_source if weak is None else sources.weak_source
+            weights = weight if weak is None else weight[:, None, None]
+            np.add.at(out, indices, .5*(sample[:-1]+sample[1:])*weights)
+        if first:
+            self.occupancy = readonly_array(density, real=True)
+            self.occupancy_error = self._density_error(density)
+        k = 2*np.pi/self.setup.wavelengths_m
+        sign_k = k[0] if weak is None else np.array([k[1], -k[2]])[:, None]
+        return .5j*sign_k*out
+
+
+class _CallLimit(Exception):
+    pass
+
+
+def _relative(new, old):
+    """Relative L2 residual with exact dark-field branch."""
+    diff = np.linalg.norm((new - old).ravel())
+    scale = max(np.linalg.norm(new.ravel()), np.linalg.norm(old.ravel()))
+    return float(diff / scale) if scale else 0.
+
+
+def _weak_map_solve(propagate, vacuum, initial, max_calls, relaxation):
+    """Solve X - (map(X)-map(0)) = map(0) on both incident columns.
+
+    The pump is fixed, and both input columns share the atomic operator.
+    Reserve one call to evaluate the actual residual after the Krylov solve.
+    """
+    calls = 0
+    best = None
+    residual = np.inf
+    shape = vacuum.field.shape
+    n = vacuum.field.size
+
+    def evaluate(value):
+        nonlocal calls, best, residual
+        candidate = value.reshape(shape)
+        result = propagate(candidate)
+        calls += 1
+        err = max(_relative(result.field[..., j], candidate[..., j]) for j in range(2))
+        if err < residual:
+            best = result
+            residual = err
+        return result
+
+    def apply(value):
+        if calls >= max_calls-1:
+            raise _CallLimit
+        result = evaluate(value)
+        return value + (vacuum.field - result.field).ravel()
+
+    operator = LinearOperator((n, n), matvec=apply, dtype=np.complex128)
+    start = relaxation*initial + (1.-relaxation)*vacuum.field
+    try:
+        x, _ = gmres(operator, vacuum.field.ravel(), x0=start.ravel(),
+                        rtol=LIMITS.residual*.05, atol=0., restart=min(12, max_calls),
+                        maxiter=max_calls)
+    except _CallLimit:
+        if best is None:
+            evaluate(start)
+    else:
+        evaluate(x)
+    return best, residual, calls
+
+
+def _solve(setup, grid, z, groups, controls, *, initial=None,
+           response=path_response, entrance=None, receiver=readout):
+    """Fixed-point pump followed by two incident columns on that pump.
+
+    Internal arguments support manufactured solutions and independent tests.
+    Check edge power on physical solutions, not individual Krylov vectors.
+    """
+    if not isinstance(controls, Controls):
+        raise TypeError("Controls required")
+    if entrance is None:
+        entrance = (beam_field(setup.pump, grid, 0., setup.wavelengths_m[0],
+                               setup.pump_power_w), incident_modes(setup, grid))
+    common = (setup, grid, z)
+    vacuum_p = propagate_pump(*common, entrance[0], boundary_tolerance=None)
+    vacuum_w = propagate_weak(*common, entrance[1], boundary_tolerance=None)
+    material = _Material(*common, groups, controls.steps, response)
+    if initial is not None:
+        if (initial.setup != setup or not np.array_equal(initial.pump.z_m, z)
+                or not np.array_equal(initial.grid.x_m, grid.x_m)
+                or not np.array_equal(initial.grid.y_m, grid.y_m)
+                or not initial.fixed_point_converged):
+            raise ValueError("initial solution must be converged on this setup and grid")
+
+    pump_field = vacuum_p.field if initial is None else initial.pump.field
+    weak = budget = measurement = None
+    weak_calls, weak_error = 0, np.inf
+    with core.blas_single_thread():
+        for pump_calls in range(1, controls.max_calls+1):
+            pump = propagate_pump(*common, entrance[0], source_per_m=material(pump_field),
+                                  boundary_tolerance=None)
+            field_error = _relative(pump.field, pump_field)
+            previous = np.array([grid.pixel_area_m2*np.sum(abs(pump_field[-1])**2)])
+            transmission_error = _relative(pump.power_w[-1:], previous)
+            if max(field_error, transmission_error) <= LIMITS.residual:
+                break
+            pump_field = pump_field + controls.relaxation*(pump.field-pump_field)
+
+        def weak_map(field):
+            source = material(pump.field, field)
+            return propagate_weak(*common, entrance[1], source_per_m=source,
+                                  boundary_tolerance=None)
+
+        if max(field_error, transmission_error) <= LIMITS.residual:
+            guess = vacuum_w.field if initial is None else initial.weak.field
+            weak, weak_error, weak_calls = _weak_map_solve(
+                weak_map, vacuum_w, guess, controls.max_calls, controls.relaxation)
+            budget = local_budget(pump, weak, setup.seed_power_w)
+            measurement = receiver(setup, grid, weak.field[-1])
+
+    edge = max(pump.max_boundary_power_fraction,
+               weak.max_boundary_power_fraction if weak is not None else 0.)
+    diagnostics = material.diagnostics
+    diagnostics["edge_fraction"] = edge
+    diagnostics["edge_resolved"] = (controls.boundary_tolerance is not None and
+                                    edge <= controls.boundary_tolerance)
+    return FieldSolution(setup, grid, pump, weak, measurement, budget, pump_calls, weak_calls,
+                         field_error, transmission_error, weak_error, material.occupancy,
+                         material.occupancy_error, diagnostics)
+
+
+def solve_local(setup, grid, z_m, slices, controls, *, response=path_response):
+    """One TransversePathSet per segment at its midpoint, no axial transport.
+
+    Keep the full physical velocity for the optical phases. Only the slow
+    envelope position is clamped. The response callback uses the F contract
+    and permits controlled tests or an explicitly selected integration method.
+    A single grid never certifies precision.
+    """
+    if not isinstance(setup, Setup) or not isinstance(grid, ParaxialGrid):
+        raise TypeError("spatial Setup and ParaxialGrid required")
+    z = readonly_array(z_m, real=True)
+    slices = tuple(slices)
+    if z.ndim != 1 or len(z) < 2 or len(slices) != len(z)-1:
+        raise ValueError("one transverse ensemble per axial segment required")
+    groups = []
+    for i, s in enumerate(slices):
+        if not isinstance(s, TransversePathSet) or not s.paths:
+            raise ValueError("a nonempty transverse ensemble is required")
+        if (abs(s.z_m - .5*(z[i]+z[i+1])) > 1e-12*setup.cell.length_m
+                or s.temperature_k != setup.temperature_k or s.mass_kg != constants.MASS_85RB):
+            raise ValueError("trajectory plane or Maxwell distribution disagrees with setup")
+        if np.hypot(*s.center_xy_m) + s.support_radius_m > setup.cell.radius_m:
+            raise ValueError("transverse ensemble extends outside the glass wall")
+        groups.append(_Group(s.paths, s.support_radius_m, s.center_xy_m,
+                             s.support_area_m2, i))
+    return _solve(setup, grid, z, groups, controls, response=response)

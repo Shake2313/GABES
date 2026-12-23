@@ -1,0 +1,123 @@
+"""Author controls on the local backend, including two complex incident drives."""
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from scipy.linalg import expm
+
+from gabes.fwm_spatial_beams import transverse_crossing_paths
+from gabes.fwm_spatial_contracts import LIMITS, Path, comparison_setup
+from gabes.fwm_spatial_history import Sources
+from gabes.fwm_spatial_local import (Controls, _Group, _solve, local_budget,
+                                     solve_local)
+from gabes.fwm_spatial_modes import project
+from gabes.paraxial import ParaxialGrid
+
+
+def _plane_case(nz=12, scale=1., controls=None):
+    s = comparison_setup("Sim", radius_m=.01)
+    grid = ParaxialGrid.square(.001, 8)
+    z = np.linspace(0., s.cell.length_m, nz+1)
+    dx = grid.x_m[1]-grid.x_m[0]
+    start = grid.x_m[0]-dx/2
+    width = dx*len(grid.x_m)
+    groups = [_Group(tuple(Path((start, y, mid), (200., 0., 0.), width/200., 1/8)
+                           for y in grid.y_m), width/2, (0., 0.), width**2, j)
+              for j, mid in enumerate(.5*(z[1:]+z[:-1]))]
+    pump = np.full(grid.shape, np.sqrt(s.pump_power_w)/width)
+    modes = np.full(grid.shape+(2,), 1./width)
+    launch = modes[..., None]*np.eye(2)
+    k = 2*np.pi/s.wavelengths_m
+    drift = scale * np.array([[-.015+.013j, .022+.027j],
+                              [.017-.009j, -.011-.053j]])
+    pump_drift = scale*(-.06+.03j)
+
+    def response(setup, path, time, p, weak):
+        a = pump_drift*p/(.5j*k[0]*z[-1])
+        b = None if weak is None else ((drift @ weak) /
+            (.5j*np.array([k[1],-k[2]])[:,None]*z[-1]))
+        return Sources(a, b, dict(state_valid=True, minimum_pump_eigenvalue=0.,
+                                    max_pump_hermiticity_error=0., max_response_trace_error=0.,
+                                    max_pump_trace_error=0., max_grating_step_rad=0.,
+                                    max_time_step_s=np.diff(time).max(), steps=len(time)-1))
+
+    sol = _solve(s, grid, z, groups, controls or Controls(steps=4),
+                 response=response, entrance=(pump, launch),
+                 receiver=lambda setup, grid, weak: project(weak, modes, grid))
+    return sol, expm(drift), pump*np.exp(pump_drift)
+
+
+def test_uniform_plane_matrix_and_dark_density():
+    sol, transfer, pump = _plane_case(nz=16)
+    assert sol.fixed_point_converged
+    np.testing.assert_allclose(sol.occupancy, 1., atol=1e-12)
+    np.testing.assert_allclose(sol.pump.field[-1], pump, rtol=LIMITS.relative_uniform)
+    assert np.linalg.norm(sol.receiver.transfer-transfer) < LIMITS.relative_uniform
+    assert sol.weak_calls < 12
+    assert sol.status == "UNRESOLVED"  # periodic plane waves reach the outer edge
+
+
+def test_no_false_pass_for_small_damping_or_capped_iterations():
+    sol, _, _ = _plane_case(controls=Controls(3, max_calls=2, relaxation=1.e-10))
+    assert sol.status == "UNCONVERGED" and sol.pump_calls == 2
+    assert sol.receiver is None and sol.weak_calls == 0
+    assert sol.pump_residual > .001
+    with pytest.raises(ValueError):
+        Controls(3, max_calls=101)
+
+
+def test_real_dark_slice_and_sampling_support():
+    s = replace(comparison_setup("Sim", radius_m=.01), pump_power_w=0.)
+    grid = ParaxialGrid.square(.0027, 64)
+    z = [0., s.cell.length_m]
+    paths = transverse_crossing_paths(s.pump, s.temperature_k, z_m=z[-1]/2,
+                                      n_impact=1, n_speed=1, n_axial=1, n_azimuth=2)
+    result = solve_local(s, grid, z, [paths], Controls(4, max_calls=1))
+    assert result.weak_calls == result.pump_calls == 1
+    assert not result.fixed_point_converged
+    assert result.occupancy_error >= 1.
+    np.testing.assert_array_equal(result.pump.field, 0.)
+    with pytest.raises(ValueError):
+        solve_local(s, grid, z, [replace(paths, z_m=0.)], Controls(4))
+    with pytest.raises(ValueError):
+        solve_local(s, grid, z, [], Controls(4))
+
+
+def test_no_material_work_and_weak_call_cap():
+    sol, _, _ = _plane_case(nz=2, scale=0., controls=Controls(3, max_calls=1))
+    assert sol.fixed_point_converged
+    assert (sol.pump_calls, sol.weak_calls) == (1, 1)
+    np.testing.assert_allclose(sol.receiver.transfer, np.eye(2), atol=1e-12)
+    assert sol.budget.net.cumulative == 0.
+    assert sol.budget.resolved_against(sol.budget)
+
+
+def test_fixed_position_energy_and_dark_pixels():
+    def evaluate(delta, power=1., seed=1.):
+        pump = SimpleNamespace(incident_material_intensity_w_m2=np.full(delta.shape[:-1], power),
+                               field=np.full((1,1,1), np.sqrt(power)))
+        weak = SimpleNamespace(material_power_density_change_w_m2=np.stack([delta, delta*0.], -1))
+        return local_budget(pump, weak, seed)
+    previous = None
+    for count in [2, 8, 64]:
+        intensity = np.exp(np.linspace(0, .4, count+1))
+        work = np.diff(intensity)[:, None, None, None]*np.array([1., 0.])
+        result = evaluate(work, power=50.)
+        assert result.net.cumulative == pytest.approx(np.expm1(.4)/50.)
+        assert result.net.entrance_referenced == pytest.approx(result.net.cumulative)
+        assert not result.weak_limit_exceeded and not result.budget_exceeded
+        if previous:
+            assert result.net.stable_against(previous.net)
+            assert result.net.per_step < previous.net.per_step
+        previous = result
+
+    canceled = evaluate(np.array([[[[1.01, -1.]]]]))
+    assert canceled.weak_limit_exceeded and not canceled.budget_exceeded
+    assert canceled.net.cumulative == pytest.approx(.01)
+    assert canceled.positive_arms.cumulative == pytest.approx(1.01)
+    dark = evaluate(work, power=0.)
+    assert dark.net.cumulative == np.inf and dark.net.dark_fraction == 1.
+    assert not dark.net.stable_against(dark.net)
+    assert dark.budget_exceeded
+    assert evaluate(work, power=0., seed=0.).net.cumulative == 0.
