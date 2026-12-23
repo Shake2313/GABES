@@ -210,7 +210,13 @@ def test_radau_interval_means_demodulate_before_integration(slice_z):
     full = history.path_response(SIM, path, t, pump, weak, phase_z_m=slice_z,
                                  stage_samples=(ps, ws))
     only = history.path_response(SIM, path, t, pump, phase_z_m=slice_z, stage_samples=(ps, None))
-    assert only.weak_interval_mean is None
+    assert only.weak_interval_mean is None and only.weak_stages is None
+    assert full.pump_stages.shape == (len(t)-1, 3)
+    assert full.weak_stages.shape == (len(t)-1, 3, 2, 2)
+    np.testing.assert_array_equal(only.pump_stages, full.pump_stages)
+    assert _relative(full.pump_stages @ radau.RADAU_WEIGHTS, full.pump_interval_mean) < 1e-12
+    reduced = np.einsum('j,ijab->iab', radau.RADAU_WEIGHTS, full.weak_stages)
+    assert _relative(reduced, full.weak_interval_mean) < 1e-12
     assert full.pump_interval_mean.shape == (len(t)-1,)
     assert full.weak_interval_mean.shape == (len(t)-1, 2, 2)
     np.testing.assert_array_equal(only.pump_interval_mean, full.pump_interval_mean)
@@ -232,6 +238,8 @@ def test_radau_interval_means_demodulate_before_integration(slice_z):
                                stage_samples=(rabi*ps, ws*phase*rabi))
     scale = observables.chi_phys(1./rabi, hyperfine.number_density(SIM.temperature_k),
                                  line_strength=1./3.)
+    assert _relative(full.pump_stages, scale * atomic.stage_pump_polarization) < 1e-12
+    assert _relative(full.weak_stages, scale * atomic.stage_weak_polarization * phase.conj()) < 1e-12
     expected_p = sum(b * scale * atomic.stage_pump_polarization[:, i]
                      for i, b in enumerate(radau.RADAU_WEIGHTS))
     expected_w = sum(b * scale * atomic.stage_weak_polarization[:, i] * phase[:, i].conj()
@@ -247,6 +255,7 @@ def test_default_reference_omits_interval_means_and_rejects_partial_stages():
     t = [0., p.duration_s]
     a = history.path_response(SIM, p, t, [0., 0.])
     assert a.pump_interval_mean is None and a.weak_interval_mean is None
+    assert a.pump_stages is None and a.weak_stages is None
     with pytest.raises(ValueError):
         history.path_response(SIM, p, t, [0., 0.], np.zeros((2, 2, 2)),
                               stage_samples=(np.zeros((1, 3)), None))

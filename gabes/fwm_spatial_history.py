@@ -29,7 +29,10 @@ class Sources:
     Slice averages remove that axis. The complex weak source uses Nambu
     rows (probe, conjugate*) and the supplied two input columns.
     Optional Radau means have one value per time interval, before
-    multiplication by its duration and the path occupancy factor.
+    multiplication by its duration and the path occupancy factor. The
+    optional Radau stages are demodulated but unweighted, with shape
+    (intervals, 3) for the pump and (intervals, 3, 2, 2) for weak fields.
+    Apply any varying receiver weights at these positions before averaging.
     """
 
     pump_source: np.ndarray
@@ -37,6 +40,8 @@ class Sources:
     diagnostics: dict
     pump_interval_mean: np.ndarray | None = None
     weak_interval_mean: np.ndarray | None = None
+    pump_stages: np.ndarray | None = None
+    weak_stages: np.ndarray | None = None
 
 
 def _grating(setup, path, times, phase_z_m):
@@ -112,12 +117,16 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
     diagnostics["max_grating_step_rad"] = float(
         np.max(abs((k[1:]-k[0]) @ phase_velocity)) * diagnostics["max_time_step_s"])
     mean_pump = mean_weak = None
+    pump_stages = weak_stages = None
     if stage_samples is not None:
+        pump_stages = coefficient * hist.stage_pump_polarization
         mean_pump = coefficient * (hist.stage_pump_polarization @ radau.RADAU_WEIGHTS)
         if weak is not None:
             demodulated = hist.stage_weak_polarization * stage_phases.conj()
+            weak_stages = coefficient * demodulated
             mean_weak = coefficient * np.einsum("j,ijab->iab", radau.RADAU_WEIGHTS, demodulated)
-    return Sources(coefficient * hist.pump_polarization, source, diagnostics, mean_pump, mean_weak)
+    return Sources(coefficient * hist.pump_polarization, source, diagnostics,
+                   mean_pump, mean_weak, pump_stages, weak_stages)
 
 
 def transverse_mean(setup, crossings, steps, sample_fields):
