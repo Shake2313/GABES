@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from gabes.spectrum_analyzer import DSA875_DANL_BANDS_DBM_PER_HZ
+
 from .base import (COMPUTED, HEAD_OPTICAL, HEAD_PHOTOCURRENT,
                    PhotocurrentSignal, Quantity, Reading, SYNTHESISED,
                    Trace, shot_noise_a_per_rthz)
@@ -393,9 +395,7 @@ class BenchSpectrumAnalyzer:
     output_impedance_ohm: float = 50.0
     sa_danl_dbm_per_hz: float | None = None
     sa_floor_bands: tuple[tuple[float, float, float], ...] | None = (
-        (9.0e3, 1.0e5, -120.0),
-        (1.0e5, 5.0e6, -138.0),
-        (5.0e6, 1.5e9, -144.0),
+        DSA875_DANL_BANDS_DBM_PER_HZ
     )
     min_valid_rf_hz: float = 9.0e3
     display_unit: str = "dBm"

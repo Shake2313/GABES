@@ -301,3 +301,143 @@ def test_dsa875_band_floor_exact_step_integration_and_flat_override():
     for freq in (5.0e4, 1.0e6, 1.0e7):
         assert sa.marker_readout(ev_flat, freq)["dark_level"] == pytest.approx(
             expected_flat, abs=0.001)
+
+
+def test_sim_220uw_exact_closed_form_arithmetic_pin():
+    """Exact closed-form Sim 220 uW pin (computed inline, not read from module)."""
+    from gabes import detection as gd
+
+    # Independent physical constants (SI exact 2019 redefinition)
+    h_j_s = 6.62607015e-34
+    c_m_s = 299792458.0
+    e_c = 1.602176634e-19
+    qe = 0.9
+    wavelength_m = 795e-9
+    p_total_w = 111e-6 + 109e-6
+    z_high_z = 1.0e5
+    r_out = 50.0
+    r_load = 50.0
+    z_eff = z_high_z * r_load / (r_out + r_load)
+    f_c = 4.0e6
+    rbw = 3.0e4
+
+    resp_indep = qe * e_c * wavelength_m / (h_j_s * c_m_s)
+    psd_0_w_per_hz = (2.0 * e_c * (resp_indep * p_total_w)) * (z_eff ** 2) / r_load
+
+    def closed_form_dbm(center_hz: float) -> float:
+        half = 0.5 * rbw
+        eff_bw = f_c * (
+            math.atan((center_hz + half) / f_c)
+            - math.atan((center_hz - half) / f_c)
+        )
+        return 10.0 * math.log10((psd_0_w_per_hz * eff_bw) / 1e-3)
+
+    resp = gd.photodiode_responsivity_a_per_w(qe, wavelength_m)
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", resp * 111e-6),
+        sa.ArmOperatingState("conjugate", resp * 109e-6),
+        electronic_dark_psd_a2_per_hz=0.0,
+    )
+
+    # Exact 150 kHz bin (0-4 MHz / 401 pts -> 10 kHz step)
+    bench_exact = BenchSpectrumAnalyzer(
+        start_hz=0.0, stop_hz=4.0e6, points=401,
+        rbw_hz=rbw, vbw_hz=300.0, gain_convention="open_circuit",
+        sa_danl_dbm_per_hz=None, sa_floor_bands=None,
+    )
+    ev_exact = bench_exact.evaluate(budget, include_sample=False)
+    mk_exact = sa.marker_readout(ev_exact, 1.5e5)
+    assert mk_exact["rf_hz"] == pytest.approx(1.5e5, abs=1e-9)
+    assert mk_exact["shot_level"] == pytest.approx(closed_form_dbm(1.5e5), abs=1e-3)
+    assert mk_exact["shot_level"] == pytest.approx(-72.151, abs=1e-3)
+
+    # Default bench grid (0-4 MHz / 601 pts -> marker lands on 146.67 kHz bin)
+    bench_def = BenchSpectrumAnalyzer()
+    ev_def = bench_def.evaluate(budget, include_sample=False)
+    mk_def = sa.marker_readout(ev_def, 1.5e5)
+    bin_hz = 4.0e6 * 22.0 / 600.0
+    assert mk_def["rf_hz"] == pytest.approx(bin_hz, abs=1e-9)
+    assert mk_def["shot_level"] == pytest.approx(closed_form_dbm(bin_hz), abs=1e-3)
+    assert mk_def["shot_level"] == pytest.approx(-72.1509, abs=1e-3)
+
+
+def test_bench_mask_boundary_for_partly_covered_rbw_window():
+    """Bins whose RBW window starts below min_valid_rf_hz are masked everywhere."""
+    import json
+    from gabes import detection as gd
+    from sabes.session_export import sa_bench_export_json
+
+    resp = gd.photodiode_responsivity_a_per_w(0.9, 795e-9)
+    budget = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", resp * 111e-6),
+        sa.ArmOperatingState("conjugate", resp * 109e-6),
+        electronic_dark_psd_a2_per_hz=0.0,
+        background=sa.OpticalBackgroundSpec(aggregate_leakage_current_a=resp * 1e-6),
+    )
+    bench = BenchSpectrumAnalyzer()
+    ev = bench.evaluate(budget, include_single_arms=True, include_sample=True, seed=3)
+
+    # Default 0-4 MHz / 601 pts / 30 kHz: idx 0, 1, 2, 3 (20 kHz, window 5-35 kHz) masked.
+    assert list(np.flatnonzero(~ev.shot_record.valid_mask)) == [0, 1, 2, 3]
+    assert ev.rf_hz[3] == pytest.approx(20.0e3, abs=1e-6)
+    assert ev.shot_record.valid_mask[4]
+    assert not any("masked" in w.lower() for w in ev.warnings)
+
+    # Index 3 masked across every trace, clearance, sampled trace, marker, and JSON export.
+    for key in ("shot_reference", "shot_only", "light_on_total", "pump_background_total"):
+        assert np.isnan(ev.shot_record.integrated_power_w[key][3])
+    assert np.isnan(ev.dark_record.integrated_power_w["dark_floor"][3])
+    assert np.isnan(ev.probe_shot_record.integrated_power_w["probe_shot"][3])
+    assert np.isnan(ev.conjugate_shot_record.integrated_power_w["conjugate_shot"][3])
+    assert np.isnan(ev.clearance_db[3])
+    assert np.isnan(ev.sampled_shot_w[3])
+    assert np.isnan(ev.sampled_dark_w[3])
+    assert np.isnan(ev.sampled_pump_w[3])
+
+    mk20 = sa.marker_readout(ev, 20.0e3)
+    assert mk20["index"] == 3
+    assert mk20["valid"] is False
+    for key in ("sql_total_level", "shot_level", "dark_level",
+                "probe_shot_level", "conjugate_shot_level", "clearance_db"):
+        assert mk20[key] is None
+
+    exported = json.loads(sa_bench_export_json(ev, 20.0e3))
+    assert exported["marker"]["valid"] is False
+    for key in ("shot_reference", "shot_only", "light_on_total", "pump_background_total"):
+        assert exported["shot_record"]["integrated_power_w"][key][3] is None
+    assert exported["dark_record"]["integrated_power_w"]["dark_floor"][3] is None
+    assert exported["probe_shot_record"]["integrated_power_w"]["probe_shot"][3] is None
+    assert exported["conjugate_shot_record"]["integrated_power_w"]["conjugate_shot"][3] is None
+
+    # 150 kHz marker (146.67 kHz bin) is unchanged by the mask fix.
+    budget_noleak = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", resp * 111e-6),
+        sa.ArmOperatingState("conjugate", resp * 109e-6),
+        electronic_dark_psd_a2_per_hz=0.0,
+    )
+    ev_noleak = bench.evaluate(budget_noleak, include_sample=False)
+    mk150 = sa.marker_readout(ev_noleak, 1.5e5)
+    assert mk150["valid"] is True
+    assert mk150["shot_level"] == pytest.approx(-72.15087949144149, abs=1e-9)
+
+    # Exact boundary: window starting exactly at 9 kHz (24.0 kHz at 30 kHz RBW) stays valid;
+    # window starting at 8.9 kHz (23.9 kHz) is masked.
+    dark_only = sa.compute_reference_budget(
+        sa.ArmOperatingState("probe", 0.0),
+        sa.ArmOperatingState("conjugate", 0.0),
+        electronic_dark_psd_a2_per_hz=0.0,
+    )
+    cfg_boundary = sa.SAInstrumentSettings(
+        start_hz=23.9e3, stop_hz=24.0e3, points=2, rbw_hz=3.0e4,
+        gain_convention="open_circuit", detector_bandwidth_hz=None,
+        sa_danl_dbm_per_hz=None, sa_floor_bands=sa.DSA875_DANL_BANDS_DBM_PER_HZ,
+        min_valid_rf_hz=sa.DSA875_MIN_RF_HZ,
+    )
+    ev_b = sa.evaluate_bench_spectrum(dark_only, cfg_boundary, include_single_arms=False)
+    assert not ev_b.shot_record.valid_mask[0]  # 23.9 kHz -> window [8.9, 38.9] kHz
+    assert ev_b.shot_record.valid_mask[1]      # 24.0 kHz -> window [9.0, 39.0] kHz
+    assert np.isnan(ev_b.dark_record.integrated_power_w["dark_floor"][0])
+    assert sa.marker_readout(ev_b, 23.9e3)["valid"] is False
+    mk24 = sa.marker_readout(ev_b, 24.0e3)
+    assert mk24["valid"] is True
+    assert mk24["dark_level"] == pytest.approx(-120.0 + 10.0 * math.log10(3.0e4), abs=1e-6)

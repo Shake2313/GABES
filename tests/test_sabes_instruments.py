@@ -389,7 +389,7 @@ def test_sa04_bench_view_three_power_clearance_and_no_squeezing_number():
         points=401, rbw_hz=3.0e4, sa_danl_dbm_per_hz=None, sa_floor_bands=None)
     assert I.BenchSpectrumAnalyzer().points == 601
     assert I.BenchSpectrumAnalyzer().sa_danl_dbm_per_hz is None
-    assert I.BenchSpectrumAnalyzer().sa_floor_bands == sa.DSA875_DANL_BANDS_DBM_PER_HZ
+    assert I.BenchSpectrumAnalyzer().sa_floor_bands is sa.DSA875_DANL_BANDS_DBM_PER_HZ
     reading = bench.analyze_budget(budget, bandwidth_hz=None, marker_hz=1.0e6)
     assert reading.quantity("Clearance (Q/D)").value == pytest.approx(10.0, abs=1e-6)
     assert reading.payload is not None

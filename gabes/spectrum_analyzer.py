@@ -1234,9 +1234,9 @@ def band_floor_psd_w_per_hz(frequency_hz, bands) -> np.ndarray:
 def integrate_band_floor_rectangular(center_hz, rbw_hz: float, bands) -> np.ndarray:
     """Exact unsmoothed overlap integral of piecewise-constant floor bands in RBW.
 
-    Bins whose window ``[f_k - RBW/2, f_k + RBW/2]`` crosses DC are returned as
-    ``NaN``.  For windows partially covered by the band table, only the covered
-    overlap inside ``[lo, hi]`` contributes without smoothing across steps.
+    Bins whose window ``[f_k - RBW/2, f_k + RBW/2]`` crosses DC or is only
+    partly covered by ``bands`` are returned as ``NaN`` (never extrapolated or
+    smoothed across steps).
     """
     norm = _validate_floor_bands(bands)
     centers = np.asarray(center_hz, dtype=float)
@@ -1251,13 +1251,13 @@ def integrate_band_floor_rectangular(center_hz, rbw_hz: float, bands) -> np.ndar
         if a <= 0.0:
             continue
         total = 0.0
-        covered = False
+        covered_hz = 0.0
         for lo, hi, dbm_hz in norm:
             ov = min(b, hi) - max(a, lo)
             if ov > 0.0:
-                covered = True
+                covered_hz += ov
                 total += ov * 1e-3 * (10.0 ** (dbm_hz / 10.0))
-        if covered:
+        if covered_hz >= rbw * (1.0 - 1e-12):
             out[idx] = total
     return out
 
@@ -1828,16 +1828,18 @@ def evaluate_bench_spectrum(
     elif use_band_sa:
         sa_floor_w = integrate_band_floor_rectangular(
             rf_hz, cfg.rbw_hz, cfg.sa_floor_bands)
+        valid_mask = valid_mask & np.isfinite(sa_floor_w)
         sa_floor_w = np.where(valid_mask, sa_floor_w, np.nan)
+        shot_w = np.where(valid_mask, shot_w, np.nan)
     else:
         sa_floor_w = np.where(valid_mask, 0.0, np.nan)
     dark_w = dark_det_w + sa_floor_w
     if cfg.min_valid_rf_hz > 0.0:
-        below_min = rf_hz < float(cfg.min_valid_rf_hz)
+        below_min = (rf_hz - 0.5 * cfg.rbw_hz) < float(cfg.min_valid_rf_hz)
         if np.any(below_min):
             valid_mask = valid_mask & (~below_min)
-            shot_w = np.where(below_min, np.nan, shot_w)
-            dark_w = np.where(below_min, np.nan, dark_w)
+            shot_w = np.where(valid_mask, shot_w, np.nan)
+            dark_w = np.where(valid_mask, dark_w, np.nan)
     # C2: Light-on analyser SQL trace carries shot + dark (linear watts sum).
     light_on_total_w = shot_w + dark_w
     pump_bg_w = None
@@ -1931,6 +1933,7 @@ def evaluate_bench_spectrum(
     if include_single_arms:
         p_psd = _to_power_psd(reference_budget.probe_shot_psd_a2_per_hz)
         p_w, _, _ = integrate_rectangular_if(rf_hz, cfg.rbw_hz, support_hz, p_psd)
+        p_w = np.where(valid_mask, p_w, np.nan)
         probe_rec = SATraceRecord(
             rf_hz=rf_hz,
             run_id=f"{run_id}:probe",
@@ -1953,6 +1956,7 @@ def evaluate_bench_spectrum(
         if reference_budget.conjugate_arm is not None:
             c_psd = _to_power_psd(reference_budget.conjugate_shot_psd_a2_per_hz)
             c_w, _, _ = integrate_rectangular_if(rf_hz, cfg.rbw_hz, support_hz, c_psd)
+            c_w = np.where(valid_mask, c_w, np.nan)
             conj_rec = SATraceRecord(
                 rf_hz=rf_hz,
                 run_id=f"{run_id}:conjugate",
@@ -2005,8 +2009,12 @@ def evaluate_bench_spectrum(
             f"RBW dwell {rbw_dwell_s * 1e3:.3g} ms (SWT {swt_s:.3g} s) is shorter "
             f"than IF + 7 tau_v settling ({t_min * 1e3:.3g} ms)")
 
-    # C3 / DSA875: Do not warn for expected masked DC-edge bins or below min_valid_rf_hz.
-    expected_edge = np.maximum(0.5 * cfg.rbw_hz, float(cfg.min_valid_rf_hz))
+    # C3 / DSA875: Do not warn for expected masked DC-edge bins or windows starting below min_valid_rf_hz.
+    expected_edge = (
+        max(0.5 * cfg.rbw_hz, float(cfg.min_valid_rf_hz) + 0.5 * cfg.rbw_hz)
+        if cfg.min_valid_rf_hz > 0.0
+        else 0.5 * cfg.rbw_hz
+    )
     non_dc_bad = (~valid_mask) & (rf_hz > expected_edge)
     if np.any(non_dc_bad):
         n_bad = int(np.sum(non_dc_bad))
