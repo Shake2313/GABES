@@ -1524,9 +1524,8 @@ def _render_table_tab(result, calibration, host, detection):
             profiler_mode = _render_mode_choice(
                 st.radio, "profiler_model", "Profiler model", modes, horizontal=True)
         if choice == "Oscilloscope":
-            st.caption("Bench: Monitor+ mainly probe, Monitor− mainly conjugate; "
-                       "gain switch 10⁵ V/A. Output termination is unknown, so "
-                       "virtual volts are not an absolute Monitor calibration.")
+            st.caption("Monitor+ mainly probe, Monitor− mainly conjugate; "
+                       "high-impedance input.")
             _render_mode_choice(st.radio, "scope_mode", "Mode", ("Scan", "Time series"),
                                 horizontal=True, label_visibility="collapsed",
                      help="Scan is a swept-laser trace and is computed. Time "
