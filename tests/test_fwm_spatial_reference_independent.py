@@ -442,8 +442,13 @@ def test_independent_importance_validation_and_sobol_refinements():
         "relaxation",
         "radius",
         "modes",
+        "maxwell",
     }
     assert set(expected) == expected_keys
+    # The proposal must be tested against plain Maxwell sampling.
+    assert expected["maxwell"].importance.axial_velocity_mixture is None
+    plain = replace(r, importance=replace(q, axial_velocity_mixture=None))
+    assert "maxwell" not in refinements(BASE_SETUP, plain)
     for old_key in ("entry", "speed", "angle"):
         assert old_key not in expected
 
