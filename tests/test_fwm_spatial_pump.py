@@ -155,7 +155,7 @@ def test_lagged_dark_plane_pole_and_input_validation():
     field = np.ones(grid.shape, complex)
     args = SETUP, grid, z, field
     previous = np.stack((field, field))
-    source = field[None]*(2.*(1.+1.e-6)/LENGTH)
+    source = field[None]*(2./LENGTH)
     for lag in (previous, 0.*previous):
         # The first coefficient is at the Cayley pole, the second is dark.
         # Both must transfer the entire source into the additive remainder.
@@ -186,7 +186,7 @@ def test_lagged_driven_fourier_mode_uses_old_midpoint_and_new_incident_field():
     value = 1.
     for j, source in enumerate(forcing):
         mid = .5*(old[j]*half+old[j+1]/half)
-        a = source/(mid*(1.+1.e-6))
+        a = source/mid
         residual = source-a*mid
         incident = value*half
         outgoing = ((1.+.5*h*a)*incident+h*residual)/(1.-.5*h*a)
@@ -194,3 +194,31 @@ def test_lagged_driven_fourier_mode_uses_old_midpoint_and_new_incident_field():
         np.testing.assert_allclose(result.field[j+1], value*ramp, atol=1.e-12, rtol=1.e-12)
         np.testing.assert_allclose(result.material_power_density_change_w_m2[j],
                                    abs(outgoing)**2-abs(incident)**2, atol=1.e-12, rtol=1.e-12)
+
+
+def test_lagged_nonuniform_midpoint_uses_one_coefficient_and_full_remainder():
+    # Three orthogonal Fourier modes. Only the first two carry midpoint
+    # power. The third contributes solely through the residual source.
+    grid = paraxial.ParaxialGrid.square(.0004, 16)
+    q = 2*np.pi*2/.0008
+    basis = np.stack(np.broadcast_arrays(np.ones(grid.shape), np.exp(1j*q*grid.x_m),
+                                         np.exp(1j*q*grid.y_m[:, None])))
+    phase = np.exp(-.25j*LENGTH*np.array([0., q*q, q*q])/K)
+    mid = np.array([1., .5-.25j, 0.])
+    source = np.array([-.1+.4j, .8-.3j, .2+.4j])/LENGTH
+    incident = np.array([.6+.2j, -.2j, 0.])
+
+    def field(coeff):
+        return np.einsum("i,iyx->yx", coeff, basis)
+
+    previous = np.stack((field(mid/phase), field(mid*phase)))
+    result = propagate_pump(SETUP, grid, [0., LENGTH], field(incident/phase),
+                            lagged_field=previous, source_per_m=field(source)[None],
+                            boundary_tolerance=None)
+    a = (source[0]+(.5+.25j)*source[1])/(1.+.5**2+.25**2)
+    remainder = source-a*mid
+    after = ((1.+.5*LENGTH*a)*incident+LENGTH*remainder)/(1.-.5*LENGTH*a)
+    np.testing.assert_allclose(result.field[1], field(after*phase), atol=1.e-12, rtol=1.e-12)
+    np.testing.assert_allclose(result.material_power_density_change_w_m2[0],
+                               abs(field(after))**2-abs(field(incident))**2,
+                               atol=1.e-12, rtol=1.e-12)

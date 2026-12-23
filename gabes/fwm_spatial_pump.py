@@ -39,18 +39,19 @@ def _lagged_increment(incident, previous, half, source, dz):
     """Solve dA = dz [a (incident + dA/2) + R] at one material plane.
 
     Undo the second vacuum half-step on the previous exit before forming
-    its midpoint M. Splitting the old source as a*M + R alters the update
-    but leaves the prescribed-source fixed point invariant.
+    its midpoint M. Least squares over the entire plane extracts one
+    complex coefficient a. The remainder R retains all spatial structure
+    of the old source outside a*M, including at field nodes. This split
+    leaves the prescribed-source fixed point invariant.
     """
     mid = .5*(paraxial._diffract(previous[0], half)
               + paraxial._diffract(previous[1], half.conj()))
-    magnitude = abs(mid)
-    eps = 1.e-3*magnitude.max()
-    density = magnitude**2 + eps**2
-    a = np.divide(source*mid.conj(), density, out=np.zeros_like(mid), where=density > 0.)
+    norm2 = np.vdot(mid, mid).real
+    a = np.vdot(mid, source)/norm2 if norm2 > 0. else 0.
     # Near a pole move the entire source back into R. The inverse
     # denominator otherwise amplifies the update by at most a factor 10.
-    a[abs(1.-.5*dz*a) < .1] = 0.
+    if abs(1.-.5*dz*a) < .1:
+        a = 0.
     residual = source - a*mid
     return dz*(a*incident + residual)/(1.-.5*dz*a)
 
@@ -163,7 +164,8 @@ def propagate_pump(setup, grid, z_m, entrance, *, source_per_m=None,
     With neither, only vacuum diffraction acts. A source already includes the
     complex ik/2 factor. No scalar pump-index correction is applied downstream.
     With source_per_m, an optional (nz+1, ny, nx) lagged_field from
-    the preceding iteration gives a preconditioned update. Evaluate
+    the preceding iteration gives a preconditioned update using a single
+    complex coefficient per layer and the full residual source. Evaluate
     convergence against the original map without lagged_field.
     Set boundary_tolerance=None for periodic analytic controls only.
     """
