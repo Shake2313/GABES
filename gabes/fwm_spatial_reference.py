@@ -12,8 +12,11 @@ from time import perf_counter
 import numpy as np
 
 from . import constants, hyperfine
-from .fwm_spatial_beams import transverse_crossing_paths
-from .fwm_spatial_chords import AxialVelocityMixture, cylinder_inflow_paths, cylinder_importance_paths
+from .fwm_spatial_beams import beam_axis_xy, transverse_crossing_paths
+from .fwm_spatial_chords import (
+    AxialVelocityMixture, _positive_int, _strata_counts, cylinder_inflow_paths,
+    cylinder_importance_paths,
+)
 from .fwm_spatial_contracts import LIMITS, Setup, _scalar
 from .fwm_spatial_global_solve import solve_global
 from .fwm_spatial_local import Controls, FieldSolution, solve_local
@@ -55,17 +58,31 @@ class Importance:
 
     For this option, entry and velocity orders are unused. speed_cut
     applies only to the local initializer. Use background_fraction=1
-    for uniform volume sampling.
+    for uniform volume sampling. With strata=(n_b, n_z, n_vz), paths
+    is their product. It counts base draws before azimuthal replication
+    and any split of transverse speed or direction. The three strata
+    counts cover impact, closest-approach z, then axial velocity. Each
+    group is available through rays.groups or the solver's group.paths.groups
+    when rotations > 1.
     """
-    paths: int
+    paths: int | None = None
     seed: int = 0
     background_fraction: float = .25
     core_radii_m: tuple[float, ...] | None = None
     antithetic: bool = False
     split_axis: int | None = None
     axial_velocity_mixture: AxialVelocityMixture | None = None
+    strata: tuple[int, int, int] | None = None
+    rotations: int = 1
 
     def __post_init__(self):
+        object.__setattr__(self, "rotations", _positive_int(self.rotations, "rotations"))
+        if self.strata is not None:
+            counts = _strata_counts(self.strata, self.paths, self.antithetic, self.split_axis)
+            object.__setattr__(self, "strata", counts)
+            object.__setattr__(self, "paths", prod(counts))
+        elif self.paths is None:
+            raise ValueError("paths or strata required")
         for x in (self.paths, self.seed):
             if isinstance(x, (bool, np.bool_)) or index(x) < 0:
                 raise ValueError("nonnegative integer path count and seed required")
@@ -137,7 +154,8 @@ class Resolution:
         a, b, c, d = self.entry
         return (prod(self.local)*self.layers if self.start == "local" else 0,
                 (2*a*b+c*d)*prod(self.velocity) if self.importance is None
-                else self.importance.paths*(1 if self.importance.split_axis is None else 2))
+                else self.importance.paths*self.importance.rotations
+                * (1 if self.importance.split_axis is None else 2))
 
 
 @dataclass(frozen=True)
@@ -179,7 +197,8 @@ def _ensembles(setup, r):
             setup.cell.sampled(r.radius_m), setup.temperature_k, n_paths=q.paths,
             background_fraction=q.background_fraction, core_radii_m=q.core_radii_m,
             antithetic=q.antithetic, seed=q.seed, split_axis=q.split_axis,
-            axial_velocity_mixture=q.axial_velocity_mixture)
+            axial_velocity_mixture=q.axial_velocity_mixture, strata=q.strata,
+            rotations=q.rotations)
     a, b, c, d = r.entry
     u, v, w = r.velocity
     return cylinder_inflow_paths(
@@ -188,15 +207,80 @@ def _ensembles(setup, r):
         n_normal_speed=u, n_tangent_speed=v, n_velocity_azimuth=w, speed_cut=r.speed_cut)
 
 
+def _rotated_overlap(basis, overlap, rotations):
+    """Average the centred Hermite Gram matrix over the discrete orbit.
+
+    Rotation preserves each complete total order. Differentiating the
+    normalized profiles at zero angle gives the skew generator below.
+    The matrix acts on every slab and arm before the usual spectral test.
+    """
+    from scipy.linalg import expm
+
+    index_of = {mode: i for i, mode in enumerate(basis.modes)}
+    generator = np.zeros((basis.count, basis.count))
+    for (nx, ny), i in index_of.items():
+        if nx:
+            j = index_of[nx-1, ny+1]
+            generator[i, j] = -np.sqrt(nx*(ny+1))
+            generator[j, i] = -generator[i, j]
+    turn = expm((2*np.pi/rotations)*generator)
+    total = overlap.copy()
+    for _ in range(1, rotations):
+        overlap = turn @ overlap @ turn.T
+        total += overlap
+    return total/rotations
+
+
+def _centred_density(setup, grid, z, rays, controls):
+    """Reuse base quadrature for centred modes and quarter-turn pixel symmetry."""
+    from . import core
+    from .fwm_spatial_global_solve import _cell_group
+    from .fwm_spatial_history import path_response
+    from .fwm_spatial_local import DensityCheck, _Material
+    from .fwm_spatial_modal_operator import modal_nodes
+    from .quantum.contracts import readonly_array
+
+    group = _cell_group(setup, replace(rays, paths=rays.paths.bases))
+    with core.blas_single_thread():
+        m = _Material(setup, grid, z, (group,), controls.steps, path_response,
+                      controls.integrator, controls.mode_order, controls.pump_map,
+                      controls.radial_order)
+        overlap = m.basis.empty_overlap()
+        for _, _, ids, coords, weights, _ in m._segments():
+            points, w = modal_nodes(coords, m.integrator)
+            m.basis.add_overlap(overlap, points, ids[0][:, None], weights[:, None]*w)
+        overlap = _rotated_overlap(m.basis, overlap, rays.rotations)
+
+        # On the even FFT grid the symmetric square excludes row and
+        # column zero. The caller ensures the whole disk fits inside it.
+        # Keep the actual 1/K weights and deposit the other three quadrants
+        # by exact index permutations, without smoothing pixel noise.
+        quadrant = (p for orbit in rays.groups for p in orbit[:rays.rotations//4])
+        m.groups = (replace(group, paths=quadrant),)
+        density = np.zeros(m.shape)
+        for _, _, ids, _, weights, _ in m._segments(pixel_check=True):
+            np.add.at(density, ids, weights)
+        square = density[:, 1:, 1:]
+        square[:] = sum(np.rot90(square, k, axes=(1, 2)) for k in range(4))
+        return DensityCheck(readonly_array(density, real=True), m.basis.overlap_error(overlap),
+                            m._density_error(density), m.basis.grid_error)
+
+
 def check_density(setup, resolution):
-    """Test the actual full-cell sampling before calculating any gain."""
+    """Check all physical chords, including each rotated weight, without atoms."""
     from .fwm_spatial_local import density_preflight
     if not isinstance(setup, Setup) or not isinstance(resolution, Resolution):
         raise TypeError("spatial Setup and Resolution required")
     r = resolution
     grid = ParaxialGrid.square(r.half_width_m, r.pixels)
     z = np.linspace(0., setup.cell.length_m, r.layers+1)
-    return density_preflight(setup, grid, z, _ensembles(setup, r), r.controls)
+    rays = _ensembles(setup, r)
+    if (r.controls.mode_order is not None and rays.rotations % 4 == 0
+            and r.radius_m < r.half_width_m*(1.-1./r.pixels)
+            and all(beam_axis_xy(beam, z[-1]/2) == (0., 0.)
+                    for beam in (setup.pump, setup.probe, setup.conjugate))):
+        return _centred_density(setup, grid, z, rays, r.controls)
+    return density_preflight(setup, grid, z, rays, r.controls)
 
 
 def run_reference(setup, resolution):
@@ -255,19 +339,31 @@ def refinements(setup, resolution):
         "relaxation": replace(r, controls=replace(c, relaxation=.5 if c.relaxation > .75 else 1.)),
     }
     if r.importance is not None:
-        # Each Sobol draw jointly samples transverse impact, both
-        # velocity components, direction and entry. Check both single
-        # coordinates and the whole measure with independent scrambles.
+        # Test one coordinate at a time and repeat with fresh scrambles.
+        # Doubling K already refines direction. The legacy half-turn
+        # twin would repeat an existing azimuth whenever K is even.
         for key in ("entry", "speed", "angle"):
             del tests[key]
         q = r.importance
         if q.split_axis is not None:
             raise ValueError("use the reference quadrature as the base")
-        for i, name in enumerate(("impact", "axial_speed", "radial_speed", "direction", "entry_z")):
-            tests[name] = replace(r, importance=replace(q, split_axis=i))
+        if q.strata is not None:
+            tests["radial_speed"] = replace(r, importance=replace(q, split_axis=2))
+            for i, name in enumerate(("impact", "entry_z", "axial_speed")):
+                counts = list(q.strata)
+                counts[i] *= 2
+                tests[name] = replace(r, importance=replace(q, paths=None, strata=tuple(counts)))
+        else:
+            names = ("impact", "axial_speed", "radial_speed", "direction", "entry_z")
+            for i, name in enumerate(names):
+                if name != "direction" or q.rotations == 1:
+                    tests[name] = replace(r, importance=replace(q, split_axis=i))
+        if q.strata is not None or q.rotations > 1:
+            tests["rotations"] = replace(r, importance=replace(q, rotations=2*q.rotations))
         if q.axial_velocity_mixture is not None and q.axial_velocity_mixture.maxwell_fraction < 1.:
             tests["maxwell"] = replace(r, importance=replace(q, axial_velocity_mixture=None))
-        tests["paths"] = replace(r, importance=replace(q, paths=2*q.paths))
+        if q.strata is None:
+            tests["paths"] = replace(r, importance=replace(q, paths=2*q.paths))
         for j in (1, 2, 3):
             tests[f"scramble_{j}"] = replace(r, importance=replace(q, seed=q.seed+j))
     if r.radius_m < setup.cell.radius_m:

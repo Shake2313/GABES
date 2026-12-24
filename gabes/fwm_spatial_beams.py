@@ -17,6 +17,7 @@ Conventions (matching ``gabes.fwm_spatial_contracts`` and ``gabes.paraxial``):
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 import math
@@ -33,6 +34,7 @@ from .paraxial import ParaxialGrid
 
 __all__ = [
     "BeamParameters",
+    "RotationGroup",
     "TransversePathSet",
     "beam_axis_xy",
     "beam_parameters",
@@ -201,6 +203,45 @@ def sample_beam_envelope(beam: Beam, positions_m, wavelength_m: float,
     amp0 = np.sqrt(peak_intensity(pw, w_z))
     env = amp0 * np.exp((-1.0 / (w_z * w_z) + 0.5j * k * inv_r) * r2 - 1j * gouy)
     return env.reshape(out_shape)
+
+
+@dataclass(frozen=True)
+class RotationGroup(Sequence[Path]):
+    """One full-weight chord and K azimuths about the cell axis.
+
+    Indexing returns a physical path of weight base.weight/K. The base
+    carries the whole measure for a rotationally invariant pump. All
+    members share its axial velocity, radius history and z-face hits.
+    Pixel-face hits depend on azimuth.
+    """
+
+    base: Path
+    rotations: int
+
+    def __post_init__(self):
+        if not isinstance(self.base, Path):
+            raise TypeError("base must be a Path")
+        object.__setattr__(self, "rotations", _positive_int(self.rotations, "rotations"))
+
+    def __len__(self):
+        return self.rotations
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return tuple(self[j] for j in range(*i.indices(len(self))))
+        j = range(len(self))[i]
+        if self.rotations == 1:
+            return self.base
+        angle = 2*math.pi*j/self.rotations
+        c, s = math.cos(angle), math.sin(angle)
+
+        def rotate(vector):
+            x, y, z = vector
+            return c*x-s*y, s*x+c*y, z
+
+        p = self.base
+        return Path(rotate(p.position_m), rotate(p.velocity_m_s),
+                    p.duration_s, p.weight/self.rotations)
 
 
 @dataclass(frozen=True)

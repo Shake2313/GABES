@@ -31,6 +31,7 @@ from scipy.special import erf, ndtr, ndtri
 from scipy.stats import qmc
 
 from . import constants
+from .fwm_spatial_beams import RotationGroup
 from .fwm_spatial_contracts import Cell, Path
 
 __all__ = [
@@ -159,13 +160,38 @@ def intersect_cell(
 
 
 @dataclass(frozen=True)
+class _RotatedPaths(Sequence[Path]):
+    """Flat traversal for existing solvers, grouped access for shared solves."""
+
+    bases: tuple[Path, ...]
+    rotations: int
+
+    @property
+    def groups(self):
+        return (RotationGroup(p, self.rotations) for p in self.bases)
+
+    def __len__(self):
+        return len(self.bases)*self.rotations
+
+    def __iter__(self):
+        for group in self.groups:
+            yield from group
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return tuple(self[j] for j in range(*i.indices(len(self))))
+        row, col = divmod(range(len(self))[i], self.rotations)
+        return RotationGroup(self.bases[row], self.rotations)[col]
+
+
+@dataclass(frozen=True)
 class CylinderPathSet:
     """Thermal inflow chord ensemble over a finite cylindrical cell.
 
     ``sum(p.weight for p in paths)`` approaches 1 without post-normalization.
     """
 
-    paths: tuple[Path, ...]
+    paths: tuple[Path, ...] | _RotatedPaths
     cell: Cell
     temperature_k: float
     mass_kg: float
@@ -183,8 +209,20 @@ class CylinderPathSet:
         return self.paths[index]
 
     @property
+    def rotations(self):
+        return self.paths.rotations if isinstance(self.paths, _RotatedPaths) else 1
+
+    @property
+    def groups(self):
+        """Iterate over independent pump histories, retaining the K weak drives."""
+        if isinstance(self.paths, _RotatedPaths):
+            return self.paths.groups
+        return (RotationGroup(p, 1) for p in self.paths)
+
+    @property
     def total_weight(self) -> float:
-        return float(sum(p.weight for p in self.paths))
+        paths = self.paths.bases if isinstance(self.paths, _RotatedPaths) else self.paths
+        return float(sum(p.weight for p in paths))
 
     @property
     def volume_m3(self) -> float:
@@ -649,11 +687,47 @@ def _sample_axial_velocity_mixture(
     return vz, w_vz
 
 
+def _strata_counts(strata, paths, antithetic, split_axis):
+    try:
+        counts = tuple(_positive_int(n, "strata") for n in strata)
+    except TypeError as exc:
+        raise ValueError("strata must contain three positive counts") from exc
+    if len(counts) != 3:
+        raise ValueError("strata must contain three positive counts")
+    if paths is not None and _positive_int(paths, "paths") != math.prod(counts):
+        raise ValueError("paths must equal the product of strata")
+    if antithetic or split_axis not in (None, 2, 3):
+        raise ValueError("strata require unpaired draws and unsplit b, z and vz")
+    return counts
+
+
+def _stratify(u, counts, seed):
+    """Tile the proposal CDFs, preserving a scrambled digital net when possible."""
+    n = len(u)
+    if all(k & (k-1) == 0 for k in counts):
+        # Leading Sobol dimensions have the best low-dimensional projections.
+        # A digital scramble permutes dyadic bins, so whether they tile is
+        # independent of the jitter. Some anisotropic nets miss half the bins.
+        for order in ((1, 0, 3, 4, 2), (0, 1, 3, 4, 2)):
+            points = u[:, order]
+            bins = (points[:, (0, 4, 1)]*counts).astype(np.intp)
+            ids = np.ravel_multi_index(bins.T, counts)
+            if np.all(np.bincount(ids, minlength=n) == 1):
+                return points
+    # For arbitrary counts, assign the Cartesian cells independently of
+    # the 5-D scramble. Each point is uniform within its assigned cell.
+    cells = np.random.default_rng([seed, 1]).permutation(n)
+    offsets = np.column_stack(np.unravel_index(cells, counts))
+    axes = (0, 4, 1)
+    u[:, axes] = (offsets + u[:, axes])/counts
+    return u
+
+
 def cylinder_importance_paths(
     cell: Cell,
     temperature_k: float,
     *,
-    n_paths: int = 1024,
+    n_paths: int | None = None,
     core_radii_m: float | Sequence[float] | None = None,
     core_weights: Sequence[float] | None = None,
     background_fraction: float = 0.25,
@@ -663,6 +737,8 @@ def cylinder_importance_paths(
     antithetic: bool = False,
     split_axis: int | None = None,
     axial_velocity_mixture: AxialVelocityMixture | None = None,
+    strata: tuple[int, int, int] | None = None,
+    rotations: int = 1,
 ) -> CylinderPathSet:
     """Build exact 5D Crofton-trapezoid impact-parameter importance-sampled chords.
 
@@ -675,6 +751,12 @@ def cylinder_importance_paths(
     Every weight is strictly positive and bounded above by
     ``1 / (background_fraction * maxwell_fraction * N)``. No post-renormalization is applied.
 
+    With strata=(n_b, n_z, n_vz), draw one scrambled point per joint
+    proposal-CDF cell, including the conditional trapezoid law for z_*.
+    n_paths defaults to their product (1024 without strata). Each base
+    chord yields rotations equally spaced copies with equal shares of its
+    weight. Iterate over result.groups to reuse rotationally invariant work.
+
     Optional ``split_axis`` (``0..4`` corresponding to ``b, v_z, v_perp, phi_v, z_*``)
     doubles the base ensemble by appending a twin shifted by ``+0.5 mod 1`` along that
     single Sobol coordinate while keeping all other coordinates fixed.
@@ -684,7 +766,13 @@ def cylinder_importance_paths(
     _require_cell(cell)
     temp = _finite_real(temperature_k, "temperature_k", positive=True)
     mass = _finite_real(mass_kg, "mass_kg", positive=True)
-    n_total = _positive_int(n_paths, "n_paths")
+    rotations = _positive_int(rotations, "rotations")
+    if strata is not None:
+        if not scramble:
+            raise ValueError("strata require a scrambled sequence")
+        strata = _strata_counts(strata, n_paths, antithetic, split_axis)
+        n_paths = math.prod(strata)
+    n_total = _positive_int(1024 if n_paths is None else n_paths, "n_paths")
     if not isinstance(scramble, bool) or not isinstance(antithetic, bool):
         raise ValueError("scramble and antithetic must be booleans")
     if antithetic and (n_total < 2 or n_total % 2 != 0):
@@ -794,6 +882,8 @@ def cylinder_importance_paths(
                 category=UserWarning,
             )
             u = sobol.random(n_base)
+    if strata is not None:
+        u = _stratify(u, strata, seed_int)
     if not scramble:
         u = u + (0.5 / n_base)
     if split_idx is not None:
@@ -973,7 +1063,7 @@ def cylinder_importance_paths(
             )
 
     return CylinderPathSet(
-        paths=tuple(paths),
+        paths=tuple(paths) if rotations == 1 else _RotatedPaths(tuple(paths), rotations),
         cell=cell,
         temperature_k=temp,
         mass_kg=mass,
