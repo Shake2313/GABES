@@ -7,6 +7,7 @@ triangle twice.
 import numpy as np
 import pytest
 from scipy.linalg import expm
+from scipy.sparse import csr_matrix
 
 from gabes import constants, detection, fwm_spatial_noise as noise
 from gabes.quantum.adjoint_noise import adjoint_port_solutions, port_kernels
@@ -336,3 +337,159 @@ def test_invalid_inputs_are_refused():
         noise.slab_noise(_module(4), np.ones(3), np.ones(3), 3)
     with pytest.raises(ValueError, match="unitary"):
         noise.solve_slabs(np.zeros((4, 4)), 2, free=2*np.stack([np.eye(2)]*2))
+
+
+# --- Optical planes, one detector and atom-number noise -------------------------
+
+def _toy_planes(size=8, slabs=2, edge=None):
+    """Random unit-modulus half steps that differ between the arms."""
+    q = 2*np.pi*np.fft.fftfreq(size)
+    phase = .15*(q[:, None]**2+q**2)
+    half = np.stack((np.exp(-1j*(phase+.2*q)), np.exp(1j*(phase-.3*q))), axis=-1)
+    return noise.WeakPlanes(half, slabs, edge)
+
+
+def _toy_chords(size=8, slabs=2, rate=2.):
+    """Four-level atoms on straight lines, bilinear between plane points, both directions in z."""
+    chords, steps = [], 12
+    for start, stop, backward in (((1.2, 2.1), (6.3, 4.4), False), ((5.7, .8), (2.2, 6.6), True),
+                                  ((3.1, 6.2), (4.4, 1.3), False)):
+        t = np.linspace(0., WINDOW, slabs*steps+1)
+        x = noise.radau_times(t)
+        u = (x/WINDOW)[..., None]
+        xy = (np.array(start)*(1-u)+np.array(stop)*u).reshape(-1, 2)
+        layer = np.repeat(np.repeat(np.arange(slabs)[::-1 if backward else 1], steps), 3)
+        low = xy.astype(int)
+        part = xy-low
+        gather = np.zeros((len(xy), 2, slabs, size, size, 2), complex)
+        rows = np.arange(len(xy))
+        for arm, wave in enumerate((.2, -.15)):
+            for i, j in np.ndindex(2, 2):
+                gather[rows, arm, layer, low[:, 1]+j, low[:, 0]+i, arm] = (
+                    np.abs(1-i-part[:, 0])*np.abs(1-j-part[:, 1])*np.exp(1j*wave*x.ravel()))
+        chords.append(noise.Chord(ATOM, DELTA, BEAT, t, _pump(x), rate, csr_matrix(gather.reshape(2*len(xy), -1))))
+    return chords
+
+
+def _toy_field(size=8, seed=4):
+    rng = np.random.default_rng(seed)
+    return rng.normal(size=(size, size, 2))+1j*rng.normal(size=(size, size, 2))
+
+
+def test_transposed_march_is_the_adjoint_of_the_gain_response():
+    c = _toy_chords()[1]
+    rng = np.random.default_rng(2)
+    f, g = (rng.normal(size=(24, 3, 2))+1j*rng.normal(size=(24, 3, 2)) for _ in range(2))
+    forward = np.sum(c.rule*f.conj()*c.respond(g))
+    assert abs(np.sum(c.rule*c.respond_adjoint(f).conj()*g)-forward) < 1e-13*abs(forward)
+    both = np.stack((f, g), axis=-1)
+    kernels = noise.chord_kernels(ATOM, DELTA, BEAT, c.time_s, c.pump_rabi_rad_s, both)
+    assert abs(kernels.response[0, 1]-forward) < 1e-13*abs(forward)
+
+
+def test_one_detector_on_planes_equals_the_full_receiver_matrix():
+    planes, chords = _toy_planes(), _toy_chords()
+    entrance = np.zeros((8, 8, 2), complex)
+    entrance[2:6, 2:6, 0] = 3.
+    mean, out = noise.weak_solution(planes, chords, entrance)
+    arms = np.sum(abs(out)**2, axis=(0, 1))/np.sum(abs(entrance)**2)
+    assert arms[1] > .05 and abs(arms[0]-1) > .05                  # a real gain, not free light
+    u = out*[1., -1.]
+    one = noise.detector_noise(planes, chords, u)
+    assert abs(one.commutator_error) < 1e-10
+
+    # Every plane point as a receiver; the kick enters at the slab entrance there.
+    total = None
+    for c in chords:
+        k = noise.chord_kernels(ATOM, DELTA, BEAT, c.time_s, c.pump_rabi_rad_s,
+                                c.gather.toarray().reshape(24, 3, 2, -1))
+        k = noise.ChordKernels(c.rate_hz*k.response, c.rate_hz*k.greater, c.rate_hz*k.lesser)
+        total = k if total is None else total+k
+    signs = np.tile(SIGNS, 64)
+    force = noise.slab_noise(total, np.ones(128), signs, 2)
+    unit = np.eye(128).reshape(128, 8, 8, 2)
+    half = np.stack([np.fft.ifft2(np.fft.fft2(e, axes=(0, 1))*planes.half, axes=(0, 1)).ravel() for e in unit], axis=1)
+    frame = np.kron(np.eye(2), half)
+    moved = [frame.conj().T@m@frame for m in (force.drive, force.greater, force.lesser)]
+    solution = noise.solve_slabs(moved[0], 2, free=np.stack((half@half,)*2))
+    full = noise.output_noise(solution, noise.SlabNoise(*moved, signs, 2))
+    assembled = noise.detector_noise(planes, chords, u, drive_adjoint=lambda m: force.drive.conj().T@m)
+    assert assembled.greater == pytest.approx(one.greater, rel=1e-10)
+    v = u.ravel()
+    np.testing.assert_allclose((solution.transfer@entrance.ravel()).reshape(8, 8, 2), out, atol=1e-10)
+    assert one.greater == pytest.approx(np.vdot(v, full.greater@v).real, rel=1e-10)
+    assert one.lesser == pytest.approx(np.vdot(v, full.lesser@v).real, rel=1e-10)
+    assert noise.difference_spectrum(one, one) == pytest.approx(
+        1+2*np.vdot(v, full.excess@v).real/one.flux, rel=1e-10)
+
+
+def test_an_absorbing_edge_lets_in_the_vacuum_of_what_it_removes():
+    r = np.hypot(*np.meshgrid(np.arange(8)-3.5, np.arange(8)-3.5))
+    edge = 1-.5*np.clip((r-1.5)/3., 0, 1)
+    u = _toy_field()
+    found = noise.detector_noise(_toy_planes(edge=edge), _toy_chords(), u)
+    assert abs(found.commutator_error) < 1e-10
+    without = found.commutator_error-(found.lost[0]-found.lost[1])/found.flux
+    assert found.lost.min() > .05*found.flux and abs(without) > 1e-3
+
+
+def test_arrival_noise_is_the_random_sum_of_mean_pulses():
+    planes, chords = _toy_planes(), _toy_chords()
+    entrance = np.zeros((8, 8, 2), complex)
+    entrance[2:6, 2:6, 0] = 3.
+    mean, out = noise.weak_solution(planes, chords, entrance)
+    mu = noise.detector_noise(planes, chords, out*[1., -1.]).receiver
+    signs, expected = np.tile(SIGNS, 128), 0.
+    for c in chords:
+        pair = np.stack((c.sample(signs*mu), c.sample(mean)), axis=-1)
+        q = noise.chord_kernels(ATOM, DELTA, BEAT, c.time_s, c.pump_rabi_rad_s, pair).response[0, 1]
+        expected += c.rate_hz*(2*q.real)**2
+    assert noise.arrival_noise(chords, (mu, mu), mean) == pytest.approx(expected, rel=1e-12)
+    assert noise.arrival_noise(chords, (mu, mu), 2*mean) == pytest.approx(4*expected, rel=1e-12)
+    assert noise.arrival_noise(chords, (mu, mu), mean, 200.) < 1e-2*expected
+
+
+@pytest.mark.parametrize("order", (None, 1))
+def test_chords_of_the_gain_material(order):
+    """The present Material supplies the paths; its own source fixes sign and units."""
+    pytest.importorskip("numba")
+    from gabes.fwm_spatial_beams import beam_field
+    from gabes.fwm_spatial_chords import cylinder_importance_paths
+    from gabes.fwm_spatial_contracts import comparison_setup
+    from gabes.fwm_spatial_global_solve import _cell_group
+    from gabes.fwm_spatial_history import path_response
+    from gabes.fwm_spatial_local import _Material
+    from gabes.paraxial import ParaxialGrid
+    setup, slabs = comparison_setup("Sim", radius_m=1e-3), 2
+    grid, z = ParaxialGrid.square(.0024, 48 if order else 192), np.linspace(0, setup.cell.length_m, slabs+1)
+    rays = cylinder_importance_paths(setup.cell, setup.temperature_k, n_paths=2, seed=3)
+    material = _Material(setup, grid, z, (_cell_group(setup, rays),), 12, path_response, "radau5", order)
+    pump = np.stack([beam_field(setup.pump, grid, v, setup.wavelengths_m[0], setup.pump_power_w) for v in z])
+    chords = list(noise.material_chords(material, pump))
+    planes = noise.WeakPlanes.of(setup, grid, slabs, basis=material.basis)
+    x, y = np.meshgrid(grid.x_m, grid.y_m)
+    field = np.exp(-(x**2+y**2)/3e-4**2)[..., None]*np.array([1., .4j])
+    root = np.sqrt(constants.HBAR*constants.C_LIGHT*2*np.pi/setup.wavelengths_m[1:])
+    flux = field*np.sqrt(grid.pixel_area_m2)/root
+    kicks = noise.chord_drive(chords, np.tile(planes._project(flux), slabs))
+    weak = np.zeros((slabs+1, *grid.shape, 2, 2), complex)
+    weak[..., 0] = field
+    source = material(pump, weak)[..., 0]*z[1]*np.sqrt(grid.pixel_area_m2)/root
+    ours = np.stack([planes._lift(k) for k in kicks.reshape(slabs, -1)])
+    if order is None:                                   # nearest-pixel collection there, bilinear here
+        weight = np.exp(-(x**2+y**2)/4e-4**2)
+        ours, source = (np.einsum("yx,syxa->sa", weight, a) for a in (ours, source))
+        assert np.max(abs(ours-source)) < 1e-2*np.max(abs(source))
+        bilinear = chords[0].gather@np.tile(np.stack((x+2*y,)*2, axis=-1).ravel(), slabs)
+        xyz = rays.paths[0].at(np.minimum(noise.radau_times(chords[0].time_s), rays.paths[0].duration_s))
+        unit = abs(chords[0].gather)@np.ones(slabs*x.size*2)
+        np.testing.assert_allclose(abs(bilinear), abs(xyz[..., 0]+2*xyz[..., 1]).repeat(2)*unit, atol=1e-12*unit.max())
+    else:
+        assert np.max(abs(ours-source)) < 1e-10*np.max(abs(source))
+
+
+def test_plane_inputs_are_checked():
+    with pytest.raises(ValueError, match="unit-modulus"):
+        noise.WeakPlanes(np.full((8, 8, 2), .5), 2)
+    with pytest.raises(ValueError, match="edge"):
+        _toy_planes(edge=np.full((8, 8), 1.1))

@@ -35,16 +35,27 @@ the mean of the two face fields of each slab, which is the same function that
 collects their emission. The output commutator is then exact on every mesh:
 ``T J T^dagger + G_out (N>-N<) G_out^dagger = J``.
 
-This is a dense NumPy reference for short cases. It knows no optical basis:
-the caller samples the receivers. Not included: pump noise, the finite seed and
-the atom-number noise that a bright seed's mean polarization would carry.
+On optical planes the same identity needs one thing from the gain solver: the
+map that carries the field to an atom and the map that carries its emission back
+must be adjoint, :class:`Chord` ``gather``. Free propagation on a periodic FFT
+window is unitary, so no commutator is lost there, neither at the window edge
+nor when the field leaves the mode set of the atoms. An absorbing edge does lose
+it, and :class:`WeakPlanes` adds the vacuum of what the edge removes.
+:func:`detector_noise` needs one backward solve and one column per chord, not the
+receiver matrix.
+
+This is a dense NumPy reference for short cases. Not included: pump noise and the
+finite seed. The atom-number noise that a bright seed's mean polarization carries
+is separate, :func:`arrival_noise`.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.sparse.linalg import LinearOperator, gmres
 
-from . import constants, core
+from . import constants, core, hyperfine, paraxial
 from .detection import excess_covariance
 from .quantum.contracts import readonly_array
 
@@ -148,18 +159,34 @@ def chord_kernels(atom, detuning_rad_s, beat_rad_s, time_s, pump_rabi_rad_s, rec
     ports = len(atom.readout)
     if pump.shape != times.shape or f.ndim != 4 or f.shape[:3] != (*times.shape, ports):
         raise ValueError("pump (steps,3) and receivers (steps,3,port,count) required")
-    beat, detuning = float(beat_rad_s), float(detuning_rad_s)
-    if not np.isfinite([beat, detuning]).all():
-        raise ValueError("finite detuning and beat required")
     count = f.shape[-1]
-    ns, nw = len(atom.entry), atom.readout.shape[1]
-    static_s = atom.state[0]-detuning*atom.state[1]
-    static_w = atom.weak[0]-detuning*atom.weak[1]+1j*beat*np.eye(nw)
-    dtype = np.result_type(static_s, atom.state[2], atom.entry)
-    rho = np.asarray(atom.entry, dtype)
+    nw = atom.readout.shape[1]
     y = np.zeros((nw, 2*count), complex)
     out = np.zeros((2, count, count), complex)
     maps = np.stack((atom.left, atom.right))          # (ordering, port, weak, state)
+    with core.blas_single_thread():
+        for step, (h, rs, system) in enumerate(_steps(atom, detuning_rad_s, beat_rad_s, dt, pump)):
+            products = np.einsum("opws,is->iopw", maps, rs)
+            source = np.einsum("iopw,ipc->iwoc", products, f[step]).reshape(3, nw, 2*count)
+            rhs = y+h*np.einsum("ij,jwc->iwc", _TABLEAU, source)
+            ys = np.linalg.solve(system(), rhs.reshape(3*nw, -1)).reshape(3, nw, 2, count)
+            y = ys[-1].reshape(nw, 2*count)
+            collected = np.einsum("pw,iwoc->ipoc", atom.readout, ys)
+            out += h*np.einsum("i,ipa,ipoc->oac", _WEIGHTS, f[step].conj(), collected)
+    if not np.isfinite(out).all():
+        raise ArithmeticError("nonfinite chord kernels")
+    return ChordKernels(out[0]-out[1], out[0], out[1])
+
+
+def _steps(atom, detuning_rad_s, beat_rad_s, dt, pump):
+    """Step length, state at the three stages and the coupled weak system of each step."""
+    beat, detuning = float(beat_rad_s), float(detuning_rad_s)
+    if not np.isfinite([beat, detuning]).all():
+        raise ValueError("finite detuning and beat required")
+    ns, nw = len(atom.entry), atom.readout.shape[1]
+    static_s = atom.state[0]-detuning*atom.state[1]
+    static_w = atom.weak[0]-detuning*atom.weak[1]+1j*beat*np.eye(nw)
+    rho = np.asarray(atom.entry, np.result_type(static_s, atom.state[2], atom.entry))
 
     def stages(static, x, z, h, drive):
         """The coupled system of the three stage values of one step."""
@@ -172,22 +199,10 @@ def chord_kernels(atom, detuning_rad_s, beat_rad_s, time_s, pump_rabi_rad_s, rec
         system[np.arange(3*n), np.arange(3*n)] += 1.
         return system
 
-    with core.blas_single_thread():
-        for step, h in enumerate(dt):
-            om = pump[step]
-            rs = np.linalg.solve(stages(static_s, *atom.state[2:], h, om), np.tile(rho, 3)).reshape(3, ns)
-            rho = rs[-1]
-            products = np.einsum("opws,is->iopw", maps, rs)
-            source = np.einsum("iopw,ipc->iwoc", products, f[step]).reshape(3, nw, 2*count)
-            rhs = y+h*np.einsum("ij,jwc->iwc", _TABLEAU, source)
-            ys = np.linalg.solve(stages(static_w, *atom.weak[2:], h, om), rhs.reshape(3*nw, -1))
-            ys = ys.reshape(3, nw, 2, count)
-            y = ys[-1].reshape(nw, 2*count)
-            collected = np.einsum("pw,iwoc->ipoc", atom.readout, ys)
-            out += h*np.einsum("i,ipa,ipoc->oac", _WEIGHTS, f[step].conj(), collected)
-    if not np.isfinite(out).all():
-        raise ArithmeticError("nonfinite chord kernels")
-    return ChordKernels(out[0]-out[1], out[0], out[1])
+    for h, om in zip(dt, pump):
+        rs = np.linalg.solve(stages(static_s, *atom.state[2:], h, om), np.tile(rho, 3)).reshape(3, ns)
+        rho = rs[-1]
+        yield h, rs, lambda h=h, om=om: stages(static_w, *atom.weak[2:], h, om)
 
 
 def photon_coupling(wavenumbers_rad_m):
@@ -321,3 +336,308 @@ def detected_receiver(solution, detection, receivers):
     """
     mu = solution.green.conj().T@np.asarray(detection, complex)
     return np.einsum("...b,b->...", np.asarray(receivers), mu)[..., None]
+
+
+@dataclass(frozen=True)
+class Chord:
+    """One path of the gain ensemble as the noise needs it.
+
+    ``gather`` is sparse, shape (steps*3*2, slabs*points*2). It maps the mean
+    field of every slab, in square root of photon flux per plane point, to the
+    receiver function at the Radau times: interpolation times grating phase times
+    coupling. Its adjoint collects the emission. ``rate_hz`` is the arrival rate.
+    """
+
+    atom: ChordAtom
+    detuning_rad_s: float
+    beat_rad_s: float
+    time_s: np.ndarray
+    pump_rabi_rad_s: np.ndarray
+    rate_hz: float
+    gather: object
+
+    def sample(self, field):
+        return (self.gather@np.asarray(field, complex).ravel()).reshape(-1, 3, 2)
+
+    @property
+    def rule(self):
+        return np.diff(self.time_s)[:, None, None]*_WEIGHTS[:, None]
+
+    @property
+    def _march(self):
+        return self.atom, self.detuning_rad_s, self.beat_rad_s, np.diff(self.time_s), self.pump_rabi_rad_s
+
+    def respond(self, receiver):
+        """``Tr(A_a Y)`` at the stages for one driving function, shape (steps, 3, 2)."""
+        atom, commutator = self.atom, self.atom.left-self.atom.right
+        y = np.zeros(atom.readout.shape[1], complex)
+        out = np.empty(np.shape(receiver), complex)
+        with core.blas_single_thread():
+            for step, (h, rs, system) in enumerate(_steps(*self._march)):
+                source = np.einsum("pws,is,ip->iw", commutator, rs, receiver[step])
+                ys = np.linalg.solve(system(), (y+h*_TABLEAU@source).ravel()).reshape(3, -1)
+                y = ys[-1]
+                out[step] = ys@atom.readout.T
+        return out
+
+    def respond_adjoint(self, receiver):
+        """The transposed march: ``sum rule conj(f) respond(g) = sum rule conj(this(f)) g``.
+
+        It runs from exit to entry on the transposed systems of the gain, so a
+        solver that keeps its factors needs no new factorization.
+        """
+        atom, commutator = self.atom, self.atom.left-self.atom.right
+        carry = np.zeros(atom.readout.shape[1], complex)
+        out = np.empty(np.shape(receiver), complex)
+        with core.blas_single_thread():
+            for step, (h, rs, system) in reversed(list(enumerate(_steps(*self._march)))):
+                rhs = h*_WEIGHTS[:, None]*(np.conj(receiver[step])@atom.readout)
+                rhs[-1] += carry
+                z = np.linalg.solve(system().T, rhs.ravel()).reshape(3, -1)
+                carry = z.sum(axis=0)
+                out[step] = (np.einsum("iw,pws,is->ip", _TABLEAU.T@z, commutator, rs)/_WEIGHTS[:, None]).conj()
+        return out
+
+
+def material_chords(material, pump_field, *, analysis_rad_s=0.):
+    """Chords of a ``fwm_spatial_local._Material`` on full cell paths, pixel or modal.
+
+    The pump is sampled as in the gain. On the pixel grid the weak field is
+    bilinear between pixel centres; with a modal basis the points are modes. One
+    signed analysis frequency moves the weak pair and leaves the pump alone.
+    """
+    from .fwm_spatial_history import _RABI_PER_FIELD
+    setup = replace(material.setup, delta_rad_s=material.setup.delta_rad_s+float(analysis_rad_s))
+    group, basis = material.groups[0], material.basis
+    if material.integrator != "radau5" or len(material.groups) != 1 or group.layer is not None:
+        raise ValueError("radau5 on full cell chords required")
+    atom = ChordAtom.zeeman24(setup.temperature_k, entry_f3_fraction=setup.entry_f3_fraction)
+    pump = pump_field if basis is None else basis.project(pump_field)
+    slabs, (ny, nx) = len(material.z)-1, material.grid.shape
+    points = ny*nx if basis is None else basis.count
+    scale = photon_coupling(2*np.pi/setup.wavelengths_m[1:])
+    if basis is None:
+        scale = scale/np.sqrt(material.grid.pixel_area_m2)
+    density, k = hyperfine.number_density(setup.temperature_k), setup.wavevectors_rad_m
+    for path, t, ids, coords, _, _ in material._segments():
+        _, options = material._samples(path, t, coords, pump, None, {})
+        times = np.minimum(radau_times(t), path.duration_s)
+        xyz = path.at(times)
+        phases = (setup.grating_phases(xyz)*scale).reshape(-1, 2)
+        layer = np.repeat(ids[0], 3)
+        rows, columns, values = [], [], []
+        for arm in range(2):
+            if basis is None:
+                u = [np.clip((xyz[..., d].ravel()-axis[0])/(axis[1]-axis[0]), 0, len(axis)-1)
+                     for d, axis in enumerate((material.grid.x_m, material.grid.y_m))]
+                low = [np.minimum(v.astype(int), n-2) for v, n in zip(u, (nx, ny))]
+                part = [v-i for v, i in zip(u, low)]
+                local = np.stack([(low[1]+j)*nx+low[0]+i for j in (0, 1) for i in (0, 1)], axis=1)
+                weight = np.stack([(part[1] if j else 1-part[1])*(part[0] if i else 1-part[0])
+                                   for j in (0, 1) for i in (0, 1)], axis=1)
+            else:
+                weight = basis._basis(xyz.reshape(-1, 3), arm+1)
+                local = np.broadcast_to(np.arange(points), weight.shape)
+            row = np.broadcast_to(2*np.arange(len(layer))[:, None]+arm, weight.shape)
+            rows.append(row.ravel())
+            columns.append((2*(layer[:, None]*points+local)+arm).ravel())
+            values.append((phases[:, arm, None]*weight).ravel())
+        gather = csr_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(columns))),
+                            shape=(2*len(layer), 2*slabs*points))
+        yield Chord(atom, setup.detuning_rad_s-k[0]@path.velocity_m_s, setup.beat_rad_s, t,
+                    np.asarray(options["stage_samples"][0])*_RABI_PER_FIELD,
+                    density*group.measure*path.weight/path.duration_s, gather)
+
+
+@dataclass(frozen=True)
+class WeakPlanes:
+    """Free weak propagation on the planes, in square root of photon flux per point.
+
+    ``half`` is the unit-modulus FFT half step of ``propagate_weak``, shape
+    (ny, nx, 2). One slab is ``edge * D (D a + d)``. The atoms of the slab see
+    the mean of the field just before and just after the kick ``d``. ``edge`` is
+    an optional real transmission of at most one, applied at every slab exit.
+    ``modes`` (points, count, 2) restricts the atoms to an orthonormal or
+    non-orthonormal mode set; the planes stay complete.
+    """
+
+    half: np.ndarray
+    slabs: int
+    edge: np.ndarray | None = None
+    modes: np.ndarray | None = None
+
+    def __post_init__(self):
+        if np.shape(self.half)[2:] != (2,) or np.max(abs(abs(np.asarray(self.half))-1.)) > 1e-12:
+            raise ValueError("unit-modulus half steps (ny, nx, 2) required")
+        if self.edge is not None and (np.shape(self.edge) != np.shape(self.half)[:2]
+                                      or np.min(self.edge) < 0 or np.max(self.edge) > 1):
+            raise ValueError("edge transmission between zero and one required")
+
+    @classmethod
+    def of(cls, setup, grid, slabs, *, edge=None, basis=None):
+        half = []
+        for sign, k, beam in zip((1, -1), 2*np.pi/setup.wavelengths_m[1:], (setup.probe, setup.conjugate)):
+            half.append(paraxial._half_diffraction(grid, sign*k, setup.cell.length_m/slabs,
+                                                   slope_x=np.tan(beam.angle_rad)))
+        modes = None
+        if basis is not None:
+            modes = np.stack([np.einsum("yj,xj->yxj", y[:, basis._iy], x[:, basis._ix]).reshape(-1, basis.count)
+                              for x, y in basis._axes[1:]], axis=-1)*np.sqrt(grid.pixel_area_m2)
+        return cls(np.stack(half, axis=-1), slabs, edge, modes)
+
+    def _lift(self, d):
+        if self.modes is None:
+            return d.reshape(np.shape(self.half))
+        return np.einsum("pja,ja->pa", self.modes, d.reshape(self.modes.shape[1:])).reshape(np.shape(self.half))
+
+    def _project(self, a):
+        if self.modes is None:
+            return a.ravel()
+        return np.einsum("pja,pa->ja", self.modes.conj(), a.reshape(-1, 2)).ravel()
+
+    def forward(self, entrance, kicks):
+        """Slab means and exit field."""
+        a, d = np.array(entrance, complex), np.asarray(kicks, complex).reshape(self.slabs, -1)
+        means = []
+        for kick in d:
+            a, step = paraxial._diffract(a, self.half), self._lift(kick)
+            means.append(self._project(a+step/2))
+            a = paraxial._diffract(a+step, self.half)
+            if self.edge is not None:
+                a = a*self.edge[..., None]
+        return np.array(means).ravel(), a
+
+    def backward(self, exit_field, means):
+        """Adjoint of :meth:`forward`; also the flux per arm that the edge removes."""
+        a, q = np.array(exit_field, complex), np.asarray(means, complex).reshape(self.slabs, -1)
+        kicks, lost = [], np.zeros(2)
+        for mean in q[::-1]:
+            if self.edge is not None:
+                lost += np.einsum("yx,yxa->a", 1-self.edge**2, abs(a)**2)
+                a = a*self.edge[..., None]
+            a, seen = paraxial._diffract(a, self.half.conj()), self._lift(mean)
+            kicks.append(self._project(a+seen/2))
+            a = paraxial._diffract(a+seen, self.half.conj())
+        return np.array(kicks[::-1]).ravel(), a, lost
+
+
+def _signs(size):
+    return np.tile([1., -1.], size//2)
+
+
+def chord_drive(chords, mean):
+    """``P m``: the kicks of all atoms, at the same points as ``mean``."""
+    out = np.zeros(np.size(mean), complex)
+    for c in chords:
+        out -= c.rate_hz*(c.gather.conj().T@(c.rule*c.respond(c.sample(mean))).ravel())
+    return _signs(out.size)*out
+
+
+def chord_drive_adjoint(chords, receiver):
+    """``P^dagger mu``."""
+    f = _signs(np.size(receiver))*np.ravel(receiver)
+    out = np.zeros(f.size, complex)
+    for c in chords:
+        out -= c.rate_hz*(c.gather.conj().T@(c.rule*c.respond_adjoint(c.sample(f))).ravel())
+    return out
+
+
+def _fixed_point(apply, start, tolerance):
+    """Solve ``x-apply(x) = start``."""
+    size = start.size
+    operator = LinearOperator((size, size), matvec=lambda x: x-apply(x), dtype=complex)
+    x, info = gmres(operator, start, rtol=tolerance, atol=0., restart=60, maxiter=5)
+    if info:
+        raise ArithmeticError("weak plane solve did not converge")
+    return x
+
+
+def weak_solution(planes, chords, entrance, *, tolerance=1e-12):
+    """Slab means and exit field for one entrance field."""
+    none = np.zeros(np.shape(planes.half), complex)
+    start = chord_drive(chords, planes.forward(entrance, _no_kicks(planes))[0])
+    kicks = _fixed_point(lambda d: chord_drive(chords, planes.forward(none, d)[0]), start, tolerance)
+    return planes.forward(entrance, kicks)
+
+
+def _no_kicks(planes):
+    points = planes.half.shape[0]*planes.half.shape[1] if planes.modes is None else planes.modes.shape[1]
+    return np.zeros(planes.slabs*points*2, complex)
+
+
+@dataclass(frozen=True)
+class DetectorNoise:
+    """``X = u^dagger a_out`` of one detector: ``<X X^dagger>``, ``<X^dagger X>``.
+
+    ``commutator_error`` is relative to ``|u|^2``. ``receiver`` is ``mu``, one
+    function per slab. ``lost`` is the vacuum let in by an absorbing edge.
+    """
+
+    greater: float
+    lesser: float
+    commutator_error: float
+    receiver: np.ndarray
+    lost: np.ndarray
+    flux: float
+
+
+def difference_spectrum(plus, minus, *, arrival=0.):
+    """``S = 1+2 u^dagger C u/I0`` at ``W`` from the detector noise at ``+W`` and ``-W``.
+
+    For ``u = J <a_out>`` the difference current is ``X(W)+X(-W)^dagger``.
+    ``arrival`` is :func:`arrival_noise`.
+    """
+    return (plus.greater+minus.lesser+arrival)/plus.flux
+
+
+def detector_noise(planes, chords, detector, *, kernels=chord_kernels, drive_adjoint=None, tolerance=1e-12):
+    """Noise of one detector from a backward solve and one column per chord.
+
+    ``detector`` is ``u`` on the exit plane. ``mu = G_out^dagger u`` follows from
+    ``mu-L^dagger P^dagger mu = O^dagger u`` with the free maps of
+    :class:`WeakPlanes`, and the same solve carries ``u`` back to the entrance,
+    where the vacuum of all planes enters. ``kernels`` has the signature of
+    :func:`chord_kernels`; a compiled march with a source table can replace it.
+    ``drive_adjoint`` applies ``P^dagger`` when the gain solver holds an assembled
+    operator; the default runs the transposed march on every chord.
+    """
+    chords = tuple(chords)
+    if drive_adjoint is None:
+        def drive_adjoint(receiver):
+            return chord_drive_adjoint(chords, receiver)
+    u = np.asarray(detector, complex)
+    none = np.zeros(np.shape(planes.half), complex)
+    start = planes.backward(u, _no_kicks(planes))[0]
+    mu = _fixed_point(lambda x: planes.backward(none, drive_adjoint(x))[0], start, tolerance)
+    _, entrance, lost = planes.backward(u, drive_adjoint(mu))
+    vacuum = np.sum(abs(entrance)**2, axis=(0, 1))+lost
+    force = np.zeros(2)
+    for c in chords:
+        f = c.sample(_signs(mu.size)*mu)[..., None]
+        one = kernels(c.atom, c.detuning_rad_s, c.beat_rad_s, c.time_s, c.pump_rabi_rad_s, f)
+        force += 2*c.rate_hz*np.array([one.greater[0, 0].real, one.lesser[0, 0].real])
+    greater, lesser = vacuum+force
+    arms = np.sum(abs(u)**2, axis=(0, 1))
+    return DetectorNoise(float(greater), float(lesser), float((greater-lesser-arms[0]+arms[1])/arms.sum()),
+                         mu, lost, float(arms.sum()))
+
+
+def arrival_noise(chords, receivers, mean, analysis_rad_s=0.):
+    """Atom-number noise that the seed's mean polarization adds to ``X+X^dagger``.
+
+    Atoms arrive at random. Each sends the pulse that ``mean`` (slab means of
+    :func:`weak_solution` at the carrier) drives in it, and the detector sees the
+    two sidebands ``q(+-W) = mu(+-W)^dagger p(+-W)`` of that pulse. The arrivals add
+    ``sum over chords of r |q(W)+q(-W)*|^2``; divide by ``I0``. ``receivers`` is
+    the pair of ``mu`` at ``+W`` and ``-W``. This is a c-number on top of ``C``. The
+    seed's change of the one-atom variance has the same order in the seed and is
+    not included.
+    """
+    total = 0.
+    for c in chords:
+        pulse = c.rule*c.respond(c.sample(mean))
+        phase = np.exp(1j*float(analysis_rad_s)*radau_times(c.time_s))[..., None]
+        plus, minus = (np.sum(c.sample(_signs(np.size(mu))*np.ravel(mu)).conj()*pulse*turn)
+                       for mu, turn in zip(receivers, (phase, phase.conj())))
+        total += c.rate_hz*abs(plus+np.conj(minus))**2
+    return float(total)
