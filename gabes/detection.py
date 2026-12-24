@@ -147,6 +147,36 @@ def homodyne_weights(phase_rad):
     return np.stack([np.exp(1j * phase), np.exp(-1j * phase)], axis=-1)
 
 
+def amplifier_noise_psd(frequency_hz, white_a2_per_hz, quadratic_a2_per_hz3=0.0):
+    """Input-referred transimpedance noise ``A + B f^2`` [A^2/Hz], one-sided.
+
+    ``A`` is the thermal and current noise. ``B`` is the amplifier voltage noise
+    across the input capacitance, ``(2 pi C e_n)^2``. Both are declared or
+    measured with the light off; neither is fitted to a squeezing trace.
+    """
+    frequency = np.asarray(frequency_hz, dtype=float)
+    if not np.isfinite(frequency).all():
+        raise ValueError("finite frequencies required")
+    white = _require_finite_nonnegative("white_a2_per_hz", white_a2_per_hz)
+    quadratic = _require_finite_nonnegative("quadratic_a2_per_hz3", quadratic_a2_per_hz3)
+    return white + quadratic * frequency ** 2
+
+
+def delayed_arm_response(frequency_hz, delays_s, gains=(1.0, 1.0)):
+    """Arm responses ``g_j exp(2 pi i f tau_j)``, shape ``(frequency, 2)``.
+
+    ``tau_j > 0`` delays that current, in the spectral convention
+    ``i(f) = int i(t) exp(2 pi i f t) dt`` of the sideband readout. Only the
+    difference of the two delays changes an intensity-difference spectrum.
+    """
+    frequency = np.atleast_1d(np.asarray(frequency_hz, dtype=float))
+    delays, gain = np.asarray(delays_s, dtype=float), np.asarray(gains, dtype=complex)
+    if frequency.ndim != 1 or delays.shape != (2,) or gain.shape != (2,) or not (
+            np.isfinite(frequency).all() and np.isfinite(delays).all() and np.isfinite(gain).all()):
+        raise ValueError("finite frequency axis and one delay and gain per arm required")
+    return gain * np.exp(2j * np.pi * frequency[:, None] * delays)
+
+
 def referenced_ratio(ratio, signal_shot_psd, *, in_reference_psd=0.0, outside_psd=0.0):
     """Reading of ``S`` against a reference that holds more than the signal shot noise.
 

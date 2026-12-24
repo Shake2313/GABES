@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..constants import ELEMENTARY_CHARGE
+from ..detection import amplifier_noise_psd, delayed_arm_response
 from .channels import GaussianChannel, canonical_commutator, covariance_uncertainty_minimum
 from .contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis, readonly_array
 from .sidebands import SIDEBAND_MODES, companion_transfer, sideband_channels
@@ -66,6 +67,18 @@ class DetectorResponse:
         for name, value in (("transmissions", eta), ("current_response", h),
                              ("electronics_difference_psd_A2_Hz", electronics), ("balance", g)):
             object.__setattr__(self, name, value)
+
+    @classmethod
+    def from_model(cls, rf_hz, transmissions, *, source, balance=1.0, delays_s=(0.0, 0.0),
+                   gains=(1.0, 1.0), white_noise_A2_Hz=0.0, quadratic_noise_A2_Hz3=0.0):
+        """Arm delays and ``A+B f^2`` electronics as declared numbers.
+
+        The PSD is that of the subtracted output, referred to the same current
+        as ``gains``. The defaults are the flat, noiseless detector.
+        """
+        axis = AnalysisFrequencyAxis.from_hz(rf_hz)
+        return cls(axis, transmissions, delayed_arm_response(axis.frequency_hz, delays_s, gains), balance,
+                   amplifier_noise_psd(axis.frequency_hz, white_noise_A2_Hz, quadratic_noise_A2_Hz3), source)
 
 
 @dataclass(frozen=True)
