@@ -297,8 +297,10 @@ class ChordMesh:
             # excited hyperfine transient. Resolve its first few cycles.
             entry = self.peak*np.exp(-(x*x+y*y)/self.waist**2)
             if nearest < 3.*gamma and entry < gamma:
-                startup = .5/(constants.OMEGA_EXCITED_HF*max(1., self.scale))
-                ticks = np.append(ticks, np.arange(1, 65)*startup)
+                # The negative eigenvalue left behind is proportional to
+                # the step anywhere in this stretch, not only at its start.
+                startup = .125/(constants.OMEGA_EXCITED_HF*max(1., self.scale))
+                ticks = np.append(ticks, np.arange(1, 257)*startup)
         return ticks
 
 
