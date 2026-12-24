@@ -10,6 +10,18 @@ all one-sided.  It also holds the balanced-detector budget: two photodiode arms,
 common-mode RIN with a correlation coefficient, and input-referred electronics
 noise of the difference output.  Noise amplitudes are one-sided ASDs per
 sqrt(Hz); an RMS needs the electrical equivalent noise bandwidth (asd_to_rms).
+
+Squeezing has one readout law for every scheme (user decision, 2026-12-24):
+
+    S = 1 + 2 u^dagger C u / I0 + eps.
+
+``C = V - I/2`` is the symmetrised field covariance at the cell output minus
+vacuum; the conjugate enters as a creation operator.  ``u_i = eta_i w_i`` with
+``w`` the mean output field (or the LO) times the electronic weight and delay.
+``I0 = sum |u_i|^2/eta_i = sum eta_i |w_i|^2`` is the shot noise of the signal
+light only.  ``eps`` is everything else over ``I0``: electronics, dark current,
+pump leakage, unpaired sidebands.  A shot-noise reference that already contains
+part of ``eps`` divides ``S`` by one plus that part (referenced_ratio).
 """
 
 from dataclasses import dataclass
@@ -71,6 +83,80 @@ def weighted_shot_noise_current_psd(probe_current_a, conjugate_current_a=0.0, *,
     b = w * h_c
     b2 = (b.real * b.real) + (b.imag * b.imag)
     return shot_noise_current_psd(a2 * i_p + b2 * i_c)
+
+
+def excess_covariance(symmetrised_covariance):
+    """``C = V - I/2``: zero for vacuum and for coherent light on any mean field."""
+    v = np.asarray(symmetrised_covariance, dtype=complex)
+    if v.ndim < 2 or v.shape[-1] != v.shape[-2]:
+        raise ValueError("square symmetrised covariance required")
+    return v - 0.5 * np.eye(v.shape[-1])
+
+
+def squeezing_ratio(excess, field_weights, efficiencies, *, added=0.0):
+    """The readout law ``S = 1 + 2 u^dagger C u / I0 + eps`` (shot noise = 1).
+
+    ``excess`` is ``C`` with shape ``(..., n, n)``, ``field_weights`` is ``w``
+    ``(..., n)`` and ``efficiencies`` is ``eta`` ``(n,)`` in [0, 1].  The photo-
+    current amplitude is ``w^dagger`` times the detected field.  A list that
+    names each beam twice (annihilation and creation part) counts it twice in
+    both ``u^dagger C u`` and ``I0``.  ``added`` is ``eps``.
+    """
+    c = np.asarray(excess, dtype=complex)
+    w = np.asarray(field_weights, dtype=complex)
+    eta = np.asarray(efficiencies, dtype=float)
+    n = c.shape[-1] if c.ndim >= 2 else 0
+    if not n or c.shape[-2] != n or w.shape[-1:] != (n,) or eta.shape != (n,):
+        raise ValueError("matching covariance, field weights and efficiencies required")
+    if not (np.isfinite(c).all() and np.isfinite(w).all()):
+        raise ValueError("finite covariance and field weights required")
+    if not np.isfinite(eta).all() or np.any((eta < 0.0) | (eta > 1.0)):
+        raise ValueError("efficiencies must lie between 0 and 1")
+    extra = np.asarray(added, dtype=float)
+    if not np.isfinite(extra).all() or np.any(extra < 0.0):
+        raise ValueError("added noise must be finite and non-negative")
+    u = eta * w
+    signal_shot = np.sum(eta * np.abs(w) ** 2, axis=-1)
+    if np.any(signal_shot <= 0.0):
+        raise ValueError("no detected signal light; shot-noise units are undefined")
+    projected = np.einsum("...i,...ij,...j->...", u.conj(), c, u)
+    size = np.einsum("...i,...ij,...j->...", np.abs(u), np.abs(c), np.abs(u))
+    if np.any(np.abs(projected.imag) > 1e-9 * size):
+        raise ValueError("covariance must be Hermitian")
+    return 1.0 + 2.0 * projected.real / signal_shot + extra
+
+
+def intensity_difference_weights(carriers, current_response, balance):
+    """``w`` of the current ``i_probe - g i_conjugate`` for bright carriers.
+
+    Component order ``(a_p(W), a_c(W), a_p^dagger(-W), a_c^dagger(-W))``.
+    ``carriers`` are the two mean output fields before loss and
+    ``current_response`` is ``(..., 2)``, the complex response of each arm.
+    """
+    beta = np.asarray(carriers, dtype=complex)
+    h = np.asarray(current_response, dtype=complex)
+    if beta.shape != (2,) or h.shape[-1:] != (2,):
+        raise ValueError("two carriers and two arm responses required")
+    gains = np.conj(h) * np.array([1.0, -float(balance)])
+    return np.concatenate([gains * beta, gains * beta.conj()], axis=-1)
+
+
+def homodyne_weights(phase_rad):
+    """``w`` of ``exp(-i phase) a(W) + exp(i phase) a^dagger(-W)``, unit LO amplitude."""
+    phase = np.asarray(phase_rad, dtype=float)
+    return np.stack([np.exp(1j * phase), np.exp(-1j * phase)], axis=-1)
+
+
+def referenced_ratio(ratio, signal_shot_psd, *, in_reference_psd=0.0, outside_psd=0.0):
+    """Reading of ``S`` against a reference that holds more than the signal shot noise.
+
+    ``in_reference_psd`` is added noise present in the signal and in the
+    reference trace (for example the shot noise of unpaired light);
+    ``outside_psd`` is present in the signal only.  With ``eps`` in units of the
+    signal shot noise this is ``(S + eps)/(1 + eps_in_reference)``.
+    """
+    reference = signal_shot_psd + in_reference_psd
+    return (ratio * signal_shot_psd + in_reference_psd) / reference + outside_psd / reference
 
 
 def optical_shot_power_psd(power_w, angular_frequency_rad_s):
