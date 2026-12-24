@@ -282,14 +282,16 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
     offsets = np.stack((w, -w), axis=1).ravel()
     setups = [replace(setup, delta_rad_s=setup.delta_rad_s+x) for x in offsets]
     weak_controls = replace(controls, cache_operator=True)
-    groups, steps = record.groups, controls.steps
+    groups = record.groups
     pool = (nullcontext() if controls.workers == 1 else
             ProcessPoolExecutor(controls.workers, mp_context=get_context("spawn")))
     mus, inputs, exact, detected = [], [], [], []
     with core.blas_single_thread(), pool as executor:
         def material(one):
-            m = _Material(one, grid, z, groups, steps, record.response, controls.integrator,
-                          controls.mode_order, controls.pump_map, controls.radial_order, controls.centre)
+            # The two sidebands and their joint noise kernel must use
+            # the same cuts and whitening as the carrier.
+            m = _Material.from_controls(one, grid, z, groups, controls, record.response,
+                                        mesh_setup=setup)
             m.pool, m.workers = executor, controls.workers
             return m
 

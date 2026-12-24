@@ -91,8 +91,8 @@ def test_floor_required_and_batch_error_uses_weighted_sums():
             batch_standard_error(x, bad)
 
 
-@pytest.mark.parametrize("copies", [1, 4])
-def test_derivative_against_reweighted_chords_on_frozen_pump_and_basis(copies):
+@pytest.mark.parametrize("copies,refinement", [(1, None), (4, None), (1, 1)])
+def test_derivative_against_reweighted_chords_on_frozen_pump_and_basis(copies, refinement):
     pytest.importorskip("numba")
     s = replace(S, temperature_k=337.)
     z = np.linspace(0., s.cell.length_m, 3)
@@ -101,7 +101,8 @@ def test_derivative_against_reweighted_chords_on_frozen_pump_and_basis(copies):
                                   n_base=4, core_radius_m=.0004, rotations=copies, seed=2)
     c = Controls(14, mode_order=2, pump_map="radial", weak_map="radial",
                  weak_radial_order=4, azimuthal_order=0, integrator="radau5",
-                 drive="slab_mean", cache_operator=True, anderson_pump=True)
+                 drive="slab_mean", cache_operator=True, anderson_pump=True,
+                 chord_refinement=refinement)
     sol = solve_global(s, grid, z, rays, c, initial=None)
     influence = gain_influence(sol, c)
     assert influence.chord.shape == (len(rays)//copies, copies, 2)
@@ -119,8 +120,8 @@ def test_derivative_against_reweighted_chords_on_frozen_pump_and_basis(copies):
     j = np.argmax(np.linalg.norm(influence.flight, axis=1))
     chosen = tuple(influence.velocity_m_s[j])
     selected = tuple(p for p in group.paths if p.velocity_m_s == chosen)
-    material = _Material(s, grid, z, (replace(group, paths=selected),), c.steps, record.response,
-                         c.integrator, c.mode_order, c.pump_map, c.radial_order, c.centre)
+    material = _Material.from_controls(s, grid, z, (replace(group, paths=selected),), c,
+                                       record.response)
     piece = _weak_operator(material, sol.pump.field, c, prepared=basis)
     op = sol.assembled_weak
     def forward(matrix, h):

@@ -19,9 +19,9 @@ from scipy.ndimage import map_coordinates
 from scipy.sparse.linalg import LinearOperator, gmres
 
 from . import constants, core
-from .fwm_spatial_beams import beam_field, TransversePathSet
+from .fwm_spatial_beams import beam_field, TransversePathSet, _positive_int
 from .fwm_spatial_contracts import LIMITS, Setup, _scalar
-from .fwm_spatial_history import path_response, chord_times
+from .fwm_spatial_history import ChordMesh, path_response, chord_times
 from .fwm_spatial_modal_operator import build_operator, modal_nodes, modal_drives
 from .fwm_spatial_modes import incident_modes, propagate_weak, readout, Receiver
 from .fwm_spatial_pump import propagate_pump, PlaneStack
@@ -51,6 +51,14 @@ class Controls:
     centre_step_s bounds the time step within centre_radius_m of the axis.
     A chord that sweeps through the Raman resonance rings there, and 200
     uniform steps of its flight miss that.
+
+    chord_refinement=1 replaces the uniform flight grid with a Radau
+    mesh for a centred pump based on transit, optical detunings and the
+    estimated Raman sweep. Changing the beat rebuilds this pump mesh.
+    steps scales the sampling rates (100 is nominal). centre_step_s, if
+    set, still adds centre cuts. chord_refinement=n subdivides every
+    resulting interval into n equal parts, including face cuts. Compare
+    n and 2*n at fixed steps. None keeps the original uniform rule.
 
     With cache_operator=False, the radial map stores one pump history
     per representative and replays it for the two columns on each pass.
@@ -103,12 +111,17 @@ class Controls:
     centre_radius_m: float = .75e-3
     time_order: int | None = None
     axial_nodes: int = 0
+    chord_refinement: int | None = None
 
     @property
     def centre(self):
         return None if self.centre_step_s is None else (self.centre_radius_m, self.centre_step_s)
 
     def __post_init__(self):
+        if self.chord_refinement is not None:
+            _positive_int(self.chord_refinement, "chord_refinement")
+            if self.integrator != "radau5":
+                raise ValueError("chord_refinement requires radau5")
         if isinstance(self.axial_nodes, (bool, np.bool_)) or index(self.axial_nodes) < 0:
             raise ValueError("axial_nodes must be a nonnegative integer")
         if self.time_order is None:
@@ -252,7 +265,8 @@ def _pump_discretization(controls):
         basis = (controls.radial_order, controls.mode_order is None)
     else:
         basis = controls.mode_order
-    return controls.pump_map, basis, controls.steps, controls.integrator, controls.centre
+    return (controls.pump_map, basis, controls.steps, controls.integrator,
+            controls.centre, controls.chord_refinement)
 
 
 @dataclass(frozen=True)
@@ -349,8 +363,21 @@ def _sample(field, coordinates):
 class _Material:
     """Evaluate the complex source without dividing by the local field."""
 
+    @classmethod
+    def from_controls(cls, setup, grid, z, groups, controls, response=path_response, *,
+                      mesh_setup=None):
+        mesh = None
+        if controls.chord_refinement is not None:
+            mesh = ChordMesh(setup if mesh_setup is None else mesh_setup,
+                             controls.steps, controls.chord_refinement)
+        return cls(setup, grid, z, groups, controls.steps, response, controls.integrator,
+                   controls.mode_order, controls.pump_map, controls.radial_order,
+                   controls.centre, mesh)
+
     def __init__(self, setup, grid, z, groups, steps, response, integrator="sdirk2",
-                 mode_order=None, pump_map="modal", radial_order=8, centre=None):
+                 mode_order=None, pump_map="modal", radial_order=8, centre=None,
+                 mesh=None):
+        self.mesh = mesh
         self.integrator = integrator
         self.centre = centre
         self.radial = None
@@ -407,7 +434,8 @@ class _Material:
             for path, count in self._paths(group, grouped):
                 t, ids = chord_times(path, *edges, faces_z,
                                      steps=1 if pixel_check else self.steps,
-                                     centre=None if pixel_check else self.centre)
+                                     centre=None if pixel_check else self.centre,
+                                     mesh=None if pixel_check else self.mesh)
                 if not pixel_check and (ids < 0).any():
                     raise ValueError("trajectory outside grid, enlarge the optical domain")
                 r = path.at(t)
@@ -740,8 +768,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                                setup.pump_power_w), incident_modes(setup, grid))
     common = (setup, grid, z)
     vacuum_w = propagate_weak(*common, entrance[1], boundary_tolerance=None)
-    material = _Material(*common, groups, controls.steps, response, controls.integrator,
-                         controls.mode_order, controls.pump_map, controls.radial_order, controls.centre)
+    material = _Material.from_controls(*common, groups, controls, response)
     if density is not None:
         material.occupancy = density.occupancy
         material.occupancy_error = density.occupancy_error
@@ -766,6 +793,8 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         previous = initial._pump_record
         reuse = (same_z and previous is not None and previous.response is response
                  and previous.discretization == discretization
+                 # Only the optical mesh predictor depends on the beat.
+                 and (material.mesh is None or initial.setup.delta_rad_s == setup.delta_rad_s)
                  and previous.groups == material.groups
                  and np.array_equal(initial.pump.field[0], entrance[0]))
         # Keep the converged-initializer contract for a warm start. A new
@@ -791,9 +820,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         material.workers = controls.workers
         coarse = None
         if coarse_group is not None:
-            coarse = _Material(*common, (coarse_group,), controls.steps, response,
-                               controls.integrator, controls.mode_order, controls.pump_map,
-                               controls.radial_order, controls.centre)
+            coarse = _Material.from_controls(*common, (coarse_group,), controls, response)
             coarse.pool, coarse.workers = executor, controls.workers
             if replay.warm_pump and initial is None:
                 seed, err, trans, calls = _iterate_pump(coarse, entrance[0], controls, None)
@@ -944,9 +971,7 @@ def density_preflight(setup, grid, z_m, paths, controls):
     else:
         z, groups = _slice_groups(setup, grid, z, paths)
     with core.blas_single_thread():
-        material = _Material(setup, grid, z, groups, controls.steps, path_response,
-                             controls.integrator, controls.mode_order, controls.pump_map,
-                             controls.radial_order, controls.centre)
+        material = _Material.from_controls(setup, grid, z, groups, controls)
         material.measure_density()
     info = material.diagnostics
     return DensityCheck(material.occupancy, material.occupancy_error,

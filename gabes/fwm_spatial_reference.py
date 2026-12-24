@@ -242,9 +242,7 @@ def _centred_density(setup, grid, z, rays, controls):
 
     group = _cell_group(setup, replace(rays, paths=rays.paths.bases))
     with core.blas_single_thread():
-        m = _Material(setup, grid, z, (group,), controls.steps, path_response,
-                      controls.integrator, controls.mode_order, controls.pump_map,
-                      controls.radial_order, controls.centre)
+        m = _Material.from_controls(setup, grid, z, (group,), controls, path_response)
         overlap = m.basis.empty_overlap()
         for _, _, ids, coords, weights, _ in m._segments():
             points, w = modal_nodes(coords, m.integrator)
@@ -334,6 +332,11 @@ def refinements(setup, resolution):
     def double(counts):
         return tuple(2*x for x in counts)
 
+    if c.chord_refinement is None:
+        time_controls = replace(c, steps=2*c.steps, centre_step_s=(
+            None if c.centre_step_s is None else .5*c.centre_step_s))
+    else:
+        time_controls = replace(c, chord_refinement=2*c.chord_refinement)
     tests = {
         "entry": replace(r, entry=double(r.entry)),
         "speed": replace(r, velocity=(*double(r.velocity[:2]), r.velocity[2])),
@@ -341,8 +344,7 @@ def refinements(setup, resolution):
         "longitudinal": replace(r, layers=2*r.layers),
         "transverse": replace(r, pixels=2*r.pixels),
         "window": replace(r, pixels=2*r.pixels, half_width_m=2*r.half_width_m),
-        "time": replace(r, controls=replace(c, steps=2*c.steps, centre_step_s=(
-            None if c.centre_step_s is None else .5*c.centre_step_s))),
+        "time": replace(r, controls=time_controls),
         "start": replace(r, start="vacuum" if r.start == "local" else "local"),
         "relaxation": replace(r, controls=replace(c, relaxation=.5 if c.relaxation > .75 else 1.)),
     }

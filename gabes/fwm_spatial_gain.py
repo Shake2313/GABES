@@ -99,9 +99,8 @@ def gain_influence(solution, controls, *, batches=None, tolerance=1.e-11):
                 controls.weak_map, controls.mode_order, controls.weak_radial_order,
                 controls.azimuthal_order, controls.drive, controls.time_order, controls.axial_nodes)):
         raise ValueError("controls differ from the gain solution")
-    mat = _Material(solution.setup, solution.grid, op.basis.z_m, record.groups, controls.steps,
-                    record.response, controls.integrator, controls.mode_order, controls.pump_map,
-                    controls.radial_order, controls.centre)
+    mat = _Material.from_controls(solution.setup, solution.grid, op.basis.z_m,
+                                  record.groups, controls, record.response)
     with core.blas_single_thread():
         dual = _receivers(solution, tolerance)
         field = _project(op, solution.weak.field)[:, 0].reshape(-1, op.basis.count, 2)

@@ -12,7 +12,7 @@ import numpy as np
 
 from . import constants, core, hyperfine, observables
 from .fwm_spatial_atom import evolve_atom
-from .fwm_spatial_beams import TransversePathSet
+from .fwm_spatial_beams import TransversePathSet, _positive_int
 from .fwm_spatial_contracts import Path, Setup, _scalar
 from .quantum.contracts import readonly_array
 
@@ -216,9 +216,95 @@ def _centre_ticks(path, radius, step):
     return np.linspace(lo, hi, int(np.ceil((hi-lo)/step))+1)
 
 
-def _ticks(path, axes, steps, centre=None):
+class ChordMesh:
+    """Fixed Radau mesh predictor for a centred Gaussian pump.
+
+    Use only the nominal waist envelope, never a fitted field or absolute
+    z. All rotations and whole-slab translations see the same predictor.
+    Rates control sampling, not the Hamiltonian. Compare both sources and
+    gain at doubled refinement to measure the remaining time error.
+    The panel widths, sampling factors and start-up cuts are numerical
+    heuristics for the Kim beams. They do not imply a local error bound.
+    """
+
+    def __init__(self, setup, steps, refinement):
+        if any(setup.pump.offset_xy_m):
+            raise ValueError("chord mesh requires a centred pump")
+        self.refinement = _positive_int(refinement, "chord_refinement")
+        self.waist = setup.pump.waist_m
+        self.weak = min(setup.probe.waist_m, setup.conjugate.waist_m)
+        self.peak = constants.rabi_freq(setup.pump_power_w, self.waist)
+        self.delta = setup.delta_rad_s
+        self.scale = _positive_int(steps, "steps")/100.
+        k = setup.wavevectors_rad_m
+        self.kp = k[0, 2]
+        self.grating = np.max(abs(k[1:]-k[0]), axis=0)
+        self.lines = np.array([setup.detuning_rad_s + (g == 3)*constants.OMEGA_HF
+                               + (e == 2)*constants.OMEGA_EXCITED_HF
+                               for g, e in hyperfine.TRANSITIONS])
+        # Signed line strengths for the difference of ground shifts, in
+        # units of the reference dipole squared (d0^2/3).
+        self.strengths = np.array([(3. if g == 3 else -3.)
+                                   * hyperfine.uniform_manifold_dipole_fraction(g, e)
+                                   for g, e in hyperfine.TRANSITIONS])
+
+    def ticks(self, path):
+        vx, vy, vz = path.velocity_m_s
+        speed = np.hypot(vx, vy)
+        flight = path.duration_s
+        # Panel midpoints resolve variation of the monitor itself. One
+        # panel suffices for a purely axial or very short window crossing.
+        panels = max(1, int(np.ceil(speed*flight/min(self.waist/6., self.weak/2.))))
+        dt = flight/panels
+        mid = (np.arange(panels)+.5)*dt
+        x, y = path.position_m[:2]
+        r2 = (x+vx*mid)**2 + (y+vy*mid)**2
+        omega = self.peak*np.exp(-r2/self.waist**2)
+        det = self.lines - self.kp*vz
+        gamma = constants.GAMMA
+        # Saturate the far-detuned Omega^2/(4 Delta) scale near a line.
+        # Both the shift and the grating bound are angular frequencies.
+        power = omega[:, None]**2
+        shift = (.25*power*det/(det**2 + .5*power + gamma**2)) @ self.strengths
+        grating = self.grating[0]*speed + self.grating[2]*abs(vz)
+        width = gamma + grating + .25*abs(shift)
+        raman = width/np.hypot(width, self.delta + shift)
+        nearest = np.min(abs(det))
+        optical = omega/np.hypot(omega, np.hypot(gamma, nearest))
+
+        # Far wings need only transit resolution. Resolve optical pumping
+        # near a Doppler-shifted line and tighten around the Raman sweep.
+        drive = np.exp(-r2/(3*self.weak)**2)
+        transit = speed/self.waist
+        rate = np.maximum(5.*transit, .5*gamma*optical**2)
+        rate = np.maximum(rate, drive*np.maximum(grating, gamma*(.4+.6*raman)))
+        # A detuning ramp accumulates phase quadratically with time.
+        # The inverse sweep time scales as sqrt(|d shift / dt|). Use the
+        # waist crossing scale even at the turning point of the shift.
+        # Beyond the crossing, cap the shift at its resonant magnitude.
+        sweep = np.sqrt(2.*transit*np.minimum(abs(shift), abs(self.delta)))
+        rate = np.maximum(rate, 7.*sweep*raman*drive)
+        counts = np.maximum(1, np.ceil(self.scale*dt*rate).astype(np.intp))
+        ends = np.cumsum(counts)
+        start = np.repeat(ends-counts, counts)
+        ticks = (np.repeat(np.arange(panels), counts)
+                 + (np.arange(ends[-1])-start)/np.repeat(counts, counts))*dt
+        # A window can inject an unpumped atom directly into light. Do
+        # not spend the whole wing budget on that initial transient.
+        if self.peak:
+            ticks = np.append(ticks, 2./gamma/self.scale)
+            # Near a pump line, a weak abrupt entry also launches a fast
+            # excited hyperfine transient. Resolve its first few cycles.
+            entry = self.peak*np.exp(-(x*x+y*y)/self.waist**2)
+            if nearest < 3.*gamma and entry < gamma:
+                startup = .5/(constants.OMEGA_EXCITED_HF*max(1., self.scale))
+                ticks = np.append(ticks, np.arange(1, 65)*startup)
+        return ticks
+
+
+def _ticks(path, axes, steps, centre=None, mesh=None):
     flight = path.duration_s
-    ticks = [np.linspace(0., flight, steps+1)]
+    ticks = [np.linspace(0., flight, steps+1) if mesh is None else mesh.ticks(path)]
     if centre is not None:
         ticks.append(_centre_ticks(path, *centre))
     for edges, start, speed in zip(axes, path.position_m, path.velocity_m_s):
@@ -233,6 +319,10 @@ def _ticks(path, axes, steps, centre=None):
     t = t[(t > tol) & (t < flight-tol)]
     t = np.r_[0., t[np.diff(t, prepend=0.) > tol], flight]
 
+    if mesh is not None and mesh.refinement > 1:
+        # Split *after* merging face hits, including short window pieces.
+        n = mesh.refinement
+        t = np.r_[(t[:-1, None] + np.diff(t)[:, None]*(np.arange(n)/n)).ravel(), flight]
     mid = .5*(t[:-1]+t[1:])
     ids = np.empty((len(mid), len(axes)), dtype=np.intp)
     inside = np.ones(len(mid), bool)
@@ -244,8 +334,8 @@ def _ticks(path, axes, steps, centre=None):
     return t, ids
 
 
-def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1, centre=None):
-    """Union of uniform time samples and exact face hits on the full path.
+def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1, centre=None, mesh=None):
+    """Union of time samples and face hits on the full path.
 
     Return ticks from zero through duration, plus integer rows (iy,ix)
     or (iz,iy,ix) for each interval midpoint. Rows outside are ALL -1,
@@ -253,6 +343,7 @@ def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1, centre=N
     index and include the final outer edge. Merge roundoff-coincident hits.
     centre=(radius_m, step_s) adds samples at most step_s apart within that
     distance of the cell axis, where the weak beams drive the atom.
+    A ChordMesh replaces the uniform ticks and refines the final union.
     """
     if not isinstance(path, Path):
         raise TypeError("a spatial Path is required")
@@ -261,7 +352,7 @@ def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1, centre=N
     axes = (_edges(x_edges_m), _edges(y_edges_m))
     if z_edges_m is not None:
         axes += (_edges(z_edges_m),)
-    return _ticks(path, axes, steps, centre)
+    return _ticks(path, axes, steps, centre, mesh)
 
 
 def transverse_occupancy(crossings, x_edges_m, y_edges_m):

@@ -268,9 +268,8 @@ class _Cell:
         self.setup, self.grid, self.z = solution.setup, solution.grid, solution.pump.z_m
         self.second_harmonic = second_harmonic
         record = solution._pump_record
-        material = _Material(self.setup, self.grid, self.z, record.groups, controls.steps, record.response,
-                             controls.integrator, controls.mode_order, controls.pump_map,
-                             controls.radial_order, controls.centre)
+        material = _Material.from_controls(self.setup, self.grid, self.z, record.groups,
+                                           controls, record.response)
         material.pool, material.workers = executor, controls.workers
         self.material = material
         operator = build_operator(material, solution.pump.field, controls=replace(controls, cache_operator=True))
