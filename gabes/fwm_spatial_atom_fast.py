@@ -8,6 +8,7 @@ the reference time stepper nor selects a different model on a bad solve.
 
 from dataclasses import dataclass
 from functools import lru_cache
+from operator import index
 from typing import NamedTuple
 
 import numpy as np
@@ -31,12 +32,38 @@ _INVERSE = np.linalg.inv(_A)
 _RHS = _INVERSE.sum(axis=1)
 
 
+@dataclass(frozen=True, eq=False)
+class PumpPath:
+    """Corrected pump stages in internal LU order, for reuse in this process.
+
+    Array payload for N intervals is 1128*N + 24 bytes (44 real coordinates
+    per stage plus the times and complex pump samples). The beat and all
+    weak drives are independent of this path.
+    """
+
+    temperature_k: float
+    detuning_eff_rad_s: float
+    entry_f3_fraction: float | None
+    time_s: np.ndarray
+    pump_rabi_rad_s: np.ndarray
+    stage_rabi_rad_s: np.ndarray
+    states: np.ndarray
+    residual_squared: float
+    wing_threshold_rad_s: float | None
+
+    @property
+    def nbytes(self):
+        return sum(a.nbytes for a in (self.time_s, self.pump_rabi_rad_s,
+                                      self.stage_rabi_rad_s, self.states))
+
+
 @dataclass(frozen=True)
 class RadauHistory(reference.AtomHistory):
     """Same endpoint fields as AtomHistory and three collocation samples per step."""
 
     stage_pump_polarization: np.ndarray
     stage_weak_polarization: np.ndarray | None
+    pump_path: PumpPath | None = None
 
 
 def stage_times(time_s):
@@ -55,7 +82,9 @@ class _System(NamedTuple):
     high: np.ndarray
     low_ptr: np.ndarray
     high_ptr: np.ndarray
-    fill: np.ndarray
+    slots: np.ndarray
+    updates: np.ndarray
+    size: int
     row: np.ndarray
     col: np.ndarray
     inverse: np.ndarray
@@ -64,6 +93,7 @@ class _System(NamedTuple):
     real: np.ndarray
     imag: np.ndarray
     diagonal: np.ndarray
+    free: np.ndarray
 
 
 def _order(operators):
@@ -81,6 +111,37 @@ def _order(operators):
     order = splu(csc_matrix(rr + np.eye(len(rr))*1e4),
                  permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.).perm_c
     return np.r_[opt, rest[np.argsort(order)]]
+
+
+def _free_pattern(operators, order, row, col):
+    """Locate free rotations and spontaneous feeding in the LU input array."""
+    support = np.any(np.asarray(operators[:2]) != 0., axis=0)[np.ix_(order, order)]
+    np.fill_diagonal(support, False)
+    rotation = support & support.T
+    feed = support & ~rotation
+    rotating = rotation.any(axis=1)
+    # Independent real pairs rotate. Each feeding edge ends in a ground
+    # coordinate, with no chain products or coupling to the rotations.
+    if (np.any(rotation.sum(axis=1) > 1) or np.any(feed @ feed)
+            or np.any(feed[rotating]) or np.any(feed[:, rotating])):
+        raise ValueError("unexpected field-free coupling pattern")
+    for op in operators[:2]:
+        g = op[np.ix_(order, order)]
+        i, j = np.nonzero(rotation)
+        if (not np.array_equal(g[i, i], g[j, j])
+                or not np.array_equal(g[i, j], -g[j, i])):
+            raise ValueError("unexpected field-free rotation")
+    slots = np.full(support.shape, -1, dtype=int)
+    first = np.flatnonzero((row % 3 == 0) & (col % 3 == 0))
+    slots[row[first]//3, col[first]//3] = first
+    pattern = []
+    for i in range(len(order)):
+        partners = np.flatnonzero(rotation[i])
+        partner = partners[0] if len(partners) else i
+        pattern.append((i, partner, slots[i, i], slots[i, partner], -1))
+        for j in np.flatnonzero(feed[i]):
+            pattern.append((i, j, slots[i, i], slots[i, j], slots[j, j]))
+    return np.array(pattern, dtype=np.int64)
 
 
 def _plan(operators, order):
@@ -106,9 +167,21 @@ def _plan(operators, order):
         high.extend(cols)
         li.append(len(low))
         hi.append(len(high))
+    # Packed numeric factors: diagonal, strict upper rows, strict lower
+    # columns. Precompute all scatter destinations once, in elimination order.
+    dim = 3*n
+    slots = np.full((dim, dim), -1, np.int32)
+    np.fill_diagonal(slots, np.arange(dim))
+    for i in range(dim):
+        slots[i, high[hi[i]:hi[i+1]]] = dim + np.arange(hi[i], hi[i+1])
+        slots[low[li[i]:li[i+1]], i] = dim + len(high) + np.arange(li[i], li[i+1])
+    updates = np.concatenate([slots[np.ix_(low[li[i]:li[i+1]], high[hi[i]:hi[i+1]])].ravel()
+                              for i in range(dim)])
+    assert np.all(updates >= 0) and np.all(slots[row, col] >= 0)
     indices = tuple(np.array(x, dtype=np.int64) for x in (low, high, li, hi))
-    return _System(*indices, np.flatnonzero(pat.ravel()), row, col, inv, base,
-                   doppler, real, imag, row == col)
+    return _System(*indices, slots[row, col], updates, dim+len(low)+len(high),
+                   row, col, inv, base, doppler, real, imag, row == col,
+                   _free_pattern(operators, order, row, col))
 
 
 @lru_cache(maxsize=4)
@@ -120,48 +193,75 @@ def _plans(temperature):
     sources = (i, j, k, np.ascontiguousarray(src[i, j, k]))
     readout = np.ascontiguousarray(b.readout[:, w])
     pol = b.model.pump_coupling.T.ravel()[b.model.sectors[0]] @ b.basis[:, p]
-    return (b, np.argsort(p), p, _plan(b.pump, p),
+    # Project directly into the nonzero magnetic blocks.
+    sector = b.model.sectors[0]
+    maps = zeeman._model_pump_cache(b.model)
+    rows, cols = np.nonzero(b.basis)
+    projection = (sector[rows], np.argsort(p)[cols], b.basis[rows, cols],
+                  sector[maps["diag_in_0"]], sector, sector[maps["conj_perm_0"]])
+    return (b, projection, p, _plan(b.pump, p),
             _plan(b.weak, w), sources, readout, pol)
+
+
+@njit(cache=True, inline="always")
+def _subtract_row(rhs, r, c, f, nr):
+    """Separate real and imaginary planes so a vector spans adjacent inputs."""
+    if np.iscomplexobj(f):
+        for j in range(nr):
+            x, y = rhs[c, j], rhs[c, nr+j]
+            rhs[r, j] -= f.real*x - f.imag*y
+            rhs[r, nr+j] -= f.real*y + f.imag*x
+    else:
+        rhs[r, 0] -= f.real*rhs[c, 0]
 
 
 @njit(cache=True, nogil=True)
 def _solve(system, base, a, rhs, scratch, pump, inv_h):
     """Sparse numerical factorization, exact fixed fill, checked backward error."""
     low, high, li, hi = system.low, system.high, system.low_ptr, system.high_ptr
-    rows, cols = system.row, system.col
-    n, nr = rhs.shape
+    rows = system.row
+    n, width = rhs.shape
     values, saved, scale, residue = scratch
-    for pos in system.fill:
-        a[pos] = 0.
+    nr = len(scale)
+    a[:] = 0.
+    lower = n + len(high)
+    dest = system.updates
+    offset = 0
     for j in range(len(rows)):
         x = pump[rows[j] % 3]
         v = inv_h*system.inverse[j] - base[j] - x.real*system.real[j] - x.imag*system.imag[j]
-        a[rows[j]*n+cols[j]] = v
+        a[system.slots[j]] = v
         values[j] = v
     for i in range(n):
-        for j in range(nr):
+        for j in range(width):
             saved[i, j] = rhs[i, j]
 
     for i in range(n):
-        pivot = a[i*n+i]
+        pivot = a[i]
         if pivot == 0. or not np.isfinite(pivot):
             raise ArithmeticError("invalid Radau pivot")
         reciprocal = 1./pivot
         for m in range(hi[i], hi[i+1]):
-            a[i*n+high[m]] *= reciprocal
-        for j in range(nr):
-            rhs[i, j] *= reciprocal
+            a[n+m] *= reciprocal
+        if np.iscomplexobj(a):
+            for j in range(nr):
+                x, y = rhs[i, j], rhs[i, nr+j]
+                rhs[i, j] = x*reciprocal.real - y*reciprocal.imag
+                rhs[i, nr+j] = x*reciprocal.imag + y*reciprocal.real
+        else:
+            rhs[i, 0] *= reciprocal.real
         for k in range(li[i], li[i+1]):
             r = low[k]
-            f = a[r*n+i]
+            f = a[lower+k]
             for m in range(hi[i], hi[i+1]):
-                a[r*n+high[m]] -= f*a[i*n+high[m]]
-            for j in range(nr):
-                rhs[r, j] -= f*rhs[i, j]
+                a[dest[offset]] -= f*a[n+m]
+                offset += 1
+            _subtract_row(rhs, r, i, f, nr)
     for i in range(n-1, -1, -1):
         for m in range(hi[i], hi[i+1]):
-            for j in range(nr):
-                rhs[i, j] -= a[i*n+high[m]]*rhs[high[m], j]
+            c = high[m]
+            f = a[n+m]
+            _subtract_row(rhs, i, c, f, nr)
 
     return _residual(system, rhs, saved, values, scale, residue)
 
@@ -169,21 +269,30 @@ def _solve(system, base, a, rhs, scratch, pump, inv_h):
 @njit(cache=True, nogil=True)
 def _residual(system, rhs, saved, values, scale, residue):
     """Overwrite the saved right-hand side with b - A*x and check its norm."""
-    n, nr = rhs.shape
+    n, nr = rhs.shape[0], len(scale)
     rows, cols = system.row, system.col
     # Normwise residual per input column using the original, unscaled equations.
     # Work across contiguous RHS columns, retaining each column's sum order.
     scale[:] = 0.
     residue[:] = 0.
     for k in range(len(rows)):
-        for j in range(nr):
-            v = values[k] * rhs[cols[k], j]
-            saved[rows[k], j] -= v
-            scale[j] += v.real*v.real + v.imag*v.imag
+        f, r, c = values[k], rows[k], cols[k]
+        if np.iscomplexobj(values):
+            for j in range(nr):
+                x, y = rhs[c, j], rhs[c, nr+j]
+                re, im = f.real*x - f.imag*y, f.real*y + f.imag*x
+                saved[r, j] -= re
+                saved[r, nr+j] -= im
+                scale[j] += re*re + im*im
+        else:
+            v = f.real*rhs[c, 0]
+            saved[r, 0] -= v
+            scale[0] += v*v
     for i in range(n):
         for j in range(nr):
-            v = saved[i, j]
-            residue[j] += v.real*v.real + v.imag*v.imag
+            x = saved[i, j]
+            y = saved[i, nr+j] if np.iscomplexobj(values) else 0.
+            residue[j] += x*x + y*y
     worst = 0.
     for j in range(nr):
         if not np.isfinite(residue[j]+scale[j]):
@@ -202,34 +311,67 @@ def _refine_pump(system, a, rhs, scratch, original):
     # The first solve left b - A*x in delta. Reuse the pivots of the
     # lower factor and the unit diagonal of the upper factor.
     for i in range(n):
-        delta[i, 0] /= a[i*n+i]
+        delta[i, 0] /= a[i]
         for k in range(system.low_ptr[i], system.low_ptr[i+1]):
             r = system.low[k]
-            delta[r, 0] -= a[r*n+i]*delta[i, 0]
+            delta[r, 0] -= a[n+len(system.high)+k]*delta[i, 0]
     for i in range(n-1, -1, -1):
         for k in range(system.high_ptr[i], system.high_ptr[i+1]):
             c = system.high[k]
-            delta[i, 0] -= a[i*n+c]*delta[c, 0]
+            delta[i, 0] -= a[n+k]*delta[c, 0]
         rhs[i, 0] += delta[i, 0]
     return _residual(system, rhs, original, values, scale, residue)
 
 
 @njit(cache=True, nogil=True)
+def _free_step(pattern, base, h, previous, out, ncol):
+    """Apply exp(c*h*L0) at all three nodes without forming dense matrices."""
+    for stage in range(3):
+        t = h*RADAU_NODES[stage]
+        for i, j, di, off, dj in pattern:
+            row = 3*i+stage
+            factor = np.exp(t*base[di])
+            if dj < 0:
+                if i != j:  # Real and imaginary parts of a pump coherence.
+                    angle = t*base[off].real
+                    out[row, 0] = factor.real*(np.cos(angle)*previous[i, 0]
+                                                + np.sin(angle)*previous[j, 0])
+                elif ncol:
+                    for k in range(ncol):
+                        z = factor*complex(previous[i, k], previous[i, ncol+k])
+                        out[row, k], out[row, ncol+k] = z.real, z.imag
+                else:
+                    out[row, 0] = factor.real*previous[i, 0]
+            else:
+                # Integral of excited-state decay feeding the ground block.
+                gap = base[dj] - base[di]
+                gain = factor*base[off]*(np.expm1(t*gap)/gap if gap != 0. else t)
+                if ncol:
+                    for k in range(ncol):
+                        z = gain*complex(previous[j, k], previous[j, ncol+k])
+                        out[row, k] += z.real
+                        out[row, ncol+k] += z.imag
+                else:
+                    out[row, 0] += gain.real*previous[j, 0]
+
+
+@njit(cache=True, nogil=True)
 def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
-           rho, pump_out, weak_out, error):
+           rho, pump_out, weak_out, error, states, pump_error, reuse, wings, undriven):
     """One compiled batch, one allocation of all small linear-solve buffers."""
     nb, steps = dt.shape
     npump, nw = len(initial), readout.shape[1]
     r = np.empty((3*npump, 1))
     original = np.empty_like(r)
     ncol = weak.shape[-1]
-    y = np.empty((3*nw, ncol), np.complex128)
-    pa = np.empty((3*npump)**2)
-    wa = np.empty((3*nw)**2, np.complex128)
-    pwork = (np.empty(len(ps.row)), r.copy(), np.empty(1), np.empty(1))
-    wwork = (np.empty(len(ws.row), np.complex128), y.copy(), np.empty(ncol), np.empty(ncol))
+    y = np.empty((3*nw, 2*ncol))
+    pa = np.empty(ps.size)
+    wa = np.empty(ws.size if ncol else 0, np.complex128)
+    pwork = (np.empty(len(ps.row)), np.empty_like(r), np.empty(1), np.empty(1))
+    wwork = (np.empty(len(ws.row), np.complex128), np.empty_like(y), np.empty(ncol), np.empty(ncol))
     inputs, rows, cols, val = sources
     has_weak = weak.size > 0
+    zero = np.zeros(3, np.complex128)
     for path in range(nb):
         pbase = ps.base - deff[path]*ps.doppler
         wbase = ws.base - deff[path]*ws.doppler + 1j*beats[path]*ws.diagonal
@@ -237,36 +379,61 @@ def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
         y[:] = 0.
         for k in range(steps):
             inv_h = 1./dt[path, k]
-            fields = pump[path, k]
-            for i in range(npump):
-                for stage in range(3):
-                    r[3*i+stage, 0] = inv_h*_RHS[stage]*rho[path, k, i]
-            for i in range(3*npump):
-                original[i, 0] = r[i, 0]
-            _solve(ps, pbase, pa, r, pwork, fields, inv_h)
-            err = _refine_pump(ps, pa, r, pwork, original)
+            free = wings.size > 0 and wings[path, k]
+            fields = zero if free else pump[path, k]
+            if reuse:
+                for i in range(3*npump):
+                    r[i, 0] = states[path, k, i]
+                err = pump_error[path]
+            else:
+                if free:
+                    _free_step(ps.free, pbase, dt[path, k], rho[path, k].reshape(npump, 1), r, 0)
+                    err = 0.
+                else:
+                    for i in range(npump):
+                        for stage in range(3):
+                            r[3*i+stage, 0] = inv_h*_RHS[stage]*rho[path, k, i]
+                    for i in range(3*npump):
+                        original[i, 0] = r[i, 0]
+                    _solve(ps, pbase, pa, r, pwork, fields, inv_h)
+                    err = _refine_pump(ps, pa, r, pwork, original)
+                if states.size:
+                    for i in range(3*npump):
+                        states[path, k, i] = r[i, 0]
+                    pump_error[path] = max(pump_error[path], err)
             for i in range(npump):
                 rho[path, k+1, i] = r[3*i+2, 0]
                 for stage in range(3):
                     pump_out[path, k, stage] += pol[i]*r[3*i+stage, 0]
             if has_weak:
-                for i in range(nw):
-                    for j in range(ncol):
-                        prev = y[3*i+2, j]
+                if free and undriven[path, k]:
+                    previous = wwork[1][:nw]
+                    for i in range(nw):
+                        for j in range(2*ncol):
+                            previous[i, j] = y[3*i+2, j]
+                    _free_step(ws.free, wbase, dt[path, k], previous, y, ncol)
+                else:
+                    for i in range(nw):
                         for stage in range(3):
-                            y[3*i+stage, j] = inv_h*_RHS[stage]*prev
-                for l in range(len(val)):
-                    for stage in range(3):
-                        x = val[l] * r[3*cols[l]+stage, 0]
-                        for j in range(ncol):
-                            y[3*rows[l]+stage, j] += x*weak[path, k, stage, inputs[l], j]
-                err = max(err, _solve(ws, wbase, wa, y, wwork, fields, inv_h))
+                            coeff = inv_h*_RHS[stage]
+                            for j in range(2*ncol):
+                                y[3*i+stage, j] = coeff*y[3*i+2, j]
+                    for l in range(len(val)):
+                        for stage in range(3):
+                            x = val[l] * r[3*cols[l]+stage, 0]
+                            row = 3*rows[l]+stage
+                            for j in range(ncol):
+                                v = x*weak[path, k, stage, inputs[l], j]
+                                y[row, j] += v.real
+                                y[row, ncol+j] += v.imag
+                    err = max(err, _solve(ws, wbase, wa, y, wwork, fields, inv_h))
                 for i in range(nw):
                     for arm in range(2):
                         if readout[arm, i] != 0.:
                             for stage in range(3):
                                 for j in range(ncol):
-                                    weak_out[path, k, stage, arm, j] += readout[arm, i]*y[3*i+stage, j]
+                                    v = complex(y[3*i+stage, j], y[3*i+stage, ncol+j])
+                                    weak_out[path, k, stage, arm, j] += readout[arm, i]*v
             error[path] = max(error[path], err)
 
 
@@ -283,20 +450,22 @@ def _interpolate(t, samples):
 
 
 def _samples(endpoint, stage, t, shape):
-    a = readonly_array(endpoint)
+    a = np.asarray(endpoint, dtype=complex)
+    if not np.isfinite(a).all():
+        raise ValueError("array must be finite")
     if a.shape != (*t.shape, *shape):
         raise ValueError("unexpected endpoint field shape")
     if stage is None:
         s = np.stack([_interpolate(times, row) for times, row in zip(t, a)])
     else:
-        s = readonly_array(stage)
+        s = np.asarray(stage, dtype=complex)
         if s.shape != (len(t), t.shape[1]-1, 3, *shape):
             raise ValueError("expected three Radau stage samples per step")
         if not np.allclose(s[:, :, -1], a[:, 1:], rtol=1.e-12, atol=0.):
             raise ValueError("last Radau samples must agree with endpoints")
     if not np.isfinite(s).all():
         raise ValueError("nonfinite interpolated field")
-    return np.require(s, requirements=["C", "W"])
+    return np.require(s, requirements=["C", "W", "A"])
 
 
 def _path_values(value, name, count):
@@ -308,19 +477,32 @@ def _path_values(value, name, count):
     return x.copy()
 
 
-def _history(b, inverse, rho, pump, weak, dt, err, sampling):
+@njit(cache=True, nogil=True)
+def _project(rho, projection, size):
+    rows, cols, coefficients, diag, sector, mirror = projection
+    density = np.zeros((len(rho), size), np.complex128)
+    trace = herm = 0.
+    for i in range(len(rho)):
+        for k in range(len(rows)):
+            density[i, rows[k]] += coefficients[k]*rho[i, cols[k]]
+        total = 0.
+        for j in diag:
+            total += density[i, j].real
+        trace = max(trace, abs(total - 1.))
+        for j in range(len(sector)):
+            diff = density[i, sector[j]] - density[i, mirror[j]].conjugate()
+            herm = max(herm, abs(diff))
+    return density, trace, herm
+
+
+def _history(b, projection, rho, pump, weak, dt, err, sampling, path=None):
     m = b.model
-    density = np.zeros((len(rho), m.thermal.size), complex)
-    projected = rho[:, inverse] @ b.basis.T
-    density[:, m.sectors[0]] = projected
-    density = density.reshape((len(rho),) + m.thermal.shape)
-    if not np.isfinite(projected).all() or not np.isfinite(pump).all() or (
+    if not np.isfinite(rho).all() or not np.isfinite(pump).all() or (
             weak is not None and not np.isfinite(weak).all()):
         raise ArithmeticError("nonfinite trajectory response")
+    density, trace, herm = _project(rho, projection, m.thermal.size)
+    density = density.reshape((len(rho),) + m.thermal.shape)
     low = zeeman._minimum_pump_eigenvalue(density, m.level_m, True)
-    maps = zeeman._model_pump_cache(m)
-    trace = float(np.max(abs(projected[:, maps["diag_in_0"]].sum(axis=1) - 1.)))
-    herm = float(np.max(abs(projected - projected[:, maps["conj_perm_0"]].conj())))
     diagnostics = dict(max_pump_trace_error=trace, max_pump_hermiticity_error=herm,
                        minimum_pump_eigenvalue=low, max_response_trace_error=0.,
                        state_valid=bool(trace <= LIMITS.trace and herm <= LIMITS.hermiticity
@@ -331,12 +513,13 @@ def _history(b, inverse, rho, pump, weak, dt, err, sampling):
     # Stiff accuracy. The third collocation stage is the next endpoint.
     polarization = np.r_[0j, pump[:, -1]]
     response = None if weak is None else np.concatenate((np.zeros((1, 2, weak.shape[-1])), weak[:, -1]))
-    return RadauHistory(density, polarization, response, diagnostics, pump, weak)
+    return RadauHistory(density, polarization, response, diagnostics, pump, weak, path)
 
 
 def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                  pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
-                 entry_f3_fraction=None):
+                 entry_f3_fraction=None, return_pump_path=False, pump_paths=None,
+                 wing_threshold_rad_s=None):
     """Solve equal-length batches at a shared temperature, returning a tuple.
 
     time_s and pump have shape (paths, n), weak (paths, n, 2, ncol).
@@ -350,11 +533,23 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     (at least six samples for varying fields). Check the time grid and
     interpolation accuracy separately from the reported linear residual.
     As in the reference, state diagnostics apply to the returned endpoints.
-    Each pump step solves once more with the residual using the pump LU.
+    Each implicit pump step solves once more with the residual using its LU.
     The corrected stages source both arms. No state normalization is used.
     max_radau_solve_residual measures the final solve at each step.
     All paths share entry_f3_fraction, as defined on Setup.
+    Set return_pump_path=True to retain each history's pump_path. To replay
+    them pass pump_paths in batch order with identical pump inputs, entry,
+    temperature, detuning, grid and wing threshold. The beat and weak
+    samples may change.
+
+    A nonnegative wing_threshold_rad_s sets the pump to zero on intervals
+    whose endpoint and stage magnitudes all lie at or below it. Resolve
+    any peaks between samples separately. Propagate the pump and undriven
+    weak state by the exact free exponential. For nonzero weak drives keep
+    the inhomogeneous Radau solve with the exact free pump stages.
     """
+    if not isinstance(return_pump_path, (bool, np.bool_)):
+        raise ValueError("return_pump_path must be boolean")
     if not NUMBA_AVAILABLE:
         raise RuntimeError("Radau acceleration requires enabled Numba")
     import numba
@@ -384,27 +579,76 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     else:
         weak = np.empty((0, 0, 0, 2, 0), complex)
     with core.blas_single_thread():
-        b, inv, order, ps, ws, src, read, pol = _plans(temp)
+        b, projection, order, ps, ws, src, read, pol = _plans(temp)
         init = reference._entry_state(b, entry_f3_fraction)[order]
         rho = np.empty((nb, steps+1, len(init)))
         pump_out = np.zeros_like(pump)
         weak_out = np.zeros_like(weak)
         error = np.zeros(nb)
+        reuse = pump_paths is not None
+        pump_error = np.zeros(nb)
+        endpoints = np.asarray(pump_rabi_rad_s, dtype=complex)
+        wings = undriven = np.empty((0, 0), dtype=bool)
+        if wing_threshold_rad_s is not None:
+            limit = _scalar(wing_threshold_rad_s, "wing threshold")
+            if limit < 0.:
+                raise ValueError("negative wing threshold")
+            small = abs(endpoints) <= limit
+            wings = small[:, :-1] & small[:, 1:] & np.all(abs(pump) <= limit, axis=2)
+            if has_weak:
+                zero = ~np.any(np.asarray(weak_rabi_rad_s, dtype=complex), axis=(2, 3))
+                undriven = zero[:, :-1] & zero[:, 1:] & ~np.any(weak, axis=(2, 3, 4))
+        if reuse:
+            if len(pump_paths) != nb:
+                raise ValueError("expected one pump path per chord")
+            for i, path in enumerate(pump_paths):
+                if (not isinstance(path, PumpPath) or path.temperature_k != temp
+                        or path.detuning_eff_rad_s != deff[i]
+                        or path.entry_f3_fraction != entry_f3_fraction
+                        or path.wing_threshold_rad_s != wing_threshold_rad_s
+                        or not np.array_equal(path.time_s, t[i])
+                        or not np.array_equal(path.pump_rabi_rad_s, endpoints[i])
+                        or not np.array_equal(path.stage_rabi_rad_s, pump[i])
+                        or path.states.shape != (steps, len(init), 3)):
+                    raise ValueError("pump path does not match this chord")
+                pump_error[i] = path.residual_squared
+            states = np.stack([p.states for p in pump_paths]).reshape(nb, steps, -1)
+        else:
+            states = np.empty((nb, steps, 3*len(init)) if return_pump_path else (0, 0, 0))
         _march(init, ps, ws, src, read, pol, dt, deff, beats, pump, weak,
-               rho, pump_out, weak_out, error)
-        return tuple(_history(b, inv, rho[i], pump_out[i], weak_out[i] if has_weak else None,
-                              dt[i], error[i], "supplied" if psamp is not None else "endpoint spline or constant")
-                     for i in range(nb))
+               rho, pump_out, weak_out, error, states, pump_error, reuse, wings, undriven)
+
+        sampling = "supplied" if psamp is not None else "endpoint spline or constant"
+        histories = []
+        for i in range(nb):
+            path = None
+            if return_pump_path:
+                path = pump_paths[i] if reuse else PumpPath(
+                    temp, deff[i], entry_f3_fraction, readonly_array(t[i], real=True),
+                    readonly_array(endpoints[i]), readonly_array(pump[i]),
+                    readonly_array(states[i].reshape(steps, -1, 3), real=True), pump_error[i],
+                    wing_threshold_rad_s)
+            histories.append(_history(b, projection, rho[i], pump_out[i],
+                                      weak_out[i] if has_weak else None,
+                                      dt[i], error[i], sampling, path))
+            if wings.size:
+                histories[-1].diagnostics.update(
+                    wing_threshold_rad_s=limit, field_free_steps=int(wings[i].sum()),
+                    driven_wing_steps=int((wings[i] & ~undriven[i]).sum()) if has_weak else 0)
+        return tuple(histories)
 
 
 def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
-                entry_f3_fraction=None):
+                entry_f3_fraction=None, return_pump_path=False, pump_path=None,
+                wing_threshold_rad_s=None):
     """Single-path interface of the finite-age backend, with optional stage samples.
 
     Supply weak samples (n, 2, ncol) with any positive number of columns.
     Use stage_times(time_s) for the analytic field and grating samples. To
     integrate a stage quantity multiply by RADAU_WEIGHTS and step duration.
+    Pass return_pump_path=True on the first call, then pump_path=h.pump_path
+    on subsequent calls with the same pump. See evolve_batch for the key.
     """
     def batch(array):
         return None if array is None else np.asarray(array)[None, ...]
@@ -414,4 +658,83 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     return evolve_batch(temperature_k, _scalar(detuning_eff_rad_s, "pump detuning"),
                         _scalar(beat_rad_s, "beat"), batch(time_s),
                         batch(pump_rabi_rad_s), batch(weak_rabi_rad_s),
-                        stage_samples=stage_samples, entry_f3_fraction=entry_f3_fraction)[0]
+                        stage_samples=stage_samples, entry_f3_fraction=entry_f3_fraction,
+                        return_pump_path=return_pump_path,
+                        pump_paths=None if pump_path is None else (pump_path,),
+                        wing_threshold_rad_s=wing_threshold_rad_s)[0]
+
+
+# Companion quadrature through the previous endpoint and first two stages.
+# Match moments of degree 0, 1 and 2. Radau itself matches through degree 4.
+_EMBEDDED = np.linalg.solve(
+    np.vander(np.r_[0., RADAU_NODES[:2]], 3, increasing=True).T, [1., .5, 1./3.])
+_DIFFERENCE = np.r_[_EMBEDDED, 0.] - np.r_[0., RADAU_WEIGHTS]
+
+
+def _source_error(stages, time_s):
+    """Embedded difference of interval means, relative to mean absolute source."""
+    values = stages.reshape(len(time_s)-1, 3, -1)
+    # The initial polarization is zero for every allowed entry state.
+    delta = np.einsum("ksb,s->kb", values, _DIFFERENCE[1:])
+    delta[1:] += _DIFFERENCE[0]*values[:-1, -1]
+    avg = np.einsum("ksb,s->kb", abs(values), RADAU_WEIGHTS)
+    scale = np.sum(np.diff(time_s)[:, None]*avg, axis=0)/time_s[-1]
+    return np.max(abs(delta)/np.maximum(scale, 1.e-300), axis=1)
+
+
+def evolve_adaptive(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
+                    sample_fields, *, tolerance, max_merge=16, entry_f3_fraction=None):
+    """Coarsen one chord's supplied time grid using embedded source quadrature.
+
+    Return (times, history). The callback sample_fields(t) must return
+    (pump, weak or None) at both 1-D endpoints and 2-D stage_times(times),
+    with grating phases included. Use these returned times for deposition.
+    Initially group up to max_merge consecutive intervals. Restore the
+    supplied mesh wherever the embedded difference exceeds tolerance,
+    including adjacent intervals to allow for transported response.
+
+    The dimensionless tolerance controls merging only. Each polarization
+    component is scaled by its own time-mean absolute magnitude. The finest
+    supplied intervals are never split. Check mesh_limited_steps and repeat
+    with finer inputs for convergence. As with fixed steps, resolve narrow
+    features and discontinuities in the sampling grid before using this.
+    """
+    tol = _scalar(tolerance, "adaptive tolerance", positive=True)
+    if isinstance(max_merge, (bool, np.bool_)) or index(max_merge) < 1:
+        raise ValueError("max_merge must be a positive integer")
+    grid = readonly_array(time_s, real=True)
+    if grid.ndim != 1:
+        raise ValueError("adaptive integration requires a single chord")
+    stage_times(grid)
+    last = len(grid)-1
+    nodes = np.r_[np.arange(0, last, min(index(max_merge), last)), last]
+    work = 0
+    with core.blas_single_thread():
+        while True:
+            t = grid[nodes]
+            stages = sample_fields(stage_times(t))
+            h = evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, t,
+                            *sample_fields(t), stage_samples=stages,
+                            entry_f3_fraction=entry_f3_fraction)
+            work += len(t)-1
+            error = _source_error(h.stage_pump_polarization, t)
+            if h.stage_weak_polarization is not None:
+                error = np.maximum(error, _source_error(h.stage_weak_polarization, t))
+            if not np.isfinite(error).all():
+                raise ArithmeticError("nonfinite embedded source estimate")
+            merged = np.diff(nodes) > 1
+            failed = merged & (error > tol)
+            if not np.any(failed):
+                h.diagnostics.update(
+                    adaptive_tolerance=tol, available_steps=last, evaluated_steps=work,
+                    max_embedded_error=float(error.max()),
+                    max_merged_error=float(error[merged].max(initial=0.)),
+                    mesh_limited_steps=int(np.count_nonzero(error > tol)))
+                return readonly_array(t, real=True), h
+            refine = failed.copy()
+            refine[1:] |= failed[:-1]
+            refine[:-1] |= failed[1:]
+            # Retain the original ticks exactly, including nonuniform ones.
+            keep = np.repeat(refine, np.diff(nodes))
+            keep[nodes[:-1]] = True
+            nodes = np.r_[np.flatnonzero(keep), last]
