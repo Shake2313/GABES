@@ -266,6 +266,16 @@ def _centred_density(setup, grid, z, rays, controls):
                             m._density_error(density), m.basis.grid_error)
 
 
+def _can_rotate_density(setup, grid, z, rays, controls):
+    axis = grid.x_m
+    return (controls.mode_order is not None and rays.rotations % 4 == 0
+            and len(axis) % 2 == 0 and np.array_equal(axis, grid.y_m)
+            and np.array_equal(axis, np.linspace(axis[0], -axis[0], len(axis), endpoint=False))
+            and rays.cell.radius_m < -axis[0]*(1.-1./len(axis))
+            and all(beam_axis_xy(beam, z[-1]/2) == (0., 0.)
+                    for beam in (setup.pump, setup.probe, setup.conjugate)))
+
+
 def check_density(setup, resolution):
     """Check all physical chords, including each rotated weight, without atoms."""
     from .fwm_spatial_local import density_preflight
@@ -275,10 +285,7 @@ def check_density(setup, resolution):
     grid = ParaxialGrid.square(r.half_width_m, r.pixels)
     z = np.linspace(0., setup.cell.length_m, r.layers+1)
     rays = _ensembles(setup, r)
-    if (r.controls.mode_order is not None and rays.rotations % 4 == 0
-            and r.radius_m < r.half_width_m*(1.-1./r.pixels)
-            and all(beam_axis_xy(beam, z[-1]/2) == (0., 0.)
-                    for beam in (setup.pump, setup.probe, setup.conjugate))):
+    if _can_rotate_density(setup, grid, z, rays, r.controls):
         return _centred_density(setup, grid, z, rays, r.controls)
     return density_preflight(setup, grid, z, rays, r.controls)
 

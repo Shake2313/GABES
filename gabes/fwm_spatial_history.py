@@ -53,7 +53,8 @@ def _grating(setup, path, times, phase_z_m):
 
 
 def path_response(setup, path, time_s, pump_field, weak_field=None, *,
-                  phase_z_m=None, stage_samples=None, return_pump_path=False, pump_path=None):
+                  phase_z_m=None, stage_samples=None, return_pump_path=False, pump_path=None,
+                  weak_window=None):
     """Return unweighted chi times field at each supplied sample.
 
     Pump and optional weak envelopes must span the full flight in shapes
@@ -70,6 +71,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
     bare envelopes, as at endpoints. The same path sets the grating phases
     at each drive and readout before interval averaging. Radau can retain
     or replay its pump stages for a new set of weak columns on this chord.
+    For screened iterations only, weak_window selects Radau intervals
+    [first, stop) for both weak drive and readout, retaining the full pump.
     """
     if not isinstance(setup, Setup) or not isinstance(path, Path):
         raise TypeError("a spatial Setup and Path are required")
@@ -97,6 +100,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
         weak = weak * phases * _RABI_PER_FIELD
     args = (setup.temperature_k, deff, setup.beat_rad_s, t, pump * _RABI_PER_FIELD, weak)
     if stage_samples is None:
+        if weak_window is not None:
+            raise ValueError("weak windows require Radau stages")
         if return_pump_path or pump_path is not None:
             raise ValueError("pump paths require Radau stages")
         hist = evolve_atom(*args, entry_f3_fraction=setup.entry_f3_fraction)
@@ -117,7 +122,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
             w = w * stage_phases * _RABI_PER_FIELD
         hist = radau.evolve_atom(*args, stage_samples=(p * _RABI_PER_FIELD, w),
                                  entry_f3_fraction=setup.entry_f3_fraction,
-                                 return_pump_path=return_pump_path, pump_path=pump_path)
+                                 return_pump_path=return_pump_path, pump_path=pump_path,
+                                 weak_window=weak_window)
 
     # chi_phys is a real prefactor. C returns the conjugate-star row
     # directly. Undo the plane grating at the current readout position.

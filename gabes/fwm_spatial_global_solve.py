@@ -39,13 +39,17 @@ def _cell_group(setup, rays):
     return _Group(paths, rays.cell.radius_m, (0., 0.), rays.volume_m3, None, rays.rotations)
 
 
-def solve_global(setup, grid, z_m, rays, controls, *, initial, response=path_response):
+def solve_global(setup, grid, z_m, rays, controls, *, initial, response=path_response,
+                 replay=None):
     """Use a converged local solution as the initial guess on this optical grid.
 
     Explicit initial=None requests a vacuum start for a convergence check.
     The initial fields are never used as boundary data. A reduced thermal
     radius changes the history and needs a separate refinement. A converged
     fixed point is only a solution on the supplied space and velocity grids.
+
+    Pass fwm_spatial_replay.Replay for bounded radial replay, optional
+    preconditioning and warm starts between different layer counts.
     """
     if not isinstance(setup, Setup) or not isinstance(grid, ParaxialGrid):
         raise TypeError("spatial Setup and ParaxialGrid required")
@@ -53,14 +57,31 @@ def solve_global(setup, grid, z_m, rays, controls, *, initial, response=path_res
         raise TypeError("initial must be a FieldSolution or None")
     z = readonly_array(z_m, real=True)
     group = _cell_group(setup, rays)
-    sol = _solve(setup, grid, z, (group,), controls, initial=initial, response=response)
+    coarse = density = None
+    if replay is not None:
+        from .fwm_spatial_replay import Replay
+        from .fwm_spatial_reference import _can_rotate_density, _centred_density
+        if not isinstance(replay, Replay):
+            raise TypeError("replay must be Replay or None")
+        replay.validate(rays, controls, response)
+        if replay.coarse is not None:
+            coarse = _cell_group(setup, replay.coarse)
+        if _can_rotate_density(setup, grid, z, rays, controls):
+            density = _centred_density(setup, grid, z, rays, controls)
+    sol = _solve(setup, grid, z, (group,), controls, initial=initial, response=response,
+                 replay=replay, coarse_group=coarse, density=density)
     info = dict(sol.diagnostics, sample_radius_m=group.radius,
                 path_count=len(rays), total_weight=rays.total_weight,
                 upstream_weight=sum(p.weight for p in rays if p.velocity_m_s[2] < 0),
                 downstream_weight=sum(p.weight for p in rays if p.velocity_m_s[2] > 0),
                 initial_guess="vacuum" if initial is None else "supplied")
     if initial is not None:
-        info["pump_change_from_initial"] = _relative(sol.pump.field, initial.pump.field)
+        previous = initial.pump.field
+        if not np.array_equal(z, initial.pump.z_m):
+            from .fwm_spatial_replay import _interpolate
+            previous = _interpolate(z, initial.pump.z_m, previous)
+            info["initial_guess"] = "interpolated"
+        info["pump_change_from_initial"] = _relative(sol.pump.field, previous)
         if sol.weak is not None:
             info["transfer_change_from_initial"] = readonly_array(
                 sol.receiver.transfer-initial.receiver.transfer)

@@ -123,7 +123,8 @@ def compiled_kernels(setups, path, time_s, pump_stages, receivers):
         error = np.zeros(1)
         fast._march(initial, ps, ws, sources, readout, pol, dt[None], np.array([detuning]),
                     np.array([one.beat_rad_s]), pump, weak, np.empty((1, steps+1, len(initial))),
-                    np.zeros_like(pump), response, error, states, pump_error, i > 0, none, none)
+                    np.zeros_like(pump), response, error, states, pump_error, i > 0, none, none,
+                    0, steps)
         y = response[0].reshape(steps, 3, 2, 2, count)
         out[:, i] = np.einsum("n,q,nqpc,nqpoc->oc", dt, fast.RADAU_WEIGHTS, f.conj(), y)
     out[0] *= 2j                                  # the gain drives with -i/2 times the commutator

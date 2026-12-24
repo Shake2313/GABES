@@ -108,7 +108,8 @@ def build_operator(material, pump_field, *, controls=None):
     return apply
 
 
-def _orbit_response(setup, response, path, t, pump, points, drive, phase_z, saved, retain):
+def _orbit_response(setup, response, path, t, pump, points, drive, phase_z, saved, retain,
+                    weak_window=None):
     """Share the Radau factorization across orientations, never the grating.
 
     points contains the initial point followed by the flattened stages.
@@ -145,7 +146,7 @@ def _orbit_response(setup, response, path, t, pump, points, drive, phase_z, save
     w = drive.transpose(0, 2, 1, 3).reshape(n, 2, -1)
     result = response(setup, path, t, p, w[endpoints], phase_z_m=phase_z,
                       stage_samples=(ps, w[1:].reshape(len(t)-1, 3, 2, -1)),
-                      pump_path=saved, return_pump_path=retain)
+                      pump_path=saved, return_pump_path=retain, weak_window=weak_window)
     sources = result.weak_stages.reshape(n-1, 2, copies, cols).transpose(0, 2, 1, 3)
     if relative is not None:
         sources = sources*relative[1:, ..., None].conj()
@@ -180,7 +181,8 @@ def _orbit_samples(basis, coords, xyz, ids, copies):
     return points, samples, layers
 
 
-def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reuse):
+def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reuse,
+                 weak_window=None, bounded=False):
     """Return a dense active block or its action on two input columns.
 
     Split very wide tables across calls. Every chunk includes all copies
@@ -202,6 +204,10 @@ def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reus
     chunk = max(2, 256//copies)
     if len(t) <= 4:
         chunk = max(chunk, 4096//copies)
+    if bounded:
+        # Limit the largest simultaneous complex stage tables on slow
+        # chords. Two columns per copy are enough for a replay pass.
+        chunk = min(chunk, max(2, 262144//(3*len(ids)*copies)))
     nsteps = 0
     for start in range(0, columns, chunk):
         end = min(columns, start+chunk)
@@ -233,7 +239,7 @@ def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reus
                         drive[ix, :, arm, subset] = values[:, :, arm, offset:offset+(hi-i+1)//2]
         retain = reuse and saved is None and (coeff is not None or end < columns)
         sources, checks, history = _orbit_response(
-            setup, response, path, t, pump, points, drive, phase_z, saved, retain)
+            setup, response, path, t, pump, points, drive, phase_z, saved, retain, weak_window)
         if history is not None:
             saved = history
         diagnostics.extend(checks)
@@ -269,12 +275,39 @@ def _apply_weak(setup, grid, basis, mean, field, evaluate):
     if mean:
         field = slab_means(setup, grid, basis.z_m, field)
     out = evaluate(basis.project(field, slabs=mean))
+    return _weak_source(setup, basis, out)
+
+
+def _weak_factor(setup):
     k = 2*np.pi/setup.wavelengths_m
-    factor = .5j*np.array([k[1], -k[2]])[:, None]
-    return factor*basis.synthesize(out.reshape(len(basis.z_m)-1, basis.count, 2, 2))
+    return .5j*np.array([k[1], -k[2]])
 
 
-def _weak_operator(material, pump_field, controls):
+def _weak_source(setup, basis, out):
+    return _weak_factor(setup)[:, None]*basis.synthesize(
+        out.reshape(len(basis.z_m)-1, basis.count, 2, 2))
+
+
+@dataclass(frozen=True)
+class _ReplayWeak:
+    setup: object
+    grid: object
+    basis: object
+    mean: bool
+    evaluate: object
+
+    def __call__(self, field):
+        return _apply_weak(self.setup, self.grid, self.basis, self.mean, field, self.evaluate)
+
+
+def _weak_window(coords, radius):
+    """First to last contributing Radau interval, including any gaps."""
+    nodes, _ = modal_nodes(coords, "radau5")
+    active = np.flatnonzero(np.any(np.hypot(nodes[..., 0], nodes[..., 1]) <= radius, axis=1))
+    return (int(active[0]), int(active[-1])+1) if len(active) else None
+
+
+def _weak_operator(material, pump_field, controls, *, bounded=False):
     """Build the slab map or replay its chord actions, with a solve-local cache."""
     from .fwm_spatial_basis import WeakRadialBasis
 
@@ -299,9 +332,14 @@ def _weak_operator(material, pump_field, controls):
                 weak_passes=0, weak_path_seconds=0., pump_path_bytes=0,
                 operator_paths=0, operator_columns=0, operator_max_columns=0)
 
-    def tasks(coeff):
+    def tasks(coeff, radius):
         for i, segment in enumerate(material._segments(grouped=True)):
             path, t, ids, coords, weights, phase_z, copies = segment
+            window = None
+            if radius is not None:
+                window = _weak_window(coords, radius)
+                if window is None:
+                    continue
             if copies > 1 and material.radial is None:
                 raise ValueError("grouped weak rotations require a radial pump")
             drives = material._pump_on_path(pump, coords)
@@ -315,14 +353,14 @@ def _weak_operator(material, pump_field, controls):
                 if phase_z is not None and not mean:
                     block = .5*(block[:1]+block[1:])
             args = (material.setup, sampler, material.response, drives, segment, mean, block,
-                    saved.get(i), controls.reuse_pump_path)
+                    saved.get(i), controls.reuse_pump_path, window, bounded)
             yield (i, copies), args, {}
 
-    def evaluate(coeff):
+    def evaluate(coeff, radius=None):
         then = perf_counter()
         out = np.zeros((nz*width, ninput*width if coeff is None else 2), complex)
         count = columns = largest = peak = calls = 0
-        for (i, copies), result in material._ordered(_orbit_block, tasks(coeff)):
+        for (i, copies), result in material._ordered(_orbit_block, tasks(coeff, radius)):
             first, stop, local, block, diagnostics, history, size, steps = result
             for d in diagnostics:
                 material._update_diagnostics(d)
@@ -341,7 +379,7 @@ def _weak_operator(material, pump_field, controls):
             columns += copies*block.shape[1]
             largest = max(largest, copies*block.shape[1])
             calls += steps
-        if not count or not np.isfinite(out).all():
+        if (not count and radius is None) or not np.isfinite(out).all():
             raise ValueError("weak operator requires nonempty finite path responses")
         info["weak_passes"] += 1
         info["weak_path_seconds"] += perf_counter()-then
@@ -359,7 +397,4 @@ def _weak_operator(material, pump_field, controls):
         matrix.setflags(write=False)
         return _AssembledWeak(material.setup, material.grid, basis, mean, matrix)
 
-    def apply(field):
-        return _apply_weak(material.setup, material.grid, basis, mean, field, evaluate)
-
-    return apply
+    return _ReplayWeak(material.setup, material.grid, basis, mean, evaluate)

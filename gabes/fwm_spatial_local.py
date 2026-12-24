@@ -647,13 +647,13 @@ def _mix_pump(history, current, update):
     return (fields[-1] - np.diff(fields, axis=0).T @ coeff).reshape(current.shape)
 
 
-def _iterate_pump(material, entrance, controls, initial):
+def _iterate_pump(material, entrance, controls, initial_field):
     grid = material.grid
     common = material.setup, grid, material.z
-    if initial is None:
+    if initial_field is None:
         pump_field = propagate_pump(*common, entrance, boundary_tolerance=None).field
     else:
-        pump_field = initial.pump.field
+        pump_field = initial_field
     pending = None
     history = deque(maxlen=6) if controls.anderson_pump else None
     for pump_calls in range(1, controls.max_calls+1):
@@ -700,7 +700,8 @@ def _iterate_pump(material, entrance, controls, initial):
 
 
 def _solve(setup, grid, z, groups, controls, *, initial=None,
-           response=path_response, entrance=None, receiver=readout):
+           response=path_response, entrance=None, receiver=readout, replay=None, coarse_group=None,
+           density=None):
     """Fixed-point pump followed by two incident columns on that pump.
 
     Internal arguments support manufactured solutions and independent tests.
@@ -715,18 +716,29 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     vacuum_w = propagate_weak(*common, entrance[1], boundary_tolerance=None)
     material = _Material(*common, groups, controls.steps, response, controls.integrator,
                          controls.mode_order, controls.pump_map, controls.radial_order, controls.centre)
+    if density is not None:
+        material.occupancy = density.occupancy
+        material.occupancy_error = density.occupancy_error
+        material.diagnostics.update(grid_occupancy_error=density.grid_occupancy_error,
+                                    mode_grid_error=density.mode_grid_error,
+                                    mode_count=material.basis.count, mode_order=controls.mode_order)
     discretization = _pump_discretization(controls)
     reuse = False
+    pump_guess = weak_guess = None
+    if replay is not None:
+        from .fwm_spatial_replay import _coarse_operator, _interpolate, _solve_replay
+        from .fwm_spatial_modal_operator import _weak_operator
     if initial is not None:
         compatible = replace(initial.setup, delta_rad_s=setup.delta_rad_s,
                              seed_power_w=setup.seed_power_w)
-        if (compatible != setup or not np.array_equal(initial.pump.z_m, z)
+        same_z = np.array_equal(initial.pump.z_m, z)
+        if (compatible != setup or (not same_z and replay is None)
                 or not np.array_equal(initial.grid.x_m, grid.x_m)
                 or not np.array_equal(initial.grid.y_m, grid.y_m)):
             raise ValueError("initial solution must match grid and setup "
                              "except for delta_rad_s and seed_power_w")
         previous = initial._pump_record
-        reuse = (previous is not None and previous.response is response
+        reuse = (same_z and previous is not None and previous.response is response
                  and previous.discretization == discretization
                  and previous.groups == material.groups
                  and np.array_equal(initial.pump.field[0], entrance[0]))
@@ -737,6 +749,12 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                      and initial.transmission_residual <= LIMITS.residual)
         if not initial.fixed_point_converged and not pump_only:
             raise ValueError("initial solution must be converged")
+        pump_guess = initial.pump.field
+        if initial.fixed_point_converged:
+            weak_guess = initial.weak.field
+        if not same_z:
+            pump_guess = _interpolate(z, initial.pump.z_m, pump_guess)
+            weak_guess = _interpolate(z, initial.pump.z_m, weak_guess)
 
     weak = budget = measurement = weak_record = None
     weak_calls, weak_error = 0, np.inf
@@ -745,16 +763,29 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     with core.blas_single_thread(), pool as executor:
         material.pool = executor
         material.workers = controls.workers
+        coarse = None
+        if coarse_group is not None:
+            coarse = _Material(*common, (coarse_group,), controls.steps, response,
+                               controls.integrator, controls.mode_order, controls.pump_map,
+                               controls.radial_order, controls.centre)
+            coarse.pool, coarse.workers = executor, controls.workers
+            if replay.warm_pump and initial is None:
+                seed, err, trans, calls = _iterate_pump(coarse, entrance[0], controls, None)
+                material.diagnostics.update(coarse_pump_calls=calls, coarse_pump_residual=err,
+                                            coarse_transmission_residual=trans)
+                if max(err, trans) <= LIMITS.residual:
+                    pump_guess = seed.field
         if reuse:
             pump = initial.pump
             field_error = initial.pump_residual
             transmission_error = initial.transmission_residual
             pump_calls = 0
-            material.measure_density()
+            if density is None:
+                material.measure_density()
             material._update_diagnostics(previous.diagnostics)
         else:
             pump, field_error, transmission_error, pump_calls = _iterate_pump(
-                material, entrance[0], controls, initial)
+                material, entrance[0], controls, pump_guess)
         record = _PumpRecord(material.groups, response, discretization, dict(material.diagnostics))
 
         if max(field_error, transmission_error) <= LIMITS.residual:
@@ -764,7 +795,11 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 key = (setup.delta_rad_s, controls.weak_map, controls.mode_order,
                        controls.weak_radial_order, controls.azimuthal_order, controls.drive)
                 cached = initial._weak_record if reuse and controls.cache_operator else None
-                if cached is not None and cached[0] == key:
+                if replay is not None:
+                    operator = _weak_operator(material, pump.field, replace(
+                        controls, reuse_pump_path=False), bounded=True)
+                    material.diagnostics["operator_reused"] = False
+                elif cached is not None and cached[0] == key:
                     _, operator, checks = weak_record = cached
                     material.diagnostics.update(checks, operator_reused=True, operator_paths=0,
                                                 weak_passes=0, operator_columns=0,
@@ -783,10 +818,15 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 return propagate_weak(*common, entrance[1], source_per_m=source,
                                       boundary_tolerance=None)
 
-            guess = (initial.weak.field if initial is not None and initial.fixed_point_converged
-                     else vacuum_w.field)
-            weak, weak_error, weak_calls = _weak_map_solve(
-                weak_map, vacuum_w, guess, controls.max_calls, controls.relaxation)
+            if replay is not None:
+                preconditioner = _coarse_operator(coarse, pump, controls, material.diagnostics)
+                weak, weak_error, weak_calls = _solve_replay(
+                    operator, vacuum_w, weak_guess, controls, preconditioner,
+                    replay.radius_m, material.diagnostics)
+            else:
+                guess = vacuum_w.field if weak_guess is None else weak_guess
+                weak, weak_error, weak_calls = _weak_map_solve(
+                    weak_map, vacuum_w, guess, controls.max_calls, controls.relaxation)
             budget = local_budget(pump, weak, setup.seed_power_w)
             measurement = receiver(setup, grid, weak.field[-1])
 

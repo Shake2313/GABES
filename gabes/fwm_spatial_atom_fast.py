@@ -357,7 +357,8 @@ def _free_step(pattern, base, h, previous, out, ncol):
 
 @njit(cache=True, nogil=True)
 def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
-           rho, pump_out, weak_out, error, states, pump_error, reuse, wings, undriven):
+           rho, pump_out, weak_out, error, states, pump_error, reuse, wings, undriven,
+           weak_first, weak_stop):
     """One compiled batch, one allocation of all small linear-solve buffers."""
     nb, steps = dt.shape
     npump, nw = len(initial), readout.shape[1]
@@ -405,7 +406,7 @@ def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
                 rho[path, k+1, i] = r[3*i+2, 0]
                 for stage in range(3):
                     pump_out[path, k, stage] += pol[i]*r[3*i+stage, 0]
-            if has_weak:
+            if has_weak and weak_first <= k < weak_stop:
                 if free and undriven[path, k]:
                     previous = wwork[1][:nw]
                     for i in range(nw):
@@ -519,7 +520,7 @@ def _history(b, projection, rho, pump, weak, dt, err, sampling, path=None):
 def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                  pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
                  entry_f3_fraction=None, return_pump_path=False, pump_paths=None,
-                 wing_threshold_rad_s=None):
+                 wing_threshold_rad_s=None, weak_window=None):
     """Solve equal-length batches at a shared temperature, returning a tuple.
 
     time_s and pump have shape (paths, n), weak (paths, n, 2, ncol).
@@ -547,6 +548,10 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     any peaks between samples separately. Propagate the pump and undriven
     weak state by the exact free exponential. For nonzero weak drives keep
     the inhomogeneous Radau solve with the exact free pump stages.
+
+    weak_window=(first, stop) restricts weak drive and readout to whole
+    intervals [first, stop). The weak state starts at zero there. Pump
+    stages and endpoint diagnostics still span the entire trajectory.
     """
     if not isinstance(return_pump_path, (bool, np.bool_)):
         raise ValueError("return_pump_path must be boolean")
@@ -562,6 +567,11 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     stage_times(t)
     dt = np.diff(t, axis=1)
     nb, steps = dt.shape
+    first, stop = 0, steps
+    if weak_window is not None:
+        first, stop = map(index, weak_window)
+        if weak_rabi_rad_s is None or not 0 <= first < stop <= steps:
+            raise ValueError("invalid weak interval window")
     deff = _path_values(detuning_eff_rad_s, "pump detuning", nb)
     beats = _path_values(beat_rad_s, "beat", nb)
     has_weak = weak_rabi_rad_s is not None
@@ -616,7 +626,8 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
         else:
             states = np.empty((nb, steps, 3*len(init)) if return_pump_path else (0, 0, 0))
         _march(init, ps, ws, src, read, pol, dt, deff, beats, pump, weak,
-               rho, pump_out, weak_out, error, states, pump_error, reuse, wings, undriven)
+               rho, pump_out, weak_out, error, states, pump_error, reuse, wings, undriven,
+               first, stop)
 
         sampling = "supplied" if psamp is not None else "endpoint spline or constant"
         histories = []
@@ -641,7 +652,7 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
 def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
                 entry_f3_fraction=None, return_pump_path=False, pump_path=None,
-                wing_threshold_rad_s=None):
+                wing_threshold_rad_s=None, weak_window=None):
     """Single-path interface of the finite-age backend, with optional stage samples.
 
     Supply weak samples (n, 2, ncol) with any positive number of columns.
@@ -661,7 +672,7 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                         stage_samples=stage_samples, entry_f3_fraction=entry_f3_fraction,
                         return_pump_path=return_pump_path,
                         pump_paths=None if pump_path is None else (pump_path,),
-                        wing_threshold_rad_s=wing_threshold_rad_s)[0]
+                        wing_threshold_rad_s=wing_threshold_rad_s, weak_window=weak_window)[0]
 
 
 # Companion quadrature through the previous endpoint and first two stages.
