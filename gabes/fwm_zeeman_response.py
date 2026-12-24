@@ -245,6 +245,7 @@ def build_model(T=394.15, *, transit_rate=constants.GAMMA_GG,
         optical_elastic_dephasing_rate_rad_s=optical_rate,
         ground_collision_scope="scalar P_F projectors; inter-F rate gamma; optical extra gamma/2; no individual-m phase randomization",
         propagation_line_strength=1./3., external_sublevel_population_factor=1.,
+        # This response carries no noise; fwm_zeeman_noise solves it separately.
         residual_applied=1., microscopic_noise_covariance_available=False,
         scope="pump-only state, infinitesimal full two-frequency response; uniform pi pump; zero B; collinear atomic Doppler")
     for value in (fs, ms, thermal, pump_coupling, weak_coupling, atom.lindblad, atom.S_v, *dipoles.values()):

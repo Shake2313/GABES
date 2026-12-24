@@ -246,6 +246,20 @@ def kinetic_local_field(inputs, geometry, quadrature, analysis_axis, *, carrier_
         'scope': 'local independent ballistic velocity classes, closed carrier momentum, slow spatial envelope; no class-changing collisions'}
 
 
+def seed_amplitude(inputs):
+    """Coherent probe seed at the entrance, in square root of photon flux."""
+    omega = optical_carriers(inputs.detunings)[1]
+    return np.sqrt(inputs.seed_power_W/(c.HBAR*omega))*np.exp(1j*inputs.seed_phase_rad)
+
+
+def carrier_powers(inputs, beta):
+    """Exit powers of the bright pair and their gains over the seed power."""
+    powers = c.HBAR*optical_carriers(inputs.detunings)[1:]*abs(beta)**2
+    return {'output_powers_W': readonly_array(powers, real=True),
+        'probe_power_gain': float(powers[0]/inputs.seed_power_W),
+        'conjugate_power_gain': float(powers[1]/inputs.seed_power_W)}
+
+
 def thermal_pump_cell(inputs, geometry, quadrature, detector, *, convention='uniform-zeeman-rms'):
     """Conditional uniform pump-state thermal gain and bright S_minus.
 
@@ -260,8 +274,7 @@ def thermal_pump_cell(inputs, geometry, quadrature, detector, *, convention='uni
     axis = AnalysisFrequencyAxis(np.unique(np.r_[-rf, 0., rf]))
     local = kinetic_local_field(inputs, geometry, quadrature, axis, convention=convention, retain_classes=False)
     transfer = constant_segment(local['generator'], inputs.length_m)
-    omega = optical_carriers(inputs.detunings)[1:]
-    beta_in = np.array([np.sqrt(inputs.seed_power_W/(c.HBAR*omega[0]))*np.exp(1j*inputs.seed_phase_rad), 0.])
+    beta_in = np.array([seed_amplitude(inputs), 0.])
     index = np.flatnonzero(axis.omega_rad_s == 0)[0]
     beta = (transfer.transfer[index]@np.r_[beta_in, beta_in.conj()])[:2]
     perm = [0, 1, 6, 7, 4, 5, 2, 3]
@@ -274,11 +287,8 @@ def thermal_pump_cell(inputs, geometry, quadrature, detector, *, convention='uni
         channel_audits.append(channel.audit())
     spectrum = intensity_difference_spectrum(covariances, beta, detector,
         mode_labels=SIDEBAND_MODES, analysis_axis=detector.analysis_axis)
-    powers = c.HBAR*omega*abs(beta)**2
     return {'local': local, 'transfer': transfer, 'spectrum': spectrum,
-        'output_carriers_sqrt_flux': readonly_array(beta), 'output_powers_W': readonly_array(powers, real=True),
-        'probe_power_gain': float(powers[0]/inputs.seed_power_W),
-        'conjugate_power_gain': float(powers[1]/inputs.seed_power_W),
+        'output_carriers_sqrt_flux': readonly_array(beta), **carrier_powers(inputs, beta),
         'minimum_channel_cp_eigenvalue': min(a.minimum_cp_eigenvalue for a in channel_audits),
         'scope': 'uniform classical pump, thermal pump-state weak-field mean, bright detector, closed carrier wavevectors'}
 

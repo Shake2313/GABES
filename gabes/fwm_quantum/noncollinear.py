@@ -14,7 +14,7 @@ from .. import constants as c
 from ..quantum.contracts import AnalysisFrequencyAxis
 from ..quantum.readout import bright_seed_cell
 from ..quantum.traveling import LocalNambuGenerator, with_axial_mismatch
-from .kinetic import CarrierGeometry, kinetic_local_field
+from .kinetic import CarrierGeometry, carrier_powers, kinetic_local_field, seed_amplitude
 from .normalization import optical_carriers
 
 AXIAL_SHARES = {"conjugate": (0., 0., 1.), "probe": (0., 1., 0.), "both": (0., .5, .5)}
@@ -76,12 +76,7 @@ def crossed_pump_cell(inputs, geometry, quadrature, detector, *, axial_mismatch_
     axis = AnalysisFrequencyAxis(np.unique(np.r_[-rf, 0., rf]))
     local = kinetic_local_field(inputs, geometry, quadrature, axis, convention=convention, retain_classes=False)
     generator = with_axial_mismatch(main_sector(local["generator"]), axial_mismatch_rad_m)
-    omega = optical_carriers(inputs.detunings)[1:]
-    seed = np.sqrt(inputs.seed_power_W/(c.HBAR*omega[0]))*np.exp(1j*inputs.seed_phase_rad)
-    cell = bright_seed_cell(generator, axis, inputs.length_m, seed, detector)
-    powers = c.HBAR*omega*np.abs(cell["output_carriers_sqrt_flux"])**2
-    return dict(cell, local=local, output_powers_W=powers,
-                probe_power_gain=float(powers[0]/inputs.seed_power_W),
-                conjugate_power_gain=float(powers[1]/inputs.seed_power_W),
+    cell = bright_seed_cell(generator, axis, inputs.length_m, seed_amplitude(inputs), detector)
+    return dict(cell, local=local, **carrier_powers(inputs, cell["output_carriers_sqrt_flux"]),
                 scope="uniform classical pump, thermal pump-state weak-field mean, bright detector; "
                       "closed atomic triad with the axial mismatch in the Maxwell phase")
