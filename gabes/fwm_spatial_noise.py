@@ -45,13 +45,14 @@ it, and :class:`WeakPlanes` adds the vacuum of what the edge removes.
 receiver matrix.
 
 This is a dense NumPy reference for short cases. Not included: pump noise and the
-finite seed. The atom-number noise that a bright seed's mean polarization carries
-is separate, :func:`arrival_noise`.
+finite seed in the solver. Its leading effect on the force noise of one atom, the
+random arrival of polarized atoms included, is separate: :func:`seed_noise`.
 """
 
 from dataclasses import dataclass, replace
 
 import numpy as np
+from scipy.linalg import lu_factor, lu_solve
 from scipy.sparse import csr_matrix
 from scipy.sparse.linalg import LinearOperator, gmres
 
@@ -629,9 +630,9 @@ def arrival_noise(chords, receivers, mean, analysis_rad_s=0.):
     :func:`weak_solution` at the carrier) drives in it, and the detector sees the
     two sidebands ``q(+-W) = mu(+-W)^dagger p(+-W)`` of that pulse. The arrivals add
     ``sum over chords of r |q(W)+q(-W)*|^2``; divide by ``I0``. ``receivers`` is
-    the pair of ``mu`` at ``+W`` and ``-W``. This is a c-number on top of ``C``. The
-    seed's change of the one-atom variance has the same order in the seed and is
-    not included.
+    the pair of ``mu`` at ``+W`` and ``-W``. The seed's change of the one-atom
+    variance has the same order in the seed and can be larger, see
+    :func:`seed_force_noise`.
     """
     total = 0.
     for c in chords:
@@ -641,3 +642,191 @@ def arrival_noise(chords, receivers, mean, analysis_rad_s=0.):
                        for mu, turn in zip(receivers, (phase, phase.conj())))
         total += c.rate_hz*abs(plus+np.conj(minus))**2
     return float(total)
+
+
+@dataclass(frozen=True)
+class SeededAtom:
+    """Both parities of one atom, for orders of the seed beyond the first.
+
+    ``even`` and ``odd`` hold (static, detuning, Re pump, Im pump) generators of
+    the operators that are even and odd in the number of weak dipoles. For the
+    four operators ``B`` = (A_probe, A_conjugate*, A_probe^dagger,
+    A_conjugate*^dagger), ``left`` and ``right`` hold the maps ``B X`` and ``X B``
+    from even to odd coordinates and back, and ``readout`` is ``Tr(B X)`` on odd
+    coordinates. Annihilating rows carry harmonic -1 of the beat, daggers +1.
+    """
+
+    even: tuple
+    odd: tuple
+    left: tuple
+    right: tuple
+    readout: np.ndarray
+    entry: np.ndarray
+
+    @classmethod
+    def from_basis(cls, generators, ports, entry, even, odd):
+        """Project full row-major generators on orthonormal operator bases (columns)."""
+        ports = np.asarray(ports, complex)
+        four = np.concatenate((ports, ports.conj().swapaxes(1, 2)))
+        one = np.eye(four.shape[-1])
+        bases = even, odd
+
+        def project(matrix, out, into):
+            return bases[out].conj().T@matrix@bases[into]
+        for g in generators:
+            for i in range(2):
+                moved = np.asarray(g)@bases[i]
+                if np.max(abs(moved-bases[i]@(bases[i].conj().T@moved))) > 1e-9*max(np.max(abs(moved)), 1e-300):
+                    raise ValueError("the generators do not conserve the declared parity")
+        left = tuple(np.stack([project(np.kron(b, one), 1-i, i) for b in four]) for i in range(2))
+        right = tuple(np.stack([project(np.kron(one, b.T), 1-i, i) for b in four]) for i in range(2))
+        return cls(tuple(project(g, 0, 0) for g in generators), tuple(project(g, 1, 1) for g in generators),
+                   left, right, four.swapaxes(1, 2).reshape(4, -1)@odd, even.conj().T@np.asarray(entry).reshape(-1))
+
+    @classmethod
+    def zeeman24(cls, temperature_k, *, entry_f3_fraction=None):
+        """The 24-state atom of the gain, both weak sectors, with its reflection symmetry."""
+        from . import fwm_spatial_atom as spatial, fwm_zeeman_response as zeeman
+        blocks = spatial._blocks(temperature_k)
+        m = blocks.model
+        n = len(m.level_F)
+        reflection, sign = zeeman._magnetic_reflection(m.level_F, m.level_m)
+        jump = np.rint(m.level_m[:, None]-m.level_m).astype(int)
+        bases = []
+        for parity, sectors in ((1, (0, 2)), (-1, (1,))):
+            columns = []
+            for i, j in zip(*np.nonzero(np.isin(abs(jump), sectors))):
+                a, b = i*n+j, reflection[i]*n+reflection[j]
+                factor = parity*sign[i]*sign[j]
+                if a < b or (a == b and factor > 0):
+                    v = np.zeros(n*n)
+                    v[a] += 1.
+                    v[b] += factor
+                    columns.append(v/np.linalg.norm(v))
+            bases.append(np.stack(columns, axis=1))
+        p = m.pump_coupling
+        generators = (core.comm_super(zeeman._pump_diagonal(m.level_F).astype(complex))+m.atom.lindblad,
+                      m.atom.S_v, core.comm_super(.5*(p+p.conj().T)), core.comm_super(.5j*(p.conj().T-p)))
+        rho = np.zeros(n*n, complex)
+        rho[m.sectors[0]] = blocks.basis@spatial._entry_state(blocks, entry_f3_fraction)
+        return cls.from_basis(generators, (m.weak_coupling, m.weak_coupling.conj().T), rho, *bases)
+
+
+@dataclass(frozen=True)
+class SeedNoise:
+    """Second-order seed terms of one atom, per arrival.
+
+    ``pulse`` is the mean detector pulse, first order in the seed. ``moment`` is
+    the second-order change of ``<i i^dagger>``, symmetrized, so ``rate*moment`` is
+    all that the seed adds to the atomic force noise; ``|pulse|^2`` is its
+    arrival part. ``gain`` is the mean pulse of a probing field ``c`` at second
+    order in the seed, the saturation of the gain. ``zeroth`` is ``<i i^dagger>``
+    without seed.
+    """
+
+    pulse: complex
+    moment: float
+    zeroth: float
+    gain: complex
+
+    @property
+    def variance_change(self):
+        return self.moment-abs(self.pulse)**2
+
+
+def seed_noise(atom, detuning_rad_s, beat_rad_s, time_s, pump_rabi_rad_s, detector, seed,
+               *, probing=None, second_harmonic=False):
+    """Orders one and two of the seed in one atom's noise at the detector.
+
+    ``detector`` and ``seed`` have shape (steps, 3, 4) at :func:`radau_times`. The
+    detector is ``O(t) = sum_b detector_b B_b`` in the order of
+    :class:`SeededAtom`, and ``seed`` holds the couplings of the commutators
+    ``[B_b, .]`` in the generator. ``probing`` is a second weak field for the
+    saturated gain. All orders are nested first-order equations
+
+        dX/dt = L_h X + sum (source of lower order),
+
+    with the weak generator of the gain for the odd ones and the pump generator,
+    extended by its |Delta m| = 2 block, for the even ones. ``second_harmonic``
+    keeps the even operators at twice the beat.
+    """
+    dt = np.diff(readonly_array(time_s, real=True))
+    pump, o = np.asarray(pump_rabi_rad_s, complex), np.asarray(detector, complex)
+    fields = {"seed": np.asarray(seed, complex), "noise": o[..., [2, 3, 0, 1]].conj()}
+    nodes = {"e1": (("seed", "r"),), "e2": (("seed", "e1"),), "z0": (("noise", "r"),),
+             "z1": (("noise", "e1"), ("seed", "z0")), "z2": (("noise", "e2"), ("seed", "z1"))}
+    if probing is not None:
+        fields["probe"] = np.asarray(probing, complex)
+        nodes.update(c1=(("probe", "r"),), c2=(("probe", "e1"), ("seed", "c1")),
+                     c3=(("probe", "e2"), ("seed", "c2")))
+    for f in fields.values():
+        if f.shape != (len(dt), 3, 4):
+            raise ValueError("fields (steps, 3, 4) required")
+    odd = {"r": 0, "e1": 1, "e2": 0, "z0": 1, "z1": 0, "z2": 1, "c1": 1, "c2": 0, "c3": 1}
+    harmonics = ((0, 2, -2) if second_harmonic else (0,)), (1, -1)
+    static = [g[0]-float(detuning_rad_s)*g[1] for g in (atom.even, atom.odd)]
+    pumps = [g[2:] for g in (atom.even, atom.odd)]
+    maps = {}
+    for name in fields:
+        maps[name] = [(.5*(a+b) if name == "noise" else a-b) for a, b in zip(atom.left, atom.right)]
+    state = {("r", 0): np.asarray(atom.entry, complex)}
+    total = {name: 0j for name in ("e1", "z0", "z2", "c3")}
+    shift = (-1, -1, 1, 1)
+    with core.blas_single_thread():
+        for step, h in enumerate(dt):
+            factors, now = {}, {}
+
+            def solve(parity, harmonic, start, source):
+                key = parity, harmonic
+                if key not in factors:
+                    n = len(static[parity])
+                    a = np.zeros((3*n, 3*n), complex)
+                    for j, om in enumerate(pump[step]):
+                        block = static[parity]+om.real*pumps[parity][0]+om.imag*pumps[parity][1]
+                        block = block+1j*harmonic*float(beat_rad_s)*np.eye(n)
+                        for i in range(3):
+                            a[i*n:(i+1)*n, j*n:(j+1)*n] = -h*_TABLEAU[i, j]*block
+                    a[np.arange(3*n), np.arange(3*n)] += 1.
+                    factors[key] = lu_factor(a, check_finite=False)
+                rhs = np.tile(start, 3)+(0. if source is None else (h*_TABLEAU@source).ravel())
+                return lu_solve(factors[key], rhs, check_finite=False).reshape(3, -1)
+
+            now["r", 0] = solve(0, 0, state["r", 0], None)
+            for name, sources in nodes.items():
+                parity = odd[name]
+                for harmonic in harmonics[parity]:
+                    source = np.zeros((3, len(static[parity])), complex)
+                    for field, parent in sources:
+                        for b in range(4):
+                            x = now.get((parent, harmonic-shift[b]))
+                            if x is not None:
+                                source += fields[field][step, :, b, None]*(x@maps[field][1-parity][b].T)
+                    start = state.get((name, harmonic), np.zeros(len(static[parity]), complex))
+                    now[name, harmonic] = solve(parity, harmonic, start, source)
+                if name in total:
+                    for b in range(4):
+                        x = now[name, -shift[b]]
+                        total[name] += h*np.sum(_WEIGHTS*o[step, :, b]*(x@atom.readout[b]))
+            state = {key: x[-1] for key, x in now.items()}
+    return SeedNoise(total["e1"], 2*total["z2"].real, 2*total["z0"].real, total["c3"])
+
+
+def seed_force_noise(chords, atom, receivers, mean, analysis_rad_s=0., **options):
+    """Arrival part and whole second-order seed change of the atomic force noise.
+
+    Same arguments and scaling as :func:`arrival_noise`, which is the first
+    returned value; ``atom`` is the :class:`SeededAtom` of the chords. The second
+    value contains the first and the seed's change of the one-atom variance.
+    Both grow in proportion to the seed power. The gain saturates at the same
+    order, ``SeedNoise.gain``, so neither value alone is a correction to ``S``.
+    """
+    total = np.zeros(2)
+    for c in chords:
+        turn = np.exp(1j*float(analysis_rad_s)*radau_times(c.time_s))[..., None]
+        plus, minus = (c.sample(_signs(np.size(mu))*np.ravel(mu)) for mu in receivers)
+        detector = np.concatenate((-1j*plus.conj(), 1j*minus), axis=-1)*turn
+        field = -1j*c.sample(mean)
+        one = seed_noise(atom, c.detuning_rad_s, c.beat_rad_s, c.time_s, c.pump_rabi_rad_s, detector,
+                         np.concatenate((-field.conj(), field), axis=-1), **options)
+        total += c.rate_hz*np.array([abs(one.pulse)**2, one.moment])
+    return tuple(total)

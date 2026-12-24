@@ -493,3 +493,172 @@ def test_plane_inputs_are_checked():
         noise.WeakPlanes(np.full((8, 8, 2), .5), 2)
     with pytest.raises(ValueError, match="edge"):
         _toy_planes(edge=np.full((8, 8), 1.1))
+
+
+# --- Second order in the seed --------------------------------------------------
+
+SEED_COUPLING_1UW = constants.rabi_freq(1e-6, 330e-6)/(2*constants.GAMMA)     # on the axis, in Gamma
+HOP = np.diag([0., 1., 0., 1.]).astype(complex)                               # harmonic of the beat
+FOUR = np.concatenate((PORTS, PORTS.conj().swapaxes(1, 2)))
+
+
+def _sim_like():
+    """A double Lambda with the hyperfine splitting, detuning, decay and pump of the Sim point."""
+    split = np.diag([0., constants.OMEGA_HF/constants.GAMMA, 0., 0.])
+    out = -1j*(_left(split)-_right(split))
+    jumps = [np.sqrt(.5)*_unit(g, e) for g in (0, 1) for e in (2, 3)]
+    jumps += [.01463*_unit(0, 0), .01463*_unit(1, 1), .33487*(_unit(2, 2)+_unit(3, 3))]
+    for c in jumps:
+        k = c.conj().T@c
+        out = out+np.kron(c, c.conj())-.5*(_left(k)+_right(k))
+    return out
+
+
+SIM_LIKE = noise.ChordAtom.from_operators(_sim_like(), DETUNED, _unit(0, 2)+_unit(1, 3), PORTS, ENTRY)
+
+
+def _seeded_case(delta_mhz=None):
+    """Generators, port scale, entry, detuning, beat, times, pump and Gaussian seed profile.
+
+    With a two-photon detuning, an atom at 300 m/s passes the Sim beams 0.1 mm off
+    their axis. Without one, the toy atom of the tests above.
+    """
+    if delta_mhz is None:
+        t, scale = np.linspace(0., 20., 121), 1.
+        static, entry, detuning, beat, peak = ATOM.state, ENTRY, DELTA, BEAT, 3.
+    else:
+        t, scale = np.linspace(0., 4e-6*constants.GAMMA, 1001), 3**-.5
+        static, entry, detuning = SIM_LIKE.state, np.diag([5/12, 7/12, 0., 0.])+0j, 1.8e9*np.pi/constants.GAMMA
+        beat = (-constants.OMEGA_HF+2e6*np.pi*delta_mhz)/constants.GAMMA
+        peak = 3**-.5*constants.rabi_freq(.6, 530e-6)/constants.GAMMA
+    x = noise.radau_times(t)
+    if delta_mhz is None:
+        u = x/t[-1]-.5
+        return static, scale, entry, detuning, beat, t, peak*np.exp(-(u/.33)**2)+0j, np.exp(-(u/.29)**2)
+    r2 = (300.*(x-t[-1]/2)/constants.GAMMA)**2+1e-8
+    return static, scale, entry, detuning, beat, t, peak*np.exp(-r2/530e-6**2)+0j, np.exp(-r2/330e-6**2)
+
+
+def _full_seed(case, coupling, detector):
+    """Seed to all orders in the frame of the beat: photocurrent moment and mean pulse."""
+    static, scale, entry, detuning, beat, t, pump, profile = case
+    _, by_detuning, by_x, by_y = static
+    static = static[0]-detuning*by_detuning-1j*beat*(_left(HOP)-_right(HOP))
+    seed = sum(e*(_left(a.conj().T)-_right(a.conj().T))-np.conj(e)*(_left(a)-_right(a))
+               for a, e in zip(scale*PORTS, coupling))
+    rho, z = entry.reshape(-1).astype(complex), np.zeros(16, complex)
+    moment = mean = 0j
+    for step, h in enumerate(np.diff(t)):
+        system, orders, traces = np.eye(48, dtype=complex), [], []
+        for j in range(3):
+            om = pump[step, j]
+            generator = static+om.real*by_x+om.imag*by_y+profile[step, j]*seed
+            for i in range(3):
+                system[16*i:16*i+16, 16*j:16*j+16] -= h*noise._TABLEAU[i, j]*generator
+            current = np.tensordot(detector[step, j], scale*FOUR, axes=1)
+            orders.append(.5*(_left(current.conj().T)+_right(current.conj().T)))
+            traces.append(current.T.reshape(-1))
+        states = np.linalg.solve(system, np.tile(rho, 3)).reshape(3, 16)
+        source = noise._TABLEAU@np.stack([o@r for o, r in zip(orders, states)])
+        lines = np.linalg.solve(system, np.tile(z, 3)+h*source.ravel()).reshape(3, 16)
+        rho, z = states[-1], lines[-1]
+        for w, trace, r, y in zip(noise._WEIGHTS, traces, states, lines):
+            mean += h*w*trace@r
+            moment += h*w*trace@y
+    return 2*moment.real, mean
+
+
+def _seeded_atom(case):
+    static, scale, entry = case[:3]
+    group = np.array([0, 1, 0, 1])
+    odd = (group[:, None] != group).ravel()
+    return noise.SeededAtom.from_basis(static, scale*PORTS, entry, np.eye(16)[:, ~odd], np.eye(16)[:, odd])
+
+
+def _seed_drive(coupling, profile):
+    return profile[..., None]*np.concatenate((-np.conj(coupling), coupling))
+
+
+def _seed_remainders(case, phase, powers):
+    """Second order, and the remainder of the full change per uW, at seed powers in uW."""
+    atom, (detuning, beat, t, pump, profile) = _seeded_atom(case), case[3:]
+    detector = profile[..., None]*np.array([1., -.6, 1., -.6])
+    unit = SEED_COUPLING_1UW*np.array([1., 0.])
+
+    def order_two(angle):
+        return noise.seed_noise(atom, detuning, beat, t, pump, detector,
+                                _seed_drive(unit*np.exp(1j*angle), profile))
+    x, y = (order_two(a).pulse.real for a in (0., np.pi/2))
+    angle = {"0": 0., "90 deg": np.pi/2, "pulse unseen": np.arctan2(y, x)+np.pi/2}[phase]
+    two = order_two(angle)
+    dark, _ = _full_seed(case, 0*unit, detector)
+    assert two.zeroth == pytest.approx(dark, rel=1e-9)
+    if phase == "pulse unseen":
+        assert abs(two.pulse) < 1e-9*np.hypot(x, y)
+    found = [_full_seed(case, np.sqrt(p)*np.exp(1j*angle)*unit, detector)[0] for p in powers]
+    return two, [(f-dark)/p-two.moment for f, p in zip(found, powers)]
+
+
+@pytest.mark.parametrize("phase", ("0", "90 deg", "pulse unseen"))
+def test_seed_second_order_against_the_full_finite_seed(phase):
+    """At 1 uW within 2 % of the total change; the remainder grows as the seed power squared."""
+    two, (low, high) = _seed_remainders(_seeded_case(20.), phase, (.1, 1.))
+    assert abs(high) < .02*abs(two.moment)
+    assert high/low == pytest.approx(10., rel=.1)
+
+
+@pytest.mark.parametrize("phase", ("0", "90 deg", "pulse unseen"))
+def test_on_two_photon_resonance_one_microwatt_is_beyond_two_percent(phase):
+    """The order is right, but the seed itself saturates a resonant atom: 2 % holds to 0.5 uW only."""
+    two, (low, high, full) = _seed_remainders(_seeded_case(30.), phase, (.05, .5, 1.))
+    assert high/low == pytest.approx(10., rel=.1)
+    assert abs(high) < .02*abs(two.moment) < abs(full) < .035*abs(two.moment)
+
+
+def test_saturated_gain_is_the_third_order_pulse():
+    case = _seeded_case()
+    atom, (detuning, beat, t, pump, profile) = _seeded_atom(case), case[3:]
+    detector = profile[..., None]*np.array([1., -.6j, 1., .6j])
+    seed, probe = np.array([.8+.3j, .2]), np.array([.4j, -.7])
+    found = noise.seed_noise(atom, detuning, beat, t, pump, detector, _seed_drive(seed, profile),
+                             probing=_seed_drive(probe, profile)).gain
+
+    def slope(size, h=1e-3):
+        return (_full_seed(case, size*seed+h*probe, detector)[1]-_full_seed(case, size*seed-h*probe, detector)[1])/(2*h)
+    assert abs((slope(.02)-slope(0.))/.02**2-found) < 1e-2*abs(found)
+
+
+def test_24_state_seed_orders_match_the_existing_kernels():
+    temperature = 380.
+    atom = noise.SeededAtom.zeeman24(temperature)
+    pair = noise.ChordAtom.zeeman24(temperature)
+    t = np.linspace(0., 2e-6, 13)
+    x = noise.radau_times(t)
+    u = x/t[-1]-.5
+    pump = 2*np.pi*2e8*np.exp(-(u/.3)**2)+0j
+    detuning, beat = 2*np.pi*9e8, -constants.OMEGA_HF+2*np.pi*8e6
+    f = np.exp(-(u/.3)**2)[..., None]*np.exp(1j*u)[..., None]*np.array([1., -.7j])
+    field = -1j*2e6*np.exp(-(u/.25)**2)[..., None]*np.array([1., .3+.2j])
+    arguments = (atom, detuning, beat, t, pump, np.concatenate((-1j*f.conj(), 1j*f), axis=-1),
+                 np.concatenate((-field.conj(), field), axis=-1))
+    seeded = noise.seed_noise(*arguments)
+    k = noise.chord_kernels(pair, detuning, beat, t, pump, np.stack((f, 1j*field), axis=-1))
+    assert seeded.zeroth == pytest.approx(2*(k.greater+k.lesser)[0, 0].real, rel=1e-9)
+    assert seeded.pulse == pytest.approx(-2*k.response[0, 1].real, rel=1e-9)
+    # Even operators at twice the beat are 6 GHz off resonance.
+    harmonic = noise.seed_noise(*arguments, second_harmonic=True)
+    assert harmonic.moment == pytest.approx(seeded.moment, rel=2e-2)
+
+
+def test_seed_force_noise_contains_the_arrival_noise():
+    planes, chords = _toy_planes(), _toy_chords()
+    entrance = np.zeros((8, 8, 2), complex)
+    entrance[2:6, 2:6, 0] = .01
+    mean, out = noise.weak_solution(planes, chords, entrance)
+    mu = noise.detector_noise(planes, chords, out*[1., -1.]).receiver
+    atom = _seeded_atom((ATOM.state, 1., ENTRY))
+    arrival, whole = noise.seed_force_noise(chords, atom, (mu, mu), mean, .3)
+    assert arrival == pytest.approx(noise.arrival_noise(chords, (mu, mu), mean, .3), rel=1e-10)
+    assert abs(whole-arrival) > .1*arrival
+    with pytest.raises(ValueError, match="parity"):
+        noise.SeededAtom.from_basis((_static(),), PORTS, ENTRY, np.eye(16)[:, :8], np.eye(16)[:, 8:])
