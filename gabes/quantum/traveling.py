@@ -5,7 +5,7 @@ independent atoms in a common uniform transverse area, and weak quantum fields.
 No real-quadrature or experimental squeezing interpretation is implicit.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.linalg import expm
@@ -280,6 +280,18 @@ class NambuTransfer:
         t, td = self.transfer, self.transfer.conj().swapaxes(-1, -2)
         return (t@np.diag((1+self.signs)/2)@td+self.noise_greater,
                 t@np.diag((1-self.signs)/2)@td+self.noise_lesser)
+
+
+def with_axial_mismatch(local, mismatch_rad_m):
+    """Add the envelope phase ``-i Delta_k/2`` (annihilators) and ``+i Delta_k/2`` (creators).
+
+    ``Delta_k = 2 k_pump-k_probe-k_conjugate`` along z. A phase is reactive:
+    the commutator and both noise orderings do not change.
+    """
+    value = float(mismatch_rad_m)
+    if not isinstance(local, LocalNambuGenerator) or not np.isfinite(value):
+        raise ValueError("local Nambu generator and finite axial mismatch required")
+    return replace(local, drift=local.drift-.5j*value*np.diag(local.signs))
 
 
 def constant_segment(local, length_m):

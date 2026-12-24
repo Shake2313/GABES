@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .channels import GaussianChannel
-from .contracts import AnalysisFrequencyAxis, readonly_array
+from .contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis, readonly_array
 from .traveling import NambuTransfer
 
 
@@ -43,6 +43,25 @@ def _mirror_index(rf, index):
     if found.size != 1:
         raise ValueError("every sideband sample needs exactly one reflected RF sample")
     return int(found[0])
+
+
+def companion_transfer(main, analysis_axis):
+    """The (a_probe^dagger, a_conjugate) sector implied by a complete main sector.
+
+    The equation of the companion coordinates is the conjugate of the main one at
+    the reflected RF, so its transfer is ``conj(T(-Omega))`` and its two noise
+    orderings swap. Every RF sample needs its reflected partner on the axis.
+    """
+    if not isinstance(main, NambuTransfer) or not isinstance(analysis_axis, AnalysisFrequencyAxis):
+        raise TypeError("main Nambu transfer and laboratory RF axis required")
+    rf = analysis_axis.omega_rad_s
+    if len(main.transfer) != len(rf):
+        raise ValueError("RF and generator-frequency dimensions must agree")
+    mirror = [_mirror_index(rf, index) for index in range(len(rf))]
+    offset = float(np.mean(main.frequency_axis.omega_rad_s-rf))
+    return NambuTransfer(GeneratorFrequencyAxis(rf-offset, main.frequency_axis.frame), -main.signs,
+                         main.mode_labels, main.transfer[mirror].conj(),
+                         main.noise_lesser[mirror].conj(), main.noise_greater[mirror].conj())
 
 
 def _pair_channel(main, companion, index, mirror, modes):

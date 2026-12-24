@@ -12,8 +12,8 @@ import numpy as np
 from ..constants import ELEMENTARY_CHARGE
 from .channels import GaussianChannel, canonical_commutator, covariance_uncertainty_minimum
 from .contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis, readonly_array
-from .sidebands import SIDEBAND_MODES, sideband_channels
-from .traveling import NambuTransfer
+from .sidebands import SIDEBAND_MODES, companion_transfer, sideband_channels
+from .traveling import NambuTransfer, constant_segment
 
 
 def coherent_carrier_output(main, analysis_axis, input_amplitudes_sqrt_flux):
@@ -259,9 +259,35 @@ def bright_seed_intensity_difference(static, seed_amplitude_sqrt_flux, detector,
     if not isinstance(detector, DetectorResponse):
         raise TypeError("explicit detector response required")
     main, companion, axis = static_sideband_pair(static, detector.analysis_axis.frequency_hz)
+    return _detect_bright_seed(main, companion, axis, seed_amplitude_sqrt_flux, detector, seed_fano)[:2]
+
+
+def _detect_bright_seed(main, companion, axis, seed_amplitude_sqrt_flux, detector, seed_fano):
+    """Seed on the probe, vacuum on the conjugate, then the intensity-difference PSD."""
     carriers = coherent_carrier_output(main, axis, [complex(seed_amplitude_sqrt_flux), 0j])
     channels = sideband_channels(main, companion, axis)
     v_in = bright_seed_input_covariance(seed_amplitude_sqrt_flux, seed_fano)
     outputs = [channel.apply_covariance(v_in) for channel in channels.channels]
     return intensity_difference_spectrum(outputs, carriers, detector, mode_labels=SIDEBAND_MODES,
-                                         analysis_axis=channels.analysis_axis), carriers
+                                         analysis_axis=channels.analysis_axis), carriers, channels
+
+
+def bright_seed_cell(local, analysis_axis, length_m, seed_amplitude_sqrt_flux, detector, *, seed_fano=1.0):
+    """Uniform cell with a two-coordinate microscopic generator, seeded on the probe.
+
+    ``local`` is sampled on the signed ``analysis_axis`` (RF, zero and the
+    reflected RF). Dispersion with RF is therefore kept, unlike the static
+    repetition of :func:`bright_seed_intensity_difference`.
+    """
+    if not isinstance(detector, DetectorResponse):
+        raise TypeError("explicit detector response required")
+    seed = complex(seed_amplitude_sqrt_flux)
+    if not np.isfinite(seed) or seed == 0:
+        raise ValueError("a finite nonzero seed amplitude is required for a bright carrier")
+    main = constant_segment(local, length_m)
+    spectrum, carriers, channels = _detect_bright_seed(
+        main, companion_transfer(main, analysis_axis), analysis_axis, seed, detector, seed_fano)
+    return {"transfer": main, "spectrum": spectrum, "output_carriers_sqrt_flux": carriers,
+            "probe_photon_gain": float(abs(carriers[0])**2/abs(seed)**2),
+            "conjugate_photon_gain": float(abs(carriers[1])**2/abs(seed)**2),
+            "minimum_channel_cp_eigenvalue": min(ch.audit().minimum_cp_eigenvalue for ch in channels.channels)}

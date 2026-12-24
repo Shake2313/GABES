@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..constants import HBAR
+from ..constants import HBAR, MASS_85RB, thermal_speed
 from ..quantum.contracts import readonly_array
 from ..quantum.readout import (
     IntensityDifferenceSpectrum, coherent_carrier_output, intensity_difference_spectrum,
@@ -165,6 +165,15 @@ ZERO_DOPPLER_WIDTH = "zero Doppler width: one class at v=0 (exact single-velocit
 THERMAL_GAIN_RTOL = 1e-3
 THERMAL_DB_ATOL = 0.01
 
+# How a noncollinear pump-seed angle is treated. The default refuses it.
+NONCOLLINEAR_REFUSE = "refuse"
+NONCOLLINEAR_AXIAL_SPLIT = "axial_split"
+NONCOLLINEAR_POLICIES = (NONCOLLINEAR_REFUSE, NONCOLLINEAR_AXIAL_SPLIT)
+AXIAL_SPLIT_UNRESOLVED = "AXIAL_SPLIT_UNRESOLVED"
+# A declared conjugate angle may differ from the recoil angle by the k_p/k_c
+# ratio (about 1.5e-5 relative), not by an independent choice.
+RECOIL_ANGLE_RTOL = 1e-3
+
 
 def longitudinal_maxwell_quadrature(temperature_K, order, *, cutoff_sigma=5.0):
     """Velocity classes along z for collinear carriers; vx, vy integrated out.
@@ -197,11 +206,23 @@ def _thermal_summary(result):
             "quantum_db": record["quantum_db"]}
 
 
+def _thermal_change(first, second, names, gain_rtol, db_atol):
+    """Largest relative gain change and dB change between two solved cells."""
+    a, b = _thermal_summary(first), _thermal_summary(second)
+    gain_change = max(abs(a[k]-b[k])/max(abs(b[k]), np.finfo(float).tiny)
+                      for k in ("probe_power_gain", "conjugate_power_gain"))
+    db_change = float(np.max(np.abs(np.subtract(a["quantum_db"], b["quantum_db"]))))
+    return {names[0]: a, names[1]: b, "max_gain_relative_change": gain_change,
+            "max_quantum_db_change": db_change,
+            "passed": bool(gain_change <= gain_rtol and db_change <= db_atol)}
+
+
 def selected_point_thermal_detection(inputs, detector, *, temperature_K, order=16,
                                      refined_order=None, probe_angle_rad=0.0,
                                      conjugate_angle_rad=0.0, convention="uniform-zeeman-rms",
                                      unsupported=(), seed_brightness_min=SEED_BRIGHTNESS_MIN,
-                                     gain_rtol=THERMAL_GAIN_RTOL, db_atol=THERMAL_DB_ATOL):
+                                     gain_rtol=THERMAL_GAIN_RTOL, db_atol=THERMAL_DB_ATOL,
+                                     noncollinear=NONCOLLINEAR_REFUSE, transverse_order=8):
     """Thermal (Doppler-resolved) beta detection at one point, or the reason it is refused.
 
     Order of checks, none of which solves anything: the A11 contract (other
@@ -214,14 +235,27 @@ def selected_point_thermal_detection(inputs, detector, *, temperature_K, order=1
     independent class covariances are summed (never amplitudes). The point is
     refused (``NOT_CONVERGED``) unless both gains agree to ``gain_rtol`` and
     the quantum dB to ``db_atol``. Values are those of the refined grid.
+
+    ``noncollinear="axial_split"`` accepts a pump-seed angle. The conjugate
+    direction follows transverse momentum, the axial mismatch goes to the
+    Maxwell phase (:func:`gabes.fwm_quantum.noncollinear.axial_split`)
+    and the transverse Raman Doppler shift stays in the atoms, so velocities are
+    resolved along x and z (``transverse_order`` nodes along x, refined with z).
+    The choice of the wavevector that absorbs the mismatch is an approximation
+    of the size of the loop Doppler shift: both choices are solved on the coarse
+    grid and the point is refused (``AXIAL_SPLIT_UNRESOLVED``) if they differ by
+    more than the same tolerances.
     """
     from types import SimpleNamespace
 
     from .inputs import ReducedPowerInputs, beta_contract, signed_rf_axis
-    from .kinetic import CarrierGeometry, thermal_pump_cell
+    from .kinetic import CarrierGeometry, VelocityQuadrature, thermal_pump_cell
+    from .noncollinear import axial_split, crossed_pump_cell, vacuum_recoil_pair
 
     if not isinstance(inputs, ReducedPowerInputs):
         raise TypeError("ReducedPowerInputs required")
+    if noncollinear not in NONCOLLINEAR_POLICIES:
+        raise ValueError(f"noncollinear must be one of {NONCOLLINEAR_POLICIES}")
     threshold = float(seed_brightness_min)
     if not np.isfinite(threshold) or threshold <= 0:
         raise ValueError("finite positive seed brightness threshold required")
@@ -250,35 +284,68 @@ def selected_point_thermal_detection(inputs, detector, *, temperature_K, order=1
                                      length_m=inputs.length_m)
     base["geometry"] = {"probe_angle_rad": float(probe_angle_rad),
                         "conjugate_angle_rad": float(conjugate_angle_rad), "closure": closure}
-    if not closure["passed"]:
+    split_geometry = None
+    if not closure["passed"] and noncollinear == NONCOLLINEAR_AXIAL_SPLIT:
+        geometry = vacuum_recoil_pair(inputs, probe_angle_rad=probe_angle_rad)
+        _, kp, kc = geometry.wavevectors_rad_m
+        recoil = float(np.arctan2(kc[0], kc[2]))
+        if abs(float(conjugate_angle_rad)-recoil) > RECOIL_ANGLE_RTOL*max(abs(recoil), 1e-12):
+            return {**base, "available": False, "status": GEOMETRY_NOT_CLOSED,
+                    "reasons": ["the declared conjugate angle violates transverse momentum balance"]}
+        closure = geometry.closure_audit(temperature_K=temperature if temperature > 0 else None,
+                                         length_m=inputs.length_m)
+        split_geometry, _ = axial_split(geometry, absorb="probe")
+        geometry, axial = axial_split(geometry, absorb="conjugate")
+        base["geometry"].update(
+            closure=closure, policy=noncollinear, recoil_conjugate_angle_rad=recoil,
+            axial_mismatch_in_maxwell_rad_m=axial,
+            transverse_raman_doppler_rms_rad_s=(
+                abs(float(kp[0]))*float(thermal_speed(temperature, MASS_85RB)) if temperature > 0 else 0.0))
+        base["assumption_overrides"]["single velocity class; no Doppler or thermal average"] = (
+            "independent ballistic velocity classes along x and z (Maxwell), covariances summed")
+    elif not closure["passed"]:
         return {**base, "available": False, "status": GEOMETRY_NOT_CLOSED,
                 "reasons": ["noncollinear_geometry: vector momentum closure fails; "
                             "no collinear substitute is solved"]}
     if refined_order is None:
         refined_order = 2*int(order)
+
+    def quadrature_at(n):
+        if split_geometry is None or temperature == 0:
+            return longitudinal_maxwell_quadrature(temperature, n)
+        across = max(2, int(round(transverse_order*n/order)))
+        return VelocityQuadrature.maxwell_xz(temperature, longitudinal_order=n, transverse_order=across)
+
+    def cell_at(triad, n):
+        if split_geometry is None:
+            return thermal_pump_cell(inputs, triad, quadrature_at(n), detector, convention=convention)
+        return crossed_pump_cell(inputs, triad, quadrature_at(n), detector,
+                                 axial_mismatch_rad_m=axial, convention=convention)
+
     grids, runs = [], []
     for n in ((1,) if temperature == 0 else (order, refined_order)):
-        quadrature = longitudinal_maxwell_quadrature(temperature, n)
+        quadrature = quadrature_at(n)
         grids.append({"order": int(n), "classes": len(quadrature.probabilities),
                       "omitted_probability": quadrature.omitted_probability,
                       "source": quadrature.source})
-        runs.append(thermal_pump_cell(inputs, geometry, quadrature, detector, convention=convention))
+        runs.append(cell_at(geometry, n))
     final = runs[-1]
     convergence = {"grids": grids, "gain_rtol": gain_rtol, "db_atol": db_atol}
     if len(runs) == 2:
-        coarse, fine = (_thermal_summary(r) for r in runs)
-        gain_change = max(abs(coarse[k]-fine[k])/max(abs(fine[k]), np.finfo(float).tiny)
-                          for k in ("probe_power_gain", "conjugate_power_gain"))
-        db_change = float(np.max(np.abs(np.subtract(coarse["quantum_db"], fine["quantum_db"]))))
-        convergence.update(coarse=coarse, refined=fine, max_gain_relative_change=gain_change,
-                           max_quantum_db_change=db_change,
-                           passed=bool(gain_change <= gain_rtol and db_change <= db_atol))
+        convergence.update(_thermal_change(runs[0], runs[1], ("coarse", "refined"), gain_rtol, db_atol))
     else:
         convergence.update(passed=True, note="single exact class; no refinement needed")
     base["convergence"] = convergence
     if not convergence["passed"]:
         return {**base, "available": False, "status": NOT_CONVERGED,
                 "reasons": ["velocity refinement changed gains or noise beyond tolerance"]}
+    if split_geometry is not None:
+        check = _thermal_change(cell_at(split_geometry, grids[0]["order"]), runs[0],
+                                ("absorbed_by_probe", "absorbed_by_conjugate"), gain_rtol, db_atol)
+        base["geometry"]["axial_split_check"] = check
+        if not check["passed"]:
+            return {**base, "available": False, "status": AXIAL_SPLIT_UNRESOLVED,
+                    "reasons": ["the loop Doppler shift is not small: the two axial splits disagree"]}
     brightness = seed_brightness(
         SimpleNamespace(main_transfer=final["transfer"],
                         output_carrier_amplitudes_sqrt_flux=final["output_carriers_sqrt_flux"]),
