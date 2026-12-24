@@ -62,6 +62,15 @@ class Controls:
     columns. An assembled radial map can be reused at fixed pump and
     beat, including for a new entrance profile or seed power.
 
+    time_order sets the maximum temporal rank per arm for an assembled
+    radial slab_mean operator. None retains direct assembly. axial_nodes
+    interpolates aligned full wall-to-wall translations at that many
+    sampled positions. Zero computes every representative independently.
+    Neither option changes the pump iterations or density quadrature.
+    Check each temporal solution against the original two-column map.
+    Any defect above the residual gate is corrected with the assembled
+    operator and checked again, within the same call limit.
+
     lagged_pump=True treats a common response in each layer implicitly.
     anderson_pump=True mixes the last six pump updates. Either option
     can be used alone. The radial map already propagates the full
@@ -92,12 +101,24 @@ class Controls:
     reuse_pump_path: bool = True
     centre_step_s: float | None = None
     centre_radius_m: float = .75e-3
+    time_order: int | None = None
+    axial_nodes: int = 0
 
     @property
     def centre(self):
         return None if self.centre_step_s is None else (self.centre_radius_m, self.centre_step_s)
 
     def __post_init__(self):
+        if isinstance(self.axial_nodes, (bool, np.bool_)) or index(self.axial_nodes) < 0:
+            raise ValueError("axial_nodes must be a nonnegative integer")
+        if self.time_order is None:
+            if self.axial_nodes:
+                raise ValueError("axial_nodes requires time_order")
+        elif (isinstance(self.time_order, (bool, np.bool_)) or index(self.time_order) < 1
+              or self.pump_map != "radial" or self.weak_map != "radial"
+              or self.drive != "slab_mean" or not self.cache_operator or self.mode_order is None):
+            raise ValueError("positive time_order requires radial maps, slab_mean, "
+                             "mode_order and cache_operator=True")
         if self.centre_step_s is not None:
             _scalar(self.centre_step_s, "centre_step_s", positive=True)
         _scalar(self.centre_radius_m, "centre_radius_m", positive=True)
@@ -264,6 +285,11 @@ class FieldSolution:
     diagnostics: dict
     _pump_record: _PumpRecord | None = field(default=None, repr=False, compare=False)
     _weak_record: tuple | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def assembled_weak(self):
+        """Cached modal operator with drive_adjoint, or None for replay."""
+        return self._weak_record[1] if self._weak_record is not None else None
 
     @property
     def fixed_point_converged(self):
@@ -793,7 +819,8 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 # Only a change of weak entrance or seed power leaves
                 # both the pump and the entire atomic operator unchanged.
                 key = (setup.delta_rad_s, controls.weak_map, controls.mode_order,
-                       controls.weak_radial_order, controls.azimuthal_order, controls.drive)
+                       controls.weak_radial_order, controls.azimuthal_order, controls.drive,
+                       controls.time_order, controls.axial_nodes)
                 cached = initial._weak_record if reuse and controls.cache_operator else None
                 if replay is not None:
                     operator = _weak_operator(material, pump.field, replace(
@@ -823,6 +850,17 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 weak, weak_error, weak_calls = _solve_replay(
                     operator, vacuum_w, weak_guess, controls, preconditioner,
                     replay.radius_m, material.diagnostics)
+            elif controls.time_order is not None:
+                from .fwm_spatial_temporal import solve_temporal
+                if (material.diagnostics["operator_reused"] and initial.fixed_point_converged
+                        and np.array_equal(initial.weak.field[0], entrance[1])):
+                    weak, weak_error = initial.weak, initial.weak_residual
+                    material._update_diagnostics(initial.diagnostics)
+                    material.diagnostics.update(integrated_paths=0, axial_families=0,
+                                                direct_checks=0, defect_corrections=0)
+                else:
+                    weak, weak_error, weak_calls = solve_temporal(
+                        material, pump.field, controls, operator, vacuum_w)
             else:
                 guess = vacuum_w.field if weak_guess is None else weak_guess
                 weak, weak_error, weak_calls = _weak_map_solve(

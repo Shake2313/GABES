@@ -150,13 +150,25 @@ def _orbit_response(setup, response, path, t, pump, points, drive, phase_z, save
     sources = result.weak_stages.reshape(n-1, 2, copies, cols).transpose(0, 2, 1, 3)
     if relative is not None:
         sources = sources*relative[1:, ..., None].conj()
-        k = setup.wavevectors_rad_m
-        velocities = np.array([_rotated(path, j, copies).velocity_m_s for j in range(copies)])
-        if phase_z is not None:
-            velocities[:, 2] = 0.
-        result.diagnostics["max_grating_step_rad"] = float(
-            np.max(abs(velocities @ (k[1:]-k[0]).T))*np.max(np.diff(t)))
+        result.diagnostics["max_grating_step_rad"] = _orbit_step(setup, path, t, copies, phase_z)
     return sources, [result.diagnostics], result.pump_path
+
+
+def _orbit_step(setup, path, t, copies, phase_z):
+    from .fwm_spatial_local import _rotated
+
+    k = setup.wavevectors_rad_m
+    velocities = np.array([_rotated(path, j, copies).velocity_m_s for j in range(copies)])
+    if phase_z is not None:
+        velocities[:, 2] = 0.
+    return float(np.max(abs(velocities @ (k[1:]-k[0]).T))*np.max(np.diff(t)))
+
+
+def _orbit_points(pos, copies):
+    angle = 2*np.pi*np.arange(copies)/copies
+    xy = (pos[:, 0]+1j*pos[:, 1])[:, None]*np.exp(1j*angle)
+    points = np.stack((xy.real, xy.imag, np.broadcast_to(pos[:, 2, None], xy.shape)), -1)
+    return points, angle
 
 
 def _orbit_samples(basis, coords, xyz, ids, copies):
@@ -164,9 +176,7 @@ def _orbit_samples(basis, coords, xyz, ids, copies):
     from .fwm_spatial_basis import WeakRadialBasis
 
     pos = np.vstack((coords[:1], xyz.reshape(-1, 3)))
-    angle = 2*np.pi*np.arange(copies)/copies
-    xy = (pos[:, 0]+1j*pos[:, 1])[:, None]*np.exp(1j*angle)
-    points = np.stack((xy.real, xy.imag, np.broadcast_to(pos[:, 2, None], xy.shape)), -1)
+    points, angle = _orbit_points(pos, copies)
     layers = np.r_[ids[0], np.repeat(ids, 3)]
     if isinstance(basis, WeakRadialBasis):
         raw = basis.values(pos[:, 0], pos[:, 1])
@@ -174,10 +184,10 @@ def _orbit_samples(basis, coords, xyz, ids, copies):
         for k in np.unique(ids):
             mask = layers == k
             rotated[mask] = rotated[mask] @ basis.maps[k]
-        samples = np.broadcast_to(rotated[:, :, None, :], (*xy.shape, 2, basis.count))
+        samples = np.broadcast_to(rotated[:, :, None, :], (*points.shape[:2], 2, basis.count))
     else:
         profiles = [basis._basis(points.reshape(-1, 3), arm) for arm in (1, 2)]
-        samples = np.stack(profiles, axis=1).reshape(*xy.shape, 2, basis.count)
+        samples = np.stack(profiles, axis=1).reshape(*points.shape[:2], 2, basis.count)
     return points, samples, layers
 
 
@@ -268,6 +278,25 @@ class _AssembledWeak:
         return _apply_weak(self.setup, self.grid, self.basis, self.mean, field,
                            lambda c: self.matrix @ c.reshape(-1, 2))
 
+    def drive_adjoint(self, receiver):
+        """Adjoint of the slab kick in modal square-root photon flux.
+
+        Pass to detector_noise with the same slab means and orthonormal
+        modes. The matrix acts on square-root watts before Maxwell factors.
+        Convert both sides with sqrt(hbar*c*k), cancelling the common scale.
+        """
+        if not self.mean:
+            raise ValueError("the noise drive requires slab_mean")
+        value = np.asarray(receiver, complex).ravel()
+        if value.size != len(self.matrix):
+            raise ValueError("expected one receiver per slab, mode and arm")
+        dz = self.basis.z_m[1]-self.basis.z_m[0]
+        root = np.sqrt(2*np.pi/self.setup.wavelengths_m[1:])
+        scale = (dz*_weak_factor(self.setup)/root).conj()
+        weighted = (value.reshape(-1, 2)*scale).ravel()
+        adjoint = (self.matrix.T @ weighted.conj()).conj()
+        return (adjoint.reshape(-1, 2)*root).ravel()
+
 
 def _apply_weak(setup, grid, basis, mean, field, evaluate):
     from .fwm_spatial_modes import slab_means
@@ -307,14 +336,14 @@ def _weak_window(coords, radius):
     return (int(active[0]), int(active[-1])+1) if len(active) else None
 
 
-def _weak_operator(material, pump_field, controls, *, bounded=False):
+def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=None):
     """Build the slab map or replay its chord actions, with a solve-local cache."""
     from .fwm_spatial_basis import WeakRadialBasis
 
     start = perf_counter()
     mean = controls.drive == "slab_mean"
-    basis = material.basis
-    if controls.weak_map == "radial":
+    basis = material.basis if prepared is None else prepared
+    if controls.weak_map == "radial" and prepared is None:
         radii = {group.radius for group in material.groups}
         if len(radii) != 1 or any(any(group.center) for group in material.groups):
             raise ValueError("weak radial map requires a common centred sampling disk")
@@ -390,7 +419,11 @@ def _weak_operator(material, pump_field, controls, *, bounded=False):
                     pump_path_bytes=sum(p.nbytes for p in saved.values()))
         return out
 
-    matrix = evaluate(None) if controls.cache_operator else None
+    if controls.time_order is not None:
+        from .fwm_spatial_temporal import assemble_temporal
+        matrix = assemble_temporal(material, sampler, pump, controls)
+    else:
+        matrix = evaluate(None) if controls.cache_operator else None
     info.update(operator_bytes=matrix.nbytes if matrix is not None else 0,
                 operator_build_s=perf_counter()-start)
     if matrix is not None:
