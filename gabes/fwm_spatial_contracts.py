@@ -10,7 +10,9 @@ and exit mean the boundaries of the vapor. All beams use constants.rabi_freq
 at equal intensity. Convert coherence with observables.chi_phys using the
 D1 dipole and line strength 1/3, conjugating the second row exactly once.
 
-Atoms enter with I_ground/12, zero weak response, natural decay, half the
+Atoms enter with I_ground/12, or with the incoherent hyperfine populations of
+Setup.entry_f3_fraction, which are bracketing boundary states and not a claim
+about real cells. Either way: zero weak response, natural decay, half the
 excess optical self-width and zero-floor Rb-Rb ground dephasing. No transit
 reset. Only the pump detuning receives an explicit -k_p·v. Weak Doppler and
 mismatch arise from grating phases on the same path, never an extra factor.
@@ -61,6 +63,16 @@ def _scalar(value, name, *, positive=False):
             or not np.isfinite(value) or (positive and value <= 0)):
         raise ValueError(f"invalid {name}")
     return float(value)
+
+
+def _entry_fraction(value):
+    """None selects the thermal entry state, a number the total F=3 population."""
+    if value is None:
+        return None
+    fraction = _scalar(value, "entry F=3 fraction")
+    if not 0. <= fraction <= 1.:
+        raise ValueError("entry F=3 fraction must be in [0,1]")
+    return fraction
 
 
 def _vector(value, size):
@@ -143,7 +155,11 @@ class Path:
 
 @dataclass(frozen=True)
 class Setup:
-    """Minus Raman branch. seed_power_w is only for local validity checks."""
+    """Minus Raman branch. seed_power_w is only for local validity checks.
+
+    entry_f3_fraction is the total F=3 population of atoms entering a chord,
+    even over its sublevels, with the rest even over F=2. None is thermal.
+    """
 
     temperature_k: float
     detuning_rad_s: float
@@ -154,6 +170,7 @@ class Setup:
     pump: Beam
     probe: Beam
     conjugate: Beam
+    entry_f3_fraction: float | None = None
 
     def __post_init__(self):
         _scalar(self.temperature_k, "temperature", positive=True)
@@ -168,6 +185,7 @@ class Setup:
             raise ValueError("z must be the pump direction")
         if self.beat_rad_s >= 0:
             raise ValueError("minus Raman branch requires a negative probe beat")
+        _entry_fraction(self.entry_f3_fraction)
         optical_carriers(self.detunings)
 
     @property

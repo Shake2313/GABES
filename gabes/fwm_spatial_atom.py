@@ -13,7 +13,7 @@ import numpy as np
 
 from . import core, fwm_zeeman_response as zeeman
 from .ballistic_pumping import SDIRK_DIAGONAL
-from .fwm_spatial_contracts import LIMITS, _scalar
+from .fwm_spatial_contracts import LIMITS, _entry_fraction, _scalar
 from .quantum.contracts import readonly_array
 
 
@@ -48,7 +48,7 @@ class _Blocks:
 def _blocks(temperature_k):
     """Use the stationary solver's signed dipoles, basis and dissipator.
 
-    Thermal entry and a pi pump are even under signed m reflection at
+    The entry populations and a pi pump are even under signed m reflection at
     every age. The crossed weak polarization is odd. The two weak sectors
     therefore give equal readouts even for a complex time-varying pump.
     This symmetry of the initial-value problem requires no stationary
@@ -77,6 +77,21 @@ def _blocks(temperature_k):
                    sources, 2 * maps["readouts"][q])
 
 
+def _entry_state(blocks, entry_f3_fraction):
+    """Initial coordinates of the chosen entry, kept out of the block cache.
+
+    The populations depend on F alone, so they are even in m as _blocks needs.
+    """
+    fraction = _entry_fraction(entry_f3_fraction)
+    if fraction is None:
+        return blocks.initial
+    m = blocks.model
+    ground = np.isin(np.arange(len(m.level_F)), m.atom.ground)
+    upper, lower = ground & (m.level_F == 3), ground & (m.level_F == 2)
+    rho = np.diag(fraction*upper/upper.sum() + (1.-fraction)*lower/lower.sum())
+    return (zeeman._model_pump_cache(m)["dual"] @ rho.ravel()[m.sectors[0]]).real
+
+
 def _generators(blocks, detuning, beat):
     """L0 and Lweak+i*beat in the exp(-i*beat*t) frame before the pump."""
     p, w = blocks.pump, blocks.weak
@@ -84,7 +99,7 @@ def _generators(blocks, detuning, beat):
             w[0] - detuning*w[1] + 1j*beat*np.eye(len(w[0])))
 
 
-def _integrate(blocks, detuning, beat, times, pump, weak):
+def _integrate(blocks, initial, detuning, beat, times, pump, weak):
     """L-stable two-stage SDIRK with linear interpolation of field samples.
 
     At each implicit stage the joint system is block triangular. First
@@ -94,7 +109,7 @@ def _integrate(blocks, detuning, beat, times, pump, weak):
     ap, aw = _generators(blocks, detuning, beat)
     ip, iw = np.eye(len(ap)), np.eye(len(aw))
     rho = np.empty((len(times), len(ap)))
-    rho[0] = blocks.initial
+    rho[0] = initial
     y = np.zeros((len(aw), 2), complex)
     out = None if weak is None else np.zeros_like(weak)
     g = SDIRK_DIAGONAL
@@ -124,13 +139,14 @@ def _integrate(blocks, detuning, beat, times, pump, weak):
 
 
 def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
-                pump_rabi_rad_s, weak_rabi_rad_s=None):
-    """Evolve one uninterrupted chord from a thermal entry and zero response.
+                pump_rabi_rad_s, weak_rabi_rad_s=None, *, entry_f3_fraction=None):
+    """Evolve one uninterrupted chord from its entry state and zero response.
 
     time_s starts at zero and increases strictly. The pump has shape (n,).
     Each optional (n,2,2) weak sample has rows (probe, conjugate*) and
     arbitrary input columns. All fields are linearly interpolated in the
     complex plane. Repeat with a finer sampling to establish convergence.
+    entry_f3_fraction is defined on Setup, with None for the thermal entry.
     """
     temperature = _scalar(temperature_k, "temperature", positive=True)
     detuning = _scalar(detuning_eff_rad_s, "pump detuning")
@@ -146,7 +162,8 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
         raise ValueError("expected two Nambu input columns per time")
     with core.blas_single_thread():
         b = _blocks(temperature)
-        values, out = _integrate(b, detuning, beat, t, pump, weak)
+        initial = _entry_state(b, entry_f3_fraction)
+        values, out = _integrate(b, initial, detuning, beat, t, pump, weak)
         m = b.model
         density = np.zeros((len(t), m.thermal.size), complex)
         density[:, m.sectors[0]] = values @ b.basis.T

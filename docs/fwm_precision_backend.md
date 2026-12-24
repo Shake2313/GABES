@@ -56,6 +56,10 @@ cell. It includes the following effects.
   model, and the result must name that model.
 - Scope: pure ⁸⁵Rb, D1, zero magnetic field, crossed linear polarizations.
 - Compare uncalibrated results with measurements separately.
+- Atoms enter with equal population in all 12 ground sublevels by default.
+  `Setup.entry_f3_fraction` instead sets the total F=3 population (0 to 1),
+  spread evenly within each hyperfine level. The values 0 and 1 are bracketing
+  boundary states to test sensitivity, not a claim about real cells.
 
 ## ⟦AI⟧ Python entry point
 

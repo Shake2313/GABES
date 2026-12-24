@@ -95,7 +95,7 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
         weak = weak * phases * _RABI_PER_FIELD
     args = (setup.temperature_k, deff, setup.beat_rad_s, t, pump * _RABI_PER_FIELD, weak)
     if stage_samples is None:
-        hist = evolve_atom(*args)
+        hist = evolve_atom(*args, entry_f3_fraction=setup.entry_f3_fraction)
     else:
         from . import fwm_spatial_atom_fast as radau
         p, w = stage_samples
@@ -111,7 +111,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
                 raise ValueError("expected (n-1,3,2,ncol) weak stages matching endpoints")
             stage_phases = _grating(setup, path, stage_t, phase_z_m)
             w = w * stage_phases * _RABI_PER_FIELD
-        hist = radau.evolve_atom(*args, stage_samples=(p * _RABI_PER_FIELD, w))
+        hist = radau.evolve_atom(*args, stage_samples=(p * _RABI_PER_FIELD, w),
+                                 entry_f3_fraction=setup.entry_f3_fraction)
 
     # chi_phys is a real prefactor. C returns the conjugate-star row
     # directly. Undo the plane grating at the current readout position.
@@ -235,7 +236,7 @@ def transverse_occupancy(crossings, x_edges_m, y_edges_m):
     """Free-gas density in rectangular pixels fully inside the sampled disk.
 
     For a gas with no fields the local pump state equals this density times
-    I_ground/12. Face splitting is independent of the ODE time step.
+    the entry state. Face splitting is independent of the ODE time step.
     """
     x, y = _edges(x_edges_m), _edges(y_edges_m)
     cx, cy = crossings.center_xy_m

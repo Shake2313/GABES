@@ -1,7 +1,7 @@
 """Opt-in, batched order-five Radau IIA integration of the finite-age atom.
 
 Each step shares one weak factorization across all incident columns.
-The physical operators, axial sectors, thermal entry and Nambu ordering are
+The physical operators, axial sectors, entry state and Nambu ordering are
 those of fwm_spatial_atom. This solver requires Numba. It neither invokes
 the reference time stepper nor selects a different model on a bad solve.
 """
@@ -120,7 +120,7 @@ def _plans(temperature):
     sources = (i, j, k, np.ascontiguousarray(src[i, j, k]))
     readout = np.ascontiguousarray(b.readout[:, w])
     pol = b.model.pump_coupling.T.ravel()[b.model.sectors[0]] @ b.basis[:, p]
-    return (b, np.argsort(p), b.initial[p], _plan(b.pump, p),
+    return (b, np.argsort(p), p, _plan(b.pump, p),
             _plan(b.weak, w), sources, readout, pol)
 
 
@@ -335,7 +335,8 @@ def _history(b, inverse, rho, pump, weak, dt, err, sampling):
 
 
 def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
-                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None):
+                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
+                 entry_f3_fraction=None):
     """Solve equal-length batches at a shared temperature, returning a tuple.
 
     time_s and pump have shape (paths, n), weak (paths, n, 2, ncol).
@@ -352,6 +353,7 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     Each pump step solves once more with the residual using the pump LU.
     The corrected stages source both arms. No state normalization is used.
     max_radau_solve_residual measures the final solve at each step.
+    All paths share entry_f3_fraction, as defined on Setup.
     """
     if not NUMBA_AVAILABLE:
         raise RuntimeError("Radau acceleration requires enabled Numba")
@@ -382,7 +384,8 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     else:
         weak = np.empty((0, 0, 0, 2, 0), complex)
     with core.blas_single_thread():
-        b, inv, init, ps, ws, src, read, pol = _plans(temp)
+        b, inv, order, ps, ws, src, read, pol = _plans(temp)
+        init = reference._entry_state(b, entry_f3_fraction)[order]
         rho = np.empty((nb, steps+1, len(init)))
         pump_out = np.zeros_like(pump)
         weak_out = np.zeros_like(weak)
@@ -395,7 +398,8 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
 
 
 def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
-                pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None):
+                pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
+                entry_f3_fraction=None):
     """Single-path interface of the finite-age backend, with optional stage samples.
 
     Supply weak samples (n, 2, ncol) with any positive number of columns.
@@ -410,4 +414,4 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     return evolve_batch(temperature_k, _scalar(detuning_eff_rad_s, "pump detuning"),
                         _scalar(beat_rad_s, "beat"), batch(time_s),
                         batch(pump_rabi_rad_s), batch(weak_rabi_rad_s),
-                        stage_samples=stage_samples)[0]
+                        stage_samples=stage_samples, entry_f3_fraction=entry_f3_fraction)[0]
