@@ -8,20 +8,29 @@ is intended for precision work and can be very slow. It stays in the backend
 and never appears in the GABES or SABES front-end. Use it for optimization such
 as the squeezing frontier, and for Grand Challenge work.
 
-**⟦AI⟧ Status, 2026-12-23.** The backend for practical stages 1–4 is
-available. Its Python entry point passed the independent numerical
-workflow checks. No Kim or Sim operating point has passed all spatial,
-time, mode and velocity refinements. Keep gain claims separate from
-software verification.
+**⟦AI⟧ Status, 2026-12-25.** The whole-cell solver returns gain, the noise
+spectrum of the detected intensity difference, and the contribution of each
+atom flight to the gain. No Kim or Sim operating point has passed all
+refinements. Calculated gains at Kim's three measured points are lower than
+the published gains, so do not use the model there as a prediction.
 
-⟦AI⟧ Largest runs so far: Sim, 107 °C, 600 mW, 4096 chords, six modes per arm,
-200 steps, 12 workers. 8 axial layers took 174 s and gave ln G 2.943 (probe)
-and 2.948 (conjugate). 16 layers took 236 s and gave 3.000 and 3.005. Both are
-`UNRESOLVED`: the density error per layer was 6 % and 16 %, and ln G still moved
-by more than 0.02 between them. Do not quote them as predictions. These runs used
-`Controls(steps=200, max_calls=100, integrator="radau5", mode_order=2,
-cache_operator=True, lagged_pump=True, anderson_pump=True, workers=12)`. Without
-the last two pump options the pump did not converge in 32 iterations.
+⟦AI⟧ The table gives whole-arm gains for F=3 entry, 1 W pump, waists 950 and
+300 µm, a 12 mm cell and the recipe under *Whole-cell recipe*. The sampling
+error is one standard deviation of ln G (probe, conjugate). All runs pass the
+state and density checks and keep the status `REFINEMENT_REQUIRED`. OPD is the
+pump detuning from ⁸⁵Rb F=2→F′=3, and f_EOM is pump minus probe.
+
+| Point | f_EOM (MHz) | Slabs | Probe / conjugate output per probe input | Sampling error | Published probe gain |
+|---|---:|---:|---:|---:|---:|
+| P: OPD −1.04858 GHz, 89 °C, 0.45° | 3051.7 | 16 | 1.39 / 0.64 | 0.03 / 0.02 | 5.6 |
+| C: OPD −1.13258 GHz, 89 °C, 0.45° | 3051.7 | 8 | 1.34 / 0.48 | 0.02 / 0.01 | 3.8 |
+| D: OPD −1.04858 GHz, 91 °C, 0.50° | 3009.7 | 8 | 0.87 / 0.26 | 0.07 / 0.04 | 1.9 |
+| OPD +0.85 GHz, 91 °C, 0.50° | 3009.7 | 32 | 5.51 / 9.54 | 0.06 / 0.04 | none |
+
+At P the calculated gain peaks near f_EOM 3100 MHz (3.79 / 3.53, 16 slabs).
+The peak moves toward the measured setting when the pump power is lowered:
+the light shift sets its position. The cause of the difference from the
+measurement is open.
 
 ## ⟦AI⟧ Which model to use
 
@@ -51,9 +60,9 @@ cell. It includes the following effects.
   1 % of the local pump energy. At negative one-photon detuning, results
   beyond this limit are at most heuristic upper estimates.
   This is not a rigorous bound.
-- It returns mean fields and gains. It does not return noise, covariance or
-  squeezing. A squeezing value computed from its gains needs a separate noise
-  model, and the result must name that model.
+- The noise functions linearize about the solved fields. The weak-seed form
+  leaves out the effect of the seed on the atoms. The finite-seed form
+  includes it at a given pump and reports when the pump itself would change.
 - Scope: pure ⁸⁵Rb, D1, zero magnetic field, crossed linear polarizations.
 - Compare uncalibrated results with measurements separately.
 - Atoms enter with equal population in all 12 ground sublevels by default.
@@ -123,6 +132,57 @@ in metres. `Resolution.radius_m` is the sampled thermal boundary. The
 Kim seed of 8 µW and centred focus and crossing are assumptions. Sim
 uses an OD-based 107 °C with a ±5 K axis systematic. The line-strength
 multiplier is one and gain calibration is off.
+
+### Whole-cell recipe
+
+For a radially symmetric pump, use these options together. They reproduce
+the direct map within the residual gate and are much faster than the
+six-mode pump map, which also turns a pure pump phase into false focusing.
+
+| Option | Purpose |
+|---|---|
+| `pump_map="radial"`, `weak_map="radial"` | Fields on radial functions, with the pump phase kept |
+| `drive="slab_mean"` | Slab-averaged drive. The noise functions require it |
+| `time_order=120`, `axial_nodes=6` | One stored response per chord, checked against the direct map |
+| `chord_refinement=1`, `centre_step_s=None` | Time step from each chord's own rates. Set 2 to halve every step |
+| `gain_lattice_paths(...)` | Chords drawn where the gain is made, in independent batches |
+
+A small density error does not show that the gain is sampled. At P, atoms at
+−600 to −520 m/s are 0.2 % of the vapor and absorb the probe on resonance.
+A sample without them gave a probe gain of 1.65 instead of 1.39. Put a
+Lorentzian centre of the proposal on the Doppler-shifted probe line, and read
+the sampling error of ln G from the independent batches:
+
+```python
+from gabes.fwm_spatial_chords import AxialVelocityMixture
+from gabes.fwm_spatial_gain import gain_influence
+from gabes.fwm_spatial_gain_sampling import GainProposal, gain_lattice_paths
+from gabes.fwm_spatial_global_solve import solve_global
+
+# Point P, F'=2 probe line at -559 m/s. setup, grid, z and controls as above.
+proposal = GainProposal(AxialVelocityMixture((-559.,), (20.,), .82), 215e-6,
+                        balance_peak=True)
+rays = gain_lattice_paths(setup, radius_m=2.85e-3, core_radius_m=4e-4,
+                          slabs=len(z)-1, n_base=256, rotations=8, seed=1,
+                          proposal=proposal, batches=8, candidate_power=14)
+sol = solve_global(setup, grid, z, rays, controls, initial=None)
+share = gain_influence(sol, controls, batches=8)
+print(sol.receiver.whole_gain[:, 0], share.standard_error)
+```
+
+`share.flight` holds d ln G / d ln n for each flight. Its sum is the
+sensitivity of the gain to the density in the weak fields.
+
+### Noise
+
+`gabes.fwm_spatial_seeded_solve.noise_spectrum(solution, W)` returns the
+detected intensity-difference noise at angular analysis frequency W, with
+the Langevin noise of the atoms that cross the beams. Add `finite_seed=True`
+to include the seed in the mean atomic state. That form costs about 12 times
+more, and its `PumpCheck` flags a change of ln G above 0.02 from the pump.
+Use the weak-seed form for scans and the finite-seed form for the last check.
+Both inherit the status of the gain solution. Sampling error of the gain
+dominates the error of the noise.
 
 ### Thermal sampling
 

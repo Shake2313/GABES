@@ -1716,14 +1716,16 @@
         "scope": "Backend only, as decided on 2026-12-23. No default, gate or displayed value changes. A push still needs the user's yes.",
         "name_ai": "⟦AI⟧ Called Spatial, because Ultra already names a fidelity tier of the FWM scheme.",
         "pump_finding_ai": "⟦AI⟧ The six-mode pump map turns a pure phase into focusing. Pump power inside r < 300 µm changes by +65 % (Y, all F=3), +14 % (P, thermal) and +12 % (+0.85 GHz, thermal) with six modes, and by −0.4 %, −0.8 % and −0.6 % on the pixel map. The pixel runs fail the state-validity gate, and Y did not reach the field residual (8e-2), so they decide only this question. Spatial gains computed with mode_order=2 stay unresolved.",
-        "work_graph": "Hub memo spatial-work-graph of 2026-12-24 16:55 KST."
+        "work_graph": "Hub memo spatial-work-graph of 2026-12-24 16:55 KST.",
+        "implementation_ai": "⟦AI⟧ 2026-12-25. Implemented as opt-in backend functions: radial pump and weak maps, one stored response per chord, a time step per chord, chords sampled where the gain is made, a contribution of each flight to ln G, and the weak-seed and finite-seed noise. The spatial tests pass. Gains at Kim's three measured points stay below the published values, and no operating point has passed every refinement. Numbers and limits: docs/fwm_precision_backend.md."
       },
       "finite_seed_noise_2026_12_24": {
         "date": "2026-12-24",
         "source": "User message in the claude-coord chat.",
         "quote": "노이즈 연결 뒤 추가",
         "decision": "Add the effect of a finite seed on the noise of the spatial model as its own step, after the weak-seed noise is wired into the solver.",
-        "status": "planned",
+        "status": "implemented",
+        "implementation_ai": "⟦AI⟧ noise_spectrum(..., finite_seed=True) in gabes/fwm_spatial_seeded_solve.py. The pump is given, and PumpCheck flags a change of ln G above 0.02.",
         "plan_ai": "⟦AI⟧ Linearize once about the atom with the seed present, so that gain, its saturation and the noise come out together. seed_noise in gabes/fwm_spatial_noise.py checks the small-seed limit. Until then the noise result is labelled weak seed, and neither arrival_noise nor the second-order moment is added to S.",
         "scope": "Backend only. No default, gate or displayed value changes."
       },
