@@ -591,6 +591,15 @@ def difference_spectrum(plus, minus, *, arrival=0.):
     return (plus.greater+minus.lesser+arrival)/plus.flux
 
 
+def detector_receiver(planes, drive_adjoint, detector, *, tolerance=1e-12):
+    """``mu = G_out^dagger u``, ``T^dagger u`` on the entrance plane and the edge loss per arm."""
+    u = np.asarray(detector, complex)
+    none = np.zeros(np.shape(planes.half), complex)
+    start = planes.backward(u, _no_kicks(planes))[0]
+    mu = _fixed_point(lambda x: planes.backward(none, drive_adjoint(x))[0], start, tolerance)
+    return mu, *planes.backward(u, drive_adjoint(mu))[1:]
+
+
 def detector_noise(planes, chords, detector, *, kernels=chord_kernels, drive_adjoint=None, tolerance=1e-12):
     """Noise of one detector from a backward solve and one column per chord.
 
@@ -607,10 +616,7 @@ def detector_noise(planes, chords, detector, *, kernels=chord_kernels, drive_adj
         def drive_adjoint(receiver):
             return chord_drive_adjoint(chords, receiver)
     u = np.asarray(detector, complex)
-    none = np.zeros(np.shape(planes.half), complex)
-    start = planes.backward(u, _no_kicks(planes))[0]
-    mu = _fixed_point(lambda x: planes.backward(none, drive_adjoint(x))[0], start, tolerance)
-    _, entrance, lost = planes.backward(u, drive_adjoint(mu))
+    mu, entrance, lost = detector_receiver(planes, drive_adjoint, u, tolerance=tolerance)
     vacuum = np.sum(abs(entrance)**2, axis=(0, 1))+lost
     force = np.zeros(2)
     for c in chords:
