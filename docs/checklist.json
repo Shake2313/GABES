@@ -1718,6 +1718,15 @@
         "pump_finding_ai": "⟦AI⟧ The six-mode pump map turns a pure phase into focusing. Pump power inside r < 300 µm changes by +65 % (Y, all F=3), +14 % (P, thermal) and +12 % (+0.85 GHz, thermal) with six modes, and by −0.4 %, −0.8 % and −0.6 % on the pixel map. The pixel runs fail the state-validity gate, and Y did not reach the field residual (8e-2), so they decide only this question. Spatial gains computed with mode_order=2 stay unresolved.",
         "work_graph": "Hub memo spatial-work-graph of 2026-12-24 16:55 KST."
       },
+      "finite_seed_noise_2026_12_24": {
+        "date": "2026-12-24",
+        "source": "User message in the claude-coord chat.",
+        "quote": "노이즈 연결 뒤 추가",
+        "decision": "Add the effect of a finite seed on the noise of the spatial model as its own step, after the weak-seed noise is wired into the solver.",
+        "status": "planned",
+        "plan_ai": "⟦AI⟧ Linearize once about the atom with the seed present, so that gain, its saturation and the noise come out together. seed_noise in gabes/fwm_spatial_noise.py checks the small-seed limit. Until then the noise result is labelled weak seed, and neither arrival_noise nor the second-order moment is added to S.",
+        "scope": "Backend only. No default, gate or displayed value changes."
+      },
       "backend_only": "2026-12-23 KST · Claude 허브 전달 결정. 정밀 계산과 최적화·GC 대조용 Python 백엔드에 한정한다. GABES·SABES 화면과 스킴 선택기에 노출하지 않는다. docs/fwm_precision_backend.md 참조.",
       "area": "FWM · practical Zeeman24",
       "title": "실용 FWM의 공간 분해 원자 수송과 복소 광장 전파 (1~4단계)",
