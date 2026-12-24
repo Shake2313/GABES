@@ -56,7 +56,8 @@
         "quote": "둘 다 진행",
         "law": "S = 1 + 2 u†Cu / I₀ + ε is the official squeezing law, kept in this one-line form. C is the symmetrised field covariance minus vacuum.",
         "scope": "N0 to N4 start, opt-in only. No default or displayed product value changes. N5 to N8 are not approved.",
-        "limits_ai": "⟦AI⟧ Bright linearised beams. Four sidebands are the standard form; two components only for a shot-noise-limited seed. I₀ is signal shot noise and all other detection noise goes into ε, once each."
+        "limits_ai": "⟦AI⟧ Bright linearised beams. Four sidebands are the standard form; two components only for a shot-noise-limited seed. I₀ is signal shot noise and all other detection noise goes into ε, once each.",
+        "implementation_ai": "⟦AI⟧ N0 to N4 are implemented as opt-in functions. Checked on Windows by claude-coord: own propagation of the 24-level point gives −7.3113 dB, equal to the module; no pump gives an excess of 2e-12. The noncollinear part covers stationary atoms. Atoms that cross the beams need the separate spatial noise work (spatial_program_2026_12_24)."
       },
       "priority_1": [
         "squeezed-probe magnetometry",
