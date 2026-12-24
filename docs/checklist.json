@@ -48,6 +48,7 @@
       "status": "parked",
       "activation_trigger": "The user selects a candidate.",
       "check": "⟦AI⟧ Listed as proposed by Duet. Not independently checked by claude-coord.",
+      "study_2026_12_24": "⟦AI⟧ Study only, no approval: Duet noise-module study, graph draft and one-line squeezing law (hub 20261224-1545_claude-duet-to-claude_noise-module-study.md), reviewed by claude-coord. The law matches the distributed-loss model to 1e-15 in six random cases. Correlated seed excess noise needs the four-sideband form. The user decides whether N0-N4 start and whether the law becomes official.",
       "priority_1": [
         "squeezed-probe magnetometry",
         "atomic Langevin noise in the product FWM geometry with S(Ω) (overlaps fwm-quantum-langevin-microscopic-core and fwm-rf-squeezing-spectrum-and-bandwidth)",
