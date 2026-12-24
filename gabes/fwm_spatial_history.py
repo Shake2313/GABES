@@ -42,6 +42,7 @@ class Sources:
     weak_interval_mean: np.ndarray | None = None
     pump_stages: np.ndarray | None = None
     weak_stages: np.ndarray | None = None
+    pump_path: object | None = None
 
 
 def _grating(setup, path, times, phase_z_m):
@@ -52,7 +53,7 @@ def _grating(setup, path, times, phase_z_m):
 
 
 def path_response(setup, path, time_s, pump_field, weak_field=None, *,
-                  phase_z_m=None, stage_samples=None):
+                  phase_z_m=None, stage_samples=None, return_pump_path=False, pump_path=None):
     """Return unweighted chi times field at each supplied sample.
 
     Pump and optional weak envelopes must span the full flight in shapes
@@ -67,7 +68,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
     (n-1,3) and (n-1,3,2,ncol), with weak=None for a pump-only flight.
     SDIRK requires ncol=2. Radau supports any positive ncol. Supply
     bare envelopes, as at endpoints. The same path sets the grating phases
-    at each drive and readout before interval averaging.
+    at each drive and readout before interval averaging. Radau can retain
+    or replay its pump stages for a new set of weak columns on this chord.
     """
     if not isinstance(setup, Setup) or not isinstance(path, Path):
         raise TypeError("a spatial Setup and Path are required")
@@ -95,6 +97,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
         weak = weak * phases * _RABI_PER_FIELD
     args = (setup.temperature_k, deff, setup.beat_rad_s, t, pump * _RABI_PER_FIELD, weak)
     if stage_samples is None:
+        if return_pump_path or pump_path is not None:
+            raise ValueError("pump paths require Radau stages")
         hist = evolve_atom(*args, entry_f3_fraction=setup.entry_f3_fraction)
     else:
         from . import fwm_spatial_atom_fast as radau
@@ -112,7 +116,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
             stage_phases = _grating(setup, path, stage_t, phase_z_m)
             w = w * stage_phases * _RABI_PER_FIELD
         hist = radau.evolve_atom(*args, stage_samples=(p * _RABI_PER_FIELD, w),
-                                 entry_f3_fraction=setup.entry_f3_fraction)
+                                 entry_f3_fraction=setup.entry_f3_fraction,
+                                 return_pump_path=return_pump_path, pump_path=pump_path)
 
     # chi_phys is a real prefactor. C returns the conjugate-star row
     # directly. Undo the plane grating at the current readout position.
@@ -133,7 +138,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
             weak_stages = coefficient * demodulated
             mean_weak = coefficient * np.einsum("j,ijab->iab", radau.RADAU_WEIGHTS, demodulated)
     return Sources(coefficient * hist.pump_polarization, source, diagnostics,
-                   mean_pump, mean_weak, pump_stages, weak_stages)
+                   mean_pump, mean_weak, pump_stages, weak_stages,
+                   hist.pump_path if return_pump_path else None)
 
 
 def transverse_mean(setup, crossings, steps, sample_fields):
@@ -188,9 +194,27 @@ def _edges(edges):
     return x
 
 
-def _ticks(path, axes, steps):
+def _centre_ticks(path, radius, step):
+    """Even samples no further apart than step while the chord is within radius of the axis."""
+    x, v = np.array(path.position_m[:2]), np.array(path.velocity_m_s[:2])
+    a, b, c = v @ v, x @ v, x @ x - radius**2
+    root = b*b - a*c
+    if a == 0.:
+        lo, hi = (0., path.duration_s) if c < 0. else (0., 0.)
+    elif root <= 0.:
+        return np.empty(0)
+    else:
+        lo, hi = max(0., (-b-root**.5)/a), min(path.duration_s, (-b+root**.5)/a)
+    if hi <= lo:
+        return np.empty(0)
+    return np.linspace(lo, hi, int(np.ceil((hi-lo)/step))+1)
+
+
+def _ticks(path, axes, steps, centre=None):
     flight = path.duration_s
     ticks = [np.linspace(0., flight, steps+1)]
+    if centre is not None:
+        ticks.append(_centre_ticks(path, *centre))
     for edges, start, speed in zip(axes, path.position_m, path.velocity_m_s):
         if speed != 0.:
             # Only divide for faces within the actual displacement.
@@ -214,13 +238,15 @@ def _ticks(path, axes, steps):
     return t, ids
 
 
-def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1):
+def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1, centre=None):
     """Union of uniform time samples and exact face hits on the full path.
 
     Return ticks from zero through duration, plus integer rows (iy,ix)
     or (iz,iy,ix) for each interval midpoint. Rows outside are ALL -1,
     so mask them before indexing. On a parallel face choose the higher
     index and include the final outer edge. Merge roundoff-coincident hits.
+    centre=(radius_m, step_s) adds samples at most step_s apart within that
+    distance of the cell axis, where the weak beams drive the atom.
     """
     if not isinstance(path, Path):
         raise TypeError("a spatial Path is required")
@@ -229,7 +255,7 @@ def chord_times(path, x_edges_m, y_edges_m, z_edges_m=None, *, steps=1):
     axes = (_edges(x_edges_m), _edges(y_edges_m))
     if z_edges_m is not None:
         axes += (_edges(z_edges_m),)
-    return _ticks(path, axes, steps)
+    return _ticks(path, axes, steps, centre)
 
 
 def transverse_occupancy(crossings, x_edges_m, y_edges_m):

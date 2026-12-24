@@ -55,6 +55,14 @@ def _lagged_increment(incident, previous, half, source, dz):
     return dz*(a*incident + residual)/(1.-.5*dz*a)
 
 
+def _weak_half(setup, grid, dz):
+    """Signed diffraction and walk-off from a face to the material plane."""
+    _, ks, kc = 2*np.pi/setup.wavelengths_m
+    s = paraxial._half_diffraction(grid, ks, dz, slope_x=np.tan(setup.probe.angle_rad))
+    c = paraxial._half_diffraction(grid, -kc, dz, slope_x=np.tan(setup.conjugate.angle_rad))
+    return np.stack((s, c), axis=-1)[..., None]
+
+
 def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
                       susceptibility, boundary_tolerance, lagged_field=None):
     if not isinstance(setup, Setup) or not isinstance(grid, paraxial.ParaxialGrid):
@@ -92,12 +100,9 @@ def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
         if previous.shape != (n+1,) + shape or not np.isfinite(previous).all():
             raise ValueError("finite lagged_field at every pump face required")
 
-    k, ks, kc = 2*np.pi/setup.wavelengths_m
+    k = 2*np.pi/setup.wavelengths_m[0]
     if weak:
-        # Complex conjugation reverses diffraction, but not translation.
-        s = paraxial._half_diffraction(grid, ks, dz, slope_x=np.tan(setup.probe.angle_rad))
-        c = paraxial._half_diffraction(grid, -kc, dz, slope_x=np.tan(setup.conjugate.angle_rad))
-        half = np.stack((s, c), axis=-1)[..., None]
+        half = _weak_half(setup, grid, dz)
     else:
         half = paraxial._half_diffraction(grid, k, dz)
     edge = paraxial._edge_mask(grid)

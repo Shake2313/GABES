@@ -6,6 +6,7 @@ along the chord even when the axial indices decrease. The operator maps
 face coefficients to modal polarization per slab before the Maxwell
 factor. Its lifetime is one solve, so changing any field or grid rebuilds it.
 """
+from dataclasses import dataclass
 from time import perf_counter
 
 import numpy as np
@@ -52,12 +53,16 @@ def _path_block(setup, basis, response, pump, path, t, layers, coords, weights, 
     return first, stop, local, block, sources.diagnostics
 
 
-def build_operator(material, pump_field):
+def build_operator(material, pump_field, *, controls=None):
     """Build one dense map in order of (axial index, spatial mode, arm).
 
     The same map acts on both incident columns. Physical response callbacks
     must be linear in their weak arguments and accept arbitrary column counts.
+    With radial or slab-mean controls, cache_operator=False instead returns
+    the matrix-free action on those two columns.
     """
+    if controls is not None and (controls.weak_map == "radial" or controls.drive == "slab_mean"):
+        return _weak_operator(material, pump_field, controls)
     start = perf_counter()
     basis = material.basis
     if basis is None or material.integrator != "radau5":
@@ -99,5 +104,262 @@ def build_operator(material, pump_field):
         coeff = basis.project(weak_field).reshape(matrix.shape[1], 2)
         response = (matrix @ coeff).reshape(nz, basis.count, 2, 2)
         return material._maxwell(response, weak=True)
+
+    return apply
+
+
+def _orbit_response(setup, response, path, t, pump, points, drive, phase_z, saved, retain):
+    """Share the Radau factorization across orientations, never the grating.
+
+    points contains the initial point followed by the flattened stages.
+    Columns are independent for each rotation. Relative phases convert
+    every copy to the representative's frame before path_response and
+    undo that change on emission.
+    """
+    from .fwm_spatial_history import path_response
+    from .fwm_spatial_local import _rotated
+
+    n, copies, _, cols = drive.shape
+    endpoints = np.arange(0, n, 3)
+    p, ps = pump
+    if response is not path_response:
+        # Custom callbacks own their phase convention and receive the
+        # actual rotated positions and velocities.
+        values = []
+        diagnostics = []
+        for j in range(copies):
+            ray = path if copies == 1 else _rotated(path, j, copies)
+            w = drive[:, j]
+            result = response(setup, ray, t, p, w[endpoints],
+                              stage_samples=(ps, w[1:].reshape(-1, 3, 2, cols)))
+            if result.weak_stages is None:
+                raise ValueError("Radau weak stage sources required")
+            values.append(result.weak_stages.reshape(-1, 2, cols))
+            diagnostics.append(result.diagnostics)
+        return np.stack(values, axis=1), diagnostics, None
+
+    relative = None
+    if copies > 1:
+        relative = setup.grating_phases(points-points[:, :1])
+        drive = drive*relative[..., None]
+    w = drive.transpose(0, 2, 1, 3).reshape(n, 2, -1)
+    result = response(setup, path, t, p, w[endpoints], phase_z_m=phase_z,
+                      stage_samples=(ps, w[1:].reshape(len(t)-1, 3, 2, -1)),
+                      pump_path=saved, return_pump_path=retain)
+    sources = result.weak_stages.reshape(n-1, 2, copies, cols).transpose(0, 2, 1, 3)
+    if relative is not None:
+        sources = sources*relative[1:, ..., None].conj()
+        k = setup.wavevectors_rad_m
+        velocities = np.array([_rotated(path, j, copies).velocity_m_s for j in range(copies)])
+        if phase_z is not None:
+            velocities[:, 2] = 0.
+        result.diagnostics["max_grating_step_rad"] = float(
+            np.max(abs(velocities @ (k[1:]-k[0]).T))*np.max(np.diff(t)))
+    return sources, [result.diagnostics], result.pump_path
+
+
+def _orbit_samples(basis, coords, xyz, ids, copies):
+    """Evaluate the same transverse functions on drive and emission."""
+    from .fwm_spatial_basis import WeakRadialBasis
+
+    pos = np.vstack((coords[:1], xyz.reshape(-1, 3)))
+    angle = 2*np.pi*np.arange(copies)/copies
+    xy = (pos[:, 0]+1j*pos[:, 1])[:, None]*np.exp(1j*angle)
+    points = np.stack((xy.real, xy.imag, np.broadcast_to(pos[:, 2, None], xy.shape)), -1)
+    layers = np.r_[ids[0], np.repeat(ids, 3)]
+    if isinstance(basis, WeakRadialBasis):
+        raw = basis.values(pos[:, 0], pos[:, 1])
+        rotated = raw[:, None, :]*np.exp(1j*angle[:, None]*basis.m)
+        for k in np.unique(ids):
+            mask = layers == k
+            rotated[mask] = rotated[mask] @ basis.maps[k]
+        samples = np.broadcast_to(rotated[:, :, None, :], (*xy.shape, 2, basis.count))
+    else:
+        profiles = [basis._basis(points.reshape(-1, 3), arm) for arm in (1, 2)]
+        samples = np.stack(profiles, axis=1).reshape(*xy.shape, 2, basis.count)
+    return points, samples, layers
+
+
+def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reuse):
+    """Return a dense active block or its action on two input columns.
+
+    Split very wide tables across calls. Every chunk includes all copies
+    so they share one factorization. Replay only the corrected pump path.
+    """
+    path, t, indices, coords, weights, phase_z, copies = segment
+    ids = indices[0]
+    first, stop = int(ids.min()), int(ids.max())+1
+    local = phase_z is not None
+    faces = stop-first+int(not mean and not local)
+    width = basis.count*2
+    columns = width*faces if coeff is None else 2
+    xyz, rule = modal_nodes(coords, "radau5")
+    points, samples, layers = _orbit_samples(basis, coords, xyz, ids, copies)
+    area = (weights[:, None]*rule).ravel()/copies
+    take = [np.flatnonzero(layers == k) for k in range(first, stop)]
+    output = np.zeros((stop-first, basis.count, 2, columns), complex)
+    diagnostics = []
+    chunk = max(2, 256//copies)
+    if len(t) <= 4:
+        chunk = max(chunk, 4096//copies)
+    nsteps = 0
+    for start in range(0, columns, chunk):
+        end = min(columns, start+chunk)
+        nc = end-start
+        drive = np.zeros((*samples.shape[:-1], nc), complex)
+        for j, ix in enumerate(take):
+            b = samples[ix]
+            hats = (1.,)
+            if not mean and not local:
+                z = basis.z_m
+                k = j+first
+                u = (points[ix, 0, 2]-z[k])/(z[k+1]-z[k])
+                hats = (1.-u[:, None, None, None], u[:, None, None, None])
+            for face, hat in enumerate(hats, j):
+                if coeff is not None:
+                    drive[ix] += hat*np.einsum("nkam,mac->nkac", b, coeff[face])
+                else:
+                    # Write the active diagonal arm blocks directly. A
+                    # dense identity multiplication costs O(modes^2).
+                    lo = max(start, face*width)
+                    hi = min(end, (face+1)*width)
+                    if lo >= hi:
+                        continue
+                    values = hat*b
+                    for arm in (0, 1):
+                        i = lo+(arm-lo) % 2
+                        subset = slice(i-start, hi-start, 2)
+                        offset = (i-face*width)//2
+                        drive[ix, :, arm, subset] = values[:, :, arm, offset:offset+(hi-i+1)//2]
+        retain = reuse and saved is None and (coeff is not None or end < columns)
+        sources, checks, history = _orbit_response(
+            setup, response, path, t, pump, points, drive, phase_z, saved, retain)
+        if history is not None:
+            saved = history
+        diagnostics.extend(checks)
+        nsteps += 1
+        for j, ix in enumerate(take):
+            ix = ix[ix != 0]
+            for arm in range(2):
+                b = samples[ix, :, arm].reshape(-1, basis.count)
+                y = sources[ix-1, :, arm]*area[ix-1, None, None]
+                output[j, :, arm, start:end] = b.conj().T @ y.reshape(-1, nc)
+    size = 0 if saved is None else saved.nbytes
+    return (first, stop, local, output.reshape(-1, columns), diagnostics,
+            saved if coeff is not None and history is not None else None, size, nsteps)
+
+
+@dataclass(frozen=True)
+class _AssembledWeak:
+    """A fixed-pump map independent of incident profiles and seed power."""
+    setup: object
+    grid: object
+    basis: object
+    mean: bool
+    matrix: np.ndarray
+
+    def __call__(self, field):
+        return _apply_weak(self.setup, self.grid, self.basis, self.mean, field,
+                           lambda c: self.matrix @ c.reshape(-1, 2))
+
+
+def _apply_weak(setup, grid, basis, mean, field, evaluate):
+    from .fwm_spatial_modes import slab_means
+
+    if mean:
+        field = slab_means(setup, grid, basis.z_m, field)
+    out = evaluate(basis.project(field, slabs=mean))
+    k = 2*np.pi/setup.wavelengths_m
+    factor = .5j*np.array([k[1], -k[2]])[:, None]
+    return factor*basis.synthesize(out.reshape(len(basis.z_m)-1, basis.count, 2, 2))
+
+
+def _weak_operator(material, pump_field, controls):
+    """Build the slab map or replay its chord actions, with a solve-local cache."""
+    from .fwm_spatial_basis import WeakRadialBasis
+
+    start = perf_counter()
+    mean = controls.drive == "slab_mean"
+    basis = material.basis
+    if controls.weak_map == "radial":
+        radii = {group.radius for group in material.groups}
+        if len(radii) != 1 or any(any(group.center) for group in material.groups):
+            raise ValueError("weak radial map requires a common centred sampling disk")
+        basis = WeakRadialBasis(material.setup, material.grid, material.z,
+                                controls.weak_radial_order, controls.azimuthal_order, radii.pop())
+        basis.prepare(material)
+    sampler = basis.for_paths() if isinstance(basis, WeakRadialBasis) else basis
+    pump = material._prepare_pump(pump_field)
+    width = 2*basis.count
+    nz = len(material.z)-1
+    ninput = nz if mean else nz+1
+    saved = {}
+    info = material.diagnostics
+    info.update(weak_map=controls.weak_map, drive=controls.drive,
+                weak_passes=0, weak_path_seconds=0., pump_path_bytes=0,
+                operator_paths=0, operator_columns=0, operator_max_columns=0)
+
+    def tasks(coeff):
+        for i, segment in enumerate(material._segments(grouped=True)):
+            path, t, ids, coords, weights, phase_z, copies = segment
+            if copies > 1 and material.radial is None:
+                raise ValueError("grouped weak rotations require a radial pump")
+            drives = material._pump_on_path(pump, coords)
+            if not isinstance(drives, tuple):
+                drives = (material.basis.sample(drives, coords),
+                          material.basis.sample(drives, modal_nodes(coords, "radau5")[0]))
+            block = None
+            if coeff is not None:
+                first, stop = int(ids[0].min()), int(ids[0].max())+1
+                block = coeff[first:stop+int(not mean)]
+                if phase_z is not None and not mean:
+                    block = .5*(block[:1]+block[1:])
+            args = (material.setup, sampler, material.response, drives, segment, mean, block,
+                    saved.get(i), controls.reuse_pump_path)
+            yield (i, copies), args, {}
+
+    def evaluate(coeff):
+        then = perf_counter()
+        out = np.zeros((nz*width, ninput*width if coeff is None else 2), complex)
+        count = columns = largest = peak = calls = 0
+        for (i, copies), result in material._ordered(_orbit_block, tasks(coeff)):
+            first, stop, local, block, diagnostics, history, size, steps = result
+            for d in diagnostics:
+                material._update_diagnostics(d)
+            if history is not None:
+                saved[i] = history
+            peak = max(peak, size)
+            rows = slice(first*width, stop*width)
+            if coeff is not None:
+                out[rows] += block
+            elif local and not mean:
+                out[rows, rows] += .5*block
+                out[rows, stop*width:(stop+1)*width] += .5*block
+            else:
+                out[rows, first*width:(stop+int(not mean))*width] += block
+            count += 1
+            columns += copies*block.shape[1]
+            largest = max(largest, copies*block.shape[1])
+            calls += steps
+        if not count or not np.isfinite(out).all():
+            raise ValueError("weak operator requires nonempty finite path responses")
+        info["weak_passes"] += 1
+        info["weak_path_seconds"] += perf_counter()-then
+        info["operator_paths"] += count
+        info["operator_columns"] += columns
+        info.update(operator_max_columns=largest, weak_factorizations_per_pass=calls,
+                    largest_pump_path_bytes=peak,
+                    pump_path_bytes=sum(p.nbytes for p in saved.values()))
+        return out
+
+    matrix = evaluate(None) if controls.cache_operator else None
+    info.update(operator_bytes=matrix.nbytes if matrix is not None else 0,
+                operator_build_s=perf_counter()-start)
+    if matrix is not None:
+        matrix.setflags(write=False)
+        return _AssembledWeak(material.setup, material.grid, basis, mean, matrix)
+
+    def apply(field):
+        return _apply_weak(material.setup, material.grid, basis, mean, field, evaluate)
 
     return apply

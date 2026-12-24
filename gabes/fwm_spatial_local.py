@@ -40,12 +40,27 @@ class Controls:
     pump_map="modal" retains the original pump coupling selected by
     mode_order. "radial" fits radial_order spline coefficients per slab
     to full-grid pump drives. It requires a centred, untilted pump and
-    isotropic sampling. mode_order still selects the weak coupling and
-    the density diagnostic.
+    isotropic sampling. mode_order selects the density diagnostic and
+    (with weak_map="modal") the weak coupling.
+
+    weak_map="radial" uses weak_radial_order splines in each of the
+    harmonics -azimuthal_order through +azimuthal_order. mode_order
+    still selects the original density test. drive="slab_mean" samples
+    the mean in the emission plane instead of interpolating face fields.
+    Both require Radau. Use cache_operator=True to assemble once.
+    centre_step_s bounds the time step within centre_radius_m of the axis.
+    A chord that sweeps through the Raman resonance rings there, and 200
+    uniform steps of its flight miss that.
+
+    With cache_operator=False, the radial map stores one pump history
+    per representative and replays it for the two columns on each pass.
+    For N intervals this costs 1128*N + 24 bytes per history, excluding
+    scratch space. Set reuse_pump_path=False to recompute instead.
 
     cache_operator=True builds a modal map once after pump convergence.
     This cache requires Radau and a response linear in arbitrarily many
-    columns. It is private to this solve and cannot survive a pump change.
+    columns. An assembled radial map can be reused at fixed pump and
+    beat, including for a new entrance profile or seed power.
 
     lagged_pump=True treats a common response in each layer implicitly.
     anderson_pump=True mixes the last six pump updates. Either option
@@ -70,8 +85,37 @@ class Controls:
     anderson_pump: bool = False
     pump_map: str = "modal"
     radial_order: int = 8
+    weak_map: str = "modal"
+    weak_radial_order: int = 8
+    azimuthal_order: int = 2
+    drive: str = "linear"
+    reuse_pump_path: bool = True
+    centre_step_s: float | None = None
+    centre_radius_m: float = .75e-3
+
+    @property
+    def centre(self):
+        return None if self.centre_step_s is None else (self.centre_radius_m, self.centre_step_s)
 
     def __post_init__(self):
+        if self.centre_step_s is not None:
+            _scalar(self.centre_step_s, "centre_step_s", positive=True)
+        _scalar(self.centre_radius_m, "centre_radius_m", positive=True)
+        if self.weak_map not in ("modal", "radial"):
+            raise ValueError("weak_map must be modal or radial")
+        if self.drive not in ("linear", "slab_mean"):
+            raise ValueError("drive must be linear or slab_mean")
+        for name, minimum in (("weak_radial_order", 1), ("azimuthal_order", 0)):
+            value = getattr(self, name)
+            if isinstance(value, (bool, np.bool_)) or index(value) < minimum:
+                raise ValueError(f"invalid {name}")
+        if not isinstance(self.reuse_pump_path, bool):
+            raise TypeError("reuse_pump_path must be a bool")
+        if self.weak_map == "radial" or self.drive == "slab_mean":
+            if self.integrator != "radau5":
+                raise ValueError("radial weak fields and slab_mean require radau5")
+            if self.weak_map == "modal" and self.mode_order is None:
+                raise ValueError("modal slab_mean requires mode_order")
         if self.pump_map not in ("modal", "radial"):
             raise ValueError("pump_map must be modal or radial")
         if isinstance(self.radial_order, (bool, np.bool_)) or index(self.radial_order) < 1:
@@ -87,7 +131,8 @@ class Controls:
             raise TypeError("lagged_pump must be a bool")
         if not isinstance(self.cache_operator, bool):
             raise TypeError("cache_operator must be a bool")
-        if self.cache_operator and (self.mode_order is None or self.integrator != "radau5"):
+        if self.cache_operator and self.weak_map == "modal" and (
+                self.mode_order is None or self.integrator != "radau5"):
             raise ValueError("cache_operator requires mode_order and radau5")
         for value in (self.steps, self.max_calls, self.workers):
             if isinstance(value, (bool, np.bool_)) or index(value) < 1:
@@ -186,7 +231,7 @@ def _pump_discretization(controls):
         basis = (controls.radial_order, controls.mode_order is None)
     else:
         basis = controls.mode_order
-    return controls.pump_map, basis, controls.steps, controls.integrator
+    return controls.pump_map, basis, controls.steps, controls.integrator, controls.centre
 
 
 @dataclass(frozen=True)
@@ -218,6 +263,7 @@ class FieldSolution:
     occupancy_error: float
     diagnostics: dict
     _pump_record: _PumpRecord | None = field(default=None, repr=False, compare=False)
+    _weak_record: tuple | None = field(default=None, repr=False, compare=False)
 
     @property
     def fixed_point_converged(self):
@@ -243,6 +289,20 @@ class _Group:
     center: tuple
     measure: float
     layer: int | None
+    rotations: int = 1
+
+
+def _rotated(path, j, count):
+    """Rotate a representative about z and distribute its occupancy once."""
+    angle = 2*np.pi*j/count
+    c, s = np.cos(angle), np.sin(angle)
+
+    def turn(vector):
+        x, y, z = vector
+        return c*x-s*y, s*x+c*y, z
+
+    return replace(path, position_m=turn(path.position_m), velocity_m_s=turn(path.velocity_m_s),
+                   weight=path.weight/count)
 
 
 def _pixel_edges(x):
@@ -264,8 +324,9 @@ class _Material:
     """Evaluate the complex source without dividing by the local field."""
 
     def __init__(self, setup, grid, z, groups, steps, response, integrator="sdirk2",
-                 mode_order=None, pump_map="modal", radial_order=8):
+                 mode_order=None, pump_map="modal", radial_order=8, centre=None):
         self.integrator = integrator
+        self.centre = centre
         self.radial = None
         if pump_map == "radial":
             from .fwm_spatial_radial import RadialBasis
@@ -292,8 +353,21 @@ class _Material:
         self.pool = None
         self.workers = 1
 
-    def _segments(self, *, pixel_check=False):
-        modal = self.basis is not None and not pixel_check
+    def _paths(self, group, grouped):
+        for path in group.paths:
+            if not path.weight:
+                continue
+            count = getattr(path, "rotations", group.rotations)
+            if isinstance(count, (bool, np.bool_)) or index(count) < 1:
+                raise ValueError("rotations must be a positive integer")
+            if count == 1 or grouped:
+                yield path, count
+            else:
+                for j in range(count):
+                    yield _rotated(path, j, count), 1
+
+    def _segments(self, *, pixel_check=False, grouped=False):
+        modal = (self.basis is not None or grouped) and not pixel_check
         # Actual wall/window chords can exceed the FFT window. The real
         # Hermite profiles can be evaluated there without any clamping.
         extent = 2*self.setup.cell.radius_m
@@ -304,11 +378,10 @@ class _Material:
             factor = group.measure if modal else group.measure/self.grid.pixel_area_m2
             if layer is None:
                 factor /= self.spacing[2]
-            for path in group.paths:
-                if not path.weight:
-                    continue
+            for path, count in self._paths(group, grouped):
                 t, ids = chord_times(path, *edges, faces_z,
-                                     steps=1 if pixel_check else self.steps)
+                                     steps=1 if pixel_check else self.steps,
+                                     centre=None if pixel_check else self.centre)
                 if not pixel_check and (ids < 0).any():
                     raise ValueError("trajectory outside grid, enlarge the optical domain")
                 r = path.at(t)
@@ -318,7 +391,8 @@ class _Material:
                 coords = r if modal else ((r-self.origin)/self.spacing).T[::-1]
                 weight = (factor*path.weight/path.duration_s)*np.diff(t)
                 phase_z = None if layer is None else (self.z[layer]+self.z[layer+1])/2
-                yield path, t, tuple(ids.T), coords, weight, phase_z
+                item = path, t, tuple(ids.T), coords, weight, phase_z
+                yield (*item, count) if grouped else item
 
     def _density_error(self, density):
         # Edge pixels cover only part of a disk. Their full volume still
@@ -373,7 +447,7 @@ class _Material:
         entire FFT stack to a worker for each chord. The field outside
         the optical window continues with zeros, never a repeated edge.
         """
-        if self.radial is None:
+        if self.radial is None and self.basis is not None:
             return pump
 
         def gather(xyz):
@@ -431,7 +505,11 @@ class _Material:
 
     def _responses(self, pump, weak):
         def tasks():
-            for path, t, indices, coords, weight, phase_z in self._segments():
+            # A centred radial pump is common to the orbit. The raw
+            # occupancy and the weak drive still see every orientation.
+            grouped = self.radial is not None and self.basis is not None and weak is None
+            for item in self._segments(grouped=grouped):
+                path, t, indices, coords, weight, phase_z = item[:6]
                 options = self._phase_options(phase_z)
                 args, kwargs = self._samples(path, t, coords, pump, weak, options)
                 drive = None
@@ -636,7 +714,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     common = (setup, grid, z)
     vacuum_w = propagate_weak(*common, entrance[1], boundary_tolerance=None)
     material = _Material(*common, groups, controls.steps, response, controls.integrator,
-                         controls.mode_order, controls.pump_map, controls.radial_order)
+                         controls.mode_order, controls.pump_map, controls.radial_order, controls.centre)
     discretization = _pump_discretization(controls)
     reuse = False
     if initial is not None:
@@ -660,7 +738,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         if not initial.fixed_point_converged and not pump_only:
             raise ValueError("initial solution must be converged")
 
-    weak = budget = measurement = None
+    weak = budget = measurement = weak_record = None
     weak_calls, weak_error = 0, np.inf
     pool = (nullcontext() if controls.workers == 1 else
             ProcessPoolExecutor(controls.workers, mp_context=get_context("spawn")))
@@ -680,7 +758,25 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         record = _PumpRecord(material.groups, response, discretization, dict(material.diagnostics))
 
         if max(field_error, transmission_error) <= LIMITS.residual:
-            operator = build_operator(material, pump.field) if controls.cache_operator else None
+            if controls.weak_map == "radial" or controls.drive == "slab_mean":
+                # Only a change of weak entrance or seed power leaves
+                # both the pump and the entire atomic operator unchanged.
+                key = (setup.delta_rad_s, controls.weak_map, controls.mode_order,
+                       controls.weak_radial_order, controls.azimuthal_order, controls.drive)
+                cached = initial._weak_record if reuse and controls.cache_operator else None
+                if cached is not None and cached[0] == key:
+                    _, operator, checks = weak_record = cached
+                    material.diagnostics.update(checks, operator_reused=True, operator_paths=0,
+                                                weak_passes=0, operator_columns=0,
+                                                operator_build_s=0., weak_path_seconds=0.,
+                                                weak_factorizations_per_pass=0)
+                else:
+                    operator = build_operator(material, pump.field, controls=controls)
+                    material.diagnostics["operator_reused"] = False
+                    if controls.cache_operator:
+                        weak_record = (key, operator, dict(material.diagnostics))
+            else:
+                operator = build_operator(material, pump.field) if controls.cache_operator else None
 
             def weak_map(field):
                 source = operator(field) if operator is not None else material(pump.field, field)
@@ -710,7 +806,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                                     edge <= controls.boundary_tolerance)
     return FieldSolution(setup, grid, pump, weak, measurement, budget, pump_calls, weak_calls,
                          field_error, transmission_error, weak_error, material.occupancy,
-                         material.occupancy_error, diagnostics, record)
+                         material.occupancy_error, diagnostics, record, weak_record)
 
 
 def _slice_groups(setup, grid, z_m, slices):
@@ -730,7 +826,7 @@ def _slice_groups(setup, grid, z_m, slices):
         if np.hypot(*s.center_xy_m) + s.support_radius_m > setup.cell.radius_m:
             raise ValueError("transverse ensemble extends outside the glass wall")
         groups.append(_Group(s.paths, s.support_radius_m, s.center_xy_m,
-                             s.support_area_m2, i))
+                             s.support_area_m2, i, getattr(s, "rotations", 1)))
     return z, groups
 
 
@@ -772,7 +868,7 @@ def density_preflight(setup, grid, z_m, paths, controls):
     with core.blas_single_thread():
         material = _Material(setup, grid, z, groups, controls.steps, path_response,
                              controls.integrator, controls.mode_order, controls.pump_map,
-                             controls.radial_order)
+                             controls.radial_order, controls.centre)
         material.measure_density()
     info = material.diagnostics
     return DensityCheck(material.occupancy, material.occupancy_error,

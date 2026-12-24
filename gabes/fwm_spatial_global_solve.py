@@ -34,7 +34,9 @@ def _cell_group(setup, rays):
         if hits is None or (max(abs(hits[0]), abs(hits[1]-path.duration_s))
                             * np.linalg.norm(v) > scale*LIMITS.relative_boundary_hit):
             raise ValueError("a complete chord from first entry to first exit is required")
-    return _Group(rays.paths, rays.cell.radius_m, (0., 0.), rays.volume_m3, None)
+    # One representative per orbit. The group count alone multiplies it.
+    paths = rays.paths if rays.rotations == 1 else rays.paths.bases
+    return _Group(paths, rays.cell.radius_m, (0., 0.), rays.volume_m3, None, rays.rotations)
 
 
 def solve_global(setup, grid, z_m, rays, controls, *, initial, response=path_response):

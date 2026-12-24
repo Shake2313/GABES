@@ -90,13 +90,13 @@ class HermiteBasis:
         arms = [function(a[..., i, j], i+1) for i, j in np.ndindex(2, 2)]
         return np.stack(arms, axis=-1).reshape(arms[0].shape+(2, 2))
 
-    def project(self, field):
-        """Project the FFT face fields to shape (nz+1, count[, 2, 2])."""
+    def project(self, field, *, slabs=False):
+        """Project the FFT fields on all faces, or on the material planes."""
         def reduce_plane(a, family):
             x, y = self._axes[family]
             return (y.T@a@x)[:, self._iy, self._ix]*self.grid.pixel_area_m2
 
-        return self._map(field, (len(self.z_m),)+self.grid.shape, reduce_plane)
+        return self._map(field, (len(self.z_m)-int(slabs),)+self.grid.shape, reduce_plane)
 
     def synthesize(self, out):
         """Return modal sources or face fields to the FFT grid, without scaling."""
@@ -242,3 +242,107 @@ class HermiteBasis:
         """
         expected = (len(self.z_m)-1, 3, self.count, self.count)
         return max(self.grid_error, _spectral_error(_finite(overlap, expected)))
+
+
+def _inverse_root(gram):
+    """Positive inverse square root on the observed subspace only."""
+    values, vectors = np.linalg.eigh(.5*(gram + gram.conj().T))
+    keep = values > np.sqrt(np.finfo(float).eps)*max(values[-1], 0.)
+    u = vectors[:, keep]
+    return (u/np.sqrt(values[keep])) @ u.conj().T, int(keep.sum())
+
+
+class WeakRadialBasis:
+    """Regular complex spline harmonics about the pump axis.
+
+    q = exp(-r^2/(2w)^2), w the larger weak waist. Use q times cubic
+    splines in q, times ((x +/- iy)/(2w))^|m|. With four or more radial
+    terms the space includes the central Gaussian q^4 on the disk.
+    Nonzero harmonics vanish on axis and all modes decay
+    in the wings. There is no tilted carrier in these functions.
+
+    Q is orthonormal on the FFT grid. For atomic samples B of these same
+    functions, form H = B^H W B separately per slab, with *all* angular
+    blocks. Drive by B H^(-1/2) and collect with its weighted adjoint.
+    This reproduces a constant response on the supported subspace and
+    preserves lossless coupling even for uneven sampling. A missing
+    direction has zero response. This does not alter the density test.
+    """
+
+    def __init__(self, setup, grid, z, order, azimuthal_order, radius):
+        from scipy.interpolate import BSpline
+
+        if any(setup.pump.offset_xy_m):
+            raise ValueError("weak radial basis requires a centred pump")
+        self.z_m = z
+        self.area = grid.pixel_area_m2
+        self.shape = grid.shape
+        self.radius = radius
+        self.scale = 2*max(setup.probe.waist_m, setup.conjugate.waist_m)
+        self.orders = np.arange(-azimuthal_order, azimuthal_order+1)
+        self.m = np.repeat(self.orders, order)
+        self.count = len(self.m)
+        degree = min(3, order-1)
+        knots = np.r_[np.zeros(degree), np.linspace(0., 1., order-degree+1),
+                      np.ones(degree)]
+        self.spline = BSpline(knots, np.eye(order), degree)
+        x, y = np.meshgrid(grid.x_m, grid.y_m)
+        raw = self.values(x, y).reshape(-1, self.count)
+        # Normalize before testing rank. High-|m| functions at the
+        # innermost knots are small even on a well resolved grid.
+        norms = np.linalg.norm(raw, axis=0)*np.sqrt(self.area)
+        scaled = raw/np.where(norms > 0., norms, 1.)
+        transform, rank = _inverse_root(self.area*(scaled.conj().T @ scaled))
+        if rank != self.count:
+            raise ValueError("weak radial basis unresolved on FFT grid, refine the grid")
+        self.transform = transform/norms[:, None]
+        self.profiles = scaled @ transform
+        self.maps = np.zeros((len(z)-1, self.count, self.count), complex)
+
+    def values(self, x, y):
+        a = (x + 1j*y)/self.scale
+        q = np.exp(-abs(a)**2)
+        radial = self.spline(q)*q[..., None]
+        radial[np.hypot(x, y) > self.radius] = 0.
+        angular = np.where(self.orders < 0, a.conj()[..., None],
+                           a[..., None])**abs(self.orders)
+        return (angular[..., None]*radial[..., None, :]).reshape(q.shape+(self.count,))
+
+    def prepare(self, material):
+        from .fwm_spatial_modal_operator import modal_nodes
+
+        gram = np.zeros_like(self.maps)
+        for _, _, ids, coords, weight, _, rotations in material._segments(grouped=True):
+            xyz, w = modal_nodes(coords, "radau5")
+            b = self.values(xyz[..., 0], xyz[..., 1])
+            # Average all copies exactly, before whitening. The response
+            # itself has direction-dependent grating phases and cannot
+            # use this free-gas selection rule.
+            mask = (self.m[:, None]-self.m) % rotations == 0
+            for k in np.unique(ids[0]):
+                use = ids[0] == k
+                v = b[use].reshape(-1, self.count)
+                weights = (weight[use, None]*w).reshape(-1, 1)
+                gram[k] += (v.conj().T @ (weights*v))*mask
+        ranks = []
+        for k, g in enumerate(gram):
+            correction, rank = _inverse_root(self.transform.conj().T @ g @ self.transform)
+            self.maps[k] = self.transform @ correction
+            ranks.append(rank)
+        material.diagnostics.update(weak_mode_count=self.count, weak_sample_ranks=tuple(ranks))
+
+    def project(self, field, *, slabs=False):
+        field = _finite(field, (len(self.z_m)-int(slabs),)+self.shape+(2, 2))
+        coeff = self.profiles.conj().T @ field.reshape(len(field), -1, 4)
+        return (coeff*self.area).reshape(len(field), self.count, 2, 2)
+
+    def synthesize(self, coeff):
+        field = self.profiles @ coeff.reshape(len(coeff), self.count, 4)
+        return field.reshape((len(coeff),)+self.shape+(2, 2))
+
+    def for_paths(self):
+        """Workers evaluate the splines and never use the FFT profiles."""
+        from copy import copy
+        other = copy(self)
+        other.profiles = None
+        return other

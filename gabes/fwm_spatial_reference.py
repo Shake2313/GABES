@@ -244,7 +244,7 @@ def _centred_density(setup, grid, z, rays, controls):
     with core.blas_single_thread():
         m = _Material(setup, grid, z, (group,), controls.steps, path_response,
                       controls.integrator, controls.mode_order, controls.pump_map,
-                      controls.radial_order)
+                      controls.radial_order, controls.centre)
         overlap = m.basis.empty_overlap()
         for _, _, ids, coords, weights, _ in m._segments():
             points, w = modal_nodes(coords, m.integrator)
@@ -334,7 +334,8 @@ def refinements(setup, resolution):
         "longitudinal": replace(r, layers=2*r.layers),
         "transverse": replace(r, pixels=2*r.pixels),
         "window": replace(r, pixels=2*r.pixels, half_width_m=2*r.half_width_m),
-        "time": replace(r, controls=replace(c, steps=2*c.steps)),
+        "time": replace(r, controls=replace(c, steps=2*c.steps, centre_step_s=(
+            None if c.centre_step_s is None else .5*c.centre_step_s))),
         "start": replace(r, start="vacuum" if r.start == "local" else "local"),
         "relaxation": replace(r, controls=replace(c, relaxation=.5 if c.relaxation > .75 else 1.)),
     }

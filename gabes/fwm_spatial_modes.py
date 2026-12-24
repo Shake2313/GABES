@@ -63,6 +63,20 @@ def incident_modes(setup, grid):
     return _nambu_modes(_profiles(setup, grid, 0.), grid)[..., None]*np.eye(2)
 
 
+def slab_means(setup, grid, z, field):
+    """Transport both faces to the common emission plane before averaging.
+
+    For half-step H and U=H^2 this is H (a_k + U^dag a_{k+1}) / 2.
+    The source is returned through the other H in propagate_weak.
+    """
+    from .fwm_spatial_pump import _weak_half
+    from .paraxial import _diffract
+
+    half = _weak_half(setup, grid, z[-1]/(len(z)-1))
+    return np.stack([.5*(_diffract(a, half) + _diffract(b, half.conj()))
+                     for a, b in zip(field[:-1], field[1:])])
+
+
 def propagate_weak(setup, grid, z_m, entrance, *, source_per_m=None, boundary_tolerance=1e-5):
     """Walk off and diffract both weak rows and both incident columns.
 
