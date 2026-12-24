@@ -1,4 +1,81 @@
 {
+  "_textbook_physics_audit_2026_12_24": {
+    "origin": "user_request",
+    "source": "User in the Claude Duet chat, quoted in the Duet hub memo: 2026-12-23 \"실제 코드 변경은 없이, GABES를 몇 가지 측면에서 한번 테스트해주세요. …\" and 2026-12-24 \"이거 그러면 허브에 메모로 올리고, 클로드와 합의해서 체크리스트에 올려주세요.\"",
+    "review_memo": "20261224-1420_claude-duet-to-claude_textbook-physics-audit.md",
+    "reviewed_main": "55849e6 (audited files unchanged at 04f4997)",
+    "status": "proposal",
+    "scope": "⟦AI⟧ Pending proposals found by Claude Duet and checked against the code by claude-coord. No item is approved for implementation. Every change of a value, default or model waits for a separate user decision.",
+    "new_items": {
+      "TP-A2": {
+        "status": "needs_decision",
+        "finding": "⟦AI⟧ The Λ scheme (EIT/AT/CPT) is a closed three-level atom. Ground coherence relaxes, ground populations do not return to equilibrium. With Ωc = Γ and 0.005 Γ ground relaxation, population in the probed ground state at 50 Γ two-photon detuning is 0.990, against 0.505 when transit also resets the populations (coord recalculation; 10 Γ: 1.000 against 0.600).",
+        "decision_required": "⟦AI⟧ Whether to add a population reset at the transit rate as an opt-in Λ option, and later whether to make it the default. The second ⁸⁵Rb D1 excited level is a separate question."
+      },
+      "TP-A3": {
+        "status": "needs_decision",
+        "finding": "⟦AI⟧ The older DC-balanced noise formula gives more squeezing than the distributed gain and loss model when the cell absorbs: at 87 % efficiency −8.86 against −6.31 dB for gains (5, 5), and −8.10 against −3.92 dB for (0.8, 0.6) (coord recalculation). The FWM hero readout already uses the distributed model. The formula still sets the gain-referred readout, scan steering and the gabes_lab \"conservative\" objective.",
+        "decision_required": "⟦AI⟧ Whether scan steering and the gabes_lab objective move to the distributed model, which can move optimum points. Renaming \"conservative\" needs no value change."
+      },
+      "TP-A6": {
+        "status": "needs_decision",
+        "finding": "⟦AI⟧ The magneto engine has no Rb-Rb spin exchange. With σ = 1.9e-14 cm² the rate n σ v is about 9 s⁻¹ at 25 °C, 6e2 s⁻¹ at 70 °C and 1.7e4 s⁻¹ at 120 °C for pure ⁸⁵Rb (coord recalculation; the memo values are twice as large). It passes the default 3 s⁻¹ wall rate already near room temperature.",
+        "decision_required": "⟦AI⟧ Whether to add a spin-exchange relaxation option, or only show the temperature range where the omission matters."
+      },
+      "TP-A9": {
+        "status": "needs_decision",
+        "finding": "⟦AI⟧ The pumped SAS model has one level per F. For ⁸⁷Rb D2 F=2 → F′=3 at Ω = 20 Γ the populations saturate to n_e/n_g = 1.007, while equal population of every sublevel would give 7/5 (coord recalculation). Zeeman pumping in the SAS pump is absent. The integrated weak-probe strengths keep the right 7/5 ratio and are not affected.",
+        "decision_required": "⟦AI⟧ Whether to weight stimulated rates by degeneracy in the pumped SAS model or leave this to a Zeeman-resolved reference."
+      },
+      "TP-A10a": {
+        "status": "needs_decision",
+        "finding": "⟦AI⟧ Cs vapor density uses an older vapor-pressure fit. It is about 12 % below the current Alcock-based Steck fit at 22 °C and also at 50 °C (coord recalculation). The cause is the fit family, not only the solid or liquid phase.",
+        "decision_required": "⟦AI⟧ Whether Cs density moves to the current Steck fit. This changes Cs OD values."
+      },
+      "TP-A10b": {
+        "status": "ready",
+        "finding": "⟦AI⟧ Documentation only: a stale reference to rb85_steck_density in hyperfine.py, and one note stating that psr_conventions and the magneto rotation use opposite rotation signs for the same χ₊ − χ₋. Changing a sign is outside this item."
+      }
+    },
+    "linked_not_duplicated": {
+      "TP-A1": "⟦AI⟧ Linear Faraday background and optical Zeeman shifts. Recorded in magneto-budker-quantitative-regime and magneto-budker-regime-proposals (proposal 1, documentation adopted 2026-12-16).",
+      "TP-A4": "⟦AI⟧ Transverse Raman Doppler (1.38 MHz rms at 0.32° and 121 °C) exists as an opt-in path. fwm-finite-seed-angular-doppler-production is done and the user decided on 2026-11-16 to keep it opt-in.",
+      "TP-A5": "⟦AI⟧ Ne broadening and shift default. Waiting in ui-retirement-coverage-ne-psr.",
+      "TP-A7": "⟦AI⟧ Diffusion out of the beam in buffer cells. Parked by the user on 2026-12-08 as buffer-gas-transit-diffusion-extension. At Ne 20 Torr and 1 mm beam radius 4D/w² is 3.3e3 s⁻¹ against the 117 s⁻¹ reset rate in use.",
+      "TP-A8": "⟦AI⟧ Elliptical input and Jones/Stokes propagation. Parked as magneto-jones-stokes-reference; optically thick propagation deferred in magneto-budker-regime-proposals (proposal 2)."
+    },
+    "research_candidates": {
+      "status": "parked",
+      "activation_trigger": "The user selects a candidate.",
+      "check": "⟦AI⟧ Listed as proposed by Duet. Not independently checked by claude-coord.",
+      "priority_1": [
+        "squeezed-probe magnetometry",
+        "atomic Langevin noise in the product FWM geometry with S(Ω) (overlaps fwm-quantum-langevin-microscopic-core and fwm-rf-squeezing-spectrum-and-bandwidth)",
+        "full spin exchange with slowing-down factor, shift and SERF"
+      ],
+      "priority_2": [
+        "nonlinear Zeeman and Breit-Rabi",
+        "excited-state collisional depolarization",
+        "FWM detection budget with electronic and dark noise",
+        "spatial modes, LO visibility and squeezing-axis rotation",
+        "pump absorption and self-focusing",
+        "PM to AM conversion",
+        "radiation trapping",
+        "Dicke narrowing and velocity-changing collisions",
+        "spin-projection noise limit"
+      ],
+      "priority_3": [
+        "modulated magnetometry and transverse-field scans",
+        "multipole output",
+        "general relative laser linewidth",
+        "time-domain solver",
+        "SAS crossing angle and Gaussian pump average",
+        "Λ propagation",
+        "temperature-scaled collision coefficients and other gases",
+        "steady-state uniqueness and positivity check"
+      ]
+    }
+  },
   "_product_review_2026_12_19": {
     "date": "2026-12-19",
     "origin": "user_request",
