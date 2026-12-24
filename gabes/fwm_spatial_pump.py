@@ -1,9 +1,8 @@
 """Complex transverse Maxwell planes for the backend spatial reference.
 
 The field has units sqrt(W/m²), with the optical plane carrier removed.
-An additive polarization source is the *complete* material contribution
-to dA/dz in this frame. An intensity-local susceptibility is an alternative
-for synthetic media. The same material cannot enter through both paths.
+Use the complete additive polarization source or the susceptibility
+at each material plane. The same material cannot enter through both paths.
 """
 
 from dataclasses import dataclass
@@ -66,9 +65,8 @@ def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
         raise ValueError("uniform z planes from zero to cell length required")
     if boundary_tolerance is not None and not 0 < boundary_tolerance < 1:
         raise ValueError("boundary_tolerance must be in (0, 1) or None")
-    if susceptibility is not None and (
-            not callable(susceptibility) or source_per_m is not None or weak):
-        raise ValueError("use one material model, pump susceptibility(I) or explicit source")
+    if susceptibility is not None and (source_per_m is not None or weak):
+        raise ValueError("use one material model, pump susceptibility or explicit source")
     n = len(z)-1
     dz = z[-1]/n
     channels = (2, 2) if weak else ()
@@ -79,6 +77,12 @@ def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
     source = None if source_per_m is None else np.asarray(source_per_m, dtype=complex)
     if source is not None and (source.shape != (n,) + shape or not np.isfinite(source).all()):
         raise ValueError("one finite source_per_m array per z interval required")
+
+    planes = None
+    if susceptibility is not None and not callable(susceptibility):
+        planes = np.asarray(susceptibility, dtype=complex)
+        if planes.shape != (n,) + shape or not np.isfinite(planes).all():
+            raise ValueError("one finite susceptibility array per z interval required")
 
     previous = None
     if lagged_field is not None:
@@ -119,7 +123,8 @@ def _propagate_planes(setup, grid, z_m, entrance, *, weak, source_per_m,
                     work[step] = ((2*a + increment).conj()*increment).real
                     a += increment
                 elif susceptibility is not None:
-                    paraxial._material_step(a, incident[step], susceptibility, k, dz)
+                    chi = susceptibility if planes is None else lambda intensity: planes[step]
+                    paraxial._material_step(a, incident[step], chi, k, dz)
                     work[step] = abs(a)**2 - incident[step]
                 a = paraxial._diffract(a, half)
             if not np.isfinite(a).all():
@@ -159,8 +164,9 @@ def propagate_pump(setup, grid, z_m, entrance, *, source_per_m=None,
     """Propagate a prescribed complex pump from the entrance to the exit.
 
     Supply a (ny, nx) entrance field and uniform z_m including both endpoints.
-    Supply either a (nz, ny, nx) array of dA/dz at segment midpoints, or a
-    callable chi(intensity) with positive imaginary part for absorption.
+    Supply either source_per_m (nz, ny, nx) at segment midpoints or
+    susceptibility as chi(intensity) or a fixed (nz, ny, nx) array of
+    dimensionless chi. Positive imaginary susceptibility absorbs power.
     With neither, only vacuum diffraction acts. A source already includes the
     complex ik/2 factor. No scalar pump-index correction is applied downstream.
     With source_per_m, an optional (nz+1, ny, nx) lagged_field from

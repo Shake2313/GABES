@@ -10,7 +10,7 @@ index correction or extra geometric overlap enters this calculation.
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from multiprocessing import get_context
 from operator import index
 
@@ -37,13 +37,21 @@ class Controls:
     total Hermite order samples the transverse fields directly along the
     chord, splitting only at z faces. FFT propagation stays on the full grid.
 
+    pump_map="modal" retains the original pump coupling selected by
+    mode_order. "radial" fits radial_order spline coefficients per slab
+    to full-grid pump drives. It requires a centred, untilted pump and
+    isotropic sampling. mode_order still selects the weak coupling and
+    the density diagnostic.
+
     cache_operator=True builds a modal map once after pump convergence.
     This cache requires Radau and a response linear in arbitrarily many
     columns. It is private to this solve and cannot survive a pump change.
 
     lagged_pump=True treats a common response in each layer implicitly.
     anderson_pump=True mixes the last six pump updates. Either option
-    can be used alone. The full additive map tests convergence.
+    can be used alone. The radial map already propagates the full
+    susceptibility exponentially and ignores lagged_pump. Convergence
+    always uses the full, unmixed map.
 
     Relaxation acts on the pump iteration. Weak propagation is linear once
     the pump is fixed. An iteration limit counts full map evaluations.
@@ -60,8 +68,14 @@ class Controls:
     cache_operator: bool = False
     lagged_pump: bool = False
     anderson_pump: bool = False
+    pump_map: str = "modal"
+    radial_order: int = 8
 
     def __post_init__(self):
+        if self.pump_map not in ("modal", "radial"):
+            raise ValueError("pump_map must be modal or radial")
+        if isinstance(self.radial_order, (bool, np.bool_)) or index(self.radial_order) < 1:
+            raise ValueError("radial_order must be a positive integer")
         if self.mode_order is not None and (
                 isinstance(self.mode_order, (bool, np.bool_)) or index(self.mode_order) < 0):
             raise ValueError("mode_order must be None or a nonnegative integer")
@@ -156,8 +170,34 @@ def local_budget(pump, weak, seed_power_w):
 
 
 @dataclass(frozen=True)
+class _PumpRecord:
+    """Inputs and diagnostics of the pump solve, before any weak response."""
+
+    groups: tuple
+    response: object
+    discretization: tuple
+    diagnostics: dict
+
+
+def _pump_discretization(controls):
+    # With radial coupling, HG order affects only weak fields. Switching
+    # to pixel coupling still changes the time grid at pixel crossings.
+    if controls.pump_map == "radial":
+        basis = (controls.radial_order, controls.mode_order is None)
+    else:
+        basis = controls.mode_order
+    return controls.pump_map, basis, controls.steps, controls.integrator
+
+
+@dataclass(frozen=True)
 class FieldSolution:
     """Numerical iterate. Refinement and weak validity are separate checks.
+
+    For a new delta_rad_s or seed_power_w, pass this solution as initial
+    to solve_local or solve_global. A matching pump can be reused even if
+    the previous weak iteration failed. In that case the new weak fields
+    start in vacuum. Custom pump responses must be independent of these
+    two weak controls for a given callback.
 
     occupancy always records the free gas in FFT pixels. occupancy_error
     uses those pixels for the grid method and the spectral overlap error
@@ -177,6 +217,7 @@ class FieldSolution:
     occupancy: np.ndarray
     occupancy_error: float
     diagnostics: dict
+    _pump_record: _PumpRecord | None = field(default=None, repr=False, compare=False)
 
     @property
     def fixed_point_converged(self):
@@ -223,14 +264,20 @@ class _Material:
     """Evaluate the complex source without dividing by the local field."""
 
     def __init__(self, setup, grid, z, groups, steps, response, integrator="sdirk2",
-                 mode_order=None):
+                 mode_order=None, pump_map="modal", radial_order=8):
         self.integrator = integrator
+        self.radial = None
+        if pump_map == "radial":
+            from .fwm_spatial_radial import RadialBasis
+            self.radial = RadialBasis(setup, grid, radial_order, physical=response is path_response)
         self.basis = None
         if mode_order is not None:
             from .fwm_spatial_basis import HermiteBasis
             self.basis = HermiteBasis(setup, grid, z, mode_order)
         self.setup, self.grid, self.z = setup, grid, z
         self.groups = tuple(groups)
+        if self.radial is not None and any(any(g.center) for g in self.groups):
+            raise ValueError("radial pump requires sampling centred on the cell axis")
         self.steps, self.response = steps, response
         self.edges = (_pixel_edges(grid.x_m), _pixel_edges(grid.y_m))
         self.shape = (len(z)-1,) + grid.shape
@@ -314,8 +361,33 @@ class _Material:
     def _phase_options(self, phase_z):
         return {"phase_z_m": phase_z} if self.response is path_response else {}
 
+    def _prepare_pump(self, pump):
+        if self.basis is not None and self.radial is None:
+            return self.basis.project(pump)
+        return pump
+
+    def _pump_on_path(self, pump, coords):
+        """For modal weak fields, keep either HG coefficients or full-grid drives.
+
+        Gather before dispatch so the cached operator never sends the
+        entire FFT stack to a worker for each chord. The field outside
+        the optical window continues with zeros, never a repeated edge.
+        """
+        if self.radial is None:
+            return pump
+
+        def gather(xyz):
+            indices = np.moveaxis((xyz-self.origin)/self.spacing, -1, 0)[::-1]
+            return map_coordinates(pump, indices, order=1, mode="grid-constant")
+
+        stages = None
+        if self.integrator == "radau5":
+            stages = gather(modal_nodes(coords, self.integrator)[0])
+        return gather(coords), stages
+
     def _samples(self, path, t, coords, pump, weak, options):
         if self.basis is not None:
+            pump = self._pump_on_path(pump, coords)
             sample = None if weak is None else lambda points: self.basis.sample(weak, points)
             args = (self.setup, path, t, *modal_drives(self.basis, pump, sample, coords))
             if self.integrator == "radau5":
@@ -362,7 +434,11 @@ class _Material:
             for path, t, indices, coords, weight, phase_z in self._segments():
                 options = self._phase_options(phase_z)
                 args, kwargs = self._samples(path, t, coords, pump, weak, options)
-                yield (indices, weight, coords), args, kwargs
+                drive = None
+                if self.radial is not None and weak is None:
+                    drive = (kwargs["stage_samples"][0] if self.integrator == "radau5"
+                             else np.stack((args[3][:-1], args[3][1:]), axis=1))
+                yield (indices, weight, coords, drive), args, kwargs
 
         for data, sources in self._ordered(self.response, tasks()):
             yield (*data, sources)
@@ -376,24 +452,35 @@ class _Material:
     def __call__(self, pump, weak=None):
         if self.occupancy is None:
             self.measure_density()
-        if self.basis is None:
+        radial = self.radial is not None and weak is None
+        pump = self._prepare_pump(pump)
+        if radial:
+            out = self.radial.moments(self.shape[0])
+        elif self.basis is None:
             out = np.zeros(self.shape + (() if weak is None else (2, 2)), complex)
         else:
-            pump = self.basis.project(pump)
             weak = None if weak is None else self.basis.project(weak)
             out = self.basis.zeros(weak is not None)
-        for indices, weight, coords, sources in self._responses(pump, weak):
+        for indices, weight, coords, drive, sources in self._responses(pump, weak):
             self._update_diagnostics(sources.diagnostics)
-            if self.basis is not None:
+            if radial or self.basis is not None:
+                if self.basis is None:
+                    # Pixel deposition uses inverse pixel area and fractional
+                    # indices. The radial moments use SI area and positions.
+                    coords = coords[::-1].T*self.spacing + self.origin
+                    weight = weight*self.grid.pixel_area_m2
                 xyz, w = modal_nodes(coords, self.integrator)
                 if self.integrator == "radau5":
                     values = sources.pump_stages if weak is None else sources.weak_stages
                     if values is None:
-                        raise ValueError("Radau stage sources required for modal deposition")
+                        raise ValueError("Radau stage sources required for radial or modal deposition")
                 else:
                     sample = sources.pump_source if weak is None else sources.weak_source
                     values = np.stack((sample[:-1], sample[1:]), axis=1)
-                self.basis.deposit(out, values, xyz, indices[0][:, None], weight[:, None]*w)
+                if radial:
+                    self.radial.deposit(out, xyz, indices[0], weight[:, None]*w, drive, values)
+                else:
+                    self.basis.deposit(out, values, xyz, indices[0][:, None], weight[:, None]*w)
                 continue
             if self.integrator == "radau5":
                 mean = sources.pump_interval_mean if weak is None else sources.weak_interval_mean
@@ -404,6 +491,8 @@ class _Material:
                 mean = .5*(sample[:-1]+sample[1:])
             weights = weight if weak is None else weight[:, None, None]
             np.add.at(out, indices, mean*weights)
+        if radial:
+            return self.radial.estimate(out, abs(pump).max()**2, self.groups)
         return self._maxwell(out, weak=weak is not None)
 
     def _maxwell(self, out, *, weak):
@@ -480,6 +569,58 @@ def _mix_pump(history, current, update):
     return (fields[-1] - np.diff(fields, axis=0).T @ coeff).reshape(current.shape)
 
 
+def _iterate_pump(material, entrance, controls, initial):
+    grid = material.grid
+    common = material.setup, grid, material.z
+    if initial is None:
+        pump_field = propagate_pump(*common, entrance, boundary_tolerance=None).field
+    else:
+        pump_field = initial.pump.field
+    pending = None
+    history = deque(maxlen=6) if controls.anderson_pump else None
+    for pump_calls in range(1, controls.max_calls+1):
+        # One atomic evaluation per map. The full propagation defines
+        # the residual before any preconditioning or mixing.
+        source = material(pump_field)
+        model = (dict(susceptibility=source) if material.radial is not None
+                 else dict(source_per_m=source))
+        pump = propagate_pump(*common, entrance, **model, boundary_tolerance=None)
+        field_error = _relative(pump.field, pump_field)
+        previous = np.array([grid.pixel_area_m2*np.sum(abs(pump_field[-1])**2)])
+        transmission_error = _relative(pump.power_w[-1:], previous)
+        small = max(field_error, transmission_error) <= LIMITS.residual
+        if np.array_equal(pump.field, pump_field):
+            break
+        if pending is not None and (small or pump_calls == controls.max_calls):
+            # The residual just computed belongs to the input of this
+            # evaluation. Return its own material work and optical planes.
+            pump = pending
+            break
+        if pump_calls == controls.max_calls:
+            field_error = transmission_error = np.inf
+            break
+        if controls.lagged_pump and material.radial is None and not small:
+            pump = propagate_pump(*common, entrance, source_per_m=source,
+                                  lagged_field=pump_field, boundary_tolerance=None)
+        # A mixed field has no associated power ledger. Once close,
+        # take an unmixed step and recheck it against the full map.
+        # Reserve the last evaluation for this check also at the cap.
+        if history is not None and not small and pump_calls < controls.max_calls-1:
+            update = pump.field
+            if controls.relaxation != 1.:
+                update = pump_field + controls.relaxation*(update-pump_field)
+            pump_field = _mix_pump(history, pump_field, update)
+            pending = None
+        elif small or controls.relaxation == 1. or history is not None:
+            pending = pump
+            pump_field = pump.field
+        else:
+            pending = None
+            pump_field = pump_field + controls.relaxation*(pump.field-pump_field)
+
+    return pump, field_error, transmission_error, pump_calls
+
+
 def _solve(setup, grid, z, groups, controls, *, initial=None,
            response=path_response, entrance=None, receiver=readout):
     """Fixed-point pump followed by two incident columns on that pump.
@@ -493,18 +634,32 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         entrance = (beam_field(setup.pump, grid, 0., setup.wavelengths_m[0],
                                setup.pump_power_w), incident_modes(setup, grid))
     common = (setup, grid, z)
-    vacuum_p = propagate_pump(*common, entrance[0], boundary_tolerance=None)
     vacuum_w = propagate_weak(*common, entrance[1], boundary_tolerance=None)
     material = _Material(*common, groups, controls.steps, response, controls.integrator,
-                         controls.mode_order)
+                         controls.mode_order, controls.pump_map, controls.radial_order)
+    discretization = _pump_discretization(controls)
+    reuse = False
     if initial is not None:
-        if (initial.setup != setup or not np.array_equal(initial.pump.z_m, z)
+        compatible = replace(initial.setup, delta_rad_s=setup.delta_rad_s,
+                             seed_power_w=setup.seed_power_w)
+        if (compatible != setup or not np.array_equal(initial.pump.z_m, z)
                 or not np.array_equal(initial.grid.x_m, grid.x_m)
-                or not np.array_equal(initial.grid.y_m, grid.y_m)
-                or not initial.fixed_point_converged):
-            raise ValueError("initial solution must be converged on this setup and grid")
+                or not np.array_equal(initial.grid.y_m, grid.y_m)):
+            raise ValueError("initial solution must match grid and setup "
+                             "except for delta_rad_s and seed_power_w")
+        previous = initial._pump_record
+        reuse = (previous is not None and previous.response is response
+                 and previous.discretization == discretization
+                 and previous.groups == material.groups
+                 and np.array_equal(initial.pump.field[0], entrance[0]))
+        # Keep the converged-initializer contract for a warm start. A new
+        # weak problem can instead take just the independently checked pump.
+        pump_only = (reuse and initial.setup != setup and initial.receiver is not None
+                     and initial.pump_residual <= LIMITS.residual
+                     and initial.transmission_residual <= LIMITS.residual)
+        if not initial.fixed_point_converged and not pump_only:
+            raise ValueError("initial solution must be converged")
 
-    pump_field = vacuum_p.field if initial is None else initial.pump.field
     weak = budget = measurement = None
     weak_calls, weak_error = 0, np.inf
     pool = (nullcontext() if controls.workers == 1 else
@@ -512,47 +667,17 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     with core.blas_single_thread(), pool as executor:
         material.pool = executor
         material.workers = controls.workers
-        pending = None
-        history = deque(maxlen=6) if controls.anderson_pump else None
-        for pump_calls in range(1, controls.max_calls+1):
-            # One atomic evaluation per map. The unmodified additive
-            # propagation always defines the residual, also for a lagged
-            # update. Its work refers to the field it actually produced.
-            source = material(pump_field)
-            pump = propagate_pump(*common, entrance[0], source_per_m=source,
-                                  boundary_tolerance=None)
-            field_error = _relative(pump.field, pump_field)
-            previous = np.array([grid.pixel_area_m2*np.sum(abs(pump_field[-1])**2)])
-            transmission_error = _relative(pump.power_w[-1:], previous)
-            small = max(field_error, transmission_error) <= LIMITS.residual
-            if np.array_equal(pump.field, pump_field):
-                break
-            if pending is not None and (small or pump_calls == controls.max_calls):
-                # The residual just computed belongs to the input of this
-                # evaluation. Return its own material work and optical planes.
-                pump = pending
-                break
-            if pump_calls == controls.max_calls:
-                field_error = transmission_error = np.inf
-                break
-            if controls.lagged_pump and not small:
-                pump = propagate_pump(*common, entrance[0], source_per_m=source,
-                                      lagged_field=pump_field, boundary_tolerance=None)
-            # A mixed field has no associated power ledger. Once close,
-            # take an unmixed step and recheck it against the full map.
-            # Reserve the last evaluation for this check also at the cap.
-            if history is not None and not small and pump_calls < controls.max_calls-1:
-                update = pump.field
-                if controls.relaxation != 1.:
-                    update = pump_field + controls.relaxation*(update-pump_field)
-                pump_field = _mix_pump(history, pump_field, update)
-                pending = None
-            elif small or controls.relaxation == 1. or history is not None:
-                pending = pump
-                pump_field = pump.field
-            else:
-                pending = None
-                pump_field = pump_field + controls.relaxation*(pump.field-pump_field)
+        if reuse:
+            pump = initial.pump
+            field_error = initial.pump_residual
+            transmission_error = initial.transmission_residual
+            pump_calls = 0
+            material.measure_density()
+            material._update_diagnostics(previous.diagnostics)
+        else:
+            pump, field_error, transmission_error, pump_calls = _iterate_pump(
+                material, entrance[0], controls, initial)
+        record = _PumpRecord(material.groups, response, discretization, dict(material.diagnostics))
 
         if max(field_error, transmission_error) <= LIMITS.residual:
             operator = build_operator(material, pump.field) if controls.cache_operator else None
@@ -562,7 +687,8 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 return propagate_weak(*common, entrance[1], source_per_m=source,
                                       boundary_tolerance=None)
 
-            guess = vacuum_w.field if initial is None else initial.weak.field
+            guess = (initial.weak.field if initial is not None and initial.fixed_point_converged
+                     else vacuum_w.field)
             weak, weak_error, weak_calls = _weak_map_solve(
                 weak_map, vacuum_w, guess, controls.max_calls, controls.relaxation)
             budget = local_budget(pump, weak, setup.seed_power_w)
@@ -571,7 +697,10 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
     edge = max(pump.max_boundary_power_fraction,
                weak.max_boundary_power_fraction if weak is not None else 0.)
     diagnostics = material.diagnostics
-    diagnostics["lagged_pump"] = controls.lagged_pump
+    diagnostics["pump_reused"] = reuse
+    diagnostics["pump_map"] = controls.pump_map
+    diagnostics["radial_order"] = controls.radial_order if material.radial is not None else None
+    diagnostics["lagged_pump"] = controls.lagged_pump and material.radial is None
     diagnostics["anderson_pump"] = controls.anderson_pump
     diagnostics["workers"] = controls.workers
     diagnostics["cache_operator"] = controls.cache_operator
@@ -581,7 +710,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                                     edge <= controls.boundary_tolerance)
     return FieldSolution(setup, grid, pump, weak, measurement, budget, pump_calls, weak_calls,
                          field_error, transmission_error, weak_error, material.occupancy,
-                         material.occupancy_error, diagnostics)
+                         material.occupancy_error, diagnostics, record)
 
 
 def _slice_groups(setup, grid, z_m, slices):
@@ -642,7 +771,8 @@ def density_preflight(setup, grid, z_m, paths, controls):
         z, groups = _slice_groups(setup, grid, z, paths)
     with core.blas_single_thread():
         material = _Material(setup, grid, z, groups, controls.steps, path_response,
-                             controls.integrator, controls.mode_order)
+                             controls.integrator, controls.mode_order, controls.pump_map,
+                             controls.radial_order)
         material.measure_density()
     info = material.diagnostics
     return DensityCheck(material.occupancy, material.occupancy_error,
@@ -650,7 +780,7 @@ def density_preflight(setup, grid, z_m, paths, controls):
                         info.get("mode_grid_error"))
 
 
-def solve_local(setup, grid, z_m, slices, controls, *, response=path_response):
+def solve_local(setup, grid, z_m, slices, controls, *, response=path_response, initial=None):
     """One TransversePathSet per segment at its midpoint, no axial transport.
 
     Clamp both grating phases and envelopes to the slice. The axial
@@ -658,7 +788,8 @@ def solve_local(setup, grid, z_m, slices, controls, *, response=path_response):
     restore the omitted axial two-photon Doppler contribution. Custom
     response callbacks define their own synthetic phase convention
     for controlled tests. Select the integration method in Controls.
+    See FieldSolution for pump reuse across seed powers or delta_rad_s.
     A single grid never certifies precision.
     """
     z, groups = _slice_groups(setup, grid, z_m, slices)
-    return _solve(setup, grid, z, groups, controls, response=response)
+    return _solve(setup, grid, z, groups, controls, response=response, initial=initial)

@@ -24,8 +24,13 @@ def modal_nodes(coords, integrator):
 
 
 def modal_drives(basis, pump, weak_sampler, coords):
-    """Gather the projected pump and the requested weak columns."""
-    return basis.sample(pump, coords), None if weak_sampler is None else weak_sampler(coords)
+    """Use the same projected or pre-sampled pump in both weak paths."""
+    if isinstance(pump, tuple):
+        endpoints, stages = pump
+        p = endpoints if coords.ndim == 2 else stages
+    else:
+        p = basis.sample(pump, coords)
+    return p, None if weak_sampler is None else weak_sampler(coords)
 
 
 def _path_block(setup, basis, response, pump, path, t, layers, coords, weights, local, options):
@@ -57,14 +62,15 @@ def build_operator(material, pump_field):
     basis = material.basis
     if basis is None or material.integrator != "radau5":
         raise ValueError("modal operator requires mode_order and radau5")
-    pump = basis.project(pump_field)
+    pump = material._prepare_pump(pump_field)
     width = 2*basis.count
     nz = len(basis.z_m)-1
     matrix = np.zeros((nz*width, (nz+1)*width), complex)
 
     def tasks():
         for path, t, ids, xyz, weights, phase_z in material._segments():
-            args = (material.setup, basis, material.response, pump, path, t,
+            drives = material._pump_on_path(pump, xyz)
+            args = (material.setup, basis, material.response, drives, path, t,
                     ids[0], xyz, weights, phase_z is not None, material._phase_options(phase_z))
             yield (), args, {}
 
