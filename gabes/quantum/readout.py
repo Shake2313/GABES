@@ -10,11 +10,23 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..constants import ELEMENTARY_CHARGE
-from ..detection import amplifier_noise_psd, delayed_arm_response
+from ..detection import (
+    amplifier_noise_psd, delayed_arm_response, excess_covariance, intensity_difference_weights, squeezing_ratio)
 from .channels import GaussianChannel, canonical_commutator, covariance_uncertainty_minimum
 from .contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis, readonly_array
 from .sidebands import SIDEBAND_MODES, companion_transfer, sideband_channels
 from .traveling import NambuTransfer, constant_segment
+
+
+def _sideband_field_matrix():
+    """``(a_p(W), a_c(W), a_p^dagger(-W), a_c^dagger(-W))`` from the ``SIDEBAND_MODES`` quadratures."""
+    matrix = np.zeros((4, 8), complex)
+    for row, (mode, sign) in enumerate(((0, 1), (3, 1), (2, -1), (1, -1))):
+        matrix[row, 2*mode:2*mode+2] = np.array([1, sign*1j])/np.sqrt(2)
+    return matrix
+
+
+_SIDEBAND_FIELD = _sideband_field_matrix()
 
 
 def coherent_carrier_output(main, analysis_axis, input_amplitudes_sqrt_flux):
@@ -166,7 +178,7 @@ def intensity_difference_spectrum(sideband_covariances, output_carrier_amplitude
         raise ValueError("nonzero finite bright-carrier SQL required at every RF point")
     loss = GaussianChannel.vacuum_attenuator(SIDEBAND_MODES, eta[[0, 1, 0, 1]], source=detector.source)
     j = canonical_commutator(4)
-    values, uncertainty, commutators = [], [], []
+    uncertainty, commutators = [], []
     for covariance, (hp, hc) in zip(v, detector.current_response):
         detected = loss.apply_covariance(covariance)
         uncertainty.append(covariance_uncertainty_minimum(detected))
@@ -178,19 +190,21 @@ def intensity_difference_spectrum(sideband_covariances, output_carrier_amplitude
         row[::2] = coefficients/np.sqrt(2)
         row[1::2] = 1j*np.array([1, -1, -1, 1])*coefficients/np.sqrt(2)
         row *= ELEMENTARY_CHARGE
-        value = row@detected@row.conj()
         commutator = float(abs(row@(1j*j)@row.conj()))
-        if abs(value.imag) > 1e-10*max(abs(value.real), np.finfo(float).tiny) or value.real <= 0:
-            raise ValueError("nonpositive or nonreal photocurrent PSD; no clipping applied")
         if commutator > 1e-10*np.linalg.norm(row)**2:
             raise ValueError("four-sideband photocurrent quadratures do not commute")
-        values.append(2*value.real)  # S_two_sided_Hz(f)=S_omega(2*pi*f); positive one-sided doubles it.
         commutators.append(commutator)
-    quantum = np.array(values)
-    sql = 2*sql_two_sided
+    sql = 2*sql_two_sided  # S_two_sided_Hz(f)=S_omega(2*pi*f); positive one-sided doubles it.
+    # The one readout law. Loss enters through u = eta w; no second vacuum port.
+    field = _SIDEBAND_FIELD@v@_SIDEBAND_FIELD.conj().T
+    ratio = squeezing_ratio(
+        excess_covariance(field),
+        intensity_difference_weights(beta, detector.current_response, detector.balance), np.tile(eta, 2))
+    if np.any(ratio <= 0):
+        raise ValueError("nonpositive photocurrent PSD; no clipping applied")
     return IntensityDifferenceSpectrum(
-        detector.analysis_axis, quantum, sql, detector.electronics_difference_psd_A2_Hz,
-        quantum/sql, (quantum+detector.electronics_difference_psd_A2_Hz)/sql,
+        detector.analysis_axis, ratio*sql, sql, detector.electronics_difference_psd_A2_Hz,
+        ratio, ratio+detector.electronics_difference_psd_A2_Hz/sql,
         flux, float(min(uncertainty)), float(max(commutators)), detector.source)
 
 
