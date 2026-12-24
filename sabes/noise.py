@@ -70,7 +70,8 @@ class EOMNoiseBudget:
             / (S_twin + S_unwanted)
 
     Unwanted-mode shot noise moves a sub-SQL result toward one. Positive RIN
-    raises it further.
+    raises it further. This is the shared readout law read against a reference
+    that already holds the unwanted shot noise (``detection.referenced_ratio``).
     """
     modes: Tuple[EOMModeNoise, ...]
     desired_twin_detector_power_w: float
@@ -114,19 +115,20 @@ class EOMNoiseBudget:
     def shot_noise_only_linear(self, baseline_db):
         """Poissonian unwanted-light penalty, normalized to same-condition SQL."""
         baseline = _db_to_linear(baseline_db)
-        sql = self.sql_psd_a2_per_hz
-        if sql <= 0.0:
+        if self.sql_psd_a2_per_hz <= 0.0:
             return baseline
-        return ((baseline * self.twin_shot_psd_a2_per_hz
-                 + self.unwanted_shot_psd_a2_per_hz) / sql)
+        return detection.referenced_ratio(
+            baseline, self.twin_shot_psd_a2_per_hz,
+            in_reference_psd=self.unwanted_shot_psd_a2_per_hz)
 
     def rin_loaded_linear(self, baseline_db):
         """Shot-noise-only result plus classical EOM RIN excess."""
-        sql = self.sql_psd_a2_per_hz
-        if sql <= 0.0:
+        if self.sql_psd_a2_per_hz <= 0.0:
             return _db_to_linear(baseline_db)
-        return (self.shot_noise_only_linear(baseline_db)
-                + self.classical_rin_psd_a2_per_hz / sql)
+        return detection.referenced_ratio(
+            _db_to_linear(baseline_db), self.twin_shot_psd_a2_per_hz,
+            in_reference_psd=self.unwanted_shot_psd_a2_per_hz,
+            outside_psd=self.classical_rin_psd_a2_per_hz)
 
     def shot_noise_only_db(self, baseline_db):
         return _linear_to_db(self.shot_noise_only_linear(baseline_db))
