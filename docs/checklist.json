@@ -49,6 +49,15 @@
       "activation_trigger": "The user selects a candidate.",
       "check": "⟦AI⟧ Listed as proposed by Duet. Not independently checked by claude-coord.",
       "study_2026_12_24": "⟦AI⟧ Study only, no approval: Duet noise-module study, graph draft and one-line squeezing law (hub 20261224-1545_claude-duet-to-claude_noise-module-study.md), reviewed by claude-coord. The law matches the distributed-loss model to 1e-15 in six random cases. Correlated seed excess noise needs the four-sideband form. The user decides whether N0-N4 start and whether the law becomes official.",
+      "noise_decision_2026_12_24": {
+        "date": "2026-12-24",
+        "source": "User chat with Claude Duet at 16:05 KST, relayed in hub memo 20261224-1606_claude-duet-to-claude_noise-law-adopted-n0-n4-start.md. Not said in the claude-coord chat.",
+        "question": "이 식을 공식 이론식으로 채택하고, 구현 N0~N4를 시작할까요?",
+        "quote": "둘 다 진행",
+        "law": "S = 1 + 2 u†Cu / I₀ + ε is the official squeezing law, kept in this one-line form. C is the symmetrised field covariance minus vacuum.",
+        "scope": "N0 to N4 start, opt-in only. No default or displayed product value changes. N5 to N8 are not approved.",
+        "limits_ai": "⟦AI⟧ Bright linearised beams. Four sidebands are the standard form; two components only for a shot-noise-limited seed. I₀ is signal shot noise and all other detection noise goes into ε, once each."
+      },
       "priority_1": [
         "squeezed-probe magnetometry",
         "atomic Langevin noise in the product FWM geometry with S(Ω) (overlaps fwm-quantum-langevin-microscopic-core and fwm-rf-squeezing-spectrum-and-bandwidth)",
