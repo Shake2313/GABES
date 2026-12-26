@@ -147,6 +147,33 @@ six-mode pump map, which also turns a pure pump phase into false focusing.
 | `chord_refinement=1`, `centre_step_s=None` | Time step from each chord's own rates. Set 2 to halve every step |
 | `gain_lattice_paths(...)` | Chords drawn where the gain is made, in independent batches |
 
+### Axial refinement of whole-cell gain
+
+For a slab comparison, generate the chords once on the finer lattice and
+pass the same `rays` to both solves. Regenerating the lattice at a new slab
+count changes the entry positions and window crossings even at a fixed seed.
+Two independent controls are available for the radial recipe above.
+
+- `drive="slab_linear"` keeps a constant and a linear axial moment of the
+  weak field and projects emission onto the same two functions. The material
+  transfer is fourth order for a uniform medium without diffraction. The
+  vacuum half steps, sampling and pump map still need independent checks.
+  This requires both radial maps, Radau, `mode_order` and `cache_operator=True`.
+  It doubles the matrix dimension relative to `slab_mean`. Local slices
+  sample only the midpoint, where the slope term vanishes.
+- `polar_pump=True` interpolates the pump amplitude and the shortest phase
+  change between adjacent faces on every flight, including the pump solve.
+  A pure phase ramp then keeps its amplitude. Refine until the phase advance
+  is below π per slab where the pump drives the atoms. At a zero endpoint
+  the interpolation retains the phase of the nonzero endpoint.
+
+Both options can be enabled together. The two-moment drive and emission
+are adjoint under the residence and Radau weights. The noise and
+`gain_influence` receivers currently carry only the mean, so use
+`drive="slab_mean"` for those functions.
+
+### Sampling error of whole-cell gain
+
 A small density error does not show that the gain is sampled. At P, atoms at
 −600 to −520 m/s are 0.2 % of the vapor and absorb the probe on resonance.
 A sample without them gave a probe gain of 1.65 instead of 1.39. Put a
