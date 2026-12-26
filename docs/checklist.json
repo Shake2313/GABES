@@ -1707,6 +1707,160 @@
   ],
   "items": [
     {
+      "id": "fwm-spatial-several-beats-and-gain-error",
+      "area": "FWM · Spatial backend",
+      "title": "여러 f_EOM을 한 번에 풀기와 slab_linear 이득의 통계 오차",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "in_progress",
+      "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
+      "owner": "Codex",
+      "problem": "⟦AI⟧ 소신호 한계에서 펌프는 f_EOM과 무관하지만, 둘째 f_EOM의 계산에도 첫 점의 65~100 % 시간이 걸림. gain_influence는 slab_linear를 받지 않아 새 방법의 이득에 오차를 붙일 수 없음.",
+      "acceptance_criteria": [
+        "⟦AI⟧ f_EOM 6개를 따로 풀 때의 절반 이하 시간. 이득은 따로 푼 값과 상대 1e-9 이내.",
+        "⟦AI⟧ slab_linear의 비행별 기여를 가중치 유한차분과 대조.",
+        "기본 경로는 바이트 단위로 같음."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
+      "id": "fwm-spatial-trapped-light-in-pump",
+      "area": "FWM · Spatial backend",
+      "title": "펌프 안에 갇힌 빛이 이득과 바닥 상태 결맞음에 주는 영향",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "in_progress",
+      "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
+      "owner": "Claude Duet",
+      "problem": "⟦AI⟧ 듀엣의 대략적인 추정으로 결맞음 감쇠가 약 20~90 kHz 늘 수 있음. 모델에는 없음. 광원 스펙트럼 중 공명 성분의 비율(0.08~0.19)이 추정값이라 불확실함.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 계산 전에 고정한 판정: 작동점과 이득 봉우리에서 ln G 변화가 0.1 이하이고 봉우리 이동이 3 MHz 이하이면 작은 효과로 보고 docs/fwm_effect_ledger.md에 조건과 함께 기록.",
+        "⟦AI⟧ 큰 효과로 나오면 Spatial에 넣기 전에 사용자에게 확인."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
+      "id": "fwm-spatial-stray-magnetic-field",
+      "area": "FWM · Spatial backend",
+      "title": "차폐 없는 셀의 잔류 자기장이 이득에 주는 영향",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "in_progress",
+      "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
+      "owner": "Claude Duet",
+      "problem": "Spatial 모델은 자기장을 0으로 둠. 자기 차폐가 없는 셀은 지구 자기장 규모의 자기장을 받음.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 계산 전에 고정한 판정: 작동점과 이득 봉우리에서 ln G 변화가 0.1 이하이고 봉우리 이동이 3 MHz 이하이면 작은 효과로 보고 docs/fwm_effect_ledger.md에 조건과 함께 기록.",
+        "⟦AI⟧ 두 바닥 준위의 전체 Zeeman 항, 세 방향의 자기장, 유한한 통과 시간을 포함.",
+        "⟦AI⟧ 자기장 범위는 실험실 측정과 문헌으로 정하고, 공개하지 않은 측정값은 저장소에 넣지 않음."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
+      "id": "fwm-spatial-independent-review",
+      "area": "FWM · Spatial backend",
+      "title": "음의 OPD에서 이득이 작게 나오는 문제의 독립 검수",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P1",
+      "effort": "medium",
+      "status": "blocked_external",
+      "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
+      "owner": "Codex cloud",
+      "blocked_on": "GABES 저장소에 연결된 Codex 클라우드 환경이 없음.",
+      "unblock_condition": "codex cloud exec --env가 환경을 찾음.",
+      "acceptance_criteria": [
+        "공개 자료와 문제 설명만 주고, 그동안의 원인 추정은 알려 주지 않음.",
+        "⟦AI⟧ 지적 사항은 현재 코드에서 실패하는 시험이나 독립 계산이 있어야 채택."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
+      "id": "fwm-spatial-velocity-changing-collisions",
+      "area": "FWM · Spatial backend",
+      "title": "펌프를 지나는 동안의 Rb–Rb 충돌과 속도 변화",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P3",
+      "effort": "large",
+      "status": "parked",
+      "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
+      "problem": "⟦AI⟧ 단면적을 3×10⁻¹⁴ cm²로 가정하면 약 110 °C에서 평균 자유 행로가 수 cm라, 셀을 가로지르는 원자의 약 20 %가 충돌함. 89 °C에서는 몇 %.",
+      "activation_trigger": "갇힌 빛과 자기장의 크기를 정한 뒤에도 110 °C 부근의 이득이나 잡음에 설명되지 않은 차이가 남을 때.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 계산 전에 고정한 판정: 작동점과 이득 봉우리에서 ln G 변화가 0.1 이하이고 봉우리 이동이 3 MHz 이하이면 작은 효과로 보고 docs/fwm_effect_ledger.md에 조건과 함께 기록."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
+      "id": "fwm-spatial-measured-beam-input",
+      "area": "FWM · Spatial backend",
+      "title": "측정한 펌프·시드 프로파일을 Spatial 입력으로 쓰기",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P3",
+      "effort": "large",
+      "status": "parked",
+      "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
+      "problem": "⟦AI⟧ 현재 방사형 기저는 중심이 맞고 기울지 않은 가우시안 펌프를 요구함. 실험 빔의 발산, 수렴, 어긋남은 넣을 수 없음.",
+      "activation_trigger": "같은 조건에서 셀 앞뒤의 빔 반경과 이득을 함께 잰 자료가 있을 때.",
+      "related_items": [
+        "sabes-negative-opd-beam-separation"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 가우시안 입력에서 기존 결과를 재현.",
+        "⟦AI⟧ 측정한 셀 뒤 프로파일과 비교할 기준을 계산 전에 고정."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
+      "id": "fwm-spatial-noise-with-slab-linear",
+      "area": "FWM · Spatial backend",
+      "title": "slab_linear와 polar_pump에서 잡음 계산",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P2",
+      "effort": "medium",
+      "status": "parked",
+      "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
+      "problem": "⟦AI⟧ 잡음 수신기는 구간마다 한 모멘트만 다루므로 slab_mean만 지원함. 이득이 큰 조건에서 slab_mean은 구간 수에 크게 의존함.",
+      "activation_trigger": "이득의 통계 오차 계산이 slab_linear를 지원한 뒤.",
+      "depends_on": [
+        "fwm-spatial-several-beats-and-gain-error"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 교환 관계와 수동 매질 한계를 slab_mean과 같은 허용오차로 통과.",
+        "⟦AI⟧ 구간 8개와 16개의 잡음 비교."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
+      "id": "fwm-spatial-independent-points-in-cloud",
+      "area": "FWM · Spatial backend",
+      "title": "독립인 이득 계산을 클라우드로 나누기",
+      "origin": "human_request",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P3",
+      "effort": "small",
+      "status": "parked",
+      "source": "2026-12-26 사용자 제안: 푸시된 코드로 할 수 있는 분석은 클라우드에서 돌려 이 컴퓨터의 부담을 줄이기.",
+      "activation_trigger": "클라우드 환경이 준비되고, 같은 점을 양쪽에서 풀어 숫자와 시간을 비교한 뒤.",
+      "depends_on": [
+        "fwm-spatial-independent-review"
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 같은 점의 이득이 상대 1e-9 이내로 일치.",
+        "공개하지 않은 실험 자료는 보내지 않음."
+      ],
+      "last_reviewed_at": "2026-12-26"
+    },
+    {
       "id": "fwm-spatial-zeeman24-transport",
       "spatial_program_2026_12_24": {
         "date": "2026-12-24",

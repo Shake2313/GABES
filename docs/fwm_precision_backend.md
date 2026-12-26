@@ -32,6 +32,9 @@ The peak moves toward the measured setting when the pump power is lowered:
 the light shift sets its position. The cause of the difference from the
 measurement is open.
 
+Effects that were already sized, with the conditions of each result, are in
+[the effect ledger](fwm_effect_ledger.md). Check it before a new sensitivity run.
+
 ## ⟦AI⟧ Which model to use
 
 | Need | Use | Why |
