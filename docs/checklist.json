@@ -1752,12 +1752,13 @@
       "program": "fwm-spatial-zeeman24-transport",
       "priority": "P1",
       "effort": "medium",
-      "status": "needs_decision",
+      "status": "done",
       "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
       "owner": "Claude Duet",
       "problem": "⟦AI⟧ 듀엣의 대략적인 추정으로 결맞음 감쇠가 약 20~90 kHz 늘 수 있음. 모델에는 없음. 광원 스펙트럼 중 공명 성분의 비율(0.08~0.19)이 추정값이라 불확실함.",
       "result_ai": "⟦AI⟧ 결맞음이 아니라 빔 안 F=3 비율을 바꾸는 효과임. Kim의 P점에서 ln G −0.04, 봉우리에서 −0.13. Sim에서 −0.04. 조건에 따라 부호와 크기가 달라지므로 다른 점에는 다시 계산해야 함.",
-      "decision_required": "갇힌 빛의 준위 이동률을 Spatial에 기본 꺼짐 선택 기능으로 넣을지, 알려진 오차로만 둘지.",
+      "user_decision_2026_12_26": "오차로만 적어 두기. Spatial에 갇힌 빛 선택 기능을 넣지 않음.",
+      "reopen_when_ai": "⟦AI⟧ Spatial의 빔 안 F=3 비율이 0.003 정도까지 정확해지거나, Sim보다 밀도가 높은 조건을 다룰 때.",
       "acceptance_criteria": [
         "⟦AI⟧ 계산 전에 고정한 판정: 작동점과 이득 봉우리에서 ln G 변화가 0.1 이하이고 봉우리 이동이 3 MHz 이하이면 작은 효과로 보고 docs/fwm_effect_ledger.md에 조건과 함께 기록.",
         "⟦AI⟧ 큰 효과로 나오면 Spatial에 넣기 전에 사용자에게 확인."
