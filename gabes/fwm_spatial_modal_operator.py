@@ -179,7 +179,7 @@ def _orbit_samples(basis, coords, xyz, ids, copies):
     points, angle = _orbit_points(pos, copies)
     layers = np.r_[ids[0], np.repeat(ids, 3)]
     if isinstance(basis, WeakRadialBasis):
-        raw = basis.values(pos[:, 0], pos[:, 1])
+        raw = basis.path_values(pos, layers)
         rotated = raw[:, None, :]*np.exp(1j*angle[:, None]*basis.m)
         for k in np.unique(ids):
             mask = layers == k
@@ -273,16 +273,21 @@ class _AssembledWeak:
     basis: object
     mean: bool
     matrix: np.ndarray
+    linear_moment: bool = False
 
     def __call__(self, field):
+        if self.linear_moment:
+            raise ValueError("slab_linear needs both source moments, use the coupled solve")
         return _apply_weak(self.setup, self.grid, self.basis, self.mean, field,
                            lambda c: self.matrix @ c.reshape(-1, 2))
 
     def drive_adjoint(self, receiver):
         """Adjoint of the slab kick in modal square-root photon flux.
 
-        Pass to detector_noise with the same slab means and orthonormal
-        modes. The matrix acts on square-root watts before Maxwell factors.
+        Only the slab_mean form can be passed to detector_noise. For
+        slab_linear, both receiver and result include the slope after
+        the constant modes in each slab. The matrix acts on square-root
+        watts before Maxwell factors.
         Convert both sides with sqrt(hbar*c*k), cancelling the common scale.
         """
         if not self.mean:
@@ -336,12 +341,14 @@ def _weak_window(coords, radius):
     return (int(active[0]), int(active[-1])+1) if len(active) else None
 
 
-def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=None):
+def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=None,
+                   action_only=False):
     """Build the slab map or replay its chord actions, with a solve-local cache."""
     from .fwm_spatial_basis import WeakRadialBasis
 
     start = perf_counter()
-    mean = controls.drive == "slab_mean"
+    linear = controls.drive == "slab_linear"
+    mean = controls.drive == "slab_mean" or linear
     basis = material.basis if prepared is None else prepared
     if controls.weak_map == "radial" and prepared is None:
         radii = {group.radius for group in material.groups}
@@ -350,9 +357,9 @@ def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=No
         basis = WeakRadialBasis(material.setup, material.grid, material.z,
                                 controls.weak_radial_order, controls.azimuthal_order, radii.pop())
         basis.prepare(material)
-    sampler = basis.for_paths() if isinstance(basis, WeakRadialBasis) else basis
+    sampler = basis.for_paths(linear=linear) if isinstance(basis, WeakRadialBasis) else basis
     pump = material._prepare_pump(pump_field)
-    width = 2*basis.count
+    width = 2*sampler.count
     nz = len(material.z)-1
     ninput = nz if mean else nz+1
     saved = {}
@@ -419,7 +426,9 @@ def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=No
                     pump_path_bytes=sum(p.nbytes for p in saved.values()))
         return out
 
-    if controls.time_order is not None:
+    if action_only:
+        matrix = None
+    elif controls.time_order is not None:
         from .fwm_spatial_temporal import assemble_temporal
         matrix = assemble_temporal(material, sampler, pump, controls)
     else:
@@ -428,6 +437,6 @@ def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=No
                 operator_build_s=perf_counter()-start)
     if matrix is not None:
         matrix.setflags(write=False)
-        return _AssembledWeak(material.setup, material.grid, basis, mean, matrix)
+        return _AssembledWeak(material.setup, material.grid, basis, mean, matrix, linear)
 
     return _ReplayWeak(material.setup, material.grid, basis, mean, evaluate)

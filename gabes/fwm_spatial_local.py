@@ -42,12 +42,20 @@ class Controls:
     to full-grid pump drives. It requires a centred, untilted pump and
     isotropic sampling. mode_order selects the density diagnostic and
     (with weak_map="modal") the weak coupling.
+    With radial pump and mode_order set, polar_pump=True interpolates
+    amplitude and shortest phase between faces at fixed transverse
+    position. Resolve phase advances below pi per slab in the beam.
 
     weak_map="radial" uses weak_radial_order splines in each of the
     harmonics -azimuthal_order through +azimuthal_order. mode_order
     still selects the original density test. drive="slab_mean" samples
     the mean in the emission plane instead of interpolating face fields.
     Both require Radau. Use cache_operator=True to assemble once.
+    For cached radial maps, drive="slab_linear" adds an orthonormal
+    axial slope to both drive and emission. It integrates material
+    propagation within a slab in the common midplane frame. The two
+    vacuum half steps are unchanged. In a local initializer all atoms
+    sample the midpoint, so the slope vanishes. Noise requires slab_mean.
     centre_step_s bounds the time step within centre_radius_m of the axis.
     A chord that sweeps through the Raman resonance rings there, and 200
     uniform steps of its flight miss that.
@@ -71,7 +79,7 @@ class Controls:
     beat, including for a new entrance profile or seed power.
 
     time_order sets the maximum temporal rank per arm for an assembled
-    radial slab_mean operator. None retains direct assembly. axial_nodes
+    radial slab_mean or slab_linear operator. None retains direct assembly. axial_nodes
     interpolates aligned full wall-to-wall translations at that many
     sampled positions. Zero computes every representative independently.
     Neither option changes the pump iterations or density quadrature.
@@ -112,12 +120,17 @@ class Controls:
     time_order: int | None = None
     axial_nodes: int = 0
     chord_refinement: int | None = None
+    polar_pump: bool = False
 
     @property
     def centre(self):
         return None if self.centre_step_s is None else (self.centre_radius_m, self.centre_step_s)
 
     def __post_init__(self):
+        if not isinstance(self.polar_pump, bool):
+            raise TypeError("polar_pump must be a bool")
+        if self.polar_pump and (self.pump_map != "radial" or self.mode_order is None):
+            raise ValueError("polar_pump requires radial pump and mode_order")
         if self.chord_refinement is not None:
             _positive_int(self.chord_refinement, "chord_refinement")
             if self.integrator != "radau5":
@@ -129,16 +142,21 @@ class Controls:
                 raise ValueError("axial_nodes requires time_order")
         elif (isinstance(self.time_order, (bool, np.bool_)) or index(self.time_order) < 1
               or self.pump_map != "radial" or self.weak_map != "radial"
-              or self.drive != "slab_mean" or not self.cache_operator or self.mode_order is None):
-            raise ValueError("positive time_order requires radial maps, slab_mean, "
+              or self.drive not in ("slab_mean", "slab_linear")
+              or not self.cache_operator or self.mode_order is None):
+            raise ValueError("positive time_order requires radial maps, slab_mean or slab_linear, "
                              "mode_order and cache_operator=True")
         if self.centre_step_s is not None:
             _scalar(self.centre_step_s, "centre_step_s", positive=True)
         _scalar(self.centre_radius_m, "centre_radius_m", positive=True)
         if self.weak_map not in ("modal", "radial"):
             raise ValueError("weak_map must be modal or radial")
-        if self.drive not in ("linear", "slab_mean"):
-            raise ValueError("drive must be linear or slab_mean")
+        if self.drive not in ("linear", "slab_mean", "slab_linear"):
+            raise ValueError("drive must be linear, slab_mean or slab_linear")
+        if self.drive == "slab_linear" and (
+                self.weak_map != "radial" or self.pump_map != "radial"
+                or self.mode_order is None or not self.cache_operator):
+            raise ValueError("slab_linear requires radial maps, mode_order and cache_operator=True")
         for name, minimum in (("weak_radial_order", 1), ("azimuthal_order", 0)):
             value = getattr(self, name)
             if isinstance(value, (bool, np.bool_)) or index(value) < minimum:
@@ -265,8 +283,9 @@ def _pump_discretization(controls):
         basis = (controls.radial_order, controls.mode_order is None)
     else:
         basis = controls.mode_order
-    return (controls.pump_map, basis, controls.steps, controls.integrator,
-            controls.centre, controls.chord_refinement)
+    key = (controls.pump_map, basis, controls.steps, controls.integrator,
+           controls.centre, controls.chord_refinement)
+    return key + ("polar",) if controls.polar_pump else key
 
 
 @dataclass(frozen=True)
@@ -372,12 +391,13 @@ class _Material:
                              controls.steps, controls.chord_refinement)
         return cls(setup, grid, z, groups, controls.steps, response, controls.integrator,
                    controls.mode_order, controls.pump_map, controls.radial_order,
-                   controls.centre, mesh)
+                   controls.centre, mesh, polar_pump=controls.polar_pump)
 
     def __init__(self, setup, grid, z, groups, steps, response, integrator="sdirk2",
                  mode_order=None, pump_map="modal", radial_order=8, centre=None,
-                 mesh=None):
+                 mesh=None, *, polar_pump=False):
         self.mesh = mesh
+        self.polar_pump = polar_pump
         self.integrator = integrator
         self.centre = centre
         self.radial = None
@@ -506,6 +526,18 @@ class _Material:
 
         def gather(xyz):
             indices = np.moveaxis((xyz-self.origin)/self.spacing, -1, 0)[::-1]
+            if self.polar_pump:
+                # Real and imaginary linear interpolation dims a pure phase
+                # ramp by cos(delta/2) at mid-slab. Rotate each face towards
+                # the sample before blending. At a node use the bright face's
+                # phase, and keep zero continuation outside the FFT window.
+                z = np.clip(indices[0], 0., len(pump)-1)
+                lo = np.minimum(np.floor(z), len(pump)-2)
+                u = z-lo
+                a, b = (map_coordinates(pump, (k, *indices[1:]), order=1,
+                                        mode="grid-constant") for k in (lo, lo+1))
+                phase = np.where((a == 0) | (b == 0), 0., np.angle(b*a.conj()))
+                return (1.-u)*a*np.exp(1j*u*phase) + u*b*np.exp(1j*(u-1.)*phase)
             return map_coordinates(pump, indices, order=1, mode="grid-constant")
 
         stages = None
@@ -877,7 +909,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 weak, weak_error, weak_calls = _solve_replay(
                     operator, vacuum_w, weak_guess, controls, preconditioner,
                     replay.radius_m, material.diagnostics)
-            elif controls.time_order is not None:
+            elif controls.time_order is not None or controls.drive == "slab_linear":
                 from .fwm_spatial_temporal import solve_temporal
                 if (material.diagnostics["operator_reused"] and initial.fixed_point_converged
                         and np.array_equal(initial.weak.field[0], entrance[1])):

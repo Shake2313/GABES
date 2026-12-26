@@ -306,7 +306,16 @@ class WeakRadialBasis:
         radial[np.hypot(x, y) > self.radius] = 0.
         angular = np.where(self.orders < 0, a.conj()[..., None],
                            a[..., None])**abs(self.orders)
-        return (angular[..., None]*radial[..., None, :]).reshape(q.shape+(self.count,))
+        count = angular.shape[-1]*radial.shape[-1]
+        return (angular[..., None]*radial[..., None, :]).reshape(q.shape+(count,))
+
+    def path_values(self, pos, layers):
+        """One-sided axial coordinates, including the final Radau stage at a face."""
+        raw = self.values(pos[:, 0], pos[:, 1])
+        if self.count == raw.shape[1]:
+            return raw
+        u = (pos[:, 2]-self.z_m[layers]) / np.diff(self.z_m)[layers]
+        return np.concatenate((raw, (np.sqrt(12.)*(u-.5))[:, None]*raw), axis=1)
 
     def prepare(self, material):
         from .fwm_spatial_modal_operator import modal_nodes
@@ -340,9 +349,16 @@ class WeakRadialBasis:
         field = self.profiles @ coeff.reshape(len(coeff), self.count, 4)
         return field.reshape((len(coeff),)+self.shape+(2, 2))
 
-    def for_paths(self):
+    def for_paths(self, *, linear=False):
         """Workers evaluate the splines and never use the FFT profiles."""
         from copy import copy
         other = copy(self)
         other.profiles = None
+        if linear:
+            # Preserve the measured transverse normalization of the constant
+            # mode. The slope sees the very same map and its adjoint.
+            other.count *= 2
+            other.m = np.tile(self.m, 2)
+            other.transform = np.kron(np.eye(2), self.transform)
+            other.maps = np.kron(np.eye(2), self.maps)
         return other

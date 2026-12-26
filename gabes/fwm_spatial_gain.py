@@ -90,7 +90,7 @@ def gain_influence(solution, controls, *, batches=None, tolerance=1.e-11):
     op, record = solution.assembled_weak, solution._pump_record
     if not np.isfinite(tolerance) or not 0. < tolerance < 1.:
         raise ValueError("tolerance must be in (0, 1)")
-    if (not getattr(op, "mean", False) or record.response is not path_response
+    if (not getattr(op, "mean", False) or op.linear_moment or record.response is not path_response
             or len(record.groups) != 1 or record.groups[0].layer is not None
             or not hasattr(op.basis, "profiles") or controls.pump_map != "radial"):
         raise ValueError("cached global radial slab_mean solution required")

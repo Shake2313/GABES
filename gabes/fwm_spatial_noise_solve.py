@@ -251,7 +251,7 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
             info.get("weak_map"), info.get("drive")) != (controls.weak_map, controls.drive):
         raise ValueError("controls differ from those of the gain solution")
     if controls.drive != "slab_mean":
-        raise ValueError("the noise needs drive='slab_mean', where drive and emission are adjoint")
+        raise ValueError("the noise receiver supports only one adjoint moment, drive='slab_mean'")
     if kernels is None:
         if record.response is not path_response:
             raise ValueError("a custom atomic response needs its own noise kernels")

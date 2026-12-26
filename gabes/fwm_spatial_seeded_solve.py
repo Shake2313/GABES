@@ -418,7 +418,7 @@ def seeded_spectrum(solution, analysis_rad_s, controls=None, *, seed_power_w=Non
             info.get("weak_map"), info.get("drive")) != (controls.weak_map, controls.drive):
         raise ValueError("controls differ from those of the gain solution")
     if controls.drive != "slab_mean":
-        raise ValueError("the noise needs drive='slab_mean', where drive and emission are adjoint")
+        raise ValueError("the noise receiver supports only one adjoint moment, drive='slab_mean'")
     if record.response is not path_response:
         raise ValueError("a finite seed needs the atoms of the gain, not a custom response")
     w = np.atleast_1d(readonly_array(analysis_rad_s, real=True))

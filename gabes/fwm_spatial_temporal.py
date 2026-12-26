@@ -55,7 +55,7 @@ def _geometry(setup, basis, segment, order):
     pos = xyz.reshape(-1, 3)
     points, angles = _orbit_points(pos, copies)
     phases = setup.grating_phases(points)
-    raw = basis.values(pos[:, 0], pos[:, 1])
+    raw = basis.path_values(pos, np.repeat(ids, 3))
     sw = np.sqrt((np.diff(t)[:, None]*rule/path.duration_s).ravel())
     layers = np.repeat(ids-ids.min(), 3)
     q = _basis(raw, basis.transform, phases, layers, sw, order)
@@ -256,6 +256,26 @@ def assemble_temporal(material, basis, pump, controls):
     return matrix.reshape(nz*m*2, -1)
 
 
+def _linear_green(green, dz, factors):
+    """Extend midplane propagation to the constant and linear Legendre modes.
+
+    In u in [0,1], phi = (1, sqrt(12)*(u-1/2)). Projecting the retarded
+    integral of phi gives [[1/2, -c], [c, 0]], c = 1/sqrt(12).
+    Its symmetric part is exactly the boundary work of the mean source.
+    Only that source reaches later slabs. The mode order within each
+    slab is (constant, slope), then transverse mode and arm.
+    """
+    width = len(factors)
+    n = len(green)//width
+    out = np.zeros((n, 2, width, n, 2, width), complex)
+    out[:, 0, :, :, 0] = green.reshape(n, width, n, width)
+    out = out.reshape(2*len(green), -1)
+    i = np.arange(len(out)).reshape(n, 2, width)[:, 0]
+    out[i+width, i] = dz/np.sqrt(12.)*factors
+    out[i, i+width] = -out[i+width, i]
+    return out
+
+
 def solve_temporal(material, pump, controls, operator, vacuum):
     """Solve the assembled system, accepting only the original field residual.
 
@@ -270,34 +290,61 @@ def solve_temporal(material, pump, controls, operator, vacuum):
 
     from .fwm_spatial_contracts import LIMITS
     from .fwm_spatial_local import _relative
-    from .fwm_spatial_modal_operator import _weak_operator, _weak_source
+    from .fwm_spatial_modal_operator import _weak_factor, _weak_operator, _weak_source
     from .fwm_spatial_modes import propagate_weak
     from .fwm_spatial_replay import _green, _project
 
     basis = operator.basis
     direct = copy(material)
     direct.diagnostics = material.diagnostics.copy()
-    replay = _weak_operator(direct, pump, replace(
-        controls, time_order=None, axial_nodes=0, cache_operator=False, reuse_pump_path=False),
-        bounded=True, prepared=basis)
+    linear = operator.linear_moment
+    if controls.time_order is not None:
+        replay = _weak_operator(direct, pump, replace(controls, reuse_pump_path=False),
+                                bounded=True, prepared=basis, action_only=True)
+
+    def mean(source):
+        if linear:
+            return source.reshape(-1, 2, basis.count, 2, 2)[:, 0]
+        return source
 
     def planes(source):
         return propagate_weak(operator.setup, operator.grid, basis.z_m, vacuum.field[0],
-                              source_per_m=_weak_source(operator.setup, basis, source),
+                              source_per_m=_weak_source(operator.setup, basis, mean(source)),
                               boundary_tolerance=None)
 
     matrix = operator.matrix
-    system = np.eye(len(matrix), dtype=complex) - matrix @ _green(operator)
+    green = _green(operator)
+    incident = _project(operator, vacuum.field)
+    if linear:
+        factors = np.tile(_weak_factor(operator.setup), basis.count)
+        green = _linear_green(green, basis.z_m[1], factors)
+        padded = np.zeros((len(matrix), 2), complex)
+        mean(padded)[:] = incident.reshape(-1, basis.count, 2, 2)
+        incident = padded
+    system = np.eye(len(matrix), dtype=complex) - matrix @ green
     inverse = lu_factor(system, overwrite_a=True)
-    source = lu_solve(inverse, matrix @ _project(operator, vacuum.field))
+    source = lu_solve(inverse, matrix @ incident)
     stack = planes(source)
     calls, checks, corrections = 1, 0, 0
     error = np.inf
     while calls < controls.max_calls:
-        drive = _project(operator, stack.field).reshape(-1, basis.count, 2, 2)
-        exact = replay.evaluate(drive)
+        if linear:
+            drive = incident + green @ source
+            # Use the propagated faces for the mean, including the full FFT
+            # grid. The slope and its feedback are internal to this slab.
+            rows = mean(drive)
+            rows[:] = (_project(operator, stack.field).reshape(rows.shape)
+                       - basis.z_m[1]/np.sqrt(12.) * _weak_factor(operator.setup)[:, None]
+                       * source.reshape(-1, 2, basis.count, 2, 2)[:, 1])
+            exact = (matrix @ drive if controls.time_order is None else
+                     replay.evaluate(drive.reshape(-1, 2*basis.count, 2, 2)))
+        else:
+            drive = _project(operator, stack.field).reshape(-1, basis.count, 2, 2)
+            exact = replay.evaluate(drive)
         check = planes(exact)
         error = max(_relative(check.field[..., j], stack.field[..., j]) for j in range(2))
+        if linear:
+            error = max(error, *(_relative(exact[:, j], source[:, j]) for j in range(2)))
         checks += 1
         calls += 1
         if checks == 1:
@@ -310,5 +357,6 @@ def solve_temporal(material, pump, controls, operator, vacuum):
         calls += 1
     material._update_diagnostics(direct.diagnostics)
     material.diagnostics.update(direct_checks=checks, defect_corrections=corrections,
-                                direct_check_seconds=direct.diagnostics["weak_path_seconds"])
+                                direct_check_seconds=(direct.diagnostics["weak_path_seconds"]
+                                                      if controls.time_order is not None else 0.))
     return stack, error, calls
