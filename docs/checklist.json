@@ -1714,9 +1714,10 @@
       "program": "fwm-spatial-zeeman24-transport",
       "priority": "P1",
       "effort": "small",
-      "status": "ready",
+      "status": "in_progress",
       "source": "⟦AI⟧ 2026-12-26 독립 검수의 제안",
       "problem": "⟦AI⟧ 이득 계산은 시드에 대해 선형임. 음의 OPD에서는 프로브와 공명하는 0.2 %의 원자가 흡수의 대부분을 맡고, 8 µW 시드로도 포화됨.",
+      "result_ai": "⟦AI⟧ 구간 4개에서 8 µW 시드의 ln G 변화는 P점 +0.07, 3009.7 MHz 점 +0.22, Sim 0.0003. 3009.7 MHz 점은 구간 8개로 다시 확인 중.",
       "acceptance_criteria": [
         "⟦AI⟧ 두 공개점과 양의 OPD 한 점에서 약한 시드와 8 µW 시드의 전체 셀 이득을 같은 표본으로 비교.",
         "⟦AI⟧ ln G 변화가 0.1 이하이면 작은 효과로 기록."
@@ -1751,10 +1752,12 @@
       "program": "fwm-spatial-zeeman24-transport",
       "priority": "P1",
       "effort": "medium",
-      "status": "in_progress",
+      "status": "needs_decision",
       "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
       "owner": "Claude Duet",
       "problem": "⟦AI⟧ 듀엣의 대략적인 추정으로 결맞음 감쇠가 약 20~90 kHz 늘 수 있음. 모델에는 없음. 광원 스펙트럼 중 공명 성분의 비율(0.08~0.19)이 추정값이라 불확실함.",
+      "result_ai": "⟦AI⟧ 결맞음이 아니라 빔 안 F=3 비율을 바꾸는 효과임. Kim의 P점에서 ln G −0.04, 봉우리에서 −0.13. Sim에서 −0.04. 조건에 따라 부호와 크기가 달라지므로 다른 점에는 다시 계산해야 함.",
+      "decision_required": "갇힌 빛의 준위 이동률을 Spatial에 기본 꺼짐 선택 기능으로 넣을지, 알려진 오차로만 둘지.",
       "acceptance_criteria": [
         "⟦AI⟧ 계산 전에 고정한 판정: 작동점과 이득 봉우리에서 ln G 변화가 0.1 이하이고 봉우리 이동이 3 MHz 이하이면 작은 효과로 보고 docs/fwm_effect_ledger.md에 조건과 함께 기록.",
         "⟦AI⟧ 큰 효과로 나오면 Spatial에 넣기 전에 사용자에게 확인."
@@ -1769,10 +1772,11 @@
       "program": "fwm-spatial-zeeman24-transport",
       "priority": "P1",
       "effort": "medium",
-      "status": "in_progress",
+      "status": "done",
       "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
       "owner": "Claude Duet",
       "problem": "Spatial 모델은 자기장을 0으로 둠. 자기 차폐가 없는 셀은 지구 자기장 규모의 자기장을 받음.",
+      "result_ai": "⟦AI⟧ 50 µT까지 어느 방향이든 Kim의 P점과 Sim에서 ln G 변화 0.021 이하, 봉우리 이동 0.4 MHz 이하로 작음. 이득 곡선의 가파른 쪽에 있는 작동점에서는 약 1 MHz의 이동에 기울기를 곱한 만큼 바뀌므로 작다고 볼 수 없음. 조건은 docs/fwm_effect_ledger.md.",
       "acceptance_criteria": [
         "⟦AI⟧ 계산 전에 고정한 판정: 작동점과 이득 봉우리에서 ln G 변화가 0.1 이하이고 봉우리 이동이 3 MHz 이하이면 작은 효과로 보고 docs/fwm_effect_ledger.md에 조건과 함께 기록.",
         "⟦AI⟧ 두 바닥 준위의 전체 Zeeman 항, 세 방향의 자기장, 유한한 통과 시간을 포함.",

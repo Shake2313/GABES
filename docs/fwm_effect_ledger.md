@@ -30,6 +30,13 @@ probe / conjugate output per probe input. All gains have the status
 | Recoil and deflection of the atoms | About 0.03 MHz in detuning, 0.002 m/s in transverse speed | P, typical velocities | Independent review, estimate |
 | Decay paths through the two excited levels kept coherent | Probe gain 1.120 to 1.157 at P, 0.754 to 0.775 at the 91 °C, 0.50°, f_EOM 3009.7 MHz point | Uniform pump, reset model | Independent review, computed |
 | Constants, dipole signs, Rabi frequency, detuning signs, Doppler terms and phase mismatch | No error found. Uniform-pump response equal to 2×10⁻¹³ with matched constants | P, that second point and OPD +0.9 GHz | Independent review with its own 24-level model |
+| Static magnetic field up to 50 µT, any direction, no shield | ln G by at most 0.013 at P and 0.021 at Sim; peak shift at most 0.4 MHz | P and Sim at 107 °C, thermal entry. Not small on a steep edge of the gain curve: multiply a shift of up to about 1 MHz by the slope of ln G. A field along the pump polarization does nothing | 24-level uniform-pump model with an exponential residence time. Rechecked at P with a velocity step of 14 m/s: at most 0.005 |
+| Change of the field by 5 µT along the cell | Below 10⁻⁴ in ln G | Same | Same |
+| Finite 8 µW seed at positive OPD | 0.0003 in ln G | Sim at 107 °C, 4 slabs, 4 rotations | Spatial mean field on the same chords |
+| Density, as the cause of the peak position at P | At 113 °C, about 5 times the density, the gain is 0.17 at f_EOM 3035, 0.35 at 3051.7 and above 10⁵ at 3080 MHz | Thermal entry, 8 slabs, undepleted pump, other inputs unchanged | Spatial, `slab_linear` |
+| Trapped light inside the pump, at positive OPD | In-beam F=3 fraction −0.002, ln G −0.04 (range −0.01 to −0.11) | Sim at 107 °C. Two larger parts cancel, so it does not carry over to other points | Photon Monte Carlo with computed emission spectra, then a 24-level uniform-pump model. The population change was rechecked with separate rate equations |
+| Ground-coherence decay by trapped light, 40 to 100 kHz | At most 0.02 in ln G at a fixed F=3 fraction | P and Sim | Same |
+| Finite 8 µW seed at P | +0.07 in ln G of the probe, +0.03 of the conjugate | 4 slabs, 4 rotations, state check not passed | Spatial mean field on the same chords |
 
 ## ⟦AI⟧ Not small
 
@@ -40,22 +47,15 @@ probe / conjugate output per probe input. All gains have the status
 | Slab count at high gain | `slab_mean` changes the gain by a factor above 3 from 8 to 16 slabs. Use `slab_linear` with `polar_pump` | High density, thermal entry, gain near 10 |
 | Few axial velocity nodes at negative OPD | Gauss–Hermite rules of 9 to 25 nodes give 1.55 to 1.60 instead of 1.31 | Plane-wave model at P |
 | Six-mode pump map | Focusing that the pixel map does not show | See the checklist item `fwm-spatial-zeeman24-transport` |
+| Finite 8 µW seed at the 3009.7 MHz point | Probe gain 0.79 to 0.98, +0.22 in ln G. The seed saturates the 0.2 to 0.4 % of atoms that absorb the probe | OPD −1.04858 GHz, 91 °C, 0.50°, thermal entry, 4 slabs, state check not passed. Compare this point with experiment only at the real seed power |
+| Trapped light inside the pump, at the gain peak of P | −0.13 in ln G (−0.10 to −0.16), −0.04 at P itself. It lowers the in-beam F=3 fraction by 0.009 | 24-level uniform-pump model |
+| In-beam F=3 fraction | d ln G / dF3 is about 13 at the peak of P and 22 to 24 at Sim, so an error of 0.004 costs about 0.1 in ln G at Sim | Same model |
 
-## ⟦AI⟧ Being sized
+## ⟦AI⟧ Rule for "small"
 
-**Finite seed at negative OPD.** The gain solve is linear in the seed. At P,
-atoms near −559 m/s along the beam are resonant with the probe. They are 0.2 %
-of the gas and give 0.19 of the 0.26 probe loss exponent. An 8 µW seed lowers
-their share to 0.045 in a local calculation with a uniform pump and no
-conjugate. If the loss fell by that much along the whole cell, the gain would
-grow by about 1.16 at P and 1.35 at the 3009.7 MHz point. At OPD +0.9 GHz and
-f_EOM 3051.7 MHz the factor is 1.001. A whole-cell run with a finite seed has
-not been done.
-
-Trapped light inside the pump, and a stray magnetic field of about
-the size of the Earth's field, for a cell without a magnetic shield. An effect counts as small at a point if ln G
-moves by at most 0.1 at the operating point and at the gain peak, and the peak
-moves by at most 3 MHz. This rule was fixed before the calculation.
+An effect counts as small at a point if ln G of the probe moves by at most 0.1
+at the operating point and at the gain peak, and the peak moves by at most
+3 MHz. This rule was fixed before the trapped-light, field and seed results.
 
 ## ⟦AI⟧ Adding an entry
 
