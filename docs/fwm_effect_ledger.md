@@ -26,6 +26,10 @@ probe / conjugate output per probe input. All gains have the status
 | Slab count, at P | Probe ln G moves by 0.02 from 8 to 16 slabs (`slab_mean`), below 0.001 with `slab_linear` and `polar_pump` | Same chords, F=3 entry | Spatial, reduced ensemble |
 | Walk-off, diffraction and slabs, as the cause of the low gain at P | A plane wave with the same atoms gives 1.16 to 1.32 against 1.19 to 1.39 | P only | Plane-wave model against spatial runs |
 | Crossing angle, on the peak position at P | Peak stays near f_EOM 3100 MHz from 0.45° to 0.32°, while the gain there grows from 3.7 to 15.3 | F=3 entry, 8 slabs, other inputs unchanged | Spatial |
+| D2 line and counter-rotating terms | Two-photon shift of order 10⁻⁵ MHz | P, 1 W | Independent review, second order |
+| Recoil and deflection of the atoms | About 0.03 MHz in detuning, 0.002 m/s in transverse speed | P, typical velocities | Independent review, estimate |
+| Decay paths through the two excited levels kept coherent | Probe gain 1.120 to 1.157 at P, 0.754 to 0.775 at the 91 °C, 0.50°, f_EOM 3009.7 MHz point | Uniform pump, reset model | Independent review, computed |
+| Constants, dipole signs, Rabi frequency, detuning signs, Doppler terms and phase mismatch | No error found. Uniform-pump response equal to 2×10⁻¹³ with matched constants | P, that second point and OPD +0.9 GHz | Independent review with its own 24-level model |
 
 ## ⟦AI⟧ Not small
 
@@ -38,6 +42,15 @@ probe / conjugate output per probe input. All gains have the status
 | Six-mode pump map | Focusing that the pixel map does not show | See the checklist item `fwm-spatial-zeeman24-transport` |
 
 ## ⟦AI⟧ Being sized
+
+**Finite seed at negative OPD.** The gain solve is linear in the seed. At P,
+atoms near −559 m/s along the beam are resonant with the probe. They are 0.2 %
+of the gas and give 0.19 of the 0.26 probe loss exponent. An 8 µW seed lowers
+their share to 0.045 in a local calculation with a uniform pump and no
+conjugate. If the loss fell by that much along the whole cell, the gain would
+grow by about 1.16 at P and 1.35 at the 3009.7 MHz point. At OPD +0.9 GHz and
+f_EOM 3051.7 MHz the factor is 1.001. A whole-cell run with a finite seed has
+not been done.
 
 Trapped light inside the pump, and a stray magnetic field of about
 the size of the Earth's field, for a cell without a magnetic shield. An effect counts as small at a point if ln G

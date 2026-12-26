@@ -50,7 +50,7 @@ N_GROUND_SUBLEVELS = 12                       # 2(2I+1)
 
 # ---- Line-center detunings [Hz], referenced to the 87Rb F=2→F'=2 marker ----
 # AutoOD origin: de8587 = 1065.646 MHz between that marker and 85Rb F=3→F'=3.
-# Ground HF = 3035.732 MHz (F=2 above F=3 by that), excited HF (D1) = 361.58 MHz.
+# Ground HF = 3035.732 MHz (F=3 above F=2 by that), excited HF (D1) = 361.58 MHz.
 _DE8587 = 1065.646e6
 _GROUND_HF = constants.NU_GROUND_HF           # 3.035732439e9
 _EXC_HF = constants.NU_EXCITED_HF_D1          # 361.581e6
