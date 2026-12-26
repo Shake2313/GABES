@@ -1714,10 +1714,10 @@
       "program": "fwm-spatial-zeeman24-transport",
       "priority": "P1",
       "effort": "small",
-      "status": "in_progress",
+      "status": "done",
       "source": "⟦AI⟧ 2026-12-26 독립 검수의 제안",
       "problem": "⟦AI⟧ 이득 계산은 시드에 대해 선형임. 음의 OPD에서는 프로브와 공명하는 0.2 %의 원자가 흡수의 대부분을 맡고, 8 µW 시드로도 포화됨.",
-      "result_ai": "⟦AI⟧ 구간 4개에서 8 µW 시드의 ln G 변화는 P점 +0.07, 3009.7 MHz 점 +0.22, Sim 0.0003. 3009.7 MHz 점은 구간 8개로 다시 확인 중.",
+      "result_ai": "⟦AI⟧ 구간 4개에서 8 µW 시드의 ln G 변화는 P점 +0.07, 3009.7 MHz 점 +0.22, Sim 0.0003. 3009.7 MHz 점은 구간 8개에서도 +0.22. 이 점은 실제 시드 세기로 계산해 측정과 비교해야 함.",
       "acceptance_criteria": [
         "⟦AI⟧ 두 공개점과 양의 OPD 한 점에서 약한 시드와 8 µW 시드의 전체 셀 이득을 같은 표본으로 비교.",
         "⟦AI⟧ ln G 변화가 0.1 이하이면 작은 효과로 기록."

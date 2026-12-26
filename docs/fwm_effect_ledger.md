@@ -47,7 +47,7 @@ probe / conjugate output per probe input. All gains have the status
 | Slab count at high gain | `slab_mean` changes the gain by a factor above 3 from 8 to 16 slabs. Use `slab_linear` with `polar_pump` | High density, thermal entry, gain near 10 |
 | Few axial velocity nodes at negative OPD | Gauss–Hermite rules of 9 to 25 nodes give 1.55 to 1.60 instead of 1.31 | Plane-wave model at P |
 | Six-mode pump map | Focusing that the pixel map does not show | See the checklist item `fwm-spatial-zeeman24-transport` |
-| Finite 8 µW seed at the 3009.7 MHz point | Probe gain 0.79 to 0.98, +0.22 in ln G. The seed saturates the 0.2 to 0.4 % of atoms that absorb the probe | OPD −1.04858 GHz, 91 °C, 0.50°, thermal entry, 4 slabs, state check not passed. Compare this point with experiment only at the real seed power |
+| Finite 8 µW seed at the 3009.7 MHz point | Probe gain 0.80 to 0.99, +0.22 in ln G with 4 and with 8 slabs, +0.12 at 2 µW (4 slabs). The seed saturates the 0.2 to 0.4 % of atoms that absorb the probe | OPD −1.04858 GHz, 91 °C, 0.50°, thermal entry, 4 rotations, state check not passed. Compare this point with experiment only at the real seed power |
 | Trapped light inside the pump, at the gain peak of P | −0.13 in ln G (−0.10 to −0.16), −0.04 at P itself. It lowers the in-beam F=3 fraction by 0.009 | 24-level uniform-pump model |
 | In-beam F=3 fraction | d ln G / dF3 is about 13 at the peak of P and 22 to 24 at Sim, so an error of 0.004 costs about 0.1 in ln G at Sim | Same model |
 
