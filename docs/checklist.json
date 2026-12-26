@@ -1770,11 +1770,10 @@
       "program": "fwm-spatial-zeeman24-transport",
       "priority": "P1",
       "effort": "medium",
-      "status": "blocked_external",
+      "status": "in_progress",
       "source": "2026-12-26 사용자 요청. 지금 할 작업과 장기 후보를 과정 기록용으로 등록.",
-      "owner": "Codex cloud",
-      "blocked_on": "GABES 저장소에 연결된 Codex 클라우드 환경이 없음.",
-      "unblock_condition": "codex cloud exec --env가 환경을 찾음.",
+      "owner": "Codex",
+      "decision_2026_12_26": "사용자 결정: 클라우드 환경을 기다리지 않고 이 컴퓨터의 분리된 폴더에서 검수. 폴더에는 엔진, 관련 테스트, 사용 안내만 넣고 그동안의 결과와 원인 추정은 뺌.",
       "acceptance_criteria": [
         "공개 자료와 문제 설명만 주고, 그동안의 원인 추정은 알려 주지 않음.",
         "⟦AI⟧ 지적 사항은 현재 코드에서 실패하는 시험이나 독립 계산이 있어야 채택."
