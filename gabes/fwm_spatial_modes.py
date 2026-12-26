@@ -20,6 +20,10 @@ from .quantum.contracts import readonly_array
 from .quantum.spatial_modes import TransverseModeGrid
 
 
+# Coupling between the constant and normalized linear axial moments.
+SLOPE_COUPLING = 1./np.sqrt(12.)
+
+
 @dataclass(frozen=True)
 class Receiver:
     """Rows and columns ordered (s, c*), with one watt per incident column.

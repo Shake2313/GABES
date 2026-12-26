@@ -10,6 +10,7 @@ from gabes import fwm_spatial_noise_solve as weak, fwm_spatial_seeded as seeded,
 from gabes import fwm_spatial_seeded_solve as solve, hyperfine
 from gabes.fwm_spatial_noise import SeededAtom
 from gabes.fwm_spatial_reference import run_reference
+from test_fwm_spatial_moment_receivers import _moment_cell
 from test_fwm_spatial_noise_solve import FREQUENCIES, _case
 from test_fwm_spatial_seeded import DETUNING, OFF, ON, SIDEBAND, TEMPERATURE, _beat, _chord, _seed
 
@@ -81,6 +82,18 @@ def test_small_seed_gives_the_weak_spectrum(reference, spectra):
     np.testing.assert_allclose(found.vacuum, reference.vacuum, atol=1e-5)
     np.testing.assert_allclose(found.gain, reference.gain, rtol=1e-5)
     np.testing.assert_allclose(found.mean.weak_gain, reference.gain, rtol=1e-6)
+
+
+def test_slab_linear_noise_commutator_and_small_seed_limit():
+    solution, controls, _ = _moment_cell()
+    w = 2*np.pi*1.e6
+    reference = weak.noise_spectrum(solution, w, controls)
+    seeded = solve.noise_spectrum(solution, w, controls, finite_seed=True, seed_power_w=1.e-12)
+    print("commutator", seeded.commutator_error)
+    assert np.max(abs(seeded.commutator_error)) < 1.e-6
+    assert seeded.atomic[0] > 0.
+    np.testing.assert_allclose(seeded.mean.weak_gain, reference.gain, rtol=1.e-7)
+    np.testing.assert_allclose(seeded.ratio, reference.ratio, rtol=1.e-5)
 
 
 def test_seed_power_changes_the_result_in_proportion_at_first(reference, spectra):

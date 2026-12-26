@@ -10,7 +10,7 @@ import numpy as np
 
 from . import core
 from .fwm_spatial_history import path_response
-from .fwm_spatial_local import FieldSolution, _Material, _pump_discretization
+from .fwm_spatial_local import FieldSolution, _Material, _pump_discretization, _weak_key
 from .fwm_spatial_modal_operator import _orbit_response, _orbit_samples, _weak_factor, modal_nodes
 from .fwm_spatial_noise import WeakPlanes, detector_receiver
 from .fwm_spatial_noise_solve import _plane_profiles
@@ -42,7 +42,7 @@ def _receivers(solution, tolerance):
     grid, basis, s = solution.grid, op.basis, solution.setup
     modes = np.stack([_plane_profiles(basis, grid, a) for a in (1, 2)], axis=-1)
     z = basis.z_m
-    planes = replace(WeakPlanes.of(s, grid, len(z)-1), modes=modes)
+    planes = replace(WeakPlanes.of(s, grid, len(z)-1), modes=modes, linear_moment=op.linear_moment)
     # Work in photon units relative to a one-watt incident probe.
     root = np.sqrt(s.wavelengths_m[1:]/s.wavelengths_m[1])
     out = solution.weak.field[-1, ..., 0]*np.sqrt(grid.pixel_area_m2)*root
@@ -53,7 +53,7 @@ def _receivers(solution, tolerance):
     for mask, power in zip(np.eye(2), powers):
         u = 2.*out*mask/power
         mu, _, _ = detector_receiver(planes, op.drive_adjoint, u, tolerance=tolerance)
-        receivers.append(mu.reshape(len(z)-1, basis.count, 2))
+        receivers.append(mu.reshape(len(z)-1, -1, 2))
     # Take the adjoint of the emission scale here so the path response
     # can stay in the gain solver's sqrt(W) coordinates.
     scale = (z[1]-z[0])*_weak_factor(s)*root
@@ -76,10 +76,12 @@ def _influence(material, basis, segment, pump, field, dual):
 def gain_influence(solution, controls, *, batches=None, tolerance=1.e-11):
     """Replay one column per rotation, with two whole-detector adjoints.
 
-    Requires a converged global radial slab-mean solve with a cached
-    operator and the same controls. As in the noise solve, the adjoint
-    uses the assembled operator. The forward field and the individual
-    emissions use the direct mesh. Check temporal compression separately.
+    Requires a converged global radial slab_mean or slab_linear solve
+    with a cached operator and the same controls. Only the weak response
+    weights vary. The pump and the modal normalization stay frozen.
+    The adjoint uses the assembled operator. The forward field and the
+    individual emissions use the direct mesh, including both axial moments
+    for slab_linear. Check temporal compression separately.
     For cylinder_lattice_paths every translate has the very same velocity
     and consecutive translates form a single base flight. Only for
     gain_lattice_paths, supply its independent batch count to return
@@ -90,21 +92,21 @@ def gain_influence(solution, controls, *, batches=None, tolerance=1.e-11):
     op, record = solution.assembled_weak, solution._pump_record
     if not np.isfinite(tolerance) or not 0. < tolerance < 1.:
         raise ValueError("tolerance must be in (0, 1)")
-    if (not getattr(op, "mean", False) or op.linear_moment or record.response is not path_response
+    if (not getattr(op, "mean", False) or record.response is not path_response
             or len(record.groups) != 1 or record.groups[0].layer is not None
             or not hasattr(op.basis, "profiles") or controls.pump_map != "radial"):
-        raise ValueError("cached global radial slab_mean solution required")
+        raise ValueError("cached global radial slab_mean or slab_linear solution required")
     if (record.discretization != _pump_discretization(controls)
-            or solution._weak_record[0][1:] != (
-                controls.weak_map, controls.mode_order, controls.weak_radial_order,
-                controls.azimuthal_order, controls.drive, controls.time_order, controls.axial_nodes)):
+            or solution._weak_record[0] != _weak_key(solution.setup, controls)):
         raise ValueError("controls differ from the gain solution")
     mat = _Material.from_controls(solution.setup, solution.grid, op.basis.z_m,
                                   record.groups, controls, record.response)
     with core.blas_single_thread():
         dual = _receivers(solution, tolerance)
-        field = _project(op, solution.weak.field)[:, 0].reshape(-1, op.basis.count, 2)
-        sampler = op.basis.for_paths()
+        sampler = op.basis.for_paths(linear=op.linear_moment)
+        # Face fields alone omit the feedback from the slope source.
+        drive = solution._linear_drive if op.linear_moment else _project(op, solution.weak.field)
+        field = drive[:, 0].reshape(-1, sampler.count, 2)
         chord, starts, velocities, impacts = [], [], [], []
         for seg in mat._segments(grouped=True):
             p = seg[0]

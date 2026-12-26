@@ -17,7 +17,9 @@ output field is the gain solution at the carrier. At each sideband ``+-W``
 The rotated copies of a chord share the pump path and the weak factorization but
 have their own receivers, since the tilted beams tell them apart. Emission and
 drive use the same samples of the same functions, so the output commutator
-closes on every mesh. This needs ``drive="slab_mean"``.
+closes on every mesh with a direct operator. With ``drive="slab_linear"``,
+the drive and receiver both include the slope. Temporal compression needs
+an independent check against the direct result.
 
 The seed is weak here. The atoms respond to first order in it and their noise is
 that of the pump-driven atom. ``S`` then does not depend on the seed power.
@@ -250,8 +252,8 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
     if record.discretization != _pump_discretization(controls) or (
             info.get("weak_map"), info.get("drive")) != (controls.weak_map, controls.drive):
         raise ValueError("controls differ from those of the gain solution")
-    if controls.drive != "slab_mean":
-        raise ValueError("the noise receiver supports only one adjoint moment, drive='slab_mean'")
+    if controls.drive not in ("slab_mean", "slab_linear"):
+        raise ValueError("the noise receiver requires slab_mean or slab_linear")
     if kernels is None:
         if record.response is not path_response:
             raise ValueError("a custom atomic response needs its own noise kernels")
@@ -309,7 +311,8 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
                 return -1j*column*(matrix@(row*x))
 
             modes = np.stack([_plane_profiles(basis, grid, arm) for arm in (1, 2)], axis=-1)
-            planes = WeakPlanes(_weak_half(one, grid, z[1]-z[0])[..., 0], len(z)-1, modes=modes)
+            planes = WeakPlanes(_weak_half(one, grid, z[1]-z[0])[..., 0], len(z)-1,
+                                modes=modes, linear_moment=operator.linear_moment)
             u = eta*current*(h[i//2].conj() if i % 2 == 0 else h[i//2])
             mu, entrance, _ = detector_receiver(planes, drive_adjoint, u, tolerance=tolerance)
             mus.append(mu)
@@ -318,7 +321,7 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
             exact.append(-2*np.vdot(mu, drive(mu*np.tile([1., -1.], mu.size//2))).real)
 
         base = material(setup)
-        sampler = basis.for_paths() if hasattr(basis, "for_paths") else basis
+        sampler = basis.for_paths(linear=operator.linear_moment) if hasattr(basis, "for_paths") else basis
         segments = list(base._segments(grouped=True))
         if samples is None:
             index, times = np.arange(len(segments)), np.ones(len(segments), int)

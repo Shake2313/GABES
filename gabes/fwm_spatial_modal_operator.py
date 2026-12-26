@@ -109,7 +109,7 @@ def build_operator(material, pump_field, *, controls=None):
 
 
 def _orbit_response(setup, response, path, t, pump, points, drive, phase_z, saved, retain,
-                    weak_window=None):
+                    weak_window=None, shared=None, motion=None):
     """Share the Radau factorization across orientations, never the grating.
 
     points contains the initial point followed by the flattened stages.
@@ -144,24 +144,38 @@ def _orbit_response(setup, response, path, t, pump, points, drive, phase_z, save
         relative = setup.grating_phases(points-points[:, :1])
         drive = drive*relative[..., None]
     w = drive.transpose(0, 2, 1, 3).reshape(n, 2, -1)
-    result = response(setup, path, t, p, w[endpoints], phase_z_m=phase_z,
-                      stage_samples=(ps, w[1:].reshape(len(t)-1, 3, 2, -1)),
-                      pump_path=saved, return_pump_path=retain, weak_window=weak_window)
-    sources = result.weak_stages.reshape(n-1, 2, copies, cols).transpose(0, 2, 1, 3)
+    stages = w[1:].reshape(len(t)-1, 3, 2, -1)
+    if shared is None:
+        result = response(setup, path, t, p, w[endpoints], phase_z_m=phase_z,
+                          stage_samples=(ps, stages), pump_path=saved,
+                          return_pump_path=retain, weak_window=weak_window)
+        values, checks, history = result.weak_stages, result.diagnostics, result.pump_path
+    else:
+        values, checks = shared(setup, stages)
+        history = None
+    sources = values.reshape(n-1, 2, copies, cols).transpose(0, 2, 1, 3)
     if relative is not None:
         sources = sources*relative[1:, ..., None].conj()
-        result.diagnostics["max_grating_step_rad"] = _orbit_step(setup, path, t, copies, phase_z)
-    return sources, [result.diagnostics], result.pump_path
+    if relative is not None or shared is not None:
+        checks["max_grating_step_rad"] = _orbit_step(setup, path, t, copies, phase_z, motion)
+    return sources, [checks], history
 
 
-def _orbit_step(setup, path, t, copies, phase_z):
+def _orbit_motion(path, t, copies, phase_z):
     from .fwm_spatial_local import _rotated
 
-    k = setup.wavevectors_rad_m
     velocities = np.array([_rotated(path, j, copies).velocity_m_s for j in range(copies)])
     if phase_z is not None:
         velocities[:, 2] = 0.
-    return float(np.max(abs(velocities @ (k[1:]-k[0]).T))*np.max(np.diff(t)))
+    return velocities, np.max(np.diff(t))
+
+
+def _orbit_step(setup, path, t, copies, phase_z, motion=None):
+    if motion is None:
+        motion = _orbit_motion(path, t, copies, phase_z)
+    velocities, step = motion
+    k = setup.wavevectors_rad_m
+    return float(np.max(abs(velocities @ (k[1:]-k[0]).T))*step)
 
 
 def _orbit_points(pos, copies):
@@ -191,24 +205,45 @@ def _orbit_samples(basis, coords, xyz, ids, copies):
     return points, samples, layers
 
 
+def _orbit_geometry(basis, segment):
+    _, _, (ids, *_), coords, weights, _, copies = segment
+    first, stop = int(ids.min()), int(ids.max())+1
+    xyz, rule = modal_nodes(coords, "radau5")
+    points, samples, layers = _orbit_samples(basis, coords, xyz, ids, copies)
+    area = (weights[:, None]*rule).ravel()/copies
+    take = [np.flatnonzero(layers == k) for k in range(first, stop)]
+    motion = _orbit_motion(segment[0], segment[1], copies, segment[5]) if copies > 1 else None
+    return points, samples, area, take, motion
+
+
+def _orbit_batch(setups, basis, pump, segment, blocks, bounded):
+    """One set of samples and one checked pump march for all active beats."""
+    from .fwm_spatial_history import _StageResponse, path_response
+
+    geometry = _orbit_geometry(basis, segment)
+    shared = _StageResponse(setups[0], segment[0], segment[1], pump[1])
+    return tuple(_orbit_block(s, basis, path_response, pump, segment, True, block, None,
+                              False, bounded=bounded, geometry=geometry, shared=shared)
+                 for s, block in zip(setups, blocks))
+
+
 def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reuse,
-                 weak_window=None, bounded=False):
+                 weak_window=None, bounded=False, geometry=None, shared=None):
     """Return a dense active block or its action on two input columns.
 
     Split very wide tables across calls. Every chunk includes all copies
     so they share one factorization. Replay only the corrected pump path.
     """
-    path, t, indices, coords, weights, phase_z, copies = segment
+    path, t, indices, _, _, phase_z, copies = segment
     ids = indices[0]
     first, stop = int(ids.min()), int(ids.max())+1
     local = phase_z is not None
     faces = stop-first+int(not mean and not local)
     width = basis.count*2
     columns = width*faces if coeff is None else 2
-    xyz, rule = modal_nodes(coords, "radau5")
-    points, samples, layers = _orbit_samples(basis, coords, xyz, ids, copies)
-    area = (weights[:, None]*rule).ravel()/copies
-    take = [np.flatnonzero(layers == k) for k in range(first, stop)]
+    if geometry is None:
+        geometry = _orbit_geometry(basis, segment)
+    points, samples, area, take, motion = geometry
     output = np.zeros((stop-first, basis.count, 2, columns), complex)
     diagnostics = []
     chunk = max(2, 256//copies)
@@ -249,7 +284,7 @@ def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reus
                         drive[ix, :, arm, subset] = values[:, :, arm, offset:offset+(hi-i+1)//2]
         retain = reuse and saved is None and (coeff is not None or end < columns)
         sources, checks, history = _orbit_response(
-            setup, response, path, t, pump, points, drive, phase_z, saved, retain, weak_window)
+            setup, response, path, t, pump, points, drive, phase_z, saved, retain, weak_window, shared, motion)
         if history is not None:
             saved = history
         diagnostics.extend(checks)
@@ -261,6 +296,8 @@ def _orbit_block(setup, basis, response, pump, segment, mean, coeff, saved, reus
                 y = sources[ix-1, :, arm]*area[ix-1, None, None]
                 output[j, :, arm, start:end] = b.conj().T @ y.reshape(-1, nc)
     size = 0 if saved is None else saved.nbytes
+    if shared is not None:
+        size = shared.states.nbytes
     return (first, stop, local, output.reshape(-1, columns), diagnostics,
             saved if coeff is not None and history is not None else None, size, nsteps)
 
@@ -284,14 +321,14 @@ class _AssembledWeak:
     def drive_adjoint(self, receiver):
         """Adjoint of the slab kick in modal square-root photon flux.
 
-        Only the slab_mean form can be passed to detector_noise. For
+        For slab_mean, supply the constant modes only. For
         slab_linear, both receiver and result include the slope after
         the constant modes in each slab. The matrix acts on square-root
         watts before Maxwell factors.
         Convert both sides with sqrt(hbar*c*k), cancelling the common scale.
         """
         if not self.mean:
-            raise ValueError("the noise drive requires slab_mean")
+            raise ValueError("the noise drive requires slab_mean or slab_linear")
         value = np.asarray(receiver, complex).ravel()
         if value.size != len(self.matrix):
             raise ValueError("expected one receiver per slab, mode and arm")
@@ -342,11 +379,13 @@ def _weak_window(coords, radius):
 
 
 def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=None,
-                   action_only=False):
+                   action_only=False, batch=None):
     """Build the slab map or replay its chord actions, with a solve-local cache."""
     from .fwm_spatial_basis import WeakRadialBasis
 
     start = perf_counter()
+    materials = (material,) if batch is None else batch
+    setups = tuple(m.setup for m in materials)
     linear = controls.drive == "slab_linear"
     mean = controls.drive == "slab_mean" or linear
     basis = material.basis if prepared is None else prepared
@@ -357,16 +396,19 @@ def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=No
         basis = WeakRadialBasis(material.setup, material.grid, material.z,
                                 controls.weak_radial_order, controls.azimuthal_order, radii.pop())
         basis.prepare(material)
+        for other in materials[1:]:
+            for key in ("weak_mode_count", "weak_sample_ranks"):
+                other.diagnostics[key] = material.diagnostics[key]
     sampler = basis.for_paths(linear=linear) if isinstance(basis, WeakRadialBasis) else basis
     pump = material._prepare_pump(pump_field)
     width = 2*sampler.count
     nz = len(material.z)-1
     ninput = nz if mean else nz+1
     saved = {}
-    info = material.diagnostics
-    info.update(weak_map=controls.weak_map, drive=controls.drive,
-                weak_passes=0, weak_path_seconds=0., pump_path_bytes=0,
-                operator_paths=0, operator_columns=0, operator_max_columns=0)
+    for mat in materials:
+        mat.diagnostics.update(weak_map=controls.weak_map, drive=controls.drive,
+                               weak_passes=0, weak_path_seconds=0., pump_path_bytes=0,
+                               operator_paths=0, operator_columns=0, operator_max_columns=0)
 
     def tasks(coeff, radius):
         for i, segment in enumerate(material._segments(grouped=True)):
@@ -382,61 +424,77 @@ def _weak_operator(material, pump_field, controls, *, bounded=False, prepared=No
             if not isinstance(drives, tuple):
                 drives = (material.basis.sample(drives, coords),
                           material.basis.sample(drives, modal_nodes(coords, "radau5")[0]))
-            block = None
-            if coeff is not None:
+            if batch is not None:
                 first, stop = int(ids[0].min()), int(ids[0].max())+1
-                block = coeff[first:stop+int(not mean)]
-                if phase_z is not None and not mean:
-                    block = .5*(block[:1]+block[1:])
-            args = (material.setup, sampler, material.response, drives, segment, mean, block,
-                    saved.get(i), controls.reuse_pump_path, window, bounded)
+                blocks = ((None,)*len(materials) if coeff is None else
+                          tuple(c[first:stop] for c in coeff))
+                args = (setups, sampler, drives, segment, blocks, bounded)
+            else:
+                block = None
+                if coeff is not None:
+                    first, stop = int(ids[0].min()), int(ids[0].max())+1
+                    block = coeff[first:stop+int(not mean)]
+                    if phase_z is not None and not mean:
+                        block = .5*(block[:1]+block[1:])
+                args = (material.setup, sampler, material.response, drives, segment, mean, block,
+                        saved.get(i), controls.reuse_pump_path, window, bounded)
             yield (i, copies), args, {}
 
     def evaluate(coeff, radius=None):
         then = perf_counter()
-        out = np.zeros((nz*width, ninput*width if coeff is None else 2), complex)
+        shape = (nz*width, ninput*width if coeff is None else 2)
+        outputs = tuple(np.zeros(shape, complex) for _ in materials)
         count = columns = largest = peak = calls = 0
-        for (i, copies), result in material._ordered(_orbit_block, tasks(coeff, radius)):
-            first, stop, local, block, diagnostics, history, size, steps = result
-            for d in diagnostics:
-                material._update_diagnostics(d)
-            if history is not None:
-                saved[i] = history
-            peak = max(peak, size)
-            rows = slice(first*width, stop*width)
-            if coeff is not None:
-                out[rows] += block
-            elif local and not mean:
-                out[rows, rows] += .5*block
-                out[rows, stop*width:(stop+1)*width] += .5*block
-            else:
-                out[rows, first*width:(stop+int(not mean))*width] += block
+        worker = _orbit_block if batch is None else _orbit_batch
+        for (i, copies), results in material._ordered(worker, tasks(coeff, radius)):
+            if batch is None:
+                results = (results,)
+            for mat, out, result in zip(materials, outputs, results):
+                first, stop, local, block, diagnostics, history, size, steps = result
+                for d in diagnostics:
+                    mat._update_diagnostics(d)
+                if history is not None:
+                    saved[i] = history
+                peak = max(peak, size)
+                rows = slice(first*width, stop*width)
+                if coeff is not None:
+                    out[rows] += block
+                elif local and not mean:
+                    out[rows, rows] += .5*block
+                    out[rows, stop*width:(stop+1)*width] += .5*block
+                else:
+                    out[rows, first*width:(stop+int(not mean))*width] += block
             count += 1
             columns += copies*block.shape[1]
             largest = max(largest, copies*block.shape[1])
             calls += steps
-        if (not count and radius is None) or not np.isfinite(out).all():
-            raise ValueError("weak operator requires nonempty finite path responses")
-        info["weak_passes"] += 1
-        info["weak_path_seconds"] += perf_counter()-then
-        info["operator_paths"] += count
-        info["operator_columns"] += columns
-        info.update(operator_max_columns=largest, weak_factorizations_per_pass=calls,
-                    largest_pump_path_bytes=peak,
-                    pump_path_bytes=sum(p.nbytes for p in saved.values()))
-        return out
+        for mat, out in zip(materials, outputs):
+            if (not count and radius is None) or not np.isfinite(out).all():
+                raise ValueError("weak operator requires nonempty finite path responses")
+            info = mat.diagnostics
+            info["weak_passes"] += 1
+            info["weak_path_seconds"] += perf_counter()-then
+            info["operator_paths"] += count
+            info["operator_columns"] += columns
+            info.update(operator_max_columns=largest, weak_factorizations_per_pass=calls,
+                        largest_pump_path_bytes=peak,
+                        pump_path_bytes=sum(p.nbytes for p in saved.values()))
+        return outputs if batch is not None else outputs[0]
 
-    if action_only:
-        matrix = None
-    elif controls.time_order is not None:
-        from .fwm_spatial_temporal import assemble_temporal
-        matrix = assemble_temporal(material, sampler, pump, controls)
+    if action_only and batch is not None:
+        return evaluate
+    if action_only or not controls.cache_operator:
+        material.diagnostics.update(operator_bytes=0, operator_build_s=perf_counter()-start)
+        return _ReplayWeak(material.setup, material.grid, basis, mean, evaluate)
+    if controls.time_order is not None:
+        from .fwm_spatial_temporal import assemble_temporal_batch
+        matrices = assemble_temporal_batch(materials, sampler, pump, controls, share=batch is not None)
     else:
-        matrix = evaluate(None) if controls.cache_operator else None
-    info.update(operator_bytes=matrix.nbytes if matrix is not None else 0,
-                operator_build_s=perf_counter()-start)
-    if matrix is not None:
+        result = evaluate(None)
+        matrices = (result,) if batch is None else result
+    operators = []
+    for mat, matrix in zip(materials, matrices):
+        mat.diagnostics.update(operator_bytes=matrix.nbytes, operator_build_s=perf_counter()-start)
         matrix.setflags(write=False)
-        return _AssembledWeak(material.setup, material.grid, basis, mean, matrix, linear)
-
-    return _ReplayWeak(material.setup, material.grid, basis, mean, evaluate)
+        operators.append(_AssembledWeak(mat.setup, mat.grid, basis, mean, matrix, linear))
+    return tuple(operators) if batch is not None else operators[0]

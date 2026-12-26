@@ -52,6 +52,62 @@ def _grating(setup, path, times, phase_z_m):
     return setup.grating_phases(r)[..., None]
 
 
+def _source_scale(setup):
+    return observables.chi_phys(
+        1./_RABI_PER_FIELD, hyperfine.number_density(setup.temperature_k),
+        dipole=constants.DIPOLE_D1, line_strength=1./3.)
+
+
+class _StageResponse:
+    """Physical Radau stage sources for successive beats on one fixed chord.
+
+    The internal assembly already supplies stage samples. Keep the corrected
+    pump states and their endpoint checks in the worker only for this chord.
+    Each call starts both weak histories from zero and checks its own solve.
+    """
+
+    def __init__(self, setup, path, t, stages):
+        from . import fwm_spatial_atom as atom, fwm_spatial_atom_fast as fast
+
+        self.plan = fast._plans(setup.temperature_k)
+        blocks, _, order, *_ = self.plan
+        self.entry = atom._entry_state(blocks, setup.entry_f3_fraction)[order]
+        self.deff = np.array([setup.detuning_rad_s-setup.wavevectors_rad_m[0]@path.velocity_m_s])
+        self.dt = np.diff(t)[None]
+        self.pump = np.require(stages[None]*_RABI_PER_FIELD, complex, ["C", "W"])
+        self.states = np.empty((1, len(t)-1, 3*len(order)))
+        self.error = np.zeros(1)
+        self.positions = path.at(fast.stage_times(t))
+        self.scale = _source_scale(setup)
+        self.checks = None
+
+    def __call__(self, setup, drive):
+        from . import fwm_spatial_atom_fast as fast
+
+        blocks, projection, _, ps, ws, src, read, pol = self.plan
+        phases = setup.grating_phases(self.positions)[..., None]
+        weak = np.ascontiguousarray((drive*phases*_RABI_PER_FIELD)[None])
+        if not np.isfinite(weak).all():
+            raise ValueError("nonfinite stage fields")
+        steps = self.dt.shape[1]
+        rho = np.empty((1, steps+1, len(self.entry)))
+        polarization = np.zeros_like(self.pump)
+        output = np.zeros_like(weak)
+        error = np.zeros(1)
+        none = np.empty((0, 0), bool)
+        fast._march(self.entry, ps, ws, src, read, pol, self.dt, self.deff,
+                    np.array([setup.beat_rad_s]), self.pump, weak, rho, polarization,
+                    output, error, self.states, self.error, self.checks is not None,
+                    none, none, 0, steps)
+        if self.checks is None:
+            self.checks = fast._history(blocks, projection, rho[0], polarization[0], None,
+                                        self.dt[0], error[0], "supplied").diagnostics
+        if not np.isfinite(output).all():
+            raise ArithmeticError("nonfinite trajectory response")
+        checks = dict(self.checks, max_radau_solve_residual=float(np.sqrt(error[0])))
+        return self.scale*(output[0]*phases.conj()), checks
+
+
 def path_response(setup, path, time_s, pump_field, weak_field=None, *,
                   phase_z_m=None, stage_samples=None, return_pump_path=False, pump_path=None,
                   weak_window=None):
@@ -127,9 +183,7 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
 
     # chi_phys is a real prefactor. C returns the conjugate-star row
     # directly. Undo the plane grating at the current readout position.
-    coefficient = observables.chi_phys(
-        1./_RABI_PER_FIELD, hyperfine.number_density(setup.temperature_k),
-        dipole=constants.DIPOLE_D1, line_strength=1./3.)
+    coefficient = _source_scale(setup)
     source = None if weak is None else coefficient * hist.weak_polarization * phases.conj()
     diagnostics = dict(hist.diagnostics)
     diagnostics["max_grating_step_rad"] = float(

@@ -58,6 +58,7 @@ from scipy.sparse.linalg import LinearOperator, gmres
 
 from . import constants, core, hyperfine, paraxial
 from .detection import excess_covariance
+from .fwm_spatial_modes import SLOPE_COUPLING
 from .quantum.contracts import readonly_array
 
 _NODES = np.array([(4.-np.sqrt(6.))/10., (4.+np.sqrt(6.))/10., 1.])
@@ -459,13 +460,18 @@ class WeakPlanes:
     the mean of the field just before and just after the kick ``d``. ``edge`` is
     an optional real transmission of at most one, applied at every slab exit.
     ``modes`` (points, count, 2) restricts the atoms to an orthonormal or
-    non-orthonormal mode set; the planes stay complete.
+    non-orthonormal mode set. The planes stay complete.
+
+    For linear_moment, each slab has two blocks in order (mean, slope).
+    Only the mean kick reaches the next face. The local cross terms use
+    the same normalized Legendre functions as the coupled gain solve.
     """
 
     half: np.ndarray
     slabs: int
     edge: np.ndarray | None = None
     modes: np.ndarray | None = None
+    linear_moment: bool = False
 
     def __post_init__(self):
         if np.shape(self.half)[2:] != (2,) or np.max(abs(abs(np.asarray(self.half))-1.)) > 1e-12:
@@ -497,8 +503,10 @@ class WeakPlanes:
         return np.einsum("pja,pa->ja", self.modes.conj(), a.reshape(-1, 2)).ravel()
 
     def forward(self, entrance, kicks):
-        """Slab means and exit field."""
+        """Slab drive moments and exit field."""
         a, d = np.array(entrance, complex), np.asarray(kicks, complex).reshape(self.slabs, -1)
+        if self.linear_moment:
+            d, slope = np.split(d, 2, axis=1)
         means = []
         for kick in d:
             a, step = paraxial._diffract(a, self.half), self._lift(kick)
@@ -506,11 +514,15 @@ class WeakPlanes:
             a = paraxial._diffract(a+step, self.half)
             if self.edge is not None:
                 a = a*self.edge[..., None]
-        return np.array(means).ravel(), a
+        if self.linear_moment:
+            means = np.stack((np.asarray(means)-SLOPE_COUPLING*slope, SLOPE_COUPLING*d), axis=1)
+        return np.asarray(means).ravel(), a
 
     def backward(self, exit_field, means):
         """Adjoint of :meth:`forward`; also the flux per arm that the edge removes."""
         a, q = np.array(exit_field, complex), np.asarray(means, complex).reshape(self.slabs, -1)
+        if self.linear_moment:
+            q, slope = np.split(q, 2, axis=1)
         kicks, lost = [], np.zeros(2)
         for mean in q[::-1]:
             if self.edge is not None:
@@ -519,7 +531,10 @@ class WeakPlanes:
             a, seen = paraxial._diffract(a, self.half.conj()), self._lift(mean)
             kicks.append(self._project(a+seen/2))
             a = paraxial._diffract(a+seen, self.half.conj())
-        return np.array(kicks[::-1]).ravel(), a, lost
+        kicks = np.array(kicks[::-1])
+        if self.linear_moment:
+            kicks = np.stack((kicks+SLOPE_COUPLING*slope, -SLOPE_COUPLING*q), axis=1)
+        return kicks.ravel(), a, lost
 
 
 def _signs(size):
@@ -563,7 +578,7 @@ def weak_solution(planes, chords, entrance, *, tolerance=1e-12):
 
 def _no_kicks(planes):
     points = planes.half.shape[0]*planes.half.shape[1] if planes.modes is None else planes.modes.shape[1]
-    return np.zeros(planes.slabs*points*2, complex)
+    return np.zeros(planes.slabs*(1+int(planes.linear_moment))*points*2, complex)
 
 
 @dataclass(frozen=True)

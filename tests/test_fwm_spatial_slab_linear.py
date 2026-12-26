@@ -74,7 +74,7 @@ def test_uniform_transfer_and_order(monkeypatch, drive, order):
         errors.append(np.linalg.norm(t-expm(a)))
         if order == 4:
             for finite in (False, True):
-                with pytest.raises(ValueError, match="slab_mean"):
+                with pytest.raises(ValueError, match="custom"):
                     noise_spectrum(sol, 0., c, finite_seed=finite)
     assert np.allclose(np.log2(np.array(errors[:-1])/errors[1:]), order, atol=.12)
 

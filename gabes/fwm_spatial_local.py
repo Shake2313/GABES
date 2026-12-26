@@ -55,14 +55,16 @@ class Controls:
     axial slope to both drive and emission. It integrates material
     propagation within a slab in the common midplane frame. The two
     vacuum half steps are unchanged. In a local initializer all atoms
-    sample the midpoint, so the slope vanishes. Noise requires slab_mean.
+    sample the midpoint, so the slope vanishes.
     centre_step_s bounds the time step within centre_radius_m of the axis.
     A chord that sweeps through the Raman resonance rings there, and 200
     uniform steps of its flight miss that.
 
     chord_refinement=1 replaces the uniform flight grid with a Radau
     mesh for a centred pump based on transit, optical detunings and the
-    estimated Raman sweep. Changing the beat rebuilds this pump mesh.
+    estimated Raman sweep. Changing the beat rebuilds this pump mesh
+    unless mesh_delta_rad_s fixes the predictor's two-photon detuning
+    for a scan. Only the mesh uses that value. Refine at every beat.
     steps scales the sampling rates (100 is nominal). centre_step_s, if
     set, still adds centre cuts. chord_refinement=n subdivides every
     resulting interval into n equal parts, including face cuts. Compare
@@ -121,6 +123,7 @@ class Controls:
     axial_nodes: int = 0
     chord_refinement: int | None = None
     polar_pump: bool = False
+    mesh_delta_rad_s: float | None = None
 
     @property
     def centre(self):
@@ -131,6 +134,10 @@ class Controls:
             raise TypeError("polar_pump must be a bool")
         if self.polar_pump and (self.pump_map != "radial" or self.mode_order is None):
             raise ValueError("polar_pump requires radial pump and mode_order")
+        if self.mesh_delta_rad_s is not None:
+            _scalar(self.mesh_delta_rad_s, "mesh two-photon detuning")
+            if self.chord_refinement is None:
+                raise ValueError("mesh_delta_rad_s requires chord_refinement")
         if self.chord_refinement is not None:
             _positive_int(self.chord_refinement, "chord_refinement")
             if self.integrator != "radau5":
@@ -285,6 +292,8 @@ def _pump_discretization(controls):
         basis = controls.mode_order
     key = (controls.pump_map, basis, controls.steps, controls.integrator,
            controls.centre, controls.chord_refinement)
+    if controls.mesh_delta_rad_s is not None:
+        key += ("mesh_delta_rad_s", controls.mesh_delta_rad_s)
     return key + ("polar",) if controls.polar_pump else key
 
 
@@ -318,6 +327,9 @@ class FieldSolution:
     diagnostics: dict
     _pump_record: _PumpRecord | None = field(default=None, repr=False, compare=False)
     _weak_record: tuple | None = field(default=None, repr=False, compare=False)
+
+    # Final checked drive in (slab, moment, mode, arm) order, both inputs.
+    _linear_drive: np.ndarray | None = field(default=None, repr=False, compare=False)
 
     @property
     def assembled_weak(self):
@@ -387,8 +399,10 @@ class _Material:
                       mesh_setup=None):
         mesh = None
         if controls.chord_refinement is not None:
-            mesh = ChordMesh(setup if mesh_setup is None else mesh_setup,
-                             controls.steps, controls.chord_refinement)
+            predictor = setup if mesh_setup is None else mesh_setup
+            if controls.mesh_delta_rad_s is not None:
+                predictor = replace(predictor, delta_rad_s=controls.mesh_delta_rad_s)
+            mesh = ChordMesh(predictor, controls.steps, controls.chord_refinement)
         return cls(setup, grid, z, groups, controls.steps, response, controls.integrator,
                    controls.mode_order, controls.pump_map, controls.radial_order,
                    controls.centre, mesh, polar_pump=controls.polar_pump)
@@ -397,6 +411,7 @@ class _Material:
                  mode_order=None, pump_map="modal", radial_order=8, centre=None,
                  mesh=None, *, polar_pump=False):
         self.mesh = mesh
+        self.linear_drive = None
         self.polar_pump = polar_pump
         self.integrator = integrator
         self.centre = centre
@@ -787,7 +802,7 @@ def _iterate_pump(material, entrance, controls, initial_field):
 
 def _solve(setup, grid, z, groups, controls, *, initial=None,
            response=path_response, entrance=None, receiver=readout, replay=None, coarse_group=None,
-           density=None):
+           density=None, beat_setups=None):
     """Fixed-point pump followed by two incident columns on that pump.
 
     Internal arguments support manufactured solutions and independent tests.
@@ -826,7 +841,8 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
         reuse = (same_z and previous is not None and previous.response is response
                  and previous.discretization == discretization
                  # Only the optical mesh predictor depends on the beat.
-                 and (material.mesh is None or initial.setup.delta_rad_s == setup.delta_rad_s)
+                 and (material.mesh is None or controls.mesh_delta_rad_s is not None
+                      or initial.setup.delta_rad_s == setup.delta_rad_s)
                  and previous.groups == material.groups
                  and np.array_equal(initial.pump.field[0], entrance[0]))
         # Keep the converged-initializer contract for a warm start. A new
@@ -873,13 +889,15 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 material, entrance[0], controls, pump_guess)
         record = _PumpRecord(material.groups, response, discretization, dict(material.diagnostics))
 
+        if beat_setups is not None:
+            return _solve_beats(material, controls, beat_setups, pump, pump_calls, field_error,
+                                transmission_error, record, reuse, vacuum_w, weak_guess)
+
         if max(field_error, transmission_error) <= LIMITS.residual:
             if controls.weak_map == "radial" or controls.drive == "slab_mean":
                 # Only a change of weak entrance or seed power leaves
                 # both the pump and the entire atomic operator unchanged.
-                key = (setup.delta_rad_s, controls.weak_map, controls.mode_order,
-                       controls.weak_radial_order, controls.azimuthal_order, controls.drive,
-                       controls.time_order, controls.axial_nodes)
+                key = _weak_key(setup, controls)
                 cached = initial._weak_record if reuse and controls.cache_operator else None
                 if replay is not None:
                     operator = _weak_operator(material, pump.field, replace(
@@ -914,6 +932,7 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                 if (material.diagnostics["operator_reused"] and initial.fixed_point_converged
                         and np.array_equal(initial.weak.field[0], entrance[1])):
                     weak, weak_error = initial.weak, initial.weak_residual
+                    material.linear_drive = initial._linear_drive
                     material._update_diagnostics(initial.diagnostics)
                     material.diagnostics.update(integrated_paths=0, axial_families=0,
                                                 direct_checks=0, defect_corrections=0)
@@ -927,6 +946,19 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
             budget = local_budget(pump, weak, setup.seed_power_w)
             measurement = receiver(setup, grid, weak.field[-1])
 
+    return _finish(material, controls, pump, weak, measurement, budget, pump_calls, weak_calls,
+                   field_error, transmission_error, weak_error, reuse, record, weak_record)
+
+
+def _weak_key(setup, controls):
+    return (setup.delta_rad_s, controls.weak_map, controls.mode_order,
+            controls.weak_radial_order, controls.azimuthal_order, controls.drive,
+            controls.time_order, controls.axial_nodes)
+
+
+def _finish(material, controls, pump, weak, measurement, budget, pump_calls, weak_calls,
+            field_error, transmission_error, weak_error, reuse, record, weak_record):
+    setup, grid = material.setup, material.grid
     edge = max(pump.max_boundary_power_fraction,
                weak.max_boundary_power_fraction if weak is not None else 0.)
     diagnostics = material.diagnostics
@@ -943,7 +975,61 @@ def _solve(setup, grid, z, groups, controls, *, initial=None,
                                     edge <= controls.boundary_tolerance)
     return FieldSolution(setup, grid, pump, weak, measurement, budget, pump_calls, weak_calls,
                          field_error, transmission_error, weak_error, material.occupancy,
-                         material.occupancy_error, diagnostics, record, weak_record)
+                         material.occupancy_error, diagnostics, record, weak_record,
+                         material.linear_drive)
+
+
+def _solve_beats(material, controls, setups, pump, pump_calls, field_error, transmission_error,
+                 record, reuse, vacuum, weak_guess):
+    """Fork only the beat-dependent fields after one checked pump iteration."""
+    from copy import copy
+    from .fwm_spatial_modal_operator import _weak_operator
+    from .fwm_spatial_temporal import solve_temporal_batch
+
+    mats, vacua = [], []
+    for i, setup in enumerate(setups):
+        mat = copy(material)
+        mat.setup = setup
+        mat.diagnostics = material.diagnostics.copy()
+        if i:
+            # Pump-only phases do not enter the dynamics. Each beat's
+            # weak pass measures its own maximum over all orientations.
+            mat.diagnostics["max_grating_step_rad"] = 0.
+        mats.append(mat)
+        vacua.append(vacuum if not i else propagate_weak(
+            setup, mat.grid, mat.z, incident_modes(setup, mat.grid), boundary_tolerance=None))
+
+    if max(field_error, transmission_error) <= LIMITS.residual:
+        ops = _weak_operator(mats[0], pump.field, controls, batch=mats)
+        records = []
+        for mat, op in zip(mats, ops):
+            mat.diagnostics["operator_reused"] = False
+            records.append((_weak_key(mat.setup, controls), op, mat.diagnostics.copy()))
+        if controls.time_order is not None or controls.drive == "slab_linear":
+            solved = solve_temporal_batch(mats, pump.field, controls, ops, vacua)
+        else:
+            solved = []
+            for op, vac in zip(ops, vacua):
+                def propagate(field):
+                    return propagate_weak(op.setup, op.grid, material.z, vac.field[0],
+                                          source_per_m=op(field), boundary_tolerance=None)
+                guess = vac.field if weak_guess is None else weak_guess
+                solved.append(_weak_map_solve(propagate, vac, guess, controls.max_calls,
+                                              controls.relaxation))
+    else:
+        records = [None]*len(mats)
+        solved = [(None, np.inf, 0)]*len(mats)
+    results = []
+    for i, (mat, weak_record, (weak, error, calls)) in enumerate(zip(mats, records, solved)):
+        measurement = budget = None
+        if weak is not None:
+            budget = local_budget(pump, weak, mat.setup.seed_power_w)
+            measurement = readout(mat.setup, mat.grid, weak.field[-1])
+        mat.diagnostics.update(beat_count=len(mats), beat_index=i)
+        results.append(_finish(mat, controls, pump, weak, measurement, budget,
+                               0 if i else pump_calls, calls, field_error, transmission_error,
+                               error, reuse or i > 0, record, weak_record))
+    return tuple(results)
 
 
 def _slice_groups(setup, grid, z_m, slices):

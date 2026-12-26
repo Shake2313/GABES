@@ -154,11 +154,12 @@ def test_peak_controls_preserve_candidate_measure_and_velocity_moments():
         _sample(n_base=48, **cfg)
 
 
-def test_single_solution_reports_independent_batch_error():
+@pytest.mark.parametrize("drive, polar", [("slab_mean", False), ("slab_linear", True)])
+def test_single_solution_reports_independent_batch_error(drive, polar):
     pytest.importorskip("numba")
     c = Controls(10, mode_order=2, pump_map="radial", weak_map="radial",
                  weak_radial_order=4, azimuthal_order=0, integrator="radau5",
-                 drive="slab_mean", cache_operator=True, anderson_pump=True)
+                 drive=drive, polar_pump=polar, cache_operator=True, anderson_pump=True)
     s = replace(S, temperature_k=337.)
     r = gain_lattice_paths(s, radius_m=.00285, core_radius_m=.0004, slabs=1, n_base=32,
                            rotations=2, seed=21, proposal=PROPOSAL, batches=2, candidate_power=7)

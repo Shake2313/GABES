@@ -145,7 +145,7 @@ six-mode pump map, which also turns a pure pump phase into false focusing.
 | Option | Purpose |
 |---|---|
 | `pump_map="radial"`, `weak_map="radial"` | Fields on radial functions, with the pump phase kept |
-| `drive="slab_mean"` | Slab-averaged drive. The noise functions require it |
+| `drive="slab_mean"` | One axial average per slab. Use `slab_linear` to retain the slope as well |
 | `time_order=120`, `axial_nodes=6` | One stored response per chord, checked against the direct map |
 | `chord_refinement=1`, `centre_step_s=None` | Time step from each chord's own rates. Set 2 to halve every step |
 | `gain_lattice_paths(...)` | Chords drawn where the gain is made, in independent batches |
@@ -171,9 +171,44 @@ Two independent controls are available for the radial recipe above.
   the interpolation retains the phase of the nonzero endpoint.
 
 Both options can be enabled together. The two-moment drive and emission
-are adjoint under the residence and Radau weights. The noise and
-`gain_influence` receivers currently carry only the mean, so use
-`drive="slab_mean"` for those functions.
+are adjoint under the residence and Radau weights. Both `gain_influence`
+and the weak- and finite-seed noise functions support these two moments.
+Only the mean source propagates to the next face. The slope and its
+feedback enter the field and the detector response inside the slab.
+
+### Several pump-minus-probe frequencies
+
+Use `solve_global_beats` with both radial maps, a specified `mode_order`,
+Radau, `cache_operator=True` and either slab drive. It returns one
+`FieldSolution` per requested frequency in input order. Frequencies are
+positive f_EOM in MHz. They replace the setup's two-photon detuning.
+
+```python
+from dataclasses import replace
+from gabes.fwm_spatial_global_solve import solve_global_beats
+
+# Same setup, grid, z, rays and radial controls as for solve_global.
+if controls.chord_refinement is not None:
+    controls = replace(controls, mesh_delta_rad_s=setup.delta_rad_s)
+solutions = solve_global_beats(setup, grid, z, rays, controls, [3051.7, 3075., 3100.])
+for sol in solutions:
+    print(sol.status, sol.pump_residual, sol.weak_residual)
+```
+
+With `chord_refinement`, the ordinary mesh predictor depends on the
+beat. Set `mesh_delta_rad_s` explicitly to use the same time cuts for
+different beats. Use that same control in any single-frequency comparison.
+This fixes only the sampling grid. Check time refinement across the scan.
+Without `chord_refinement`, leave `mesh_delta_rad_s=None`.
+
+The scan solves one pump. For each pass through the chords it shares
+geometry, radial samples, pump samples and corrected pump stages across
+the active beats. Each beat has its own grating, temporal projection,
+weak evolution, optical propagation and residual checks. There is no
+frequency interpolation. `axial_nodes` still acts along z at each beat.
+Allow memory for one dense operator and, during the coupled solve, one
+factorization per active beat. Pump histories are released after each
+chord or aligned family. Check the status of each solution separately.
 
 ### Sampling error of whole-cell gain
 
@@ -201,7 +236,12 @@ print(sol.receiver.whole_gain[:, 0], share.standard_error)
 ```
 
 `share.flight` holds d ln G / d ln n for each flight. Its sum is the
-sensitivity of the gain to the density in the weak fields.
+sensitivity of the gain to the density in the weak fields. The derivative
+and batch error hold the pump field, pump state, collision rates and
+sampling basis fixed. They exclude fluctuations of the solved pump.
+For a compressed solve the receiver uses the assembled operator and
+the individual emissions use the direct mesh. Check compression and
+sampling independently.
 
 ### Noise
 

@@ -84,7 +84,11 @@ class PumpCheck:
 
 @dataclass(frozen=True)
 class SeededMean:
-    """Mean field of one seed power. ``gain`` and ``weak_gain`` are (probe, conjugate) power ratios."""
+    """Mean field of one seed power. ``gain`` and ``weak_gain`` are (probe, conjugate) power ratios.
+
+    In slab_linear, the mode axis of slab_means holds the constant modes
+    followed by the slope modes in each slab.
+    """
 
     seed_power_w: float
     slab_means: np.ndarray                             # (slab, mode, arm), sqrt of photon flux
@@ -275,8 +279,9 @@ class _Cell:
         operator = build_operator(material, solution.pump.field, controls=replace(controls, cache_operator=True))
         basis, matrix = operator.basis, operator.matrix
         self.modes = np.stack([weak._plane_profiles(basis, self.grid, arm) for arm in (1, 2)], axis=-1)
-        self.sampler = basis.for_paths() if hasattr(basis, "for_paths") else basis
-        self.shape = len(self.z)-1, basis.count
+        self.linear_moment = operator.linear_moment
+        self.sampler = basis.for_paths(linear=self.linear_moment) if hasattr(basis, "for_paths") else basis
+        self.shape = len(self.z)-1, self.sampler.count
         k = 2*np.pi/self.setup.wavelengths_m[1:]
         row = np.tile(.5*(self.z[1]-self.z[0])*np.sqrt(k)*[1., -1.], len(matrix)//2)
         column = np.tile(np.sqrt(k), len(matrix)//2)
@@ -295,7 +300,7 @@ class _Cell:
 
     def planes_at(self, setup):
         half = _weak_half(setup, self.grid, self.z[1]-self.z[0])[..., 0]
-        return WeakPlanes(half, len(self.z)-1, modes=self.modes)
+        return WeakPlanes(half, len(self.z)-1, modes=self.modes, linear_moment=self.linear_moment)
 
     def chords(self, mean, pairs=(), offsets=(), mus=None, check=False):
         """One pass over all chords, a list of results in chord order."""
@@ -417,8 +422,8 @@ def seeded_spectrum(solution, analysis_rad_s, controls=None, *, seed_power_w=Non
     if record.discretization != _pump_discretization(controls) or (
             info.get("weak_map"), info.get("drive")) != (controls.weak_map, controls.drive):
         raise ValueError("controls differ from those of the gain solution")
-    if controls.drive != "slab_mean":
-        raise ValueError("the noise receiver supports only one adjoint moment, drive='slab_mean'")
+    if controls.drive not in ("slab_mean", "slab_linear"):
+        raise ValueError("the noise receiver requires slab_mean or slab_linear")
     if record.response is not path_response:
         raise ValueError("a finite seed needs the atoms of the gain, not a custom response")
     w = np.atleast_1d(readonly_array(analysis_rad_s, real=True))

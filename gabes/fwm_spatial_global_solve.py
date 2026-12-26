@@ -12,9 +12,10 @@ import numpy as np
 
 from . import constants
 from .fwm_spatial_chords import CylinderPathSet, intersect_cell
-from .fwm_spatial_contracts import LIMITS, Path, Setup
+from .fwm_spatial_contracts import LIMITS, Path, Setup, _scalar
 from .fwm_spatial_history import path_response
-from .fwm_spatial_local import FieldSolution, _Group, _relative, _solve
+from .fwm_spatial_local import Controls, FieldSolution, _Group, _relative, _solve
+from .optical_frequency import RB85_D1_SEEDED_MAP
 from .paraxial import ParaxialGrid
 from .quantum.contracts import readonly_array
 
@@ -70,6 +71,46 @@ def solve_global(setup, grid, z_m, rays, controls, *, initial, response=path_res
             density = _centred_density(setup, grid, z, rays, controls)
     sol = _solve(setup, grid, z, (group,), controls, initial=initial, response=response,
                  replay=replay, coarse_group=coarse, density=density)
+    return _annotate(sol, rays, group, z, initial)
+
+
+def solve_global_beats(setup, grid, z_m, rays, controls, f_eom_mhz, *, initial=None):
+    """Return global solutions in order of positive pump-minus-probe MHz.
+
+    Supply a nonempty sequence. Each beat replaces setup.delta_rad_s.
+    Use cached radial Radau slab_mean or slab_linear controls. All beats
+    must use the same sampling mesh. For chord_refinement, explicitly
+    freeze mesh_delta_rad_s in both the scan and the separate solves.
+    The reference predictor sets time cuts only. Refine it across the scan.
+
+    The pump, transverse normalization and chord samples are common.
+    Gratings, temporal subspaces, optical propagation, residual corrections
+    and stopping conditions remain independent. Dense storage scales with
+    the number of beats, but pump histories live only for a chord family.
+    """
+    if not isinstance(setup, Setup) or not isinstance(grid, ParaxialGrid):
+        raise TypeError("spatial Setup and ParaxialGrid required")
+    if initial is not None and not isinstance(initial, FieldSolution):
+        raise TypeError("initial must be a FieldSolution or None")
+    if (not isinstance(controls, Controls) or controls.pump_map != "radial"
+            or controls.weak_map != "radial" or controls.mode_order is None
+            or not controls.cache_operator or controls.drive not in ("slab_mean", "slab_linear")):
+        raise ValueError("cached radial slab_mean or slab_linear controls with mode_order required")
+    frequencies = tuple(_scalar(f, "f_EOM (MHz)", positive=True) for f in f_eom_mhz)
+    if not frequencies:
+        raise ValueError("at least one f_EOM required")
+    if (controls.chord_refinement is not None and controls.mesh_delta_rad_s is None
+            and len(set(frequencies)) > 1):
+        raise ValueError("beat-dependent chord_refinement requires an explicit mesh_delta_rad_s")
+    delta = RB85_D1_SEEDED_MAP.delta_mhz_from_eom_mhz(frequencies)
+    setups = tuple(replace(setup, delta_rad_s=float(d)) for d in delta*(2*np.pi*1.e6))
+    z = readonly_array(z_m, real=True)
+    group = _cell_group(setup, rays)
+    solutions = _solve(setups[0], grid, z, (group,), controls, initial=initial, beat_setups=setups)
+    return tuple(_annotate(sol, rays, group, z, initial) for sol in solutions)
+
+
+def _annotate(sol, rays, group, z, initial):
     info = dict(sol.diagnostics, sample_radius_m=group.radius,
                 path_count=len(rays), total_weight=rays.total_weight,
                 upstream_weight=sum(p.weight for p in rays if p.velocity_m_s[2] < 0),
