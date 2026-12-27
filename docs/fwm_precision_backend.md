@@ -150,6 +150,19 @@ six-mode pump map, which also turns a pure pump phase into false focusing.
 | `chord_refinement=1`, `centre_step_s=None` | Time step from each chord's own rates. Set 2 to halve every step |
 | `gain_lattice_paths(...)` | Chords drawn where the gain is made, in independent batches |
 
+### Radial refinement of whole-cell gain
+
+`weak_radial_order` sets the number of radial functions for the weak fields
+and the atomic response. Its default of 8 is not enough at every point. In
+one calculated high-gain case at negative one-photon detuning, the
+probe/conjugate gains were 2.2/3.9 with 8 functions, 10.0/17.2 with 16 and
+14.3/19.2 with 24 on a grid twice as fine. The last value is not yet shown to be
+converged. At the two published points checked, x = 0 of Kim et al. 2018
+Fig. 3(a) and Fig. 5(a), 8 and 16 functions agreed within 0.4 %.
+Repeat each quoted point with twice the radial order. The
+solver raises an error if the optical grid cannot carry the functions.
+Then refine the grid as well.
+
 ### Axial refinement of whole-cell gain
 
 For a slab comparison, generate the chords once on the finer lattice and

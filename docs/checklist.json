@@ -1805,6 +1805,26 @@
       "last_reviewed_at": "2026-12-26"
     },
     {
+      "id": "fwm-spatial-emission-coherence",
+      "area": "FWM · Spatial backend",
+      "title": "자발방출에서 두 들뜬 준위 사이의 결맞음 전달",
+      "origin": "ai_proposal",
+      "program": "fwm-spatial-zeeman24-transport",
+      "priority": "P2",
+      "effort": "medium",
+      "status": "needs_decision",
+      "source": "⟦AI⟧ 2026-12-28 음의 OPD 이득 원인 분석에서 나온 제안. 상시 승인 #7로 등록.",
+      "problem": "⟦AI⟧ 기본 방출 모형 hyperfine_secular은 F′=2와 F′=3 사이의 결맞음이 자발방출로 바닥 상태에 전달되는 항을 버림. 이 근사는 준위 간격 361.6 MHz가 라비 주파수보다 훨씬 클 때 성립하지만, 공개 실험 조건의 펌프 라비 주파수는 약 300 MHz임. global_polarization은 이 항을 포함하나 Spatial의 빠른 원자 풀이가 받아들이지 않음.",
+      "evidence_ai": "⟦AI⟧ 독립 24준위 모델과 회절 계산에서 방출 모형만 바꾸면 Kim 2018 Fig. 3(a), 5(a)의 x = 0에서 ln G가 프로브 0.05~0.09, 컨쥬게이트 0.18 커짐. Sim의 양의 OPD 점에서는 0.05. Spatial로는 확인하지 못함. 이 항만으로 Kim의 이득은 설명되지 않음.",
+      "decision_needed": "Spatial의 빠른 원자 풀이를 확장해 global_polarization을 선택 항목으로 지원할지. 기본값 변경은 결과를 본 뒤 따로 결정.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 기본 모형의 결과가 바뀌지 않음.",
+        "⟦AI⟧ 새 모형에서 빠른 풀이와 직접 풀이가 일치하고, trace와 양의 정부호 검사를 통과.",
+        "⟦AI⟧ 두 공개점의 Spatial 이득 변화를 반경 해상도와 함께 보고."
+      ],
+      "last_reviewed_at": "2026-12-28"
+    },
+    {
       "id": "fwm-spatial-velocity-changing-collisions",
       "area": "FWM · Spatial backend",
       "title": "펌프를 지나는 동안의 Rb–Rb 충돌과 속도 변화",
