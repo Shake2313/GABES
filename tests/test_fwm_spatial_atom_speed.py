@@ -109,7 +109,7 @@ def test_free_exponential_including_transported_coherences_and_decay():
                 base += 1j*BEAT*system.diagonal
             initial = rng.normal(size=(len(order), 2*ncol or 1))
             out = np.empty((3*len(order), initial.shape[1]))
-            fast._free_step(system.free, base, h, initial, out, ncol)
+            fast._free_step(system.free, system.free_turning, base, h, initial, out, ncol)
             if ncol:
                 initial = initial[:, :ncol]+1j*initial[:, ncol:]
                 out = out[:, :ncol]+1j*out[:, ncol:]

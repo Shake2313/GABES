@@ -120,14 +120,15 @@ class SeededPlan:
 
 
 @lru_cache(maxsize=4)
-def zeeman_plan(temperature_k, entry_f3_fraction=None, second_harmonic=False):
+def zeeman_plan(temperature_k, entry_f3_fraction=None, second_harmonic=False,
+                emission_mode="hyperfine_secular"):
     """The 24-state atom of the gain."""
-    model = spatial._blocks(temperature_k).model
-    atom, columns = _with_columns(temperature_k, entry_f3_fraction)
+    model = spatial._blocks(temperature_k, emission_mode).model
+    atom, columns = _with_columns(temperature_k, entry_f3_fraction, emission_mode)
     return SeededPlan.of(atom, model.pump_coupling.T.ravel()@columns, second_harmonic=second_harmonic)
 
 
-def _with_columns(temperature_k, entry_f3_fraction):
+def _with_columns(temperature_k, entry_f3_fraction, emission_mode):
     """The atom and the even basis that it was projected on."""
     kept = []
 
@@ -137,7 +138,8 @@ def _with_columns(temperature_k, entry_f3_fraction):
             kept.append(even)
             return SeededAtom.from_basis(generators, ports, entry, even, odd)
 
-    return Recorded.zeeman24(temperature_k, entry_f3_fraction=entry_f3_fraction), kept[0]
+    return Recorded.zeeman24(temperature_k, entry_f3_fraction=entry_f3_fraction,
+                             emission_mode=emission_mode), kept[0]
 
 
 @njit(cache=True, nogil=True)

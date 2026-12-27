@@ -26,6 +26,7 @@ import numpy as np
 
 from . import constants
 from .fwm_quantum.normalization import optical_carriers
+from .fwm_zeeman_response import EMISSION_MODES
 from .quantum.contracts import OpticalDetunings, readonly_array
 
 
@@ -159,6 +160,8 @@ class Setup:
 
     entry_f3_fraction is the total F=3 population of atoms entering a chord,
     even over its sublevels, with the rest even over F=2. None is thermal.
+    emission_mode is that of fwm_zeeman_response.build_model. The default drops
+    the coherence that decay passes on from F'=2/F'=3, global_polarization keeps it.
     """
 
     temperature_k: float
@@ -171,6 +174,7 @@ class Setup:
     probe: Beam
     conjugate: Beam
     entry_f3_fraction: float | None = None
+    emission_mode: str = "hyperfine_secular"
 
     def __post_init__(self):
         _scalar(self.temperature_k, "temperature", positive=True)
@@ -186,6 +190,8 @@ class Setup:
         if self.beat_rad_s >= 0:
             raise ValueError("minus Raman branch requires a negative probe beat")
         _entry_fraction(self.entry_f3_fraction)
+        if self.emission_mode not in EMISSION_MODES:
+            raise ValueError(f"emission_mode must be one of {EMISSION_MODES}")
         optical_carriers(self.detunings)
 
     @property

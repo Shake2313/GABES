@@ -44,8 +44,13 @@ class _Blocks:
     readout: np.ndarray
 
 
+def _without_roundoff(generator):
+    """Drop the canceled F'=2/F'=3 terms of the emission products from the sparsity pattern."""
+    return np.where(abs(generator) > 1e-13*np.max(abs(generator)), generator, 0.)
+
+
 @lru_cache(maxsize=4)
-def _blocks(temperature_k):
+def _blocks(temperature_k, emission_mode="hyperfine_secular"):
     """Use the stationary solver's signed dipoles, basis and dissipator.
 
     The entry populations and a pi pump are even under signed m reflection at
@@ -54,7 +59,7 @@ def _blocks(temperature_k):
     This symmetry of the initial-value problem requires no stationary
     uniqueness. The q=-1 state remains complex and retains both inputs.
     """
-    m = zeeman.build_model(temperature_k, transit_rate=0.)
+    m = zeeman.build_model(temperature_k, transit_rate=0., emission_mode=emission_mode)
     maps = zeeman._model_pump_cache(m)
     basis, dual = maps["basis"], maps["dual"]
     initial = (dual @ m.thermal.ravel()[m.sectors[0]]).real
@@ -63,12 +68,13 @@ def _blocks(temperature_k):
 
     def coefficients(q):
         i = m.sectors[q]
-        return (m.sector_bases[q] + m.sector_lindblad[q],
+        static = m.sector_bases[q] + m.sector_lindblad[q]
+        return (_without_roundoff(static),
                 np.diag(np.diag(m.atom.S_v)[i]), .5 * m.sector_pump[q],
                 zeeman._sector_commutator(imag_h, i))
 
-    pump = tuple(np.ascontiguousarray((dual @ a @ basis).real)
-                 for a in coefficients(0))
+    pump = [np.ascontiguousarray((dual @ a @ basis).real) for a in coefficients(0)]
+    pump = (_without_roundoff(pump[0]), *pump[1:])
     q = -1
     w = .5 * m.weak_coupling
     sources = np.stack([core.comm_super(h)[np.ix_(m.sectors[q], m.sectors[0])] @ basis
@@ -139,14 +145,15 @@ def _integrate(blocks, initial, detuning, beat, times, pump, weak):
 
 
 def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
-                pump_rabi_rad_s, weak_rabi_rad_s=None, *, entry_f3_fraction=None):
+                pump_rabi_rad_s, weak_rabi_rad_s=None, *, entry_f3_fraction=None,
+                emission_mode="hyperfine_secular"):
     """Evolve one uninterrupted chord from its entry state and zero response.
 
     time_s starts at zero and increases strictly. The pump has shape (n,).
     Each optional (n,2,2) weak sample has rows (probe, conjugate*) and
     arbitrary input columns. All fields are linearly interpolated in the
     complex plane. Repeat with a finer sampling to establish convergence.
-    entry_f3_fraction is defined on Setup, with None for the thermal entry.
+    entry_f3_fraction and emission_mode are defined on Setup.
     """
     temperature = _scalar(temperature_k, "temperature", positive=True)
     detuning = _scalar(detuning_eff_rad_s, "pump detuning")
@@ -161,7 +168,7 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     if weak is not None and weak.shape != (len(t), 2, 2):
         raise ValueError("expected two Nambu input columns per time")
     with core.blas_single_thread():
-        b = _blocks(temperature)
+        b = _blocks(temperature, emission_mode)
         initial = _entry_state(b, entry_f3_fraction)
         values, out = _integrate(b, initial, detuning, beat, t, pump, weak)
         m = b.model

@@ -104,7 +104,8 @@ class ChordAtom:
                    entry.reshape(-1))
 
     @classmethod
-    def zeeman24(cls, temperature_k, *, entry_f3_fraction=None):
+    def zeeman24(cls, temperature_k, *, entry_f3_fraction=None,
+                 emission_mode="hyperfine_secular"):
         """The 24-state atom of ``fwm_spatial_atom``: same generators, readout and entry.
 
         The two weak sectors are mirror images for these products as they are
@@ -112,7 +113,7 @@ class ChordAtom:
         operators odd. One sector with a doubled readout is therefore complete.
         """
         from . import fwm_spatial_atom as spatial
-        blocks = spatial._blocks(temperature_k)
+        blocks = spatial._blocks(temperature_k, emission_mode)
         model = blocks.model
         rows, columns = model.sectors[-1], model.sectors[0]
         n = len(model.level_F)
@@ -413,7 +414,8 @@ def material_chords(material, pump_field, *, analysis_rad_s=0.):
     group, basis = material.groups[0], material.basis
     if material.integrator != "radau5" or len(material.groups) != 1 or group.layer is not None:
         raise ValueError("radau5 on full cell chords required")
-    atom = ChordAtom.zeeman24(setup.temperature_k, entry_f3_fraction=setup.entry_f3_fraction)
+    atom = ChordAtom.zeeman24(setup.temperature_k, entry_f3_fraction=setup.entry_f3_fraction,
+                              emission_mode=setup.emission_mode)
     pump = pump_field if basis is None else basis.project(pump_field)
     slabs, (ny, nx) = len(material.z)-1, material.grid.shape
     points = ny*nx if basis is None else basis.count
@@ -705,10 +707,11 @@ class SeededAtom:
                    left, right, four.swapaxes(1, 2).reshape(4, -1)@odd, even.conj().T@np.asarray(entry).reshape(-1))
 
     @classmethod
-    def zeeman24(cls, temperature_k, *, entry_f3_fraction=None):
+    def zeeman24(cls, temperature_k, *, entry_f3_fraction=None,
+                 emission_mode="hyperfine_secular"):
         """The 24-state atom of the gain, both weak sectors, with its reflection symmetry."""
         from . import fwm_spatial_atom as spatial, fwm_zeeman_response as zeeman
-        blocks = spatial._blocks(temperature_k)
+        blocks = spatial._blocks(temperature_k, emission_mode)
         m = blocks.model
         n = len(m.level_F)
         reflection, sign = zeeman._magnetic_reflection(m.level_F, m.level_m)

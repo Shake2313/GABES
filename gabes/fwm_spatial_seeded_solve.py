@@ -166,7 +166,8 @@ def _chord_pass(setup, pairs, offsets, basis, second_harmonic, mean, mus, pump_f
     def stages(a):
         return a.reshape(steps, 3, *a.shape[1:])
     chord = seeded_chord(
-        zeeman_plan(setup.temperature_k, setup.entry_f3_fraction, second_harmonic),
+        zeeman_plan(setup.temperature_k, setup.entry_f3_fraction, second_harmonic,
+                    setup.emission_mode),
         setup.detuning_rad_s-setup.wavevectors_rad_m[0]@path.velocity_m_s, setup.beat_rad_s, t, pump,
         stages(seed), None if detectors is None else stages(detectors), offsets or 0.)
 

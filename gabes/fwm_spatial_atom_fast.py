@@ -50,6 +50,7 @@ class PumpPath:
     states: np.ndarray
     residual_squared: float
     wing_threshold_rad_s: float | None
+    emission_mode: str = "hyperfine_secular"
 
     @property
     def nbytes(self):
@@ -94,6 +95,7 @@ class _System(NamedTuple):
     imag: np.ndarray
     diagonal: np.ndarray
     free: np.ndarray
+    free_turning: np.ndarray
 
 
 def _order(operators):
@@ -121,9 +123,9 @@ def _free_pattern(operators, order, row, col):
     feed = support & ~rotation
     rotating = rotation.any(axis=1)
     # Independent real pairs rotate. Each feeding edge ends in a ground
-    # coordinate, with no chain products or coupling to the rotations.
-    if (np.any(rotation.sum(axis=1) > 1) or np.any(feed @ feed)
-            or np.any(feed[rotating]) or np.any(feed[:, rotating])):
+    # coordinate, with no chain products. An edge that touches a rotating
+    # pair (excited hyperfine coherence feeding the ground) is kept apart.
+    if np.any(rotation.sum(axis=1) > 1) or np.any(feed @ feed):
         raise ValueError("unexpected field-free coupling pattern")
     for op in operators[:2]:
         g = op[np.ix_(order, order)]
@@ -134,14 +136,23 @@ def _free_pattern(operators, order, row, col):
     slots = np.full(support.shape, -1, dtype=int)
     first = np.flatnonzero((row % 3 == 0) & (col % 3 == 0))
     slots[row[first]//3, col[first]//3] = first
-    pattern = []
+    pattern, turning = [], []
     for i in range(len(order)):
         partners = np.flatnonzero(rotation[i])
         partner = partners[0] if len(partners) else i
         pattern.append((i, partner, slots[i, i], slots[i, partner], -1))
         for j in np.flatnonzero(feed[i]):
-            pattern.append((i, j, slots[i, i], slots[i, j], slots[j, j]))
-    return np.array(pattern, dtype=np.int64)
+            if rotating[i] or rotating[j]:
+                source = np.flatnonzero(rotation[j])
+                source = source[0] if len(source) else j
+                turning.append((i, partner, j, source, slots[i, i], slots[i, partner],
+                                slots[i, j], slots[j, j], slots[j, source]))
+            else:
+                pattern.append((i, j, slots[i, i], slots[i, j], slots[j, j]))
+    if turning and np.iscomplexobj(operators[0]):
+        raise ValueError("unexpected field-free rotation")
+    return (np.array(pattern, dtype=np.int64),
+            np.array(turning, dtype=np.int64).reshape(-1, 9))
 
 
 def _plan(operators, order):
@@ -181,12 +192,12 @@ def _plan(operators, order):
     indices = tuple(np.array(x, dtype=np.int64) for x in (low, high, li, hi))
     return _System(*indices, slots[row, col], updates, dim+len(low)+len(high),
                    row, col, inv, base, doppler, real, imag, row == col,
-                   _free_pattern(operators, order, row, col))
+                   *_free_pattern(operators, order, row, col))
 
 
 @lru_cache(maxsize=4)
-def _plans(temperature):
-    b = reference._blocks(temperature)
+def _plans(temperature, emission_mode="hyperfine_secular"):
+    b = reference._blocks(temperature, emission_mode)
     p, w = _order(b.pump), _order(b.weak)
     src = b.sources[:, w, :][:, :, p]
     i, j, k = np.nonzero(src)
@@ -324,7 +335,7 @@ def _refine_pump(system, a, rhs, scratch, original):
 
 
 @njit(cache=True, nogil=True)
-def _free_step(pattern, base, h, previous, out, ncol):
+def _free_step(pattern, turning, base, h, previous, out, ncol):
     """Apply exp(c*h*L0) at all three nodes without forming dense matrices."""
     for stage in range(3):
         t = h*RADAU_NODES[stage]
@@ -353,6 +364,20 @@ def _free_step(pattern, base, h, previous, out, ncol):
                         out[row, ncol+k] += z.imag
                 else:
                     out[row, 0] += gain.real*previous[j, 0]
+        # Only real pump coordinates come in rotating pairs. For the target
+        # pair Z = (row) - i*(partner row) turns at exp(mu*t) and the source is
+        # Re[c*exp(nu*t)]. Integrate each exponential of the source exactly.
+        for i, pi, j, pj, di, wi, off, dj, wj in turning:
+            mu = complex(base[di].real, base[wi].real if pi != i else 0.)
+            nu = complex(base[dj].real, base[wj].real if pj != j else 0.)
+            c = complex(previous[j, 0], -previous[pj, 0] if pj != j else 0.)
+            z = 0j
+            for amplitude, rate in ((c, nu), (c.conjugate(), nu.conjugate())):
+                gap = rate - mu
+                z += .5*base[off].real*amplitude*np.exp(t*mu)*(np.expm1(t*gap)/gap if gap != 0. else t)
+            out[3*i+stage, 0] += z.real
+            if pi != i:
+                out[3*pi+stage, 0] -= z.imag
 
 
 @njit(cache=True, nogil=True)
@@ -388,7 +413,7 @@ def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
                 err = pump_error[path]
             else:
                 if free:
-                    _free_step(ps.free, pbase, dt[path, k], rho[path, k].reshape(npump, 1), r, 0)
+                    _free_step(ps.free, ps.free_turning, pbase, dt[path, k], rho[path, k].reshape(npump, 1), r, 0)
                     err = 0.
                 else:
                     for i in range(npump):
@@ -412,7 +437,7 @@ def _march(initial, ps, ws, sources, readout, pol, dt, deff, beats, pump, weak,
                     for i in range(nw):
                         for j in range(2*ncol):
                             previous[i, j] = y[3*i+2, j]
-                    _free_step(ws.free, wbase, dt[path, k], previous, y, ncol)
+                    _free_step(ws.free, ws.free_turning, wbase, dt[path, k], previous, y, ncol)
                 else:
                     for i in range(nw):
                         for stage in range(3):
@@ -520,7 +545,8 @@ def _history(b, projection, rho, pump, weak, dt, err, sampling, path=None):
 def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                  pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
                  entry_f3_fraction=None, return_pump_path=False, pump_paths=None,
-                 wing_threshold_rad_s=None, weak_window=None):
+                 wing_threshold_rad_s=None, weak_window=None,
+                 emission_mode="hyperfine_secular"):
     """Solve equal-length batches at a shared temperature, returning a tuple.
 
     time_s and pump have shape (paths, n), weak (paths, n, 2, ncol).
@@ -537,10 +563,10 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     Each implicit pump step solves once more with the residual using its LU.
     The corrected stages source both arms. No state normalization is used.
     max_radau_solve_residual measures the final solve at each step.
-    All paths share entry_f3_fraction, as defined on Setup.
+    All paths share entry_f3_fraction and emission_mode, as defined on Setup.
     Set return_pump_path=True to retain each history's pump_path. To replay
     them pass pump_paths in batch order with identical pump inputs, entry,
-    temperature, detuning, grid and wing threshold. The beat and weak
+    emission mode, temperature, detuning, grid and wing threshold. The beat and weak
     samples may change.
 
     A nonnegative wing_threshold_rad_s sets the pump to zero on intervals
@@ -589,7 +615,7 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
     else:
         weak = np.empty((0, 0, 0, 2, 0), complex)
     with core.blas_single_thread():
-        b, projection, order, ps, ws, src, read, pol = _plans(temp)
+        b, projection, order, ps, ws, src, read, pol = _plans(temp, emission_mode)
         init = reference._entry_state(b, entry_f3_fraction)[order]
         rho = np.empty((nb, steps+1, len(init)))
         pump_out = np.zeros_like(pump)
@@ -615,6 +641,7 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                 if (not isinstance(path, PumpPath) or path.temperature_k != temp
                         or path.detuning_eff_rad_s != deff[i]
                         or path.entry_f3_fraction != entry_f3_fraction
+                        or path.emission_mode != emission_mode
                         or path.wing_threshold_rad_s != wing_threshold_rad_s
                         or not np.array_equal(path.time_s, t[i])
                         or not np.array_equal(path.pump_rabi_rad_s, endpoints[i])
@@ -638,7 +665,7 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                     temp, deff[i], entry_f3_fraction, readonly_array(t[i], real=True),
                     readonly_array(endpoints[i]), readonly_array(pump[i]),
                     readonly_array(states[i].reshape(steps, -1, 3), real=True), pump_error[i],
-                    wing_threshold_rad_s)
+                    wing_threshold_rad_s, emission_mode)
             histories.append(_history(b, projection, rho[i], pump_out[i],
                                       weak_out[i] if has_weak else None,
                                       dt[i], error[i], sampling, path))
@@ -652,7 +679,8 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
 def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
                 entry_f3_fraction=None, return_pump_path=False, pump_path=None,
-                wing_threshold_rad_s=None, weak_window=None):
+                wing_threshold_rad_s=None, weak_window=None,
+                emission_mode="hyperfine_secular"):
     """Single-path interface of the finite-age backend, with optional stage samples.
 
     Supply weak samples (n, 2, ncol) with any positive number of columns.
@@ -672,7 +700,8 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                         stage_samples=stage_samples, entry_f3_fraction=entry_f3_fraction,
                         return_pump_path=return_pump_path,
                         pump_paths=None if pump_path is None else (pump_path,),
-                        wing_threshold_rad_s=wing_threshold_rad_s, weak_window=weak_window)[0]
+                        wing_threshold_rad_s=wing_threshold_rad_s, weak_window=weak_window,
+                        emission_mode=emission_mode)[0]
 
 
 # Companion quadrature through the previous endpoint and first two stages.
@@ -694,7 +723,8 @@ def _source_error(stages, time_s):
 
 
 def evolve_adaptive(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
-                    sample_fields, *, tolerance, max_merge=16, entry_f3_fraction=None):
+                    sample_fields, *, tolerance, max_merge=16, entry_f3_fraction=None,
+                    emission_mode="hyperfine_secular"):
     """Coarsen one chord's supplied time grid using embedded source quadrature.
 
     Return (times, history). The callback sample_fields(t) must return
@@ -726,7 +756,7 @@ def evolve_adaptive(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
             stages = sample_fields(stage_times(t))
             h = evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, t,
                             *sample_fields(t), stage_samples=stages,
-                            entry_f3_fraction=entry_f3_fraction)
+                            entry_f3_fraction=entry_f3_fraction, emission_mode=emission_mode)
             work += len(t)-1
             error = _source_error(h.stage_pump_polarization, t)
             if h.stage_weak_polarization is not None:

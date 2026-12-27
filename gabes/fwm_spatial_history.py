@@ -69,7 +69,7 @@ class _StageResponse:
     def __init__(self, setup, path, t, stages):
         from . import fwm_spatial_atom as atom, fwm_spatial_atom_fast as fast
 
-        self.plan = fast._plans(setup.temperature_k)
+        self.plan = fast._plans(setup.temperature_k, setup.emission_mode)
         blocks, _, order, *_ = self.plan
         self.entry = atom._entry_state(blocks, setup.entry_f3_fraction)[order]
         self.deff = np.array([setup.detuning_rad_s-setup.wavevectors_rad_m[0]@path.velocity_m_s])
@@ -160,7 +160,8 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
             raise ValueError("weak windows require Radau stages")
         if return_pump_path or pump_path is not None:
             raise ValueError("pump paths require Radau stages")
-        hist = evolve_atom(*args, entry_f3_fraction=setup.entry_f3_fraction)
+        hist = evolve_atom(*args, entry_f3_fraction=setup.entry_f3_fraction,
+                           emission_mode=setup.emission_mode)
     else:
         from . import fwm_spatial_atom_fast as radau
         p, w = stage_samples
@@ -178,6 +179,7 @@ def path_response(setup, path, time_s, pump_field, weak_field=None, *,
             w = w * stage_phases * _RABI_PER_FIELD
         hist = radau.evolve_atom(*args, stage_samples=(p * _RABI_PER_FIELD, w),
                                  entry_f3_fraction=setup.entry_f3_fraction,
+                                 emission_mode=setup.emission_mode,
                                  return_pump_path=return_pump_path, pump_path=pump_path,
                                  weak_window=weak_window)
 

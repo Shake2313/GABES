@@ -89,11 +89,12 @@ class NoiseSpectrum:
 
 
 @lru_cache(maxsize=4)
-def _source_tables(temperature_k):
+def _source_tables(temperature_k, emission_mode="hyperfine_secular"):
     """The gain's commutator source and ``A_b^dagger rho`` as two more drive rows."""
-    plans = fast._plans(temperature_k)
+    plans = fast._plans(temperature_k, emission_mode)
     blocks, order = plans[0], plans[2]
-    left = ChordAtom.zeeman24(temperature_k).left[:, fast._order(blocks.weak)][:, :, order]
+    left = ChordAtom.zeeman24(temperature_k, emission_mode=emission_mode).left[
+        :, fast._order(blocks.weak)][:, :, order]
     arm, row, column = np.nonzero(left)
     extra = arm+2, row, column, left[arm, row, column]
     table = tuple(np.ascontiguousarray(np.concatenate(pair)) for pair in zip(plans[5], extra))
@@ -109,7 +110,8 @@ def compiled_kernels(setups, path, time_s, pump_stages, receivers):
     factorization per step for all its receivers.
     """
     setup, dt = setups[0], np.diff(time_s)
-    (blocks, _, order, ps, ws, _, readout, pol), sources = _source_tables(setup.temperature_k)
+    (blocks, _, order, ps, ws, _, readout, pol), sources = _source_tables(
+        setup.temperature_k, setup.emission_mode)
     initial = _entry_state(blocks, setup.entry_f3_fraction)[order]
     detuning = setup.detuning_rad_s-setup.wavevectors_rad_m[0]@path.velocity_m_s
     pump = np.require(pump_stages[None]*_RABI_PER_FIELD, complex, ["C", "W"])

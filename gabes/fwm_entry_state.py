@@ -88,7 +88,7 @@ def crossing_map(setup, position_m, velocity_m_s, duration_s, *, steps=40):
     half = np.sqrt(np.maximum((_CUT*w)**2-impact2, 0.)/speed2)
     start, stop = np.maximum(nearest-half, 0.), np.minimum(nearest+half, duration)
     result = np.tile([0., 1.], (len(v), 1))
-    model = _blocks(setup.temperature_k).model
+    model = _blocks(setup.temperature_k, setup.emission_mode).model
     ground = np.isin(np.arange(len(model.level_F)), model.atom.ground)
     upper = ground & (model.level_F == 3)
     peak = sqrt(2*setup.pump_power_w/pi)/w * _RABI_PER_FIELD
@@ -106,7 +106,8 @@ def crossing_map(setup, position_m, velocity_m_s, duration_s, *, steps=40):
         for column, fraction in enumerate((0., 1.)):
             histories = fast.evolve_batch(
                 setup.temperature_k, setup.detuning_rad_s-k*v[i, 2], setup.beat_rad_s, t, pump(t),
-                stage_samples=(pump(fast.stage_times(t)), None), entry_f3_fraction=fraction)
+                stage_samples=(pump(fast.stage_times(t)), None), entry_f3_fraction=fraction,
+                emission_mode=setup.emission_mode)
             for j, history in zip(i, histories):
                 p = history.density[-1].diagonal().real
                 result[j, column] = p[upper].sum()/p[ground].sum()
