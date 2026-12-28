@@ -4,14 +4,22 @@
 
 Each test name carries the constraint it checks (C01-C26).
 """
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from gabes import etalon
+from gabes.constants import C_LIGHT
+from gabes.etalon import FUSED_SILICA, N_BK7, Spacer, air_gap
 from sabes import devices
 
+READINGS = {
+    row["id"]: row for row in json.loads(
+        (Path(__file__).parents[1] / "references" / "etalon_optics"
+         / "calculator_readings.json").read_text(encoding="utf-8"))["readings"]}
 ONE_FSR = np.linspace(-np.pi / 2, np.pi / 2, 20001)
 
 
@@ -136,3 +144,115 @@ def test_c22_sabes_filter_uses_this_core():
 def test_impossible_mirrors_are_refused(arguments):
     with pytest.raises(ValueError):
         etalon.MirrorPair(*arguments)
+
+
+# ---------------------------------------------------------------- materials and tuning
+
+GHZ_PER_DEG2 = (math.pi / 180) ** 2 / 1e9
+NU_D1 = C_LIGHT / 794.979e-9
+CASES = [("default_951nm", 951e-9, 4.1e-3), ("rb_d1_6mm_r80p5", 794.979e-9, 6.0e-3)]
+
+
+def test_c07_fused_silica_index_agrees_with_an_independent_measurement():
+    """Leviton and Frey, arXiv:0805.0091, table 4: 1.45373 at 0.8 µm and 295 K."""
+    assert FUSED_SILICA.index(C_LIGHT / 0.8e-6) == pytest.approx(1.45373, abs=5e-4)
+    assert FUSED_SILICA.index(NU_D1) == pytest.approx(1.4534, abs=1e-4)
+    assert FUSED_SILICA.group_index(NU_D1) == pytest.approx(1.46731, abs=1e-5)
+
+
+@pytest.mark.parametrize("material", [FUSED_SILICA, N_BK7])
+def test_c07_group_index_is_the_numerical_derivative(material):
+    step = NU_D1 * 1e-5
+    slope = (material.index(NU_D1 + step) - material.index(NU_D1 - step)) / (2 * step)
+    assert material.group_index(NU_D1) == pytest.approx(
+        material.index(NU_D1) + NU_D1 * slope, rel=1e-8)
+
+
+def test_n_bk7_constants_follow_the_schott_data_sheet():
+    """Index at 852.1 nm, and dn/dT from the data-sheet formula at 20 °C."""
+    assert N_BK7.index(C_LIGHT / 852.1e-9) == pytest.approx(1.50980, abs=1e-5)
+    for wavelength in (633e-9, 794.979e-9, 951e-9):
+        n = N_BK7.index(C_LIGHT / wavelength)
+        sheet = ((n * n - 1) / (2 * n)
+                 * (1.86e-6 + 4.34e-7 / ((wavelength * 1e6) ** 2 - 0.170 ** 2)))
+        assert N_BK7.dn_dt(C_LIGHT / wavelength) == pytest.approx(sheet, rel=2e-3)
+
+
+@pytest.mark.parametrize("reading, wavelength, thickness", CASES)
+def test_c08_to_c10_reproduce_the_vendor_calculator(reading, wavelength, thickness):
+    shown = READINGS[reading]["outputs"]
+    spacer, nu = Spacer(FUSED_SILICA, thickness), C_LIGHT / wavelength
+    assert spacer.free_spectral_range(nu) / 1e9 == pytest.approx(
+        shown["fsr_GHz"], rel=5e-4)
+    assert spacer.temperature_rate(nu).value / 1e6 == pytest.approx(
+        shown["temperature_tuning_MHz_per_degC"], rel=1e-3)
+    assert spacer.angle_rate(nu) * GHZ_PER_DEG2 * 1e3 == pytest.approx(
+        shown["angle_tuning_MHz_per_deg2"], rel=2e-3)
+
+
+def test_c08_thickness_rate_reproduces_the_vendor_piezo_rate():
+    spacer = Spacer(FUSED_SILICA, 4.1e-3)
+    assert spacer.thickness_rate(C_LIGHT / 951e-9) * 1e-12 == pytest.approx(
+        READINGS["default_951nm"]["outputs"]["piezo_tuning_MHz_per_um"], rel=1e-3)
+
+
+@pytest.mark.parametrize("material", [FUSED_SILICA, N_BK7, air_gap(0.02e-6)])
+@pytest.mark.parametrize("wavelength, thickness", [case[1:] for case in CASES])
+def test_c08_to_c10_rates_track_the_exact_peak(material, wavelength, thickness):
+    spacer, nu = Spacer(material, thickness), C_LIGHT / wavelength
+    start, order = spacer.peak(nu)
+    assert spacer.phase(start) / math.pi == pytest.approx(order, abs=1e-9)
+    assert abs(start - nu) <= 0.51 * spacer.free_spectral_range(nu)
+    following, _ = spacer.peak(nu, order + 1)
+    assert following - start == pytest.approx(spacer.free_spectral_range(nu), rel=1e-3)
+
+    heated, _ = spacer.peak(nu, order, temperature_change_k=0.1)
+    rate = spacer.temperature_rate(nu)
+    assert (heated - start) / 0.1 == pytest.approx(rate.value, rel=1e-3)
+    assert heated < start and rate.origin == "calculated"
+
+    angle = math.radians(0.2)
+    tilted, _ = spacer.peak(nu, order, angle_rad=angle)
+    assert (tilted - start) / angle ** 2 == pytest.approx(spacer.angle_rate(nu), rel=1e-3)
+    assert tilted > start
+
+    thicker = Spacer(material, thickness + 1e-9)
+    moved, _ = thicker.peak(nu, order)
+    assert (moved - start) / 1e-9 == pytest.approx(spacer.thickness_rate(nu), rel=1e-3)
+
+
+def test_c08_spacing_uses_the_group_index_not_the_phase_index():
+    spacer = Spacer(FUSED_SILICA, 6e-3)
+    phase_index_spacing = C_LIGHT / (2 * FUSED_SILICA.index(NU_D1) * 6e-3)
+    assert spacer.free_spectral_range(NU_D1) / phase_index_spacing == pytest.approx(
+        0.9905, abs=1e-3)
+    assert Spacer.from_free_spectral_range(
+        FUSED_SILICA, 17e9, NU_D1).thickness_m == pytest.approx(6.0093e-3, rel=1e-4)
+
+
+def test_c09_published_measured_rates():
+    """The first is a 795 nm filter (arXiv:2205.13091), its material not stated.
+
+    The two N-BK7 cavities differ by 17 %. The calculated rate shows that as its
+    range and is tuned to neither.
+    """
+    silica = Spacer(FUSED_SILICA, 6e-3).temperature_rate(NU_D1)
+    assert silica.value == pytest.approx(-2.4e9, rel=0.05)
+    glass = Spacer(N_BK7, 5e-3)
+    at_d1, at_780 = (glass.temperature_rate(C_LIGHT / w) for w in (794.979e-9, 780.24e-9))
+    assert at_d1.value == pytest.approx(-2.92e9, rel=1e-3)
+    assert at_d1.low < -2.88e9 < at_d1.high
+    assert at_780.low < -3.36e9 < at_780.high
+
+
+def test_a_measured_rate_replaces_the_calculated_one():
+    rate = Spacer(N_BK7, 5e-3).temperature_rate(NU_D1, measured_hz_per_k=-3.1e9)
+    assert (rate.value, rate.low, rate.high, rate.origin) == (
+        -3.1e9, -3.1e9, -3.1e9, "measured")
+
+
+def test_properties_are_refused_outside_the_range_of_their_data():
+    with pytest.raises(ValueError, match="outside"):
+        FUSED_SILICA.index(C_LIGHT / 1064e-9)
+    with pytest.raises(ValueError, match="positive"):
+        Spacer(FUSED_SILICA, 0.0)

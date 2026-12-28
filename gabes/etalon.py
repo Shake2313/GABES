@@ -1,5 +1,5 @@
 """
-Fabry–Perot etalon optics: fields, powers and exact width conversions.
+Fabry–Perot etalon optics: fields, powers, exact widths and tuning.
 
 Plane-parallel, plane-wave optics in SI units, with nothing about any apparatus.
 Reflectivities and losses are power fractions. ``phase`` is the single-pass phase
@@ -12,6 +12,12 @@ Reflectivities and losses are power fractions. ``phase`` is the single-pass phas
 τ is the single-pass power transmission of the spacer. ρ carries all of the width:
 unequal mirrors and loss change only the peak.
 
+    FSR = c/(2·n_g·d) near normal incidence
+    dν/dT = −ν(nα + dn/dT)/n_g        ν(θ) = ν(0)·[1 + θ²/(2·n·n_g)]
+
+Thickness and material never place a peak: a 1 % thickness tolerance spans tens of
+orders. They give shifts and spacings, and one measured peak gives the position.
+
 Outside this model: curved mirrors and transverse modes, stress birefringence,
 self-heating by the laser, dispersion of the coatings, and the quantum covariance
 of light behind a dispersive filter.
@@ -19,6 +25,10 @@ of light behind a dispersive filter.
 References
   [1] M. Born and E. Wolf, Principles of Optics, 7th ed., section 7.6.
   [2] N. Ismail et al., Opt. Express 24, 16366 (2016), doi:10.1364/OE.24.016366.
+  [3] I. H. Malitson, J. Opt. Soc. Am. 55, 1205 (1965), doi:10.1364/JOSA.55.001205.
+  [4] SCHOTT data sheet N-BK7 517642.251.
+  [5] D. B. Leviton and B. J. Frey, arXiv:0805.0091.
+  [6] LightMachinery etalon tuning table, read 2026-12-28.
 Evidence and long-term notes: references/etalon_optics/.
 """
 import math
@@ -26,7 +36,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .constants import C_LIGHT
+
 __all__ = [
+    "Material", "FUSED_SILICA", "N_BK7", "air_gap", "TuningRate", "Spacer",
     "FWHM_MIN_REFLECTIVITY", "MirrorPair", "PowerSplit", "airy", "log_slope",
     "coefficient_from_reflectivity", "reflectivity_from_coefficient",
     "coefficient_from_fwhm", "fwhm_from_coefficient", "finesse",
@@ -166,3 +179,167 @@ class MirrorPair:
         transmitted = t.real ** 2 + t.imag ** 2
         reflected = r.real ** 2 + r.imag ** 2
         return PowerSplit(transmitted, reflected, 1.0 - transmitted - reflected)
+
+
+# ---- Materials ----
+
+@dataclass(frozen=True)
+class Material:
+    """Refractive index and thermal constants of a spacer, vacuum-referenced.
+
+    ``sellmeier`` holds (B, C [µm²]) terms of n² = 1 + Σ Bλ²/(λ² − C).
+    ``thermo_optic`` holds (wavelength [m], dn/dT [1/K]) points and is interpolated.
+    ``rate_spread`` is the range of published temperature rates divided by the rate
+    calculated from these constants. It is shown as an uncertainty and tunes nothing.
+    Outside ``wavelength_range_m`` every property is refused.
+    """
+    name: str
+    sellmeier: tuple
+    thermal_expansion: float
+    thermo_optic: tuple = ((1.0, 0.0),)
+    rate_spread: tuple = (1.0, 1.0)
+    wavelength_range_m: tuple = (0.0, math.inf)
+
+    def _wavelength(self, frequency_hz):
+        wavelength = C_LIGHT / frequency_hz
+        low, high = self.wavelength_range_m
+        if not low <= wavelength <= high:
+            raise ValueError(
+                f"{self.name}: {wavelength * 1e9:.1f} nm is outside "
+                f"{low * 1e9:.0f}-{high * 1e9:.0f} nm")
+        return wavelength
+
+    def index(self, frequency_hz):
+        """Phase index n."""
+        square = (self._wavelength(frequency_hz) * 1e6) ** 2
+        return math.sqrt(1.0 + sum(b * square / (square - c) for b, c in self.sellmeier))
+
+    def group_index(self, frequency_hz):
+        """Group index n − λ·dn/dλ, differentiated analytically."""
+        n = self.index(frequency_hz)
+        square = (self._wavelength(frequency_hz) * 1e6) ** 2
+        return n + sum(b * c * square / (square - c) ** 2 for b, c in self.sellmeier) / n
+
+    def dn_dt(self, frequency_hz):
+        """dn/dT [1/K], relative to vacuum."""
+        wavelengths, values = zip(*self.thermo_optic)
+        return float(np.interp(self._wavelength(frequency_hz), wavelengths, values))
+
+
+# Sellmeier terms [3]. dn/dT and expansion [6]; Leviton and Frey [5] measured
+# 8.69e-6 to 8.48e-6 /K between 0.7 and 1.0 µm at 295 K.
+FUSED_SILICA = Material(
+    "fused silica",
+    ((0.6961663, 0.0684043 ** 2), (0.4079426, 0.1162414 ** 2), (0.8974794, 9.896161 ** 2)),
+    thermal_expansion=0.51e-6,
+    thermo_optic=((633e-9, 8.62e-6), (794.979e-9, 8.561e-6), (951e-9, 8.522e-6)),
+    rate_spread=(0.99, 1.01),
+    wavelength_range_m=(633e-9, 951e-9))
+
+# Sellmeier terms and expansion [4]. dn/dT [6], equal to the formula of [4].
+# Two solid cavities were measured at -2.88 GHz/K (arXiv:1203.4843, wavelength not
+# stated) and -3.36 GHz/K (arXiv:2002.07708, 780 nm).
+N_BK7 = Material(
+    "N-BK7",
+    ((1.03961212, 0.00600069867), (0.231792344, 0.0200179144), (1.01046945, 103.560653)),
+    thermal_expansion=7.1e-6,
+    thermo_optic=((633e-9, 1.294e-6), (794.979e-9, 1.095e-6), (951e-9, 0.995e-6)),
+    rate_spread=(0.98, 1.13),
+    wavelength_range_m=(633e-9, 951e-9))
+
+
+def air_gap(spacer_expansion):
+    """Gap between two plates, set by the expansion [1/K] of the spacer that holds it.
+
+    The index is one. The air itself (3e-4, pressure and humidity) is left out.
+    """
+    return Material("air gap", (), thermal_expansion=spacer_expansion)
+
+
+# ---- Phase, spacing and tuning ----
+
+@dataclass(frozen=True)
+class TuningRate:
+    """A tuning coefficient with its origin, ``calculated`` or ``measured``.
+
+    ``low`` and ``high`` bound a calculated rate by what has been published for the
+    same material. For a measured rate all three are equal.
+    """
+    value: float
+    origin: str
+    low: float
+    high: float
+
+
+@dataclass(frozen=True)
+class Spacer:
+    """The optical path between the mirrors: a material and a thickness [m].
+
+    Angles are external, in rad. Temperatures are differences from the state in
+    which the thickness holds.
+    """
+    material: Material
+    thickness_m: float
+
+    def __post_init__(self):
+        if self.thickness_m <= 0.0:
+            raise ValueError("thickness_m must be positive")
+
+    @classmethod
+    def from_free_spectral_range(cls, material, fsr_hz, frequency_hz):
+        """The thickness whose peaks are ``fsr_hz`` apart at normal incidence."""
+        return cls(material, C_LIGHT / (2.0 * material.group_index(frequency_hz) * fsr_hz))
+
+    def free_spectral_range(self, frequency_hz):
+        """Local peak spacing c/(2·n_g·d) [Hz] at normal incidence."""
+        return C_LIGHT / (2.0 * self.material.group_index(frequency_hz) * self.thickness_m)
+
+    def phase(self, frequency_hz, angle_rad=0.0, temperature_change_k=0.0):
+        """Single-pass phase [rad]."""
+        n = (self.material.index(frequency_hz)
+             + self.material.dn_dt(frequency_hz) * temperature_change_k)
+        thickness = self.thickness_m * (
+            1.0 + self.material.thermal_expansion * temperature_change_k)
+        return (2.0 * math.pi * frequency_hz / C_LIGHT * thickness
+                * math.sqrt(n * n - math.sin(angle_rad) ** 2))
+
+    def peak(self, frequency_hz, order=None, angle_rad=0.0, temperature_change_k=0.0):
+        """(peak frequency [Hz], order): the peak nearest ``frequency_hz``, or ``order``.
+
+        Exact for this material and thickness. The absolute position means nothing
+        for a real etalon; differences between two calls do.
+        """
+        if order is None:
+            order = round(self.phase(frequency_hz, angle_rad, temperature_change_k)
+                          / math.pi)
+        fsr = self.free_spectral_range(frequency_hz)
+        for _ in range(50):
+            error = order - self.phase(
+                frequency_hz, angle_rad, temperature_change_k) / math.pi
+            frequency_hz += error * fsr
+            if abs(error) < 1e-11:
+                return frequency_hz, order
+        raise RuntimeError("peak search did not converge")
+
+    def temperature_rate(self, frequency_hz, measured_hz_per_k=None):
+        """Peak shift per kelvin as a `TuningRate` [Hz/K]. A measured rate replaces it."""
+        if measured_hz_per_k is not None:
+            value = float(measured_hz_per_k)
+            return TuningRate(value, "measured", value, value)
+        material = self.material
+        value = (-frequency_hz
+                 * (material.index(frequency_hz) * material.thermal_expansion
+                    + material.dn_dt(frequency_hz))
+                 / material.group_index(frequency_hz))
+        low, high = sorted(value * ratio for ratio in material.rate_spread)
+        return TuningRate(value, "calculated", low, high)
+
+    def angle_rate(self, frequency_hz):
+        """Peak shift per squared external angle [Hz/rad²], for small angles."""
+        return frequency_hz / (2.0 * self.material.index(frequency_hz)
+                               * self.material.group_index(frequency_hz))
+
+    def thickness_rate(self, frequency_hz):
+        """Peak shift per change of thickness [Hz/m], as for a piezo-driven gap."""
+        return (-frequency_hz * self.material.index(frequency_hz)
+                / (self.material.group_index(frequency_hz) * self.thickness_m))
