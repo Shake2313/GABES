@@ -632,13 +632,17 @@
   },
   "_sabes_etalon_design_2026_12_28": {
     "request": "User request in the Claude Duet chat, 2026-12-28 KST: research etalon filters, record references and long-term notes, fix mathematical constraints, audit the existing SABES etalon model, and register a design DAG after two-party agreement with claude-coord. Module code is not part of this request.",
-    "status": "pending",
-    "approval": null,
+    "status": "approved 2026-12-28 for ET03-ET07, ET09, ET10 and ET12",
+    "approval": {
+      "date": "2026-12-28",
+      "source": "user chat with claude-coord, as reported in the hub task memo of 2026-12-28 18:32 KST",
+      "quote": "듀엣한테 구현 맡겨주세요.",
+      "scope": "Implementation of ET03-ET07, ET09, ET10 and ET12 by claude-duet. ET02 is already on main. ET08 waits for a frequency-noise source and ET11 for measured scans and its own user decision. Any other value, calibration or default change still goes to the user."
+    },
     "base": "4aca3a2",
     "design_record": "⟦AI⟧ docs/sabes_etalon/design.md and dag.json. Evidence in references/etalon_optics/.",
     "scope": "⟦AI⟧ 10 work nodes ET02-ET10 and ET12, and a dormant switch ET11. The effective route with today's numbers stays the default throughout. The official squeezing law is unchanged. ET01 was merged into ET03 in review. Etalon noise can only enter through the existing seed RIN input.",
     "decision_required": [
-      "⟦AI⟧ Start of implementation (ET02 onwards). The 2026-12-28 request covers design only.",
       "⟦AI⟧ ET08. Source of the laser frequency-noise density and its analysis frequency. No default is proposed.",
       "⟦AI⟧ ET11. Replacing etalon_leak, the 0.80 peak transmission or the cascade rule in the default chain, after per-stage scans.",
       "⟦AI⟧ Material, thickness and coating of the installed etalons, and whether that record may be public."
@@ -667,7 +671,7 @@
         "origin": "ai_proposal",
         "priority": "P3",
         "effort": "large",
-        "status": "pending",
+        "status": "in_progress",
         "depends_on": [
           "sabes-calibration-trust-schema"
         ],
