@@ -58,8 +58,15 @@ cartoon hardware.
   and the SVG viewBox. Never hide clipping with negative margins or smaller
   fonts.
 - Reading order: main beam path, elements, labels, then the helper grid.
-- `display` coordinates are schematic. Re-layout must not change `path_m`,
-  reference planes or measured values. Screen angles, spacing and grid are not
+- Both tables on screen share one scale (1.36 units per mm, 25.4 mm grid).
+  Part 2 uses dated positions to the D-mirrors. All other spacing is
+  approximate and follows the order of the setup drawings.
+  `sabes/layout/trace.py` computes the beams from optic positions and mirror
+  angles. Move the optic, never the beam;
+  `tests/test_sabes_table_trace.py` checks the result.
+- The table shows Sim's setup only (D40). The current bench, with its magnetic
+  shield and distant detector, stays in `gabes_lab.tools.sabes_setup`.
+- Re-layout must not change `path_m`, reference planes or measured values. Screen angles, spacing and grid are not
   bench measurements or scale; line width is not beam diameter.
 
 ## Model marker and legend

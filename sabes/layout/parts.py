@@ -1,11 +1,10 @@
 """
 The Sim et al. table, as two layouts matching `references/IDS setup part *.png`.
 
-Display coordinates are a clean schematic in the drawings' arrangement, not a
-pixel trace of them: the topology, the ordering and the rough placement are
-faithful, the exact positions are for Stage C to refine against the images. That
-is a deliberate limit, not an oversight -- fake pixel precision would suggest the
-drawing had been measured when it has not.
+Part 1 follows the order of the setup drawing with approximate spacing, and its
+beams are traced (`trace.py`). Part 2 here is the schematic that carries the lengths
+of the calculation; the table on screen is `lab_sim_gold.py`. Display positions
+never enter the physics in either part.
 
 Path lengths are the opposite: every one that carries physics is either a design
 value (a telescope is afocal, so its lenses sit `f1 + f2` apart by definition) or
@@ -22,6 +21,10 @@ model got wrong or omitted:
   - the noise eater, the optical isolators, the MOPA's cylindrical lens and the
     Rb-natural locking arm now exist as nodes, drawn but not modelled
 """
+from dataclasses import replace
+import math
+
+from .trace import Ray, links_along
 from .table import (BEAM_COMMON, BEAM_CONJUGATE, BEAM_PROBE, BEAM_PUMP,
                     BEAM_REFERENCE, BEAM_SEED, Layout, Link, Node,
                     PROVENANCE_DESIGN, PROVENANCE_MEASURED, PROVENANCE_NOMINAL)
@@ -53,84 +56,103 @@ def _mirror(node_id, x, y, angle=45.0, **kw):
 # Part 1 -- source, amplifier, split, seed modulation and filtering
 # ---------------------------------------------------------------------------
 
+_PITCH = 25.4 * 1.36                 # display units per 25.4 mm hole pitch
+
+
+def _at(x, y):
+    """Display point of a table hole. Same scale as the part 2 table."""
+    return round(590 + x * _PITCH, 2), round(655 + y * _PITCH, 2)
+
+
+# The order follows the setup drawing. Spacing is approximate: it starts from
+# photograph estimates of the present source board, not from a record of Sim's,
+# and is adjusted so that every ray runs straight between its mirrors. None of
+# these positions supplies a path length.
 _PART1_NODES = (
     # --- master laser and the locking arm ---
-    _optic("ecdl", "795 nm ECDL", 1080, 200, kind="source", w=106, h=52,
+    _optic("ecdl", "795 nm ECDL", *_at(11.76, -17.1), kind="source", w=106, h=52,
            modelled=True, params=("ecdl_power_mw",),
            note="SAS reference arm is read by eye; no active SAS lock on "
                 "2026-10-16. Current/temperature/PZT are recorded controls, "
                 "not a predictive frequency calibration.", label_dy=-38),
-    _decor("oi_ecdl", "OI", 1000, 200, shape="circle", w=22, h=22,
+    _decor("oi_ecdl", "OI", *_at(11.76, -14.4), shape="circle", w=22, h=22,
            note="Optical isolator. Loss only; not modelled.",
-           lumped=True, label_dy=-25, angle=180),
-    _optic("hwp_lock", "HWP", 920, 200, w=8, h=24, modelled=False,
+           lumped=True, label_dx=26, label_dy=4, label_anchor="start", angle=90),
+    _optic("hwp_ecdl", "HWP", *_at(11.76, -12.4), w=8, h=24, modelled=False,
+           lumped=True, angle=90, label_dx=26, label_dy=4, label_anchor="start"),
+    _optic("bs_lock", "Pick-off", *_at(11.76, -10), w=34, h=5, modelled=False,
+           note="Sends a small part of the ECDL light to the reference cell.",
+           lumped=True, angle=-45, label_dx=26, label_dy=4, label_anchor="start"),
+    _mirror("m_lock_in", *_at(8.6, -10), angle=45, lumped=True),
+    _optic("hwp_lock", "HWP", *_at(10.2, -10), w=8, h=24, modelled=False,
            lumped=True, label_dy=-26),
-    _optic("pbs_lock", "PBS", 840, 200, w=26, h=26, modelled=False,
+    _optic("pbs_lock", "PBS", *_at(8.6, -11.4), w=26, h=26, modelled=False,
            lumped=True, label_dx=-28, label_dy=-28, label_anchor="end"),
-    _decor("lens_lock", "f=300", 840, 130, shape="circle", w=10, h=34,
+    _decor("lens_lock", "f=300", *_at(8.6, -13), shape="circle", w=10, h=34,
            lumped=True, angle=90, label_dx=-26, label_dy=4, label_anchor="end"),
-    _decor("rb_ref", "Rb natural", 580, 60, kind="cell", w=74, h=26,
+    _decor("rb_ref", "Rb natural", *_at(-9.22, -14.6), kind="cell", w=74, h=26,
            note="Saturated-absorption reference. The oscilloscope demo lives "
                 "here: this trace is what the detuning is actually set by.",
            lumped=True, label_dy=-27),
-    _decor("pbs_ref", "PBS", 450, 60, w=22, h=22,
+    _decor("pbs_ref", "PBS", *_at(-11.4, -14.6), w=22, h=22,
            lumped=True, label_dy=-26),
-    _decor("pd_ref", "PD", 330, 60, kind="detector", w=24, h=34,
+    _decor("pd_ref", "PD", *_at(-13.4, -14.6), kind="detector", w=24, h=34,
            lumped=True, label_dy=-29),
-    _mirror("m_lock", 840, 60, angle=45,
+    _mirror("m_lock", *_at(8.6, -14.6), angle=45,
            lumped=True),
 
     # --- amplifier chain ---
-    _mirror("m_ecdl_1", 740, 200, angle=-45,
+    _mirror("m_ecdl_1", *_at(11.76, -8), angle=45,
            lumped=True),
-    _optic("hwp_mopa", "HWP", 740, 300, w=8, h=24, modelled=True,
-           params=("hwp_ta_deg",), angle=90,
-           label_dx=26, label_dy=4, label_anchor="start"),
-    _mirror("m_ecdl_2", 740, 500, angle=-45,
+    _optic("hwp_mopa", "HWP", *_at(13.2, -8), w=8, h=24, modelled=True,
+           params=("hwp_ta_deg",), label_dy=-26),
+    _mirror("m_ecdl_2", *_at(14.6, -8), angle=45,
            lumped=True),
-    _decor("cl", "CL", 650, 500, shape="circle", w=10, h=28,
-           note="Cylindrical lens shaping the amplifier input. It is what sets "
-                "the amplifier's output beam quality, i.e. ta_m2_out.",
+    _mirror("m_ecdl_3", *_at(14.6, -3.9), angle=-45,
+           lumped=True),
+    _decor("cl", "CL", *_at(-0.93, -3.9), shape="circle", w=10, h=28,
+           note="Cylindrical lens shaping the amplifier output.",
            lumped=True, label_dy=32),
-    _optic("mopa", "MOPA", 570, 500, kind="source", w=110, h=54, modelled=True,
+    _optic("mopa", "MOPA", *_at(3.73, -3.9), kind="source", w=110, h=54, modelled=True,
            params=("ta_current_a",), label_dy=-39),
-    _mirror("m_mopa_out", 570, 600, angle=-45,
+    _mirror("m_mopa_out", *_at(-3.7, -3.9), angle=-45,
            transmission_key="t_m_mopa_out", lumped=True),
-    _decor("oi_mopa", "OI", 450, 600, shape="circle", w=22, h=22,
+    _mirror("m_mopa_row", *_at(-3.7, 4.3), angle=-45, lumped=True),
+    _decor("oi_mopa", "OI", *_at(-5.26, 4.3), shape="circle", w=22, h=22,
            transmission_key="t_oi_mopa", lumped=True, label_dy=32, angle=180),
-    _optic("hwp_split", "HWP", 350, 600, w=8, h=24, modelled=True,
+    _optic("hwp_split", "HWP", *_at(-6.79, 4.3), w=8, h=24, modelled=True,
            params=("hwp_split_deg",),
            note="The pump-power knob: it sets how the amplifier output divides.",
            transmission_key="t_hwp_split", label_dy=32),
-    _mirror("m_split_1", 250, 600, angle=45,
+    _mirror("m_split_1", *_at(-8.1, 4.3), angle=45,
            transmission_key="t_m_split_1", lumped=True),
-    _mirror("m_split_2", 250, 500, angle=45,
+    _mirror("m_split_2", *_at(-8.1, -0.4), angle=45,
            transmission_key="t_m_split_2", lumped=True),
-    _optic("pbs_split", "PBS", 150, 500, w=26, h=26, modelled=False,
+    _optic("pbs_split", "PBS", *_at(-11.45, -0.4), w=26, h=26, modelled=False,
            note="Pump transmits, seed reflects.",
            transmission_key="t_pbs_split", lumped=True,
            label_dx=-28, label_dy=42, label_anchor="end"),
 
     # --- pump arm out of part 1 ---
-    _optic("f230_pump", "F230", 60, 500, kind="fiber", w=30, h=40,
+    _optic("f230_pump", "F230", *_at(-14.01, -0.4), kind="fiber", w=30, h=40,
            modelled=False, note="Pump delivery collimator; continues in part 2.",
            transmission_key="t_f230_pump", lumped=True, label_dy=40),
 
     # --- seed arm: attenuate, modulate, filter ---
-    _optic("pol_seed", "Polarizer", 150, 400, w=10, h=28, modelled=True,
+    _optic("pol_seed", "Polarizer", *_at(-11.45, -6.4), w=10, h=28, modelled=True,
            params=("seed_polarizer_deg",),
            note="Holds the fiber EOM under its ~10 mW rating. The split alone "
                 "cannot satisfy both that and the pump power.",
            transmission_key="t_pol_seed", angle=90, label_dx=-24, label_dy=4, label_anchor="end"),
-    _mirror("m_seed_1", 150, 260, angle=-45,
+    _mirror("m_seed_1", *_at(-11.45, -9.9), angle=-45,
            transmission_key="t_m_seed_1", lumped=True),
-    _optic("hwp_eom", "HWP", 250, 260, w=8, h=24, modelled=True,
+    _optic("hwp_eom", "HWP", *_at(-9.3, -9.9), w=8, h=24, modelled=True,
            params=("hwp_eom_deg",),
            transmission_key="t_hwp_eom", label_dy=-29),
-    _optic("f220_eom_in", "F220", 330, 260, kind="fiber", w=26, h=34,
+    _optic("f220_eom_in", "F220", *_at(-7.15, -9.9), kind="fiber", w=26, h=34,
            modelled=False,
-           transmission_key="t_f220_eom_in", lumped=True, label_dy=37),
-    _optic("eom", "fiber EOM", 330, 180, w=92, h=22, modelled=True,
+           transmission_key="t_f220_eom_in", lumped=True, label_dy=-25),
+    _optic("eom", "fiber EOM", *_at(-14.32, -7.5), w=92, h=22, modelled=True,
            params=("eom_offset_mhz", "eom_rf_dbm",
                    "eom_unwanted_rin_db_per_hz"),
            note="EOSPACE PM-0S5-10-PFA-PFA-780-UL, replacing the paper EOM. "
@@ -138,96 +160,110 @@ _PART1_NODES = (
                 "The RF offset from the ground-"
                 "state splitting sets the two-photon detuning. Unwanted-mode "
                 "RIN is a detector-level input.", label_dy=-25),
-    _optic("f220_eom_out", "F220", 450, 180, kind="fiber", w=26, h=34,
+    _optic("f220_eom_out", "F220", *_at(-4.12, -11.7), kind="fiber", w=26, h=34,
            modelled=False,
            transmission_key="t_f220_eom_out", lumped=True, label_dy=-30),
-    _optic("etalon_1", "Etalon 1", 570, 180, w=48, h=30, modelled=True,
+    _optic("etalon_1", "Etalon 1", *_at(-0.71, -11.7), w=48, h=30, modelled=True,
            params=("etalon_detune_ghz_1",), label_dy=-30),
-    _mirror("m_et_1", 690, 180, angle=45,
+    _mirror("m_et_1", *_at(2.7, -11.7), angle=45,
            transmission_key="t_m_et_1", lumped=True),
-    _optic("hwp_etalon", "HWP", 690, 260, w=8, h=24, modelled=False,
+    _optic("hwp_etalon", "HWP", *_at(2.7, -9.7), w=8, h=24, modelled=False,
            note="Between etalon 1 and etalon 2 in the drawing.",
            transmission_key="t_hwp_etalon", lumped=True, angle=90,
            label_dx=-26, label_dy=4, label_anchor="end"),
-    _mirror("m_et_2", 690, 340, angle=-45,
+    _mirror("m_et_2", *_at(2.7, -7.7), angle=-45,
            transmission_key="t_m_et_2", lumped=True),
-    _optic("etalon_2", "Etalon 2", 580, 340, w=48, h=30, modelled=True,
+    _optic("etalon_2", "Etalon 2", *_at(0.54, -7.7), w=48, h=30, modelled=True,
            params=("etalon_detune_ghz_2",), label_dy=35),
-    _optic("etalon_3", "Etalon 3", 470, 340, w=48, h=30, modelled=True,
+    _optic("etalon_3", "Etalon 3", *_at(-3.85, -7.7), w=48, h=30, modelled=True,
            params=("etalon_detune_ghz_3",), label_dy=35),
-    _optic("gt_seed", "GT", 360, 340, w=18, h=28, modelled=True,
+    _optic("gt_seed", "GT", *_at(-7.12, -7.7), w=18, h=28, modelled=True,
            params=("seed_gtp_deg",),
            note="Glan-Taylor after the filter chain. Part 2 has further GTPs on "
                 "each arm; the model previously had only one.",
            transmission_key="t_gt_seed", label_dy=-29),
-    _decor("noise_eater", "Noise eater", 250, 420, w=62, h=24,
+    _decor("noise_eater", "Noise eater", *_at(-9.05, -5.75), w=62, h=24, angle=90,
            note="Thorlabs NEL03A/M, after etalon 3 / GT and before the seed "
                 "output fiber. Inserted and powered on, not optimized "
                 "(2026-10-16): transmission only; no noise suppression claim.",
            transmission_key="t_noise_eater", lumped=True,
            label_dx=43, label_dy=4, label_anchor="start"),
-    _mirror("m_seed_out", 250, 340, angle=-45,
+    _mirror("m_seed_out", *_at(-9.05, -7.7), angle=-45,
            transmission_key="t_m_seed_out", lumped=True),
-    _mirror("m_seed_down", 250, 460, angle=-45,
+    _mirror("m_seed_down", *_at(-9.05, -3.85), angle=-45,
            transmission_key="t_m_seed_down", lumped=True),
-    _optic("f220_seed", "F220", 60, 420, kind="fiber", w=30, h=40,
+    _optic("f220_seed", "F220", *_at(-15.7, -3.85), kind="fiber", w=30, h=40,
            modelled=False, note="Seed delivery collimator; continues in part 2.",
            transmission_key="t_f220_seed", lumped=True, label_dy=-42),
 )
 
+
+
+def true_size(node):
+    """One-inch optics at the scale of the table; housings keep their symbol."""
+    if node.kind == "mirror":
+        return replace(node, w=_PITCH)
+    if node.id.startswith(("pbs", "bs_sql")):
+        return replace(node, w=_PITCH, h=_PITCH)
+    if node.id.startswith(("hwp", "qwp")):
+        return replace(node, h=_PITCH)
+    return node
+
+
+_PART1_NODES = tuple(true_size(node) for node in _PART1_NODES)
+
+
+def _fibre(*holes, radius=14.0):
+    """Cable points through table holes, with rounded corners."""
+    points = [_at(*hole) for hole in holes]
+    route = [points[0]]
+    for before, corner, after in zip(points, points[1:], points[2:]):
+        ends = []
+        for other in (before, after):
+            span = math.dist(corner, other)
+            reach = min(radius, span / 2) / span
+            ends.append(tuple(c + reach * (o - c) for c, o in zip(corner, other)))
+        for step in range(7):
+            t = step / 6
+            route.append(tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * c + t * t * q
+                               for p, c, q in zip(ends[0], corner, ends[1])))
+    return (*route, points[-1])
+
+
 _PART1_LINKS = (
-    Link("ecdl", "oi_ecdl", BEAM_COMMON, carries="ECDL output"),
-    Link("oi_ecdl", "hwp_lock", BEAM_COMMON, carries="ECDL output"),
-    Link("hwp_lock", "pbs_lock", BEAM_COMMON, carries="ECDL output"),
-    # locking arm
-    Link("pbs_lock", "lens_lock", BEAM_REFERENCE),
-    Link("lens_lock", "m_lock", BEAM_REFERENCE),
-    Link("m_lock", "rb_ref", BEAM_REFERENCE),
-    Link("rb_ref", "pbs_ref", BEAM_REFERENCE),
-    Link("pbs_ref", "pd_ref", BEAM_REFERENCE),
-    # to the amplifier
-    Link("pbs_lock", "m_ecdl_1", BEAM_COMMON, carries="ECDL output"),
-    Link("m_ecdl_1", "hwp_mopa", BEAM_COMMON, carries="to amplifier"),
-    Link("hwp_mopa", "m_ecdl_2", BEAM_COMMON, carries="to amplifier"),
-    Link("m_ecdl_2", "mopa", BEAM_COMMON, carries="to amplifier"),
-    Link("cl", "mopa", BEAM_COMMON, carries="to amplifier"),
-    # amplifier out, to the split
-    Link("mopa", "m_mopa_out", BEAM_COMMON, carries="tapered amplifier"),
-    Link("m_mopa_out", "oi_mopa", BEAM_COMMON,
-         carries="tapered amplifier"),
-    Link("oi_mopa", "hwp_split", BEAM_COMMON, carries="tapered amplifier"),
-    Link("hwp_split", "m_split_1", BEAM_COMMON, carries="tapered amplifier"),
-    Link("m_split_1", "m_split_2", BEAM_COMMON, carries="tapered amplifier"),
-    Link("m_split_2", "pbs_split", BEAM_COMMON, carries="tapered amplifier"),
-    # pump arm
-    Link("pbs_split", "f230_pump", BEAM_PUMP, carries="PBS transmitted"),
-    # seed arm
-    Link("pbs_split", "pol_seed", BEAM_SEED, carries="PBS reflected"),
-    Link("pol_seed", "m_seed_1", BEAM_SEED, carries="input polarizer"),
-    Link("m_seed_1", "hwp_eom", BEAM_SEED, carries="input polarizer"),
-    Link("hwp_eom", "f220_eom_in", BEAM_SEED, carries="input polarizer"),
-    Link("f220_eom_in", "eom", BEAM_SEED, carries="into fiber EOM"),
-    Link("eom", "f220_eom_out", BEAM_SEED, carries="EOM sidebands"),
-    Link("f220_eom_out", "etalon_1", BEAM_SEED, carries="EOM sidebands"),
-    Link("etalon_1", "m_et_1", BEAM_SEED, carries="etalon 1"),
-    Link("m_et_1", "hwp_etalon", BEAM_SEED, carries="etalon 1"),
-    Link("hwp_etalon", "m_et_2", BEAM_SEED, carries="etalon 1"),
-    Link("m_et_2", "etalon_2", BEAM_SEED, carries="etalon 1"),
-    Link("etalon_2", "etalon_3", BEAM_SEED, carries="etalon 2"),
-    Link("etalon_3", "gt_seed", BEAM_SEED, carries="etalon 3"),
-    Link("gt_seed", "m_seed_out", BEAM_SEED, carries="after seed GT"),
-    Link("m_seed_out", "noise_eater", BEAM_SEED, carries="before noise eater"),
-    Link("noise_eater", "m_seed_down", BEAM_SEED, carries="noise eater"),
-    Link("m_seed_down", "f220_seed", BEAM_SEED, via=((60, 460),),
-         carries="noise eater"),
+    *links_along(_PART1_NODES, Ray(
+        BEAM_COMMON, "ecdl", 90, "mopa",
+        stages=(("ecdl", "ECDL output"), ("m_ecdl_1", "to amplifier")))),
+    *links_along(_PART1_NODES, Ray(BEAM_REFERENCE, "bs_lock", 180, "pd_ref")),
+    *links_along(_PART1_NODES, Ray(
+        BEAM_COMMON, "mopa", 180, "pbs_split", stages=(("mopa", "tapered amplifier"),))),
+    *links_along(_PART1_NODES, Ray(
+        BEAM_PUMP, "pbs_split", 180, "f230_pump",
+        stages=(("pbs_split", "PBS transmitted"),))),
+    *links_along(_PART1_NODES, Ray(
+        BEAM_SEED, "pbs_split", 270, "f220_eom_in",
+        stages=(("pbs_split", "PBS reflected"), ("pol_seed", "input polarizer")))),
+    Link("f220_eom_in", "eom", BEAM_SEED, carries="into fiber EOM", guided=True,
+         via=_fibre((-7.15, -9.9), (-6.1, -9.9), (-6.1, -12.6), (-12.4, -12.6),
+                    (-12.4, -7.5), (-13, -7.5))),
+    Link("eom", "f220_eom_out", BEAM_SEED, carries="EOM sidebands", guided=True,
+         via=_fibre((-15.7, -7.5), (-16.4, -7.5), (-16.4, -13.3), (-5.2, -13.3),
+                    (-5.2, -11.7), (-4.12, -11.7))),
+    *links_along(_PART1_NODES, Ray(
+        BEAM_SEED, "f220_eom_out", 0, "f220_seed",
+        stages=(("f220_eom_out", "EOM sidebands"), ("etalon_1", "etalon 1"),
+                ("etalon_2", "etalon 2"), ("etalon_3", "etalon 3"),
+                ("gt_seed", "after seed GT"), ("m_seed_out", "before noise eater"),
+                ("noise_eater", "noise eater")))),
 )
 
 PART1 = Layout(
     key="part1",
     title="Part 1 — source, amplifier, seed modulation and filtering",
-    width=1200, height=680,
+    width=1200, height=850,
     nodes=_PART1_NODES,
     links=_PART1_LINKS,
+    display_grid=(_PITCH, 590 % _PITCH, 655 % _PITCH),
 )
 
 

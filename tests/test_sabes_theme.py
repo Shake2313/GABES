@@ -25,6 +25,7 @@ def test_iframe_switches_tokens_without_recolouring_optical_paths(part, monkeypa
     assert all((s["stroke"], s["dash"]) in {
         ("#E8873A", None), ("#D9534F", None), ("#D9534F", "7 5"),
         ("#3B82F6", None), ("#F0A868", "3 4"),
+        (render.FIBRE_COLOR, None),         # a cable, not light: follows the theme
     } for s in paths)
     optics = [s for s in spec["shapes"] if s["kind"] != "path"]
     paints = [spec["background"], spec["grid_color"]]

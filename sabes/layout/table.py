@@ -74,6 +74,8 @@ class Node:
     label_dx: float = 0.0            # schematic label placement, never geometry
     label_dy: Optional[float] = None
     label_anchor: str = "middle"
+    face_shift: float = 0.0          # drawn body slides along the mirror face (D-mirrors)
+    inner_w: float = 0.0             # cell only: drawn vapour length inside the oven
 
     @property
     def clickable(self):
@@ -112,6 +114,7 @@ class Link:
     uncertainty_m: Optional[float] = None
     start_plane: str = ""
     end_plane: str = ""
+    guided: bool = False             # light in a fibre: drawn as a cable, never traced
 
     def __post_init__(self):
         if self.path_m is not None and self.path_m < 0.0:

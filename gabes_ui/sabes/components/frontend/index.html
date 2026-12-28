@@ -169,6 +169,7 @@ function drawShape(shape) {
   const attrs = {
     fill: shape.fill || "var(--g-fill-soft)", stroke: shape.stroke || "var(--g-ink-3)",
     "stroke-width": shape.stroke_width || 1.6,
+    "fill-opacity": shape.fill_opacity, "stroke-dasharray": shape.dash,
   };
   let body;
   if (kind === "rect") body = el("rect", Object.assign(attrs, {
@@ -372,7 +373,7 @@ function applyView() {
   let screenHeight = 900;
   try { screenHeight = window.parent.innerHeight || screenHeight; } catch (_) {}
   const limit = Math.max(260, Math.min(760, screenHeight * .78));
-  scale = mode === "fit" ? Math.min(available / width, limit / height) : Number(mode);
+  scale = mode === "fit" ? Math.min(available / width, (limit - 2) / height) : Number(mode);
   stage.style.width = `${width * scale}px`;
   stage.style.height = `${height * scale}px`;
   viewport.style.height = `${Math.min(height * scale + 2, limit)}px`;

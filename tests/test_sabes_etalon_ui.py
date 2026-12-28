@@ -99,7 +99,7 @@ def test_one_gigahertz_is_shown_as_a_temperature():
         assert rows[2] == ["3", "0 GHz", "0 %/MHz"]
 
 
-def test_physical_route_from_empty_fields_to_a_result(opened):
+def test_physical_route_from_empty_fields_to_a_result(opened, monkeypatch):
     app = opened
     _set(app, "selectbox", "etalon_model", "physical").run()
     waiting = " ".join(item.value for item in app.warning)
@@ -148,6 +148,8 @@ def test_physical_route_from_empty_fields_to_a_result(opened):
              if name not in ("et_calculated", "et_gap_ppm_per_k")]
     _assert_sent_to_browser(app, shown)
 
+    # The screen offers one profile; switching must still clear these fields.
+    monkeypatch.setattr(page, "VISIBLE_PROFILES", PROFILES)
     _set(app, "selectbox", "et_material", "N-BK7").run()
     other = next(name for name in PROFILES if name != PAPER_PROFILE)
     app.selectbox(key=page._key("profile")).select(other).run()

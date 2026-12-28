@@ -21,7 +21,7 @@ def chain():
 def test_complete_link_inventory_covers_every_link_with_honest_provenance():
     inv1 = layout.link_inventory(parts.PART1)
     inv2 = layout.link_inventory(parts.PART2)
-    assert len(inv1) == len(parts.PART1.links) == 37
+    assert len(inv1) == len(parts.PART1.links) == 42
     assert len(inv2) == len(parts.PART2.links) == 32
     # Every segment_id is unique across both parts and JSON-serializable.
     all_entries = inv1 + inv2

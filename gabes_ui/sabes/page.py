@@ -298,6 +298,10 @@ def _seed_session_state():
         st.session_state[_key("_sa_view_applied")] = True
 
 
+#: Profiles offered on screen. The lab profile is for backend use only (D40).
+VISIBLE_PROFILES = (PAPER_PROFILE,)
+
+
 def _table_parts():
     # Both calculation profiles share the folded apparatus through D1 and D2.
     return (layout.PART1, SIM_GOLD_PHYSICAL_LAYOUT)
@@ -417,9 +421,10 @@ def _render_sidebar(host):
         theme.render_theme_switch()
     st.sidebar.divider()
 
-    st.sidebar.selectbox("Calculation profile", PROFILES, key=_key("profile"),
-                         on_change=_profile_changed,
-                         help="Changing profiles resets model controls and transmission edits.")
+    if len(VISIBLE_PROFILES) > 1:
+        st.sidebar.selectbox("Calculation profile", VISIBLE_PROFILES, key=_key("profile"),
+                             on_change=_profile_changed,
+                             help="Changing profiles resets model controls and transmission edits.")
     st.sidebar.caption("Apparatus baseline: 2026-10-16 · confirmed 2026-10-21")
     if _selected_profile() == LAB_PROFILE:
         st.sidebar.caption(
@@ -1479,11 +1484,10 @@ def _render_table_tab(result, calibration, host, detection):
 
     st.caption(part.title)
     if folded:
-        st.caption("Through D1 and D2 · Geometry estimated from table holes "
-                   "(25.4 mm pitch). The paths after the mirrors are schematic.")
+        st.caption("Positions up to D1 and D2 are estimated from table holes "
+                   "(25.4 mm pitch). Positions after them are approximate.")
     else:
-        st.caption("Drawing coordinates are schematic. Physical x/y/z, exact "
-                   "waist positions and the crossing point still require measurement.")
+        st.caption("The order follows the setup drawing. Spacing is approximate.")
     probe = st.session_state.get(_probe_key(part.key))
     spec = build_spec(part, result.chain, selected=selected,
                              probe=probe, twin_states=twin)

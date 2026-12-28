@@ -1,4 +1,4 @@
-"""Dated photo-grid transport geometry through the two D-mirror reflection planes."""
+"""Sim's physical table: dated geometry to the D-mirrors, traced beams after them."""
 
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -6,8 +6,10 @@ import json
 import math
 from pathlib import Path
 
-from .parts import PART2
-from .table import GEOMETRIC_CENTERLINE, Layout, Link, Node
+from .parts import PART2, true_size
+from .table import (BEAM_CONJUGATE, BEAM_PROBE, BEAM_PUMP, BEAM_REFERENCE, BEAM_SEED,
+                    GEOMETRIC_CENTERLINE, Layout, Link, Node)
+from .trace import Ray, links_along
 
 
 GEOMETRY_LAYOUT_KEY = "part2_sim_gold_physical"
@@ -111,39 +113,68 @@ def load_sim_gold_geometry():
     )
 
 
-# Display-only placements for the legacy Sim reference continuation. These
-# move its glyphs beside the folded view without importing current-lab routes.
-_REFERENCE_POSITIONS = {
-    "dump": (620, 492),
-    "m_sql_bypass": (191.4, 535),
-    "hwp_sql": (324, 535),
-    "bs_sql": (482, 535),
-    "flip_sql_probe": (800, 535),
-    "flip_sql_conj": (800, 663),
-    "iris_probe": (1073, 448),
-    "iris_conj": (1230, 448),
-    "lens_probe": (1073, 525),
-    "lens_conj": (1230, 525),
-    "bpd": (1152, 688),
+# Sim's table after the two D-mirrors: hole coordinates (x, y), screen angle.
+# Order and folds follow the setup drawing. Spacings are approximate, chosen so
+# that the mean drawn path from the cell to the two lenses is about the 0.90 m
+# that the detection model uses. They supply no path length. A bench with a
+# different continuation (gabes_lab.tools.sabes_setup) stays off this table.
+_AFTER_D = {
+    "dump": (8.9711, 13.1, 0),
+    "iris_probe": (22.5, 13.5, 90),
+    "iris_conj": (27.0, 14.3, 90),
+    "prism_probe": (22.5, 19.62, -45),
+    "prism_conj": (27.0, 18.5, -45),
+    "lens_probe": (19.95, 19.62, 0),
+    "lens_conj": (20.94, 18.5, 0),
+    "bpd": (15.32, 19.06, 180),
+    "m_sql_bypass": (-3.0, 15.0, 45),
+    "hwp_sql": (15.0, 15.0, 0),
+    "bs_sql": (19.6, 15.0, 0),
+    "m_sql_conj": (19.6, 17.0, 45),
+    "flip_sql_probe": (22.5, 15.0, 45),
+    "flip_sql_conj": (27.0, 17.0, 45),
 }
-_REFERENCE_WAYPOINTS = {
-    ("bs_sql", "flip_sql_conj"): ((482, 663),),
-    ("flip_sql_probe", "lens_probe"): ((875, 535), (875, 498), (1073, 498)),
-    ("flip_sql_conj", "lens_conj"): ((910, 663), (910, 565), (1230, 565)),
-    ("lens_probe", "bpd"): ((1073, 637),),
-    ("lens_conj", "bpd"): ((1230, 735),),
+_LABELS = {
+    "dump": dict(label_dx=34, label_dy=4, label_anchor="start"),
+    "iris_probe": dict(label_dx=-24, label_dy=4, label_anchor="end"),
+    "iris_conj": dict(label_dx=24, label_dy=4, label_anchor="start"),
+    "lens_probe": dict(label_dy=32),
+    "lens_conj": dict(label_dy=-23),
+    "bpd": dict(label_dy=56),
+    "hwp_sql": dict(label_dy=-26),
+    "bs_sql": dict(label="SQL PBS", label_dy=-26),
+    "flip_sql_probe": dict(label_dx=22, label_dy=4, label_anchor="start"),
+    "flip_sql_conj": dict(label_dx=22, label_dy=4, label_anchor="start"),
+    "gtp_seed": dict(label_dx=26, label_anchor="start"),
+    "hwp_pump": dict(label_dy=-43),
 }
-_REFERENCE_OFFSETS = {
-    ("lens_probe", "bpd"): (-55, -51),
-    ("lens_conj", "bpd"): (55, 47),
-}
+_FLIPS = ("flip_sql_probe", "flip_sql_conj")
+_FOLDS = ("prism_probe", "prism_conj", "m_sql_conj")
+
+
+def beam_rays(geometry):
+    """Every beam of the physical table, as rays from its first optic."""
+    def twin(beam):
+        suffix = "probe" if beam == BEAM_PROBE else "conj"
+        # The recorded angle is counterclockwise; screen y points down.
+        return Ray(beam, "cell", -geometry.angle_deg(beam), "bpd",
+                   retracted=_FLIPS, fold=(f"prism_{suffix}",))
+
+    return {
+        "pump": Ray(BEAM_PUMP, "col_pump", 180, "dump", reflect=("pbs_in", "pbs_out")),
+        "seed": Ray(BEAM_SEED, "col_seed", 180, "cell"),
+        "probe": twin(BEAM_PROBE),
+        "conjugate": twin(BEAM_CONJUGATE),
+        "sql_probe": Ray(BEAM_REFERENCE, "pbs_in", 90, "lens_probe", fold=_FOLDS),
+        "sql_conjugate": Ray(BEAM_REFERENCE, "bs_sql", 90, "lens_conj", fold=_FOLDS),
+    }
 
 
 def _display_layout(geometry):
     # The calibration points fix the plot transform only. Segment lengths
     # are read from the dated route record and never inferred from these pixels.
     scale = geometry.pitch_mm * 1.36
-    origin = (295.0, 50.0)
+    origin = (295.0, 0.0)
 
     def display(xy):
         x, y = xy
@@ -153,44 +184,39 @@ def _display_layout(geometry):
     for optic in geometry.optics:
         x, y = display(optic.xy_pitch)
         if optic.id in ("cell_entrance", "cell_exit"):
-            node = Node(optic.id, "", x, y, kind="plane", w=0, h=0)
-        elif optic.id == "m_seed_b":
+            nodes[optic.id] = Node(optic.id, "", x, y, kind="plane", w=0, h=0)
+            continue
+        if optic.id == "m_seed_b":
             node = Node(optic.id, "", x, y, kind="mirror", w=22, h=6,
-                        angle=optic.surface_angle_screen_deg,
                         note="Second seed steering mirror; shared layout has no separate loss entry.")
         else:
-            original = PART2.node(optic.id)
-            changes = dict(x=x, y=y)
-            if optic.id == "gtp_seed":
-                changes.update(label_dx=26, label_anchor="start")
-            if optic.id == "hwp_pump":
-                changes.update(label_dy=-43)
-            if optic.surface_angle_screen_deg is not None:
-                changes["angle"] = optic.surface_angle_screen_deg
-            if optic.id in ("dm_probe", "dm_conj"):
-                changes.update(
-                    label="D1" if optic.id == "dm_probe" else "D2",
-                    note="D-mirror reflection plane from the dated grid reconstruction. "
-                         "The existing Sim crossing-angle control uses its legacy 23-inch reference.",
-                )
-            nodes[optic.id] = replace(original, **changes)
-            continue
-        nodes[optic.id] = node
+            node = replace(PART2.node(optic.id), x=x, y=y, **_LABELS.get(optic.id, {}))
+        if optic.surface_angle_screen_deg is not None:
+            node = replace(node, angle=optic.surface_angle_screen_deg)
+        if optic.id in ("dm_probe", "dm_conj"):
+            # Half-inch D-mirrors sit with their straight edge between the twins,
+            # so the first one lets the other beam pass.
+            node = replace(
+                node, w=scale / 2, h=6, face_shift=-3.0 if optic.id == "dm_probe" else 0.0,
+                label="D1" if optic.id == "dm_probe" else "D2",
+                note="D-mirror reflection plane from the dated grid reconstruction. "
+                     "The existing Sim crossing-angle control uses its legacy 23-inch reference.")
+        elif optic.id == "cell":
+            node = replace(node, w=64, h=40, label_dy=-30,
+                           inner_w=geometry.cell_length_m * 1e3 * 1.36)
+        nodes[optic.id] = true_size(node)
 
-    for node_id, (x, y) in _REFERENCE_POSITIONS.items():
-        original = PART2.node(node_id)
-        if node_id == "dump":
-            x = nodes["pbs_out"].x
-        elif node_id in ("iris_probe", "lens_probe"):
-            x = nodes["dm_probe"].x
-        elif node_id in ("iris_conj", "lens_conj"):
-            x = nodes["dm_conj"].x
-        angle = 90 if node_id.startswith("lens_") else original.angle
-        if node_id.startswith(("iris_", "lens_")):
-            nodes[node_id] = replace(original, x=x, y=y, angle=angle,
-                                     label_dx=20, label_dy=4, label_anchor="start")
+    for node_id, (x, y, angle) in _AFTER_D.items():
+        x, y = display((x, y))
+        if node_id in ("prism_probe", "prism_conj", "m_sql_conj"):
+            node = Node(node_id, "", x, y, kind="mirror", w=22, h=6,
+                        note="Steering optic; its loss is not entered separately.")
         else:
-            nodes[node_id] = replace(original, x=x, y=y, angle=angle)
+            node = PART2.node(node_id)
+        if node_id == "bpd":
+            node = replace(node, w=116, h=78)
+        nodes[node_id] = true_size(replace(node, x=x, y=y, angle=angle,
+                                           **_LABELS.get(node_id, {})))
 
     legacy = {(link.beam, link.a, link.b): link for link in PART2.links}
     links = []
@@ -214,19 +240,16 @@ def _display_layout(geometry):
             start_plane=segment.start_plane, end_plane=segment.end_plane,
         ))
 
-    for link in PART2.links:
-        edge = (link.a, link.b)
-        if link.b != "dump" and link.beam != "reference" and link.a not in _REFERENCE_POSITIONS and link.a not in (
-                "dm_probe", "dm_conj"):
-            continue
-        links.append(replace(
-            link, via=_REFERENCE_WAYPOINTS.get(edge, ()),
-            a_offset=(0.0, 0.0) if edge == ("pbs_in", "m_sql_bypass") else link.a_offset,
-            b_offset=_REFERENCE_OFFSETS.get(edge, link.b_offset),
-        ))
+    # The recorded segments end at the D-mirrors and the exit PBS. Everything
+    # after them is traced and keeps the lengths and notes of the calculation.
+    placed = tuple(nodes.values())
+    for ray in beam_rays(geometry).values():
+        templates = {(link.a, link.b): link for link in PART2.links_for(ray.beam)}
+        links.extend(link for link in links_along(placed, ray, templates)
+                     if link.a in _AFTER_D or link.b in _AFTER_D)
     return Layout(
         key=geometry.layout_key, title="Part 2 — delivery, the vapour cell, and detection",
-        width=1340, height=805, nodes=tuple(nodes.values()), links=tuple(links),
+        width=1330, height=750, nodes=placed, links=tuple(links),
         legacy_probe_layout=PART2,
         display_grid=(scale, origin[0] % scale, origin[1] % scale),
     )

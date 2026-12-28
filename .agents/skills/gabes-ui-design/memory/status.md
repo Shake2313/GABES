@@ -29,8 +29,9 @@ and one line under "Recent work". Open work itself is tracked in
   and the SABES sidebar share the same URL preference. The app, sidebar,
   popovers and native controls follow that preference.
 - ⟦AI⟧ Fresh SABES sessions select the Sim 2025 model reference (D39).
-- SABES Part 2 uses the dated folded geometry through D1/D2. The Beam profiler
-  shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
+- SABES Part 2 uses the dated folded geometry through D1/D2. The rest of Part 2
+  and Part 1 follow the setup drawings with approximate spacing (D40). The Beam
+  profiler shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
 
 ## Open work (checklist ids)
 
@@ -45,6 +46,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-28 · ⟦AI⟧ D40: SABES Part 1 and Part 2 redrawn at one scale with ray-traced beams, one-inch optics, return prisms, retracted flip mirrors and EOM fibres. Only the Sim profile is offered on screen.
 - 2026-12-28 · ⟦AI⟧ SABES Power budget: per-stage etalon table (slope at the seed; temperature equivalent once a material is chosen), route labels beside the carrier ratio, and one closed Physical etalons group (`gabes_ui/sabes/etalons.py`). The transfer caption moved into the heading help (D4). An incomplete physical form keeps the calibrated route. Browser check by claude-coord on 2026-12-28 (desktop closed and open, 390 px): layout good. It found that buttons and Reset did not refresh the shown values, because Streamlit 1.54 ignores a new `value=` for a known key. Fixed by writing the widget state (`Session.bind`). The other controls of the page still pass `value=`.
 - 2026-12-22 · ⟦AI⟧ Group A product fixes: forwarded Rydberg reference-plane/per-observable validity/Doppler fallback rows to comparison and export; labeled FWM Biphoton delay x-axis; named Magneto optical detection channel across cards, comparison, exports and rotation-supported status summaries (transmission stays primary per D18); disclosed applied Ωc/2π, γgg/2π and inputs-only replay scope on Λ v1 settings import.
 - 2026-12-17 · ⟦AI⟧ D39 starts new SABES sessions on Sim Gold. The existing folded table, BP1 probing and both profiler diagnostics remain available.
@@ -55,4 +57,3 @@ and one line under "Recent work". Open work itself is tracked in
 
 - 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference. D32 shares five colours across the shell, screen figures, curves, maps and SABES. Light by default. Dark links survive reload.
 - 2026-12-14 · ⟦AI⟧ D30 moves OD/SAS pump and probe power into their Beam popovers. The Doppler toolbar only selects the group. CSV preserves the hidden pump settings.
-- 2026-12-14 · ⟦AI⟧ D29 shows the Diamond idler as a computed value. Old files keep their explicit idler and expose a one-click conversion without overwriting the file.

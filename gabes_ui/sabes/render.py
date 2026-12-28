@@ -43,6 +43,8 @@ BEAM_STYLE = {
     BEAM_REFERENCE: {"stroke": "#F0A868", "dash": "3 4"},
 }
 
+FIBRE_COLOR = "var(--g-accent)"
+
 # --- beam thickness ------------------------------------------------------
 #: Power that maps to `WIDTH_AT_REF`, and pixels gained per decade above it.
 #: Chosen so a microwatt seed stays visible and a watt of pump reads as heavy
@@ -70,6 +72,10 @@ def glyph_for(node):
     node that matches nothing still draws as a plain box.
     """
     node_id, kind = node.id, node.kind
+    if node_id.startswith("flip_"):
+        return "flip"
+    if node_id.startswith("prism"):
+        return "prism"
     if kind == "mirror" or node_id.startswith("m_"):
         return "mirror"
     if node_id.startswith("dm_"):
@@ -132,7 +138,11 @@ def _parts_for(glyph, node, active):
         return [{"kind": "line", "x1": dx, "y1": -half_h + 3,
                  "x2": dx, "y2": half_h - 3,
                  "stroke": "var(--g-warn-ink)", "stroke_width": 1.3}
-                for dx in (-half_w + 7, half_w - 7)]
+                for dx in ((-node.inner_w / 2, node.inner_w / 2) if node.inner_w
+                           else (-half_w + 7, half_w - 7))]
+    if glyph == "prism":            # right-angle prism behind its reflecting face
+        return [{"kind": "path", "d": f"M{-half_w} 0L{half_w} 0L0 {half_w}Z",
+                 "fill": "var(--g-accent-soft)", "stroke": ink, "stroke_width": 1.2}]
     if glyph == "detector":
         levels = (-node.h / 4, node.h / 4) if node.id == "bpd" else (0,)
         return [{"kind": "rect", "dx": -half_w + 3, "dy": dy,
@@ -155,7 +165,10 @@ _FILL = {
     "polarizer": "var(--g-accent-soft)", "etalon": "var(--g-rail)",
     "iris": "var(--g-line)", "mirror": "var(--g-line)", "dmirror": "var(--g-line)",
     "cell": "var(--g-warn-bg)", "isolator": TABLE_BG,
+    "prism": "var(--g-accent-soft)", "flip": TABLE_BG,
 }
+#: Transmitting optics show the beam inside them.
+_CLEAR = {"cube": 0.55, "cell": 0.55, "lens": 0.7, "waveplate": 0.8, "flip": 0.0}
 
 
 def node_shape(node, *, selected=False):
@@ -190,6 +203,13 @@ def node_shape(node, *, selected=False):
                                    angle=node.angle, **common)
     shape["parts"] = _parts_for(glyph, node, detailed)
     shape["angle"] = node.angle
+    if glyph in _CLEAR:
+        shape["fill_opacity"] = _CLEAR[glyph]
+    if glyph == "flip":             # out of the beam unless SQL is measured
+        shape["dash"] = "4 3"
+    if node.face_shift:
+        shape["x"] += node.face_shift * math.cos(radians)
+        shape["y"] += node.face_shift * math.sin(radians)
     shape["label_dx"] = node.label_dx
     shape["label_anchor"] = node.label_anchor
     if not detailed:
@@ -228,6 +248,10 @@ def build_spec(layout, chain, *, selected=None, probe=None, twin_states=None):
         power = _link_power(chain, link, twin_states, resolve_link_beam)
         width = beam_width(power) if power is not None else WIDTH_MIN
         points = layout.points(link)
+        if link.guided:
+            shapes.append(canvas_module.beam(
+                points, stroke=FIBRE_COLOR, width=WIDTH_MIN))
+            continue
         shapes.append(canvas_module.beam(
             points, stroke=style["stroke"], width=width, dash=style["dash"],
             opacity=(0.6 if link.beam == BEAM_REFERENCE else 1.0)
@@ -256,4 +280,5 @@ def legend_rows():
         (BEAM_STYLE[BEAM_PROBE]["stroke"], False, "probe"),
         (BEAM_STYLE[BEAM_CONJUGATE]["stroke"], False, "conjugate"),
         (BEAM_STYLE[BEAM_REFERENCE]["stroke"], True, "SAS / SQL reference"),
+        (FIBRE_COLOR, False, "fibre"),
     )
