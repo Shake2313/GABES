@@ -1608,7 +1608,7 @@ def _render_table_tab(result, calibration, host, detection):
 
 
 def _markdown_table(header, rows):
-    head = "| " + " | ".join(header) + " |\n"
+    head = "| " + " | ".join(str(c).replace("|", "\\|") for c in header) + " |\n"
     rule = "|" + "|".join("---" for _ in header) + "|\n"
     body = "".join("| " + " | ".join(str(c) for c in row) + " |\n" for row in rows)
     return head + rule + body

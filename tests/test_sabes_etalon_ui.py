@@ -2,6 +2,7 @@
 
     python -m pytest -q tests/test_sabes_etalon_ui.py
 """
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,8 +10,9 @@ import pytest
 
 from gabes_ui.sabes import etalons, page
 from sabes import bridge
-from sabes.beamline import SetupSettings
-from sabes.presets import PAPER_PROFILE, profile_settings
+from sabes.beamline import SetupSettings, build_source_chain
+from sabes.etalon_stage import etalon_record
+from sabes.presets import PAPER_PROFILE, PROFILES, profile_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,6 +44,17 @@ def _set(app, kind, name, value):
 def _press(app, label):
     next(button for button in app.button if button.label == label).click().run()
     assert not app.exception
+
+
+def _assert_sent_to_browser(app, names):
+    """The browser keeps what it shows unless the script marks a value as set."""
+    for name in names:
+        key, stored = page._widget_key(name), app.session_state[page._key(name)]
+        kind = ("selectbox" if name in ("etalon_model", "et_cascade", "et_material")
+                else "checkbox" if name == "et_fibre_loss" else "number_input")
+        widget = getattr(app, kind)(key=key)
+        assert app.session_state[key] == widget.value == stored, name
+        assert widget.proto.set_value, name
 
 
 def test_opening_the_page_changes_nothing(opened, monkeypatch):
@@ -98,10 +111,15 @@ def test_physical_route_from_empty_fields_to_a_result(opened):
     _press(app, "Match calibrated etalon")
     mirror = lambda: app.number_input(key=page._widget_key("et_r1_pct"))
     assert mirror().label.endswith("· calculated")
+    _assert_sent_to_browser(app, ("et_thickness_mm", "et_r1_pct", "et_r2_pct",
+                                  "et_loss1_pct", "et_loss2_pct"))
     for index in etalons.STAGES:
         _set(app, "number_input", f"et_temperature_c_{index}", 40.0)
     app.run()
     _press(app, "Peaks are on the seed now")
+    _assert_sent_to_browser(app, [f"et_{field}_{index}" for index in etalons.STAGES
+                                  for field in ("peak_detuning_ghz", "peak_temperature_c",
+                                                "peak_tilt_deg")])
     text = _tables(app)
     assert "calculated · peaks measured" in text and "≈ ΔT (calculated)" in text
     assert "| 1 | 0 GHz | 0 K | 0 %/MHz | 80 % |" in text
@@ -123,8 +141,28 @@ def test_physical_route_from_empty_fields_to_a_result(opened):
     _set(app, "number_input", "et_r1_pct", 84.0).run()
     assert not mirror().label.endswith("· calculated")
 
+    app.checkbox(key=page._widget_key("et_fibre_loss")).check().run()
     _press(app, "Reset")
     assert _stored(app) == page._defaults(PAPER_PROFILE)
+    shown = [name for name in etalons.DEFAULTS
+             if name not in ("et_calculated", "et_gap_ppm_per_k")]
+    _assert_sent_to_browser(app, shown)
+
+    _set(app, "selectbox", "et_material", "N-BK7").run()
+    other = next(name for name in PROFILES if name != PAPER_PROFILE)
+    app.selectbox(key=page._key("profile")).select(other).run()
+    assert not app.exception
+    assert app.selectbox(key=page._widget_key("et_material")).value is None
+    _assert_sent_to_browser(app, shown)
+
+
+def test_tables_have_as_many_headings_as_columns(opened):
+    tables = [item.value for item in opened.markdown if "\n|---" in item.value]
+    assert any("Eout/Ein" in table for table in tables)
+    for table in tables:
+        lines = table[table.index("|"):].splitlines()
+        counts = {len(re.findall(r"(?<!\\)\|", line)) for line in lines if line[:1] == "|"}
+        assert len(counts) == 1, lines[0]
 
 
 def test_impossible_inputs_keep_the_calibrated_route():
@@ -140,6 +178,52 @@ def test_impossible_inputs_keep_the_calibrated_route():
     model, inputs, message = etalons.route(state.get)
     assert (model, message) == ("physical", None)
     assert inputs.stages[2].reference.temperature_c == 40.0
+
+
+def _complete(**changes):
+    state = dict(etalons.DEFAULTS, etalon_model="physical", et_material="fused silica",
+                 et_thickness_mm=6.0, et_r1_pct=84.0, et_r2_pct=84.0)
+    for index in etalons.STAGES:
+        state[f"et_peak_detuning_ghz_{index}"] = -2.1
+        state[f"et_peak_temperature_c_{index}"] = 40.0
+    return dict(state, **changes)
+
+
+@pytest.mark.parametrize("changes, words", [
+    (dict(et_beam_radius_mm=0.0), "beam radius"),
+    (dict(et_beam_radius_mm=-0.5), "beam radius"),
+    (dict(et_rate_ghz_per_k=0.0), "rate of zero"),
+    (dict(et_tilt_deg_2=89.0), "tilt"),
+    (dict(et_peak_tilt_deg_3=-95.0), "tilt"),
+    (dict(et_thickness_mm=1e-4), "thickness"),
+    (dict(et_loss1_pct=16.0), "let some light through"),
+    (dict(et_r1_pct=99.9999, et_r2_pct=99.9999, et_beam_radius_mm=0.5), "too close to one"),
+    (dict(et_r1_pct=99.9999, et_r2_pct=99.9999, et_figure_rad=0.03), "too close to one"),
+])
+def test_entry_without_a_meaning_is_named_and_not_calculated(changes, words):
+    model, inputs, message = etalons.route(_complete(**changes).get)
+    assert (model, inputs) == ("effective", None)
+    assert words in message and message.endswith("Shown: calibrated route.")
+
+
+@pytest.mark.parametrize("changes", [
+    dict(et_r1_pct=99.99, et_r2_pct=99.99),
+    dict(et_r1_pct=99.9999, et_r2_pct=99.9999, et_cascade="phase_averaged"),
+    dict(et_r1_pct=99.9, et_r2_pct=99.9, et_beam_radius_mm=0.5),
+    dict(et_material="air gap", et_gap_ppm_per_k=0.0),
+    dict(et_tilt_deg_1=30.0, et_thickness_mm=100.0),
+])
+def test_unusual_entry_gives_a_complete_result(changes):
+    state = _complete(**changes)
+    model, inputs, message = etalons.route(state.get)
+    assert (model, message) == ("physical", None)
+    settings = replace(SetupSettings(), etalon_model=model, etalon_physical=inputs)
+    chain = build_source_chain(settings)
+    header, rows = etalons.stage_table(chain, state["et_material"])
+    etalons.purity_rows(chain)
+    etalon_record(settings, chain)
+    assert ("≈ ΔT (calculated)" in header) == (state["et_material"] != "air gap")
+    assert all(len(row) == len(header) for row in rows) and "nan" not in str(rows)
 
 
 def test_section_holds_no_optics():

@@ -138,6 +138,26 @@ def _model(frequency, fsr, fwhm, peak, floor, center):
     return (peak - floor) * shape + floor
 
 
+def _trial_power(x, level, trials):
+    """Two harmonics of the profile at each trial spacing. They tell it from its multiples.
+
+    A long trace is averaged down first, and the trials go in blocks, so that memory
+    does not grow with the trace. This serves the starting value only.
+    """
+    group = -(-x.size // 2000)
+    if group > 1:
+        order, starts = np.argsort(x), np.arange(0, x.size, group)
+        sizes = np.diff(np.append(starts, x.size))
+        x, level = (np.add.reduceat(values[order], starts) / scale for values, scale in (
+            (x, sizes), (level, 1.0)))
+    power = []
+    for block in np.array_split(trials, 16):
+        turns = np.exp(2j * np.pi * x[None, :] / block[:, None])
+        power.append(np.abs((turns * level).sum(axis=1))
+                     + np.abs((turns ** 2 * level).sum(axis=1)))
+    return np.concatenate(power)
+
+
 def _start(scan, fsr_hz):
     """Spacing, width and centre to start from, by projection on a trial period."""
     x, y = scan.frequency_hz, scan.transmission
@@ -146,11 +166,7 @@ def _start(scan, fsr_hz):
     if fsr_hz is None:
         # The sharpest folded profile among trial spacings with two peaks in view.
         trials = 1.0 / np.linspace(1.0 / span, 40.0 / span, 4000)
-        turns = np.exp(2j * np.pi * x[None, :] / trials[:, None])
-        # Two harmonics tell a spacing from its multiples.
-        power = (np.abs((turns * level).sum(axis=1))
-                 + np.abs((turns ** 2 * level).sum(axis=1)))
-        fsr_hz = float(trials[int(np.argmax(power))])
+        fsr_hz = float(trials[int(np.argmax(_trial_power(x, level, trials)))])
     center = float(x[int(np.argmax(y))])
     top, bottom = float(np.max(y)), float(np.min(y))
     open_part = float(np.mean(y > (top + bottom) / 2.0))

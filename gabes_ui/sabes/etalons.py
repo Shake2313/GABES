@@ -41,7 +41,8 @@ OPTICS = {
 STAGE_FIELDS = {
     "temperature_c": ("Temperature [°C]", "Present temperature. Empty: as when the peak "
                                           "was seen."),
-    "tilt_deg": ("Tilt [°]", "Present external angle of incidence. Empty: 0."),
+    "tilt_deg": ("Tilt [°]", "Present external angle of incidence, up to 30°. "
+                             "Empty: 0."),
     "peak_detuning_ghz": ("Peak seen at [GHz]",
                           "Optical detuning at which the transmission was largest, from "
                           "⁸⁵Rb D1 F=2 → F′=3 like the pump detuning."),
@@ -75,9 +76,20 @@ class Session:
         return st.session_state[self.key(name)]
 
     def put(self, **values):
+        """Store values and show them. Only a button's callback may do this."""
         for name, value in values.items():
             st.session_state[self.key(name)] = value
-            st.session_state.pop(self.widget_key(name), None)
+            st.session_state[self.widget_key(name)] = value
+
+    def bind(self, name):
+        """Widget arguments that tie a control to its stored value.
+
+        The browser knows a widget by its key and ignores a new ``value=``. So the value
+        travels through the widget's own state, which also reaches it after Reset.
+        """
+        key = self.widget_key(name)
+        st.session_state.setdefault(key, self.get(name))
+        return dict(key=key, on_change=self.copy_widget, args=(name,))
 
 
 def route(get):
@@ -154,7 +166,7 @@ def stage_table(chain, material=None):
         material = None
     data = etalon_stage.stage_rows(chain, material)
     physical = chain.etalon_model == "physical"
-    warm = physical or material is not None
+    warm = data[0]["temperature_equivalent_k"] is not None
     header = ["Etalon", "Detuning", "Slope at seed (calculated)"]
     if warm:
         basis = data[0]["rate_origin"]
@@ -214,9 +226,7 @@ def render_inputs(session, settings, chain, calibrated_stage):
         for column, name in zip(columns, ("et_beam_radius_mm", "et_figure_rad")):
             _number(column, session, name, *OPTICS[name], disabled=averaged)
         columns[2].checkbox(
-            "Fibre-mode loss", key=session.widget_key("et_fibre_loss"),
-            value=session.get("et_fibre_loss"), on_change=session.copy_widget,
-            args=("et_fibre_loss",),
+            "Fibre-mode loss", **session.bind("et_fibre_loss"),
             help="Also remove what the delivery fibre rejects after walk-off and figure "
                  "error. The calibrated seed-fibre efficiency may already contain it.")
         for column, index in zip(st.columns(3), STAGES):
@@ -240,19 +250,16 @@ def render_inputs(session, settings, chain, calibrated_stage):
 
 
 def _choice(host, session, name, label, options, text, **extra):
-    value = session.get(name)
-    host.selectbox(label, options, key=session.widget_key(name), format_func=text,
-                   index=options.index(value) if value in options else None,
-                   on_change=session.copy_widget, args=(name,), **extra)
+    host.selectbox(label, options, format_func=text, index=None, **session.bind(name),
+                   **extra)
 
 
 def _number(host, session, name, label, text, **extra):
     calculated = session.get("et_calculated").get(name)
     if calculated is not None and calculated == session.get(name):
         label += " · calculated"
-    host.number_input(label, key=session.widget_key(name), value=session.get(name),
-                      on_change=session.copy_widget, args=(name,), help=text,
-                      format="%.6g", placeholder="Not given", **extra)
+    host.number_input(label, value=None, help=text, format="%.6g",
+                      placeholder="Not given", **session.bind(name), **extra)
 
 
 def _match(session, stage, carrier_hz):
@@ -261,7 +268,8 @@ def _match(session, stage, carrier_hz):
         et_thickness_mm=made.thickness_mm,
         et_r1_pct=100.0 * made.reflectivity_1, et_r2_pct=100.0 * made.reflectivity_2,
         et_loss1_pct=100.0 * made.loss_1, et_loss2_pct=100.0 * made.loss_2)
-    session.put(et_calculated=values, **values)
+    st.session_state[session.key("et_calculated")] = values
+    session.put(**values)
 
 
 def _peaks_on_seed(session, settings):

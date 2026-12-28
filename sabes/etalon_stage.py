@@ -20,6 +20,8 @@ from .devices import EtalonFilter
 
 MATERIALS = {"fused silica": etalon.FUSED_SILICA, "N-BK7": etalon.N_BK7}
 AIR_GAP = "air gap"
+TILT_LIMIT_DEG = 30.0
+THICKNESS_MIN_MM = 0.01  # tens of orders, so that a peak lies near every line
 
 
 class ReferencePeakMissing(ValueError):
@@ -96,8 +98,21 @@ class PhysicalEtalons:
             raise ValueError(
                 "phase_averaged needs plane waves and perfect surfaces: with a beam "
                 "radius or figure error use isolated or incoherent_power")
-        self.mirrors  # refuses impossible mirrors here rather than in the chain
-        etalon.Spacer(self.etalon_material, self.thickness_mm * 1e-3)
+        if self.beam_radius_mm is not None and self.beam_radius_mm <= 0.0:
+            raise ValueError("the beam radius must be positive")
+        if self.measured_rate_ghz_per_k == 0.0:
+            raise ValueError("a measured rate of zero cannot be used")
+        tilts = [setting.tilt_deg for setting in self.stages] + [
+            setting.reference.tilt_deg for setting in self.stages if setting.reference]
+        if any(abs(tilt) > TILT_LIMIT_DEG for tilt in tilts):
+            raise ValueError(f"the tilt must stay within {TILT_LIMIT_DEG:g} degrees")
+        # Impossible mirrors and thicknesses are refused here rather than in the chain.
+        if self.mirrors.peak_transmission < 1e-12:
+            raise ValueError("both mirrors must let some light through")
+        if self.thickness_mm < THICKNESS_MIN_MM:
+            raise ValueError(f"the thickness must be at least {THICKNESS_MIN_MM:g} mm")
+        if self.beam_radius_mm is not None or self.figure_rms_rad > 0.0:
+            etalon.PhaseSpread(sigma=1.0).harmonics(self.mirrors)
 
     @property
     def etalon_material(self):
@@ -138,6 +153,14 @@ class PhysicalEtalons:
             for setting in settings[:count])
 
 
+def _tilt_shift(spacer, frequency_hz, before, after):
+    """Shift of one order between two tilts, exact beyond the small-angle rate."""
+    if before == after:
+        return 0.0
+    start, order = spacer.peak(frequency_hz, angle_rad=before)
+    return spacer.peak(frequency_hz, order, angle_rad=after)[0] - start
+
+
 def _build_stage(inputs, setting, spacer, rate, carrier_hz, reference_hz):
     tilt = math.radians(setting.tilt_deg)
     spread = etalon.PhaseSpread(sigma=inputs.figure_rms_rad)
@@ -152,8 +175,7 @@ def _build_stage(inputs, setting, spacer, rate, carrier_hz, reference_hz):
                        else setting.temperature_c)
         centre = (reference_hz + seen.detuning_ghz * 1e9 - carrier_hz
                   + rate.value * (temperature - seen.temperature_c)
-                  + spacer.angle_rate(carrier_hz)
-                  * (tilt ** 2 - math.radians(seen.tilt_deg) ** 2))
+                  + _tilt_shift(spacer, carrier_hz, math.radians(seen.tilt_deg), tilt))
     return PhysicalStage(
         mirrors=inputs.mirrors, spread=spread,
         fsr_hz=spacer.free_spectral_range(carrier_hz), center_offset_hz=centre,
@@ -215,7 +237,7 @@ class PhysicalStage:
 
     def log_slope(self, offset_hz):
         """d ln T/dν [1/Hz]."""
-        step = 1e-6 * self.fsr_hz
+        step = 2e-5 * (self.fwhm_hz or self.fsr_hz)
         return ((math.log(self.transmission(offset_hz + step))
                  - math.log(self.transmission(offset_hz - step))) / (2.0 * step))
 
@@ -267,8 +289,8 @@ def stage_rows(chain, material=None):
     """What each stage does at the seed, for either route.
 
     ``temperature_equivalent_k`` is the temperature change that would move the peak by
-    the detuning. The physical route uses its own rate, the default route that of
-    ``material``, and None without one. ``rate_origin`` says which kind it is.
+    the detuning, None where no temperature does. The physical route uses its own rate,
+    the default route that of ``material``. ``rate_origin`` says which kind it is.
     """
     seed, rows = chain.seed_offset_hz, []
     for stage in chain.etalon_filters:
@@ -277,9 +299,9 @@ def stage_rows(chain, material=None):
             detuning_ghz=detuning / 1e9, transmission=stage.transmission(seed),
             log_slope_percent_per_mhz=stage.log_slope(seed) * 1e8)
         if isinstance(stage, PhysicalStage):
-            split = stage.power_split(seed)
+            split, rate = stage.power_split(seed), stage.temperature_rate.value
             row.update(
-                temperature_equivalent_k=detuning / stage.temperature_rate.value,
+                temperature_equivalent_k=detuning / rate if rate else None,
                 rate_origin=stage.temperature_rate.origin,
                 reflected=float(split.reflected), absorbed=float(split.absorbed),
                 fibre=float(stage.beam_transmission(seed).fibre))

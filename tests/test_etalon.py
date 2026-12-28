@@ -345,6 +345,21 @@ def test_c15_wide_beam_is_a_plane_wave():
     assert peak.fibre == pytest.approx(1.0, abs=1e-4)
 
 
+def test_plane_wave_needs_no_harmonics_at_any_reflectivity():
+    phases = np.linspace(-1.5, 1.5, 31)
+    nearly_plane = PhaseSpread(sigma=1e-9)
+    mirrors = etalon.MirrorPair(0.80, 0.90, 0.02, 0.01)
+    plane, summed = (spread.transmission(mirrors, phases)
+                     for spread in (PhaseSpread(), nearly_plane))
+    np.testing.assert_allclose(plane.total, summed.total, rtol=1e-12)
+    np.testing.assert_allclose(plane.fibre, summed.fibre, rtol=1e-12)
+    sharp = _equal(0.999999)
+    peak, _ = PhaseSpread().peak(sharp)
+    assert peak.total == pytest.approx(1.0, abs=1e-9)
+    with pytest.raises(ValueError, match="too close to one"):
+        nearly_plane.transmission(sharp, phases)
+
+
 def _walk_off(waist, angle_deg, r=0.85, thickness=6e-3):
     spacer, angle = Spacer(FUSED_SILICA, thickness), math.radians(angle_deg)
     peak, _ = PhaseSpread.gaussian_beam(spacer, NU_D1, waist, angle).peak(_equal(r))

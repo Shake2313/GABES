@@ -358,7 +358,7 @@ class Spacer:
             error = order - self.phase(
                 frequency_hz, angle_rad, temperature_change_k) / math.pi
             frequency_hz += error * fsr
-            if abs(error) < 1e-11:
+            if abs(error) < max(1e-11, 1e-15 * abs(order)):
                 return frequency_hz, order
         raise RuntimeError("peak search did not converge")
 
@@ -405,6 +405,9 @@ def surface_phase(thickness_change_m, index, frequency_hz):
     return 2.0 * math.pi * frequency_hz * index * thickness_change_m / C_LIGHT
 
 
+HARMONIC_LIMIT = 50_000
+
+
 @dataclass(frozen=True)
 class PhaseSpread:
     """Independent spreads of the single-pass phase, averaged exactly by harmonics.
@@ -445,6 +448,17 @@ class PhaseSpread:
             linear=-path * sine * math.cos(angle_rad) / (n * n * cosine_inside) * divergence,
             quadratic=(curvature * (math.cos(angle_rad) / cosine_inside) ** 2, curvature))
 
+    def harmonics(self, mirrors):
+        """Terms that the harmonic sum of `transmission` needs, 1 without a spread."""
+        rho = mirrors.rho
+        if rho == 0.0 or self == PhaseSpread():
+            return 1
+        count = int(math.ceil(math.log(1e-16 * (1.0 - rho)) / math.log(rho))) + 1
+        if count > HARMONIC_LIMIT:
+            raise ValueError("mirror reflectivity too close to one for a beam or surface "
+                             "that spreads the phase")
+        return count
+
     def _defects(self, order):
         average = np.exp(-(order * self.sigma) ** 2 / 2.0)
         for width in self.uniform_widths:
@@ -462,15 +476,13 @@ class PhaseSpread:
         The fibre is taken as realigned to the transmitted beam: the straight-through
         displacement and wavefront of the plate are not counted as a loss.
         """
+        phase = np.asarray(phase, dtype=float)
+        if self == PhaseSpread():
+            power = mirrors.peak_transmission * airy(phase, mirrors.coefficient)
+            return BeamTransmission(power, power)
         rho = mirrors.rho
         through = mirrors.peak_transmission * (1.0 - rho) ** 2
-        phase = np.asarray(phase, dtype=float)
-        count = 1
-        if rho > 0.0:
-            count = int(math.ceil(math.log(1e-16 * (1.0 - rho)) / math.log(rho))) + 1
-        if count > 100_000:
-            raise ValueError("reflectivity too close to one for a harmonic sum")
-        k = np.arange(count, dtype=float)
+        k = np.arange(self.harmonics(mirrors), dtype=float)
         weight = rho ** k
         beam = self._beam(2.0 * k)
         power = 2.0 * weight * beam * self._defects(2.0 * k)

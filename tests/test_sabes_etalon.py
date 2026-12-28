@@ -87,6 +87,19 @@ def test_tilt_raises_the_peak_and_a_measured_rate_replaces_the_calculated_one():
     assert calculated.origin == "calculated" and calculated.low < calculated.value
 
 
+@pytest.mark.parametrize("before, after", [(0.0, 2.0), (3.0, 5.0), (0.0, 30.0)])
+def test_large_tilt_moves_the_peak_as_the_phase_says(before, after):
+    seen = replace(SEEN, tilt_deg=before)
+    inputs = _inputs(*(StageSetting(tilt_deg=after, reference=seen),) * 3)
+    stage = build_source_chain(replace(
+        DEFAULT, etalon_model="physical", etalon_physical=inputs)).etalon_filters[0]
+    spacer = etalon.Spacer(inputs.etalon_material, inputs.thickness_mm * 1e-3)
+    start, order = spacer.peak(CARRIER_HZ, angle_rad=math.radians(before))
+    moved = start + stage.center_offset_hz - CHAIN.seed_offset_hz
+    phase = spacer.phase(moved, angle_rad=math.radians(after))
+    assert phase / math.pi == pytest.approx(order, abs=1e-6)
+
+
 def test_peaks_do_not_follow_the_seed_or_the_pump():
     """The default route follows the EOM. A real etalon stays where it is."""
     moved = replace(DEFAULT, eom_frequency_hz=DEFAULT.eom_frequency_hz + 0.2e9)

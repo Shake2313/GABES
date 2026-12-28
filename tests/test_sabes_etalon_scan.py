@@ -6,6 +6,7 @@ All scans here are made up from the calibrated filter. Acceptance on real scans
 belongs to the calibration campaign.
 """
 import math
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -47,6 +48,19 @@ def test_pulls_of_the_five_parameters():
     mean, spread = np.mean(pulls, axis=0), np.std(pulls, axis=0, ddof=1)
     assert np.all(np.abs(mean) < 0.3), mean
     assert np.all((spread > 0.8) & (spread < 1.2)), spread
+
+
+def test_long_trace_needs_little_memory():
+    frequency = np.linspace(-20e9, 20e9, 100_000)
+    noise = np.random.default_rng(3).normal(0.0, NOISE, frequency.size)
+    scan = StageScan(frequency, _curve(-3e9, frequency=frequency) + noise, 40.0, NOISE)
+    tracemalloc.start()
+    fit = fit_stage([scan])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 100e6
+    assert abs(fit.fsr_hz.value - 17e9) < 5.0 * fit.fsr_hz.sigma
+    assert abs(fit.fwhm_hz.value - 0.95e9) < 5.0 * fit.fwhm_hz.sigma
 
 
 def test_noise_is_found_when_it_is_not_given():
