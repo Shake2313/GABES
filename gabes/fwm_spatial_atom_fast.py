@@ -17,7 +17,7 @@ from scipy.sparse import csc_matrix
 from scipy.sparse.linalg import splu
 
 from . import core, fwm_spatial_atom as reference, fwm_zeeman_response as zeeman
-from .fwm_spatial_contracts import LIMITS, _scalar
+from .fwm_spatial_contracts import DEFAULT_EMISSION, LIMITS, _scalar
 from .kernels import NUMBA_AVAILABLE, njit
 from .quantum.contracts import readonly_array
 
@@ -50,7 +50,7 @@ class PumpPath:
     states: np.ndarray
     residual_squared: float
     wing_threshold_rad_s: float | None
-    emission_mode: str = "hyperfine_secular"
+    emission_mode: str = DEFAULT_EMISSION
 
     @property
     def nbytes(self):
@@ -196,7 +196,7 @@ def _plan(operators, order):
 
 
 @lru_cache(maxsize=4)
-def _plans(temperature, emission_mode="hyperfine_secular"):
+def _plans(temperature, emission_mode=DEFAULT_EMISSION):
     b = reference._blocks(temperature, emission_mode)
     p, w = _order(b.pump), _order(b.weak)
     src = b.sources[:, w, :][:, :, p]
@@ -546,7 +546,7 @@ def evolve_batch(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                  pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
                  entry_f3_fraction=None, return_pump_path=False, pump_paths=None,
                  wing_threshold_rad_s=None, weak_window=None,
-                 emission_mode="hyperfine_secular"):
+                 emission_mode=DEFAULT_EMISSION):
     """Solve equal-length batches at a shared temperature, returning a tuple.
 
     time_s and pump have shape (paths, n), weak (paths, n, 2, ncol).
@@ -680,7 +680,7 @@ def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, stage_samples=None,
                 entry_f3_fraction=None, return_pump_path=False, pump_path=None,
                 wing_threshold_rad_s=None, weak_window=None,
-                emission_mode="hyperfine_secular"):
+                emission_mode=DEFAULT_EMISSION):
     """Single-path interface of the finite-age backend, with optional stage samples.
 
     Supply weak samples (n, 2, ncol) with any positive number of columns.
@@ -724,7 +724,7 @@ def _source_error(stages, time_s):
 
 def evolve_adaptive(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                     sample_fields, *, tolerance, max_merge=16, entry_f3_fraction=None,
-                    emission_mode="hyperfine_secular"):
+                    emission_mode=DEFAULT_EMISSION):
     """Coarsen one chord's supplied time grid using embedded source quadrature.
 
     Return (times, history). The callback sample_fields(t) must return

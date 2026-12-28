@@ -73,10 +73,11 @@ cell. It includes the following effects.
   spread evenly within each hyperfine level. The values 0 and 1 are bracketing
   boundary states to test sensitivity, not a claim about real cells.
 - `Setup.emission_mode` selects the spontaneous emission model. The default
-  `hyperfine_secular` drops the coherence between F′=2 and F′=3 when it decays
-  to the ground state. This needs a pump Rabi frequency far below their
-  361.6 MHz splitting. `global_polarization` keeps the coherence. The gain
-  and both noise calculations accept either mode.
+  `global_polarization` keeps the coherence between F′=2 and F′=3 when it decays
+  to the ground state. `hyperfine_secular` drops it, which needs a pump Rabi
+  frequency far below their 361.6 MHz splitting. It was the only model until
+  2026-12-28. All results quoted in this document use it, so select it to
+  repeat them. The gain and both noise calculations accept either mode.
 
 ## ⟦AI⟧ Python entry point
 

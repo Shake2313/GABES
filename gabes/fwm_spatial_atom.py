@@ -13,7 +13,7 @@ import numpy as np
 
 from . import core, fwm_zeeman_response as zeeman
 from .ballistic_pumping import SDIRK_DIAGONAL
-from .fwm_spatial_contracts import LIMITS, _entry_fraction, _scalar
+from .fwm_spatial_contracts import DEFAULT_EMISSION, LIMITS, _entry_fraction, _scalar
 from .quantum.contracts import readonly_array
 
 
@@ -50,7 +50,7 @@ def _without_roundoff(generator):
 
 
 @lru_cache(maxsize=4)
-def _blocks(temperature_k, emission_mode="hyperfine_secular"):
+def _blocks(temperature_k, emission_mode=DEFAULT_EMISSION):
     """Use the stationary solver's signed dipoles, basis and dissipator.
 
     The entry populations and a pi pump are even under signed m reflection at
@@ -146,7 +146,7 @@ def _integrate(blocks, initial, detuning, beat, times, pump, weak):
 
 def evolve_atom(temperature_k, detuning_eff_rad_s, beat_rad_s, time_s,
                 pump_rabi_rad_s, weak_rabi_rad_s=None, *, entry_f3_fraction=None,
-                emission_mode="hyperfine_secular"):
+                emission_mode=DEFAULT_EMISSION):
     """Evolve one uninterrupted chord from its entry state and zero response.
 
     time_s starts at zero and increases strictly. The pump has shape (n,).

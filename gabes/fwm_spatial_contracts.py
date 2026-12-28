@@ -29,6 +29,9 @@ from .fwm_quantum.normalization import optical_carriers
 from .fwm_zeeman_response import EMISSION_MODES
 from .quantum.contracts import OpticalDetunings, readonly_array
 
+# Pump Rabi frequencies here approach the 361.6 MHz F'=2/F'=3 splitting.
+DEFAULT_EMISSION = "global_polarization"
+
 
 @dataclass(frozen=True)
 class _Limits:
@@ -160,8 +163,9 @@ class Setup:
 
     entry_f3_fraction is the total F=3 population of atoms entering a chord,
     even over its sublevels, with the rest even over F=2. None is thermal.
-    emission_mode is that of fwm_zeeman_response.build_model. The default drops
-    the coherence that decay passes on from F'=2/F'=3, global_polarization keeps it.
+    emission_mode is that of fwm_zeeman_response.build_model. The default
+    global_polarization keeps the coherence that decay passes on from F'=2/F'=3,
+    hyperfine_secular drops it.
     """
 
     temperature_k: float
@@ -174,7 +178,7 @@ class Setup:
     probe: Beam
     conjugate: Beam
     entry_f3_fraction: float | None = None
-    emission_mode: str = "hyperfine_secular"
+    emission_mode: str = DEFAULT_EMISSION
 
     def __post_init__(self):
         _scalar(self.temperature_k, "temperature", positive=True)

@@ -61,6 +61,7 @@ def test_full_collocation_system_without_elimination():
 def test_gaussian_crossing_against_converged_sdirk():
     # Frozen in-memory control. Reference SDIRK 16,384 and 32,768 steps
     # with second-order Richardson extrapolation, not an experimental fit.
+    # They were made with the hyperfine-secular emission.
     oracle = 1e-12*np.array([[-2.50135746-4.23262857j, 11.6895267+1.11120631j],
                             [11.6932789+1.08232068j, 10.1173015-.293659285j]])
 
@@ -70,7 +71,8 @@ def test_gaussian_crossing_against_converged_sdirk():
 
     t = np.linspace(0., 16e-6, 2049)
     samples = fields(fast.stage_times(t))
-    a = fast.evolve_atom(T, D, BETA, t, *fields(t), stage_samples=samples)
+    a = fast.evolve_atom(T, D, BETA, t, *fields(t), stage_samples=samples,
+                         emission_mode="hyperfine_secular")
     _check(a)
     weight = fast.RADAU_WEIGHTS * np.diff(t)[:, None]
     w = samples[1][:, :, 0, 0]

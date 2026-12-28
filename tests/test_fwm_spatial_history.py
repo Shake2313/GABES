@@ -53,7 +53,9 @@ def test_noncollinear_moving_atom_analytic_transient(vz):
         assert _relative(actual.weak_source[:, i], expected[:, i]) < LIMITS.relative_time_step
 
 
-def test_pump_source_and_cross_phase_only_once():
+@pytest.mark.parametrize("mode", stationary.EMISSION_MODES)
+def test_pump_source_and_cross_phase_only_once(mode):
+    setup = replace(SIM, emission_mode=mode)
     # Uniform 300 MHz plateau far beyond the pump relaxation time.
     t = np.r_[0., np.geomspace(3e-9, 1e-3, 256)]
     path = Path((0., 0., 0.), (0., 0., 0.), t[-1], .02)
@@ -61,11 +63,11 @@ def test_pump_source_and_cross_phase_only_once():
     end = replace(path, position_m=(0., 0., SIM.cell.length_m), weight=.99)
     field = np.full_like(t, 2*np.pi*300e6/constants.rabi_freq(np.pi/2, 1.))
     weak = np.broadcast_to(np.eye(2), (len(t), 2, 2))
-    entry = history.path_response(SIM, path, t, field, weak)
-    exit_ = history.path_response(SIM, end, t, field, weak)
+    entry = history.path_response(setup, path, t, field, weak)
+    exit_ = history.path_response(setup, end, t, field, weak)
     assert entry.diagnostics["state_valid"] and exit_.diagnostics["state_valid"]
     ref = stationary.prepare_pump(2*np.pi*300e6, [SIM.detuning_rad_s], T=SIM.temperature_k,
-                                  transit_rate=0.)
+                                  transit_rate=0., emission_mode=mode)
     full = stationary.evaluate_prepared(ref, [SIM.delta_rad_s], use_mirror_symmetry=False)
     density = hyperfine.number_density(SIM.temperature_k)
     optical = np.trace(ref.model.pump_coupling @ ref.pump_state[0])/(2*np.pi*300e6)

@@ -31,6 +31,7 @@ import numpy as np
 
 from . import core
 from . import fwm_spatial_atom as spatial, fwm_spatial_atom_fast as fast
+from .fwm_spatial_contracts import DEFAULT_EMISSION
 from .fwm_spatial_noise import SeededAtom
 from .kernels import njit
 
@@ -121,7 +122,7 @@ class SeededPlan:
 
 @lru_cache(maxsize=4)
 def zeeman_plan(temperature_k, entry_f3_fraction=None, second_harmonic=False,
-                emission_mode="hyperfine_secular"):
+                emission_mode=DEFAULT_EMISSION):
     """The 24-state atom of the gain."""
     model = spatial._blocks(temperature_k, emission_mode).model
     atom, columns = _with_columns(temperature_k, entry_f3_fraction, emission_mode)

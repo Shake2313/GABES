@@ -34,31 +34,33 @@ def test_thermal_boundary_no_reset_and_dark_state():
     assert model.provenance["optical_elastic_dephasing_rate_rad_s"] > 0.
 
 
-def test_exponential_age_average_is_stationary_reset_both_columns():
+@pytest.mark.parametrize("mode", stationary.EMISSION_MODES)
+def test_exponential_age_average_is_stationary_reset_both_columns(mode):
     # Integrating gamma*exp(-gamma*t) times the exact transient equations
     # gives a triangular Laplace solve at gamma. Only the reference has a
     # physical transit reset. This tests both generators and sources.
     decay = 2*np.pi*84e3
-    blocks = atom._blocks(T)
+    blocks = atom._blocks(T, mode)
     p, w = atom._generators(blocks, D, BETA)
     p += OMEGA*blocks.pump[2]
     w += OMEGA*blocks.weak[2]
     r = np.linalg.solve(decay*np.eye(len(p))-p, decay*blocks.initial)
     y = np.linalg.solve(decay*np.eye(len(w))-w, (blocks.sources @ r).T)
-    ref = stationary.prepare_pump(OMEGA, [D], T=T, transit_rate=decay)
+    ref = stationary.prepare_pump(OMEGA, [D], T=T, transit_rate=decay, emission_mode=mode)
     chi = stationary.evaluate_prepared(ref, [SIM.delta_rad_s], use_mirror_symmetry=False)
     pump = ref.pump_state[0].ravel()[blocks.model.sectors[0]]
     assert relative(blocks.basis @ r, pump) < LIMITS.exponential_age
     assert relative(blocks.readout @ y, chi.chi_matrix[0, 0]) < LIMITS.exponential_age
 
 
-def test_long_residence_300_mhz_matches_uniform_no_reset():
+@pytest.mark.parametrize("mode", stationary.EMISSION_MODES)
+def test_long_residence_300_mhz_matches_uniform_no_reset(mode):
     # Resolve the abrupt thermal entry before following the slow dynamics.
     # 1 ms is >20 of the 49 us slowest pump relaxation times here.
     t = np.r_[0., np.geomspace(3e-9, 1e-3, 256)]
-    h = atom.evolve_atom(T, D, BETA, t, np.full_like(t, OMEGA), drive(t))
+    h = atom.evolve_atom(T, D, BETA, t, np.full_like(t, OMEGA), drive(t), emission_mode=mode)
     assert h.diagnostics["state_valid"]
-    ref = stationary.prepare_pump(OMEGA, [D], T=T, transit_rate=0.)
+    ref = stationary.prepare_pump(OMEGA, [D], T=T, transit_rate=0., emission_mode=mode)
     chi = stationary.evaluate_prepared(ref, [SIM.delta_rad_s], use_mirror_symmetry=False)
     assert relative(h.density[-1], ref.pump_state[0]) < LIMITS.relative_uniform
     assert relative(h.weak_polarization[-1], chi.chi_matrix[0, 0]) < LIMITS.relative_uniform

@@ -38,6 +38,7 @@ import numpy as np
 from . import core, hyperfine
 from . import fwm_spatial_atom_fast as fast
 from .fwm_spatial_atom import _entry_state
+from .fwm_spatial_contracts import DEFAULT_EMISSION
 from .fwm_spatial_history import _RABI_PER_FIELD, path_response
 from .fwm_spatial_local import FieldSolution, _Material, _pump_discretization
 from .fwm_spatial_modal_operator import _orbit_samples, build_operator, modal_nodes
@@ -89,7 +90,7 @@ class NoiseSpectrum:
 
 
 @lru_cache(maxsize=4)
-def _source_tables(temperature_k, emission_mode="hyperfine_secular"):
+def _source_tables(temperature_k, emission_mode=DEFAULT_EMISSION):
     """The gain's commutator source and ``A_b^dagger rho`` as two more drive rows."""
     plans = fast._plans(temperature_k, emission_mode)
     blocks, order = plans[0], plans[2]

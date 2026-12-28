@@ -287,15 +287,17 @@ def test_24_state_chord_closes_and_is_positive(crossing):
     assert min(audit["minimum_eigenvalue"]) > POSITIVE
 
 
-def test_24_state_long_uniform_beam_reaches_the_stationary_noise():
+@pytest.mark.parametrize("mode", ("hyperfine_secular", "global_polarization"))
+def test_24_state_long_uniform_beam_reaches_the_stationary_noise(mode):
     from gabes import fwm_zeeman_noise, fwm_zeeman_response
     from gabes.quantum.contracts import AnalysisFrequencyAxis
     temperature, pump, detuning, two_photon = 380., 2*np.pi*250e6, 2*np.pi*.9e9, 2*np.pi*8e6
-    prepared = fwm_zeeman_response.prepare_pump(pump, [detuning], T=temperature, transit_rate=1e-3)
+    prepared = fwm_zeeman_response.prepare_pump(pump, [detuning], T=temperature, transit_rate=1e-3,
+                                                emission_mode=mode)
     stationary = fwm_zeeman_noise.atomic_port_kernels(
         prepared, two_photon, AnalysisFrequencyAxis([0.]), temperature_K=temperature).kernels
-    values = _uniform(noise.ChordAtom.zeeman24(temperature), detuning, two_photon-constants.OMEGA_HF, pump,
-                      .1, 1e-10)
+    values = _uniform(noise.ChordAtom.zeeman24(temperature, emission_mode=mode), detuning,
+                      two_photon-constants.OMEGA_HF, pump, .1, 1e-10)
     for value, limit in zip(values, (stationary.greater[0], stationary.lesser[0])):
         assert _relative(value, limit) < UNIFORM
 

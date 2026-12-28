@@ -1,4 +1,4 @@
-"""Emission that keeps the excited hyperfine coherence, as an option of the spatial FWM atom."""
+"""The two emission models of the spatial FWM atom. The default keeps the excited hyperfine coherence."""
 
 from dataclasses import replace
 
@@ -37,16 +37,16 @@ def _run(solver, duration, steps, **kw):
 
 
 def test_setup_accepts_only_the_two_modes_and_keeps_the_default():
-    assert SIM.emission_mode == SECULAR
-    assert replace(SIM, emission_mode=COMPLETE).emission_mode == COMPLETE
+    assert SIM.emission_mode == COMPLETE
+    assert replace(SIM, emission_mode=SECULAR).emission_mode == SECULAR
     for bad in ("all", None, 1):
         with pytest.raises(ValueError, match="emission_mode"):
             replace(SIM, emission_mode=bad)
 
 
 @pytest.mark.parametrize("solver", [reference, pytest.param(fast, marks=compiled)])
-def test_default_atom_is_the_secular_one_to_the_bit(solver):
-    a, b, c = (_run(solver, 1e-9, 64, **kw) for kw in ({}, dict(emission_mode=SECULAR), dict(emission_mode=COMPLETE)))
+def test_default_atom_is_the_complete_one_to_the_bit(solver):
+    a, b, c = (_run(solver, 1e-9, 64, **kw) for kw in ({}, dict(emission_mode=COMPLETE), dict(emission_mode=SECULAR)))
     for name in NAMES:
         assert getattr(a, name).tobytes() == getattr(b, name).tobytes()
         assert getattr(a, name).tobytes() != getattr(c, name).tobytes()
@@ -98,7 +98,7 @@ def test_free_exponential_for_both_sectors():
     with core.blas_single_thread():
         b, _, p, ps, ws, *_ = fast._plans(T, COMPLETE)
         assert len(ps.free_turning) and not len(ws.free_turning)
-        assert not len(fast._plans(T)[3].free_turning)
+        assert not len(fast._plans(T, SECULAR)[3].free_turning)
         rng, h = np.random.default_rng(8), 1.35e-9
         for system, gen, order, ncol in zip((ps, ws), reference._generators(b, D, BEAT), (p, fast._order(b.weak)), (0, 3)):
             base = system.base-D*system.doppler+(1j*BEAT*system.diagonal if ncol else 0.)
@@ -117,7 +117,7 @@ def test_stored_pump_path_belongs_to_its_emission_mode():
     path = fast.evolve_atom(T, D, BEAT, t, *_fields(t), emission_mode=COMPLETE, return_pump_path=True).pump_path
     fast.evolve_atom(T, D, BEAT, t, *_fields(t), emission_mode=COMPLETE, pump_path=path)
     with pytest.raises(ValueError, match="pump path"):
-        fast.evolve_atom(T, D, BEAT, t, *_fields(t), pump_path=path)
+        fast.evolve_atom(T, D, BEAT, t, *_fields(t), emission_mode=SECULAR, pump_path=path)
 
 
 @pytest.mark.parametrize("radau", [False, pytest.param(True, marks=compiled)])
@@ -130,8 +130,8 @@ def test_path_response_takes_the_mode_from_setup(radau):
     def source(setup):
         return path_response(setup, path, t, pump, weak, stage_samples=stages).weak_source
     base = source(SIM)
-    np.testing.assert_array_equal(source(replace(SIM, emission_mode=SECULAR)), base)
-    assert 1e-6 < _rel(source(replace(SIM, emission_mode=COMPLETE)), base) < .5
+    np.testing.assert_array_equal(source(replace(SIM, emission_mode=COMPLETE)), base)
+    assert 1e-6 < _rel(source(replace(SIM, emission_mode=SECULAR)), base) < .5
 
 
 # --- Noise ------------------------------------------------------------------------

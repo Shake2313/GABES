@@ -4,7 +4,7 @@ import pytest
 
 from gabes.fwm_spatial_atom import evolve_atom as sdirk
 from gabes.fwm_spatial_atom_fast import RADAU_NODES, RADAU_WEIGHTS, evolve_atom, stage_times
-from test_fwm_spatial_atom_independent import BETA, D, OMEGA, T, _fields, _oracle
+from test_fwm_spatial_atom_independent import BETA, D, EMISSION_MODES, OMEGA, T, _fields, _oracle
 
 
 def _drives(t, length):
@@ -14,13 +14,14 @@ def _drives(t, length):
     return p, w
 
 
-def test_against_the_finite_field_master_equation():
+@pytest.mark.parametrize("mode", EMISSION_MODES)
+def test_against_the_finite_field_master_equation(mode):
     length = 30e-9
     times = np.linspace(0., length, 6)[1:]
-    mean, pump_pol, weak = _oracle(length, times)
+    mean, pump_pol, weak = _oracle(length, times, mode)
     t = np.linspace(0., length, 1001)
     h = evolve_atom(T, D, BETA, t, *_drives(t, length),
-                    stage_samples=_drives(stage_times(t), length))
+                    stage_samples=_drives(stage_times(t), length), emission_mode=mode)
     pick = np.rint(times/length*1000).astype(int)
     assert h.diagnostics["state_valid"]
     np.testing.assert_allclose(np.diagonal(h.density[pick], axis1=1, axis2=2).real,

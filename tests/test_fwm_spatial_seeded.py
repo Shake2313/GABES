@@ -109,7 +109,7 @@ def _paired_slabs(atom, delta_mhz, power, rate, steps=16, slabs=2):
     return noise.slab_noise(total, np.ones(4), [1., -1., -1., 1.], slabs)
 
 
-@pytest.mark.parametrize("delta_mhz, rate", ((OFF, 3e17), (ON, 2e14)))
+@pytest.mark.parametrize("delta_mhz, rate", ((OFF, 1.5e17), (ON, 2e14)))
 def test_commutator_closes_with_the_seed_on(atom, delta_mhz, rate):
     force = _paired_slabs(atom, delta_mhz, 8., rate)
     solution = noise.solve_slabs(force.drive, 2)

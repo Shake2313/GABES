@@ -58,6 +58,7 @@ from scipy.sparse.linalg import LinearOperator, gmres
 
 from . import constants, core, hyperfine, paraxial
 from .detection import excess_covariance
+from .fwm_spatial_contracts import DEFAULT_EMISSION
 from .fwm_spatial_modes import SLOPE_COUPLING
 from .quantum.contracts import readonly_array
 
@@ -105,7 +106,7 @@ class ChordAtom:
 
     @classmethod
     def zeeman24(cls, temperature_k, *, entry_f3_fraction=None,
-                 emission_mode="hyperfine_secular"):
+                 emission_mode=DEFAULT_EMISSION):
         """The 24-state atom of ``fwm_spatial_atom``: same generators, readout and entry.
 
         The two weak sectors are mirror images for these products as they are
@@ -708,7 +709,7 @@ class SeededAtom:
 
     @classmethod
     def zeeman24(cls, temperature_k, *, entry_f3_fraction=None,
-                 emission_mode="hyperfine_secular"):
+                 emission_mode=DEFAULT_EMISSION):
         """The 24-state atom of the gain, both weak sectors, with its reflection symmetry."""
         from . import fwm_spatial_atom as spatial, fwm_zeeman_response as zeeman
         blocks = spatial._blocks(temperature_k, emission_mode)

@@ -16,6 +16,7 @@ from sympy.physics.quantum.cg import CG
 
 from gabes import constants, hyperfine
 from gabes.fwm_spatial_atom import evolve_atom
+from gabes.fwm_zeeman_response import EMISSION_MODES
 
 T = 380.15
 GAMMA = 2*np.pi*5.75e6
@@ -24,8 +25,8 @@ D, BETA = 2*np.pi*.9e9, -HFS_G + 2*np.pi*8e6
 OMEGA = 2*np.pi*300e6
 
 
-@lru_cache(maxsize=1)
-def _atom():
+@lru_cache(maxsize=2)
+def _atom(mode):
     half, spin = R(1, 2), R(5, 2)
     mj = [-half, half]
     mi = [-spin + k for k in range(6)]
@@ -61,6 +62,9 @@ def _atom():
     decay -= ground*(~e[:, None] & ~e[None, :] & (fs[:, None] == fs[None, :]))
     jumps = [np.sqrt(GAMMA)*lower[q]*((fs[:, None] == fg) & (fs[None, :] == fe))
              for q in (-1, 0, 1) for fg in (2, 3) for fe in (2, 3)]
+    if mode == "global_polarization":
+        # One jump per emitted polarization, from both excited levels to both ground levels.
+        jumps = [np.sqrt(GAMMA)*lower[q] for q in (-1, 0, 1)]
     # vec(J rho J^T), row-major, as one sparse matrix.
     refill = csr_matrix(sum(np.kron(j, j) for j in jumps))
     return energy, pump, weak, decay, refill
@@ -76,8 +80,8 @@ def _fields(t, length):
     return pump, seed, conj_star
 
 
-def _oracle(length, times, eps=2*np.pi*2e4):
-    energy, pump_op, weak_op, decay, refill = _atom()
+def _oracle(length, times, mode, eps=2*np.pi*2e4):
+    energy, pump_op, weak_op, decay, refill = _atom(mode)
     # (which weak field, complex amplitude): +-eps and +-i eps for both fields.
     cases = [(arm, eps*z) for arm in (0, 1) for z in (1, -1, 1j, -1j)]
     arms = np.array([c[0] for c in cases])
@@ -115,15 +119,16 @@ def _oracle(length, times, eps=2*np.pi*2e4):
     return mean, np.einsum("ij,tji->t", pump_op, mean), weak
 
 
+@pytest.mark.parametrize("mode", EMISSION_MODES)
 @pytest.mark.parametrize("length,steps", [(4e-9, 4000), (30e-9, 16000)])
-def test_finite_field_master_equation_reproduces_pump_and_nambu_response(length, steps):
+def test_finite_field_master_equation_reproduces_pump_and_nambu_response(length, steps, mode):
     times = np.linspace(0., length, 6)[1:]
-    mean, pump_pol, weak = _oracle(length, times)
+    mean, pump_pol, weak = _oracle(length, times, mode)
     t = np.linspace(0., length, steps + 1)
     p, s, c = _fields(t, length)
     drives = np.zeros((len(t), 2, 2), complex)
     drives[:, 0, 0], drives[:, 1, 1] = s, c
-    h = evolve_atom(T, D, BETA, t, p, drives)
+    h = evolve_atom(T, D, BETA, t, p, drives, emission_mode=mode)
     pick = np.rint(times/length*steps).astype(int)
     # Populations do not depend on the phase convention of the basis.
     np.testing.assert_allclose(np.diagonal(h.density[pick], axis1=1, axis2=2).real,
