@@ -167,6 +167,19 @@ def test_tables_have_as_many_headings_as_columns(opened):
         assert len(counts) == 1, lines[0]
 
 
+def test_a_message_does_not_move_the_tabs(opened):
+    def place(app):
+        return next(index for index, block in app.main.children.items()
+                    if block.type == "tab_container")
+
+    app = opened
+    before, count = place(app), len(app.warning)
+    _set(app, "selectbox", "etalon_model", "physical").run()
+    assert len(app.warning) == count + 1 and place(app) == before
+    _press(app, "Reset")
+    assert len(app.warning) == count and place(app) == before
+
+
 def test_impossible_inputs_keep_the_calibrated_route():
     state = dict(etalons.DEFAULTS, etalon_model="physical", et_material="fused silica",
                  et_thickness_mm=6.0, et_r1_pct=99.0, et_r2_pct=85.0, et_loss1_pct=2.0)

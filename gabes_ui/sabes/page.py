@@ -831,8 +831,7 @@ def _render_reading(reading):
     st.markdown(_markdown_table(
         ("Quantity", "Value"),
         [(q.label, q.formatted()) for q in reading.quantities]))
-    for warning in reading.warnings:
-        st.warning(warning, icon="⚠️")
+    _render_warnings(reading.warnings)
     if reading.trace is not None:
         _render_trace(reading.trace)
 
@@ -1224,8 +1223,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
     )
     mk = bench_reading.payload["marker"]
 
-    for warning in bench_reading.warnings:
-        st.warning(warning, icon="⚠️")
+    _render_warnings(bench_reading.warnings)
 
     if bench_reading.trace is not None:
         _render_bench_trace(
@@ -1328,8 +1326,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         three_pwr, bench_eval.settings, float(marker_mhz) * 1e6,
         det_obj.responsivity_a_per_w)
     st.markdown("###### Power test")
-    for tp_warn in three_pwr.warnings:
-        st.warning(tp_warn, icon="⚠️")
+    _render_warnings(three_pwr.warnings)
     _render_power_test_plot(fit_data)
 
     with st.expander("Power test table"):
@@ -1611,6 +1608,17 @@ def _render_table_tab(result, calibration, host, detection):
             _render_reading(instrument_reading)
 
 
+def _render_warnings(messages):
+    """Draw messages in one container that is there without them too.
+
+    Streamlit finds an element without a key by its place. A message that came or went
+    would shift everything below it, close open groups and return to the first tab.
+    """
+    with st.container():
+        for message in messages:
+            st.warning(message, icon="⚠️")
+
+
 def _markdown_table(header, rows):
     head = "| " + " | ".join(str(c).replace("|", "\\|") for c in header) + " |\n"
     rule = "|" + "|".join("---" for _ in header) + "|\n"
@@ -1845,8 +1853,7 @@ def render(host=None):
     _render_metrics(metrics)
 
     waiting = etalons.route(_etalon_session().get)[2]
-    for warning in (*result.warnings, *([waiting] if waiting else [])):
-        st.warning(warning, icon="⚠️")
+    _render_warnings((*result.warnings, *([waiting] if waiting else [])))
 
     tabs = st.tabs(["Optical table", "Spectrum", "Derived parameters",
                     "Power budget", "Detection", "Calibration", "Apparatus & wiring"])
