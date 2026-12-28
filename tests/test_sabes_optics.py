@@ -83,6 +83,19 @@ def test_eom_lines_keep_the_recorded_floats():
             assert now[column] == same(case[column])
 
 
+@pytest.mark.parametrize("rf_dbm", (-20.0, 6.9, 11.3, 18.0, 23.7, 30.0))
+def test_modulator_equals_its_original_formula(rf_dbm):
+    """The formula as it stood on main b71c562, kept here verbatim."""
+    from scipy.special import jv
+    eom = devices.PhaseModulator(frequency_hz=3.0277e9, v_pi_v=4.4, rf_power_dbm=rf_dbm)
+    volts = math.sqrt(2.0 * float(50.0) * (10.0 ** (float(rf_dbm) / 10.0) * 1e-3))
+    beta = math.pi * volts / 4.4
+    assert eom.modulation_index == beta
+    top = eom.resolved_max_order
+    assert eom.sideband_fractions() == {
+        n: float(jv(int(n), float(beta))) ** 2 for n in range(-top, top + 1)}
+
+
 def test_rf_drive_reaches_the_j1_maximum_at_18_dbm():
     """18 dBm is not arbitrary: it puts beta near the J1 peak at 1.841."""
     eom = devices.PhaseModulator(frequency_hz=3.036e9, v_pi_v=4.4,

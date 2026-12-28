@@ -212,6 +212,9 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   - `etalon.py` — Fabry–Perot etalons: fields and powers (unequal mirrors, loss),
     exact widths, materials with temperature and tilt tuning, figure error and
     tilted beams by exact averages, and four named rules for stages in a row.
+  - `electro_optic.py` — electro-optic modulators: complex line amplitudes, RF drive
+    to modulation index, first-order maximum and carrier null, and the index from a
+    carrier ratio.
   - `rydberg_electrometry.py` — finite-IF Liouvillian response, explicit RF
     dipole/peak-RMS conventions, and absolute field ASD; re-exports the
     `detection` detector model.
@@ -526,6 +529,7 @@ python -m pytest -q tests/test_rydberg_eit.py     # 85Rb Rydberg-EIT reference d
 python -m pytest -q tests/test_rydberg_electrometry.py # finite-IF response and detector/noise conventions
 python -m pytest -q tests/test_detection.py # shared photodetection: photon count, 2eI = R^2 2hbar omega P, Planck split pin
 python -m pytest -q tests/test_etalon.py # etalon optics against docs/sabes_etalon/design.md C01-C26
+python -m pytest -q tests/test_electro_optic.py # modulator optics against docs/sabes_eom/design.md
 python -m pytest -q tests/test_sabes_etalon.py # physical etalon route against the default one
 python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_etalon_scan.py # etalon section of the page, fits of transmission scans
 python -m pytest -q tests/test_rydberg_experiment.py # thermal/axial/SAM/dephasing experiment helpers

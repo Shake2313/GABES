@@ -19,8 +19,8 @@ propagation (`vapor_cell`); velocity averages (`doppler`, `affine_doppler`,
 `pole_doppler`); physical observables (`observables`); interpolated widths
 (`lineshape.level_crossing`); derived tables (`report`); photodetection and shot
 noise (`detection`, with `constants.PLANCK`); etalon fields, widths, tuning and
-cascades (`etalon`); CSV text decoding and duplicate
-merging (`_csv_numeric`); read-only float arrays (`_arrays`).
+cascades (`etalon`); modulator lines and RF drive (`electro_optic`); CSV text decoding
+and duplicate merging (`_csv_numeric`); read-only float arrays (`_arrays`).
 
 If a scheme needs a variant, give the shared code an explicit parameter instead
 of copying it.

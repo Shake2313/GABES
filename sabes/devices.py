@@ -14,28 +14,11 @@ from dataclasses import dataclass
 
 import math
 
+from gabes import electro_optic
 from gabes import etalon as etalon_optics
+from gabes.electro_optic import bessel_j, dbm_to_watt, rf_peak_volts  # noqa: F401 (API)
 
 from .beamstate import SpectralLine, apply_jones_matrix, linear_jones
-
-# ---------------------------------------------------------------------------
-# Bessel functions of the first kind, integer order (phase-modulator ladder).
-# ---------------------------------------------------------------------------
-
-
-def bessel_j(order, x):
-    """J_n(x) for integer n (``scipy.special.jv``)."""
-    from scipy.special import jv
-    return float(jv(int(order), float(x)))
-
-
-def dbm_to_watt(dbm):
-    return 10.0 ** (float(dbm) / 10.0) * 1e-3
-
-
-def rf_peak_volts(dbm, impedance_ohm=50.0):
-    """Peak voltage of a sinusoid delivering `dbm` into `impedance_ohm`."""
-    return math.sqrt(2.0 * float(impedance_ohm) * dbm_to_watt(dbm))
 
 
 def db_to_fraction(db):
@@ -342,30 +325,21 @@ class PhaseModulator:
 
     @property
     def modulation_index(self):
-        return math.pi * rf_peak_volts(self.rf_power_dbm,
-                                       self.impedance_ohm) / self.v_pi_v
+        return electro_optic.modulation_index(
+            rf_peak_volts(self.rf_power_dbm, self.impedance_ohm), self.v_pi_v)
 
     @property
     def resolved_max_order(self):
         """Sideband order that closes ``sum J_n(beta)^2 = 1`` to tolerance."""
         if self.max_order is not None:
             return int(self.max_order)
-        beta = self.modulation_index
-        represented = bessel_j(0, beta) ** 2
-        for order in range(1, 65):
-            represented += 2.0 * bessel_j(order, beta) ** 2
-            if max(1.0 - represented, 0.0) <= self.sideband_tail_tolerance:
-                return order
-        raise RuntimeError(
-            "EOM sideband ladder did not converge by order 64; reduce the RF "
-            "drive or supply an explicit max_order")
+        return electro_optic.phase_order(self.modulation_index,
+                                         self.sideband_tail_tolerance)
 
     def sideband_fractions(self):
         """``{order: J_n(beta)^2}`` with a power-closed adaptive ladder."""
-        beta = self.modulation_index
-        max_order = self.resolved_max_order
-        return {n: bessel_j(n, beta) ** 2
-                for n in range(-max_order, max_order + 1)}
+        return electro_optic.phase_lines(self.modulation_index,
+                                         self.resolved_max_order).powers
 
     def apply(self, beam):
         axis = linear_jones(self.axis_deg)
