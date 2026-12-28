@@ -630,6 +630,76 @@
     ],
     "closure": "⟦AI⟧ G15 closes the non-default product scope (G0-G15) when all four isotope x line cells have independent reference checks, bounded domains and documented limitations. G16-G21 do not block G15. Missing experimental evidence is tracked as unverified, never as a squeezing value."
   },
+  "_sabes_etalon_design_2026_12_28": {
+    "request": "User request in the Claude Duet chat, 2026-12-28 KST: research etalon filters, record references and long-term notes, fix mathematical constraints, audit the existing SABES etalon model, and register a design DAG after two-party agreement with claude-coord. Module code is not part of this request.",
+    "status": "pending",
+    "approval": null,
+    "base": "4aca3a2",
+    "design_record": "⟦AI⟧ docs/sabes_etalon/design.md and dag.json. Evidence in references/etalon_optics/.",
+    "scope": "⟦AI⟧ 10 work nodes ET02-ET10 and ET12, and a dormant switch ET11. The effective route with today's numbers stays the default throughout. The official squeezing law is unchanged. ET01 was merged into ET03 in review. Etalon noise can only enter through the existing seed RIN input.",
+    "decision_required": [
+      "⟦AI⟧ Start of implementation (ET02 onwards). The 2026-12-28 request covers design only.",
+      "⟦AI⟧ ET08. Source of the laser frequency-noise density and its analysis frequency. No default is proposed.",
+      "⟦AI⟧ ET11. Replacing etalon_leak, the 0.80 peak transmission or the cascade rule in the default chain, after per-stage scans.",
+      "⟦AI⟧ Material, thickness and coating of the installed etalons, and whether that record may be public."
+    ],
+    "replaces_proposal": "⟦AI⟧ The first sentence of proposal 1 in sabes-device-detail-survey-2026-12-23 (temperature set point per etalon).",
+    "review": "⟦AI⟧ One review round by claude-coord on 2026-12-28 (hub memos 1720 and the reply), all requests adopted.",
+    "links_only": [
+      "sabes-device-detail-survey-2026-12-23",
+      "sabes-calibration-campaign",
+      "sabes-collected-mode-noise-and-filter-transfer",
+      "sabes-calibration-trust-schema"
+    ],
+    "conditional_actions": [
+      {
+        "node_ai": "ET11",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ ET11. Dormant until measured single-stage scans and a dated user decision."
+      }
+    ],
+    "amendments_ai": [
+      {
+        "id": "sabes-etalon-physical-module",
+        "area": "gabes/etalon.py + sabes/devices.py + sabes/beamline.py + sabes/noise.py + gabes_ui/sabes/page.py",
+        "title": "⟦AI⟧ Give the SABES etalons a tested physical model beside the present effective one",
+        "problem": "⟦AI⟧ The etalon model holds four effective numbers. It has no thickness, material, temperature, tilt, beam size, phase or reflected light, so it cannot say how far a temperature error detunes a stage, what tilt costs, or how laser frequency noise reaches the seed. Its floor is fitted to one published ratio and its physical origin is unknown. Light returning between stages is a possible contribution of unknown size, and published one-stage ratios match neither the ideal nor the fitted model if that stage was aligned; the paper does not say.",
+        "origin": "ai_proposal",
+        "priority": "P3",
+        "effort": "large",
+        "status": "pending",
+        "depends_on": [
+          "sabes-calibration-trust-schema"
+        ],
+        "source_documents": [
+          "docs/sabes_etalon/design.md",
+          "docs/sabes_etalon/dag.json",
+          "references/etalon_optics/README.md"
+        ],
+        "nodes_ai": [
+          "ET02",
+          "ET03",
+          "ET04",
+          "ET05",
+          "ET06",
+          "ET07",
+          "ET08",
+          "ET09",
+          "ET10",
+          "ET12"
+        ],
+        "acceptance_criteria": [
+          "⟦AI⟧ The default chain returns carrier ratio 0.0005986926253098959 and seed purity 0.9974382099643385 exactly, before and after every node except ET11.",
+          "⟦AI⟧ Constraints C01-C26 of design.md each map to a named test. Vendor calculator readings are reproduced within the stated tolerances.",
+          "⟦AI⟧ The physical route refuses an absolute transmission without a measured reference peak.",
+          "⟦AI⟧ The cascade rule is explicit. A product of stages is never shown without the statement that light does not return between them.",
+          "⟦AI⟧ The seed-noise option is off by default and adds no term to the squeezing law.",
+          "⟦AI⟧ Exclusions (curved mirrors, birefringence, self-heating, quantum covariance through the filter) are named and have no placeholder parameters."
+        ],
+        "decision_required": []
+      }
+    ]
+  },
   "_sabes_sa_design_2026_12_22": {
     "request": "User request relayed in chat, 2026-12-22 KST. Design a SABES spectrum analyser and frequency-resolved FWM noise, including long-term work.",
     "status": "approved 2026-12-22; SA01-SA04 done, SA02F approved",

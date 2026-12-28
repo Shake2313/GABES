@@ -1,0 +1,200 @@
+{
+ "_proposal": "⟦AI⟧ 2026-12-28 KST · design only · origin/main 4aca3a2. No values, calibrations or default switches approved.",
+ "_rules": "needs lists local predecessors. external_requires adds outside gates. Constraint IDs C01-C26 are in design.md section 4. ET01 was merged into ET03 in review; its number is not reused. Any number from a source marked online_extraction is checked against the original document before a node relies on it. Announce ET07 and ET09 in the hub before starting. New files and tolerances are proposals. sabes/devices.py, sabes/beamline.py and gabes_ui/sabes/page.py are shared with other SABES work: serialise with their owner. ET11 is a dormant switch outside the 10 work nodes.",
+ "_legend": {
+  "impact": "P preserves results, M changes API, display or support, V adds calculation, D changes default, R requires shared FWM regression",
+  "size": "S 1 commit, M 2, L 3"
+ },
+ "conditional_switch": {
+  "id": "ET11",
+  "needs": [
+   "ET07",
+   "ET10"
+  ],
+  "type": "switch",
+  "files": [
+   "sabes/calibration_sim2025.json",
+   "sabes/devices.py",
+   "sabes/beamline.py",
+   "tests/test_sabes_optics.py"
+  ],
+  "work": "⟦AI⟧ After measured single-stage scans, replace the fitted floor, the peak transmission or the cascade rule in the default chain. Retire leak_from_carrier_ratio together with the fitted floor.",
+  "exit_check": "Before and after table for carrier ratio, seed purity, seed power and squeezing at the default point and 2 more. The chosen model reproduces the scans within their stated uncertainty and predicts a held-out stage count. Rollback restores 0.0005986926253098959 exactly.",
+  "impact": "D V R",
+  "size": "S",
+  "decision_required": [
+   "Which measured values replace etalon_leak = 0.0765 and peak transmission 0.80, and which cascade rule the default uses."
+  ],
+  "external_requires": [
+   "Per-stage etalon scans from sabes-calibration-campaign. For the cascade rule also a two-stage test (gap, relative tilt or isolator) with the instrument noise floor."
+  ]
+ },
+ "nodes": [
+  {
+   "id": "ET02",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "references/etalon_optics/",
+    "README.md"
+   ],
+   "work": "⟦AI⟧ Add the etalon evidence database: 25 records, vendor calculator readings, long-term notes. Link it from the root README.",
+   "exit_check": "build_db.py --check PASS, verify_db.py 35 of 35, no repository-size or reference-generator test regresses. No unpublished laboratory number present.",
+   "impact": "P",
+   "size": "S"
+  },
+  {
+   "id": "ET03",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "tests/test_sabes_optics.py",
+    "gabes/etalon.py",
+    "sabes/devices.py",
+    "tests/test_etalon.py"
+   ],
+   "work": "⟦AI⟧ First commit: freeze today's chain (19 EOM orders times 3 stages, totals, carrier ratio, seed purity, three detuned settings) and correct the EtalonFilter docstring that names a missing tune_offset_hz. Second commit, shared core: complex t and r with unequal mirrors and loss, exact conversions between R, coefficient of finesse and FWHM, reflected and absorbed power, log slope d ln T/dnu. EtalonFilter calls the core; its scalar path keeps math.sin.",
+   "exit_check": "Snapshot holds 57 stage transmissions as exact floats, carrier_ratio == 0.0005986926253098959 and seed_purity == 0.9974382099643385, taken before any numeric line changes. C01-C06, C19, C20, C22. T+R = 1 within 1e-12 lossless. R = 0.85 gives finesse 19.288 within 1e-3. FWHM request at R = 0.17 is refused. The snapshot is unchanged bit for bit after the second commit.",
+   "impact": "P M V",
+   "size": "M"
+  },
+  {
+   "id": "ET04",
+   "needs": [
+    "ET03",
+    "ET02"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/etalon.py",
+    "tests/test_etalon.py"
+   ],
+   "work": "⟦AI⟧ Materials (fused silica, N-BK7, air gap) with sourced Sellmeier, CTE and vacuum-referenced dn/dT. FSR to thickness, temperature, tilt and gap tuning. Each coefficient carries calculated or measured.",
+   "exit_check": "C07-C10 at 951 and 794.979 nm. Implementation check with the vendor's own material constants: FSR within 5e-4, temperature within 1e-3, tilt within 2e-3 of calculator_readings.json. Independent check: a published measured -2.4 GHz/K at 795 nm within 5 %, material not stated there. Numerical peak tracking agrees within 1e-3. Heating lowers and tilting raises the peak frequency. For N-BK7 the calculation gives about -2.92 GHz/K at 795 nm, against published -2.88 (795 nm) and -3.36 (780 nm): the spread is shown as an uncertainty and nothing is tuned to either.",
+   "impact": "V",
+   "size": "M"
+  },
+  {
+   "id": "ET05",
+   "needs": [
+    "ET03"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/etalon.py",
+    "tests/test_etalon.py"
+   ],
+   "work": "⟦AI⟧ Real beam and real surfaces: exact harmonic phase averaging, quadrature finesse kept as a diagnostic, tilted Gaussian by angular spectrum. Both phase spread and tilt return total power and fibre-mode power (field average) as separate outputs. The fibre-mode factor is never multiplied onto the calibrated seed-fibre efficiency without a stated choice.",
+   "exit_check": "C05, C11-C16, C25. At R = 0.85 and 0.03 rad rms the peak is 0.8990 in total power and 0.8076 in the fibre mode within 1e-3. Vendor net finesse 14.0 and 26.4 within 1 %. Uniform spread agrees with quadrature within 0.5 %, Gaussian spread differs by 9-16 %. Walk-off closed form within 2 % at 0.1 deg, w = 2 mm, within 12 % up to delta = 0.2 (1-R)/sqrt(R), refused beyond. At w = 0.5 mm, 0.25 deg, R = 0.85, d = 6 mm: power loss 0.133 and fibre loss 0.231 within 0.005. One evaluation under 50 ms.",
+   "impact": "V",
+   "size": "M"
+  },
+  {
+   "id": "ET06",
+   "needs": [
+    "ET03"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/etalon.py",
+    "tests/test_etalon.py"
+   ],
+   "work": "⟦AI⟧ Cascade rules isolated, incoherent_power, phase_averaged and coherent_bounds. phase_averaged treats the gap phases as independent and also reports the median. Report coincident passbands of the stages.",
+   "exit_check": "C17, C18, C23. isolated equals the plain product exactly. For t = 0.026555, lossless: incoherent_power gives 0.013456 and 0.009011 for 2 and 3 stages, phase_averaged gives 0.013456 and 0.0021856. The N = 3 value agrees with a grid over both gap phases within 0.5 %. The mean of ln T equals the isolated value within 1e-6. Every rule lies inside coherent_bounds. All agree within 1e-12 when every stage is fully transmitting.",
+   "impact": "V",
+   "size": "S"
+  },
+  {
+   "id": "ET07",
+   "needs": [
+    "ET04",
+    "ET05",
+    "ET06"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/devices.py",
+    "sabes/beamline.py",
+    "sabes/session_export.py",
+    "tests/test_sabes_etalon.py"
+   ],
+   "work": "⟦AI⟧ SABES adapter. New setting etalon_model = effective (default) or physical, with per-stage temperature, tilt and a reference peak. The cascade rule is explicit and defaults to isolated. Extend the per-mode record with reflected and absorbed power.",
+   "exit_check": "Default chain equals the ET03 snapshot bit for bit. A loss-only physical stage built to 17 GHz, 0.95 GHz and 0.80 matches effective with zero floor within 1e-3 of peak over one FSR. With a 0.1 K offset the calculated fused-silica peak moves -0.239 GHz. A missing reference peak returns no absolute transmission. The session export records the route, the cascade rule and the per-stage settings; existing keys keep their values. The C26 warning is computed from the entered peak: sqrt(R1 R2) outside 0.839-0.881 at the default 0.80, 0.839-0.871 at 0.85.",
+   "impact": "P M V",
+   "size": "M"
+  },
+  {
+   "id": "ET08",
+   "needs": [
+    "ET07"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/noise.py",
+    "sabes/beamline.py",
+    "tests/test_sabes_etalon.py"
+   ],
+   "work": "⟦AI⟧ Seed intensity noise from laser frequency noise: per-stage log slope, chain sum, S_RIN = (sum of slopes)^2 S_nu(f), one-sided, at the stated analysis frequency. Feed the existing seed RIN input and ask where an entered RIN was measured: one taken after the etalons already contains this term and is never added to it. The result is labelled as before any noise-eater suppression. Off until the user enters a frequency-noise density. No other node waits for this one.",
+   "exit_check": "C20, C21. Zero at the peak, 2.10 per GHz per stage at 0.471 GHz offset. Three equal stages give 9 times one stage. Exact sideband calculation agrees within 0.1 % up to 10 MHz at 100 MHz offset. Requests above FWHM/50 are marked outside the quasi-static range. A RIN declared as measured after the etalons is not increased. With the option off, every noise output is bit-identical. The squeezing law keeps its published form.",
+   "impact": "M V",
+   "size": "S",
+   "decision_required": [
+    "Source of the laser frequency-noise density and its analysis frequency. No default value is proposed."
+   ]
+  },
+  {
+   "id": "ET09",
+   "needs": [
+    "ET07"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes_ui/sabes/page.py",
+    "sabes/bridge.py",
+    "sabes/layout/parts.py",
+    "tests/test_sabes_page.py"
+   ],
+   "work": "⟦AI⟧ Interface. Default view keeps its controls and adds two read-only columns: temperature equivalent of a detuning (material stated, calculated) and slope at the seed. The physical controls sit in one closed group. Fitted-floor, cascade-rule and reference-peak labels are shown beside the carrier ratio.",
+   "exit_check": "Opening the page without interaction changes 0 stored settings and 0 results. 1 GHz detuning shows -0.42 K for fused silica. Every new number carries measured, calculated or fitted. The export of 3 settings contains the new fields and every old field unchanged. No physics expression in gabes_ui/.",
+   "impact": "M",
+   "size": "M"
+  },
+  {
+   "id": "ET10",
+   "needs": [
+    "ET05",
+    "ET07"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/etalon_scan.py",
+    "tests/test_sabes_etalon.py"
+   ],
+   "work": "⟦AI⟧ Import a single-stage scan (transmission against frequency or temperature). Fit FSR, FWHM, peak, floor and tuning coefficient with uncertainties, using the exact Airy form. Accept T(carrier)/T(peak) of one stage directly, and a two-stage test that changes the gap or the relative tilt or inserts an isolator, each with the noise floor of the instrument.",
+   "exit_check": "For 100 fixed seeds with 1 % noise, the pulls of each of the 5 parameters have mean within 0.3 and standard deviation 0.8-1.2. A one-stage ratio separates 0.027 (ideal) from 0.120 (fitted floor) without using the EOM input ratio. No result is labelled as returning light from one stage alone. An order-count ambiguity of one is reported with both coefficients. A two-stage scan is refused by the one-stage fit. Fitted values enter only as a proposed calibration record.",
+   "impact": "M V",
+   "size": "M",
+   "external_requires": [
+    "Real data for acceptance: per-stage scans and one two-stage test (sabes-calibration-campaign). Synthetic tests do not wait."
+   ]
+  },
+  {
+   "id": "ET12",
+   "needs": [
+    "ET09",
+    "ET10"
+   ],
+   "type": "plan",
+   "files": [
+    "docs/sabes_etalon/design.md",
+    "docs/Userguide/",
+    "README.md",
+    "docs/checklist.json"
+   ],
+   "work": "⟦AI⟧ Documentation: user guide section, physics atlas entry, list of exclusions, before and after table. Update checklist items sabes-device-detail-survey-2026-12-23 and sabes-calibration-campaign with links.",
+   "exit_check": "Atlas entry names the lab question, observable, control keys and source files. Every constraint in design.md section 4 maps to at least 1 named test. Full test suite passes with 0 changes to frozen FWM values.",
+   "impact": "P",
+   "size": "S"
+  }
+ ]
+}
