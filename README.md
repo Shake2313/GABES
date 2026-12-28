@@ -239,7 +239,8 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   (`gabes_ui/assets/`) and the SABES screen (`gabes_ui/sabes/`, opened with
   `?app=sabes`). Package map, rules and status: `gabes-ui-design` skill (`gabes_ui/DESIGN.md` points to it).
 - `sabes/` — SABES apparatus model: beamline, instruments, detection and the
-  optical-table layout geometry.
+  optical-table layout geometry. `etalon_stage.py` holds the optional physical
+  etalons and `etalon_scan.py` fits their transmission scans.
 - Retired legacy entry points and artifacts live under `archive/` in
   GABES-archive since the split, not in main: the early `AutoOD/` calculator, the
   `fwm_obe.py` compatibility shim and its generated

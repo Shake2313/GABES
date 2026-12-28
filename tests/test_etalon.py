@@ -6,6 +6,7 @@ Each test name carries the constraint it checks (C01-C26).
 """
 import json
 import math
+import re
 import time
 from pathlib import Path
 
@@ -553,3 +554,34 @@ def test_power_split_with_one_bare_surface():
         direct = pair.powers(0.3)
         split = pair.split(float(direct.transmitted))
         assert split.reflected == pytest.approx(float(direct.reflected), abs=1e-12)
+
+
+@pytest.mark.parametrize("modulation_hz, error", [(1e6, 1e-3), (10e6, 1e-3), (200e6, 0.15)])
+def test_c21_slope_describes_slow_frequency_noise(modulation_hz, error):
+    """Exact intensity modulation from a small frequency modulation against the slope.
+
+    100 MHz from the peak of a 17 GHz, 0.95 GHz etalon. Within 0.04 % up to 10 MHz, and
+    14 % too high at 200 MHz, where the sidebands leave the flank.
+    """
+    fsr, offset = 17e9, 100e6
+    coefficient = etalon.coefficient_from_fwhm(0.95e9, fsr)
+    pair = _equal(etalon.reflectivity_from_coefficient(coefficient))
+    field = lambda nu: pair.fields(np.pi * nu / fsr)[0]
+    upper, lower = (field(offset + sign * modulation_hz) / field(offset) for sign in (1, -1))
+    exact = abs(upper - np.conj(lower)) / modulation_hz
+    ratio = exact / abs(etalon.log_slope(offset, fsr, coefficient))
+    assert ratio <= 1.0 and 1.0 - ratio < error
+    if modulation_hz > 1e8:
+        assert ratio == pytest.approx(0.864, abs=2e-3)
+
+
+def test_every_constraint_of_the_design_has_its_named_test():
+    root = Path(__file__).parents[1]
+    design = (root / "docs" / "sabes_etalon" / "design.md").read_text(encoding="utf-8")
+    defined = "".join((root / "tests" / name).read_text(encoding="utf-8") for name in (
+        "test_etalon.py", "test_sabes_etalon.py", "test_sabes_optics.py"))
+    table = dict(re.findall(r"^\| (C\d\d) \| (`test_.*`) \|$", design, re.M))
+    assert sorted(table) == [f"C{number:02d}" for number in range(1, 27)]
+    for names in table.values():
+        for name in re.findall(r"`(\w+)`", names):
+            assert f"def {name}(" in defined, name

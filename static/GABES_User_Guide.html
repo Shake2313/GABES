@@ -1211,6 +1211,42 @@ streamlit run streamlit_app.py</pre>
     <li>계산이 실험을 설명하지 못하면, "코드가 틀렸다"보다 먼저 모델에 빠진 물리를 의심하는 편이 좋습니다.</li>
   </ul>
 
+  <h3 id="sabes-etalons">SABES에서 에탈론 조건을 살펴볼 때</h3>
+  <p>주소에 <code>?app=sabes</code>를 붙여 SABES를 열고 <b>Power budget</b> 탭으로 갑니다.
+    에탈론 표에는 단마다 시드 주파수가 투과 피크에서 벗어난 정도(<b>Detuning</b>)와
+    그 자리의 기울기(<b>Slope at seed</b>)가 나옵니다. 기울기가 0이면 레이저 주파수가 조금 흔들려도
+    시드 파워가 거의 변하지 않습니다. 0이 아니면 주파수 잡음이 파워 잡음으로 바뀝니다.</p>
+  <p>계산 경로는 <b>Physical etalons → Etalon route</b>에서 고릅니다.</p>
+  <ul>
+    <li><b>Calibrated</b>는 기본값입니다. 투과 피크 간격, 선폭, 최대 투과율, 누설 바닥의 네 보정값을 씁니다.
+      누설 바닥은 문헌의 반송파 비율 하나에 맞춘 값입니다. 피크는 시드 주파수를 따라갑니다.</li>
+    <li><b>Physical</b>은 재료, 두께, 두 거울의 반사율과 손실, 온도, 기울기에서 투과율을 계산합니다.
+      피크는 시드를 따라가지 않으므로, 단마다 피크를 본 주파수와 그때의 온도가 필요합니다.
+      빠진 입력이 있으면 그 이름을 표시하고 <b>Calibrated</b> 결과를 유지합니다.</li>
+  </ul>
+  <ol class="body">
+    <li><b>Material</b>을 고르면 디튜닝을 온도 차이로 환산한 <b>≈ ΔT</b> 열이 나타납니다.</li>
+    <li>두께와 거울 사양을 입력합니다. 사양을 모르면 <b>Match calibrated etalon</b>으로 보정값과 같은
+      간격, 선폭, 최대 투과율을 내는 값을 채웁니다. 채운 값에는 <b>calculated</b>가 붙습니다.
+      설치된 에탈론의 사양이라는 뜻은 아닙니다.</li>
+    <li>단마다 온도를 입력하고, 시드가 피크에 맞은 상태이면 <b>Peaks are on the seed now</b>를 누릅니다.</li>
+    <li>온도나 기울기를 바꾸면서 시드 투과율과 잔류 반송파를 비교합니다.</li>
+  </ol>
+  <p><b>Light between etalons</b>는 한 에탈론이 반사해 앞 단으로 돌려보낸 빛을 어떻게 다룰지 정합니다.
+    잔류 반송파 비율이 이 선택에 크게 좌우됩니다. 아이솔레이터나 충분한 기울기로 돌아오는 빛을 막으면
+    <b>No light returns</b>에 해당합니다. 빛이 돌아오는 광로에서는 나머지 두 항목과 비교합니다.</p>
+  <p>측정한 투과 스캔은 Python에서 맞춥니다. CSV에는 주파수(GHz), 투과율, 필요하면 오차를 차례로 적습니다.
+    두 피크가 보이는 한 단의 스캔이 필요합니다.</p>
+  <pre class="code">from pathlib import Path
+from sabes.etalon_scan import fit_stage, read_scan
+
+scan = read_scan(Path("stage1.csv").read_bytes(), temperature_c=30.0)
+fit = fit_stage([scan])
+print(fit.fsr_hz, fit.fwhm_hz, fit.peak_transmission, fit.floor)</pre>
+  <p>결과에는 오차가 함께 나옵니다. SABES의 보정값은 자동으로 바뀌지 않습니다.
+    한 단의 스캔으로는 단 사이에서 돌아오는 빛을 알 수 없습니다. 이를 확인하려면 두 단을 놓고
+    간격, 상대 기울기, 아이솔레이터 중 하나를 바꾸어 비교합니다.</p>
+
   <h3 id="current-examples">현재 계산 예제 실행</h3>
   <p>저장소에서 <code>python -m gabes_lab.tools.current_scheme_examples</code>를 실행하면
     OD, CPT, Rydberg의 현재 수치 곡선과 그림을 생성합니다. 결과 폴더의 <code>run.json</code>에
@@ -1261,6 +1297,10 @@ streamlit run streamlit_app.py</pre>
         <td>조건부 가우스 편광 잡음, ⁸⁷Rb D1 정상상태 및 단일 속도군 RF 응답</td>
         <td>조건부 잡음은 입력한 과잉 잡음과 검출 효율에 따라 달라집니다.
           RF 결과는 단일 속도군의 좁은 검출 대역과 균일한 펌프의 적용 범위(|αL| ≤ 0.3)에서 읽습니다.</td></tr>
+      <tr><td><a href="#sabes-etalons">SABES 에탈론</a></td>
+        <td>네 보정값을 쓰는 투과 필터, 또는 재료와 거울 사양에서 계산하는 평면 에탈론</td>
+        <td>평행한 평면 거울을 가정합니다. 곡면 거울, 복굴절, 광흡수에 의한 자체 가열, 필터를 지난 빛의
+          양자 상관 변화는 포함하지 않습니다. 누설 바닥의 물리적 원인은 정해지지 않았습니다.</td></tr>
     </tbody>
   </table>
   </div>

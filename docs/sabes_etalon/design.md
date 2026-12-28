@@ -4,7 +4,7 @@
 
 ## ⟦AI⟧ Proposed design for review
 
-Everything below is a proposal at `origin/main 4aca3a2`. No value, calibration or default is changed. Evidence: [etalon reference database](../../references/etalon_optics/README.md) and its [notes](../../references/etalon_optics/NOTES.md).
+Sections 1 to 9 are the design agreed at `origin/main 4aca3a2`. Section 10 says what was built. No value, calibration or default is changed. Evidence: [etalon reference database](../../references/etalon_optics/README.md) and its [notes](../../references/etalon_optics/NOTES.md).
 
 ### 1. What exists
 
@@ -132,7 +132,7 @@ Consequence for the design: the floor stays a separate named calibration number,
 | Tuning | Follows the EOM automatically | Same | Peaks stay where temperature puts them. Changing the EOM frequency moves the seed off the peak |
 | Transmission | 0.8 per stage at the seed | Same | From mirrors, loss, spread and walk-off |
 | Carrier ratio, seed purity | 0.05987 %, 0.99744 | Same bits | Recomputed. Cascade rule named beside the number |
-| Table | T per EOM mode and stage | Adds the temperature equivalent of a detuning and the stage slope d ln T/dν | Also reflected and absorbed power, fibre-coupled transmission |
+| Table | T per EOM mode and stage | Adds the stage slope d ln T/dν, and the temperature equivalent of a detuning once a material is chosen | Also reflected and absorbed power, fibre-coupled transmission |
 | Seed noise | None from the etalons | None | Optional RIN from an entered frequency-noise density (ET08, separate from the rest) |
 | Warnings | None | Fitted-floor label | No reference peak, closed-form limit exceeded, two FSRs open together, √(R₁R₂) inconsistent with width and entered peak |
 
@@ -152,3 +152,65 @@ Loading of saved sessions (SABES only writes an export record today), curved mir
 ### 9. Order of work
 
 ET02 adds the evidence. ET03 freezes today's chain and then adds the shared core, ET04 the tuning. ET05–ET07 add real beams, the cascade rule and the SABES route. ET09 exposes them. ET08 adds seed noise when a frequency-noise source exists, and nothing waits for it. ET10 imports scans. ET11 is dormant until a decision. ET12 closes documentation. ET01 was merged into ET03 in review and its number is not reused. See [dag.json](dag.json).
+
+### 10. What was built
+
+ET02–ET07, ET09, ET10 and ET12 are done. ET08 waits for a laser frequency-noise density and ET11 for measured scans and a user decision. Neither is started.
+
+| Part | Where |
+|---|---|
+| Optics: fields, widths, materials, tuning, real beams, cascade rules | `gabes/etalon.py` |
+| Physical stages, reference peaks, warnings, export record | `sabes/etalon_stage.py` |
+| Route switch `etalon_model`, per-mode record | `sabes/beamline.py` |
+| Fits of transmission scans, one-stage and two-stage tests | `sabes/etalon_scan.py` |
+| Etalon section of the Power budget tab | `gabes_ui/sabes/etalons.py` |
+
+Points settled during the work:
+
+- The temperature equivalent of a detuning appears only after the user chooses a material. A fused-silica number on the default view would suggest that the installed glass is known. This narrows the exit check of ET09.
+- "Bit for bit" means the same machine before and after. The stored record of the default chain is compared at 10⁻¹⁵ relative, because the sine of another platform moves its last place.
+- `phase_averaged` needs one complex field per stage. A stage with figure error or a real beam has none, so the two are never combined.
+- Reflected power is linear in transmitted power as the phase varies. The split of an averaged stage follows from that, separately from the front and from the back.
+- The small-angle rate places a tilted peak within 1 MHz up to 2°. Beyond that the stage follows one order exactly. Tilts above 30°, a thickness below 0.01 mm and reflectivities above about 99.9 % together with a real beam are refused.
+- The fibre-mode loss of several stages is a product of separate values, which is an approximation.
+- The published −2.88 GHz/K of a BK7 cavity does not state its wavelength.
+
+One example, not the installed etalons: fused silica, no floor, equal mirrors matched to 17 GHz, 0.95 GHz and 0.80.
+
+| Carrier over seed after three stages | |
+|---|---|
+| Default route, fitted floor, no light returns | 0.0599 % |
+| Physical, no light returns | 0.00065 % |
+| Physical, returning light, mean over gap phases | 0.035 % |
+| Physical, returning light, powers add | 0.099 % |
+
+**Constraints and their tests.** In `tests/test_etalon.py`, `tests/test_sabes_etalon.py` and `tests/test_sabes_optics.py`.
+
+| ID | Test |
+|---|---|
+| C01 | `test_c01_extremes_and_general_field_agree_with_the_airy_profile` |
+| C02 | `test_c02_lossless_etalon_conserves_energy`, `test_c02_loss_absorbs_and_sets_the_peak` |
+| C03 | `test_c03_finesse_is_the_width_of_the_exact_profile` |
+| C04 | `test_c04_width_is_refused_where_no_half_maximum_exists` |
+| C05 | `test_c05_mean_over_one_free_spectral_range`, `test_c05_c13_spread_keeps_the_mean_lowers_the_peak_and_raises_the_trough` |
+| C06 | `test_c06_airy_is_the_sum_of_all_lorentzian_orders` |
+| C07 | `test_c07_fused_silica_index_agrees_with_an_independent_measurement` |
+| C08 | `test_c08_to_c10_reproduce_the_vendor_calculator`, `test_c08_spacing_uses_the_group_index_not_the_phase_index` |
+| C09 | `test_c08_to_c10_rates_track_the_exact_peak`, `test_c09_published_measured_rates` |
+| C10 | `test_c08_to_c10_reproduce_the_vendor_calculator` |
+| C11 | `test_c11_vendor_finesse_budget` |
+| C12 | `test_c12_quadrature_finesse_is_a_diagnostic` |
+| C13 | `test_c05_c13_spread_keeps_the_mean_lowers_the_peak_and_raises_the_trough` |
+| C14 | `test_c14_spread_cannot_make_the_fitted_floor_at_the_same_width` |
+| C15 | `test_c15_wide_beam_is_a_plane_wave` |
+| C16 | `test_c16_walk_off_and_the_domain_of_its_closed_form` |
+| C17 | `test_c17_isolated_stages_narrow_the_line` |
+| C18 | `test_c18_powers_add_between_stages_beyond_the_coherence_length` |
+| C19 | `test_c19_phase_slope_at_the_peak` |
+| C20 | `test_c20_log_slope` |
+| C21 | `test_c21_slope_describes_slow_frequency_noise` |
+| C22 | `test_c22_sabes_filter_uses_this_core`, `test_etalon_filter_equals_its_original_scalar_formula` |
+| C23 | `test_c23_agrees_with_a_grid_over_both_gap_phases`, `test_c23_mean_logarithm_is_the_isolated_product` |
+| C24 | `test_c24_default_carrier_ratio_and_seed_purity_are_exact`, `test_etalon_chain_equals_the_frozen_record` |
+| C25 | `test_c25_total_and_fibre_peak_for_random_figure_error` |
+| C26 | `test_c26_width_spacing_and_peak_bound_the_reflectivity`, `test_c26_reflectivity_must_fit_the_calibrated_width_and_peak` |

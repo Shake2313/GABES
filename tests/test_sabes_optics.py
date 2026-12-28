@@ -253,7 +253,7 @@ def test_etalon_chain_equals_the_frozen_record():
         assert chain.seed_power_w == same(case["seed_power_w"])
 
 
-def test_default_carrier_ratio_and_seed_purity_are_exact():
+def test_c24_default_carrier_ratio_and_seed_purity_are_exact():
     chain = build_source_chain()
     assert chain.carrier_ratio == 0.0005986926253098959
     assert chain.seed_purity == 0.9974382099643385

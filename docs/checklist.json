@@ -660,6 +660,11 @@
         "node_ai": "ET11",
         "status": "needs_decision",
         "decision_required": "⟦AI⟧ ET11. Dormant until measured single-stage scans and a dated user decision."
+      },
+      {
+        "node_ai": "ET08",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ ET08. Not started. Needs a source for the laser frequency-noise density and its analysis frequency."
       }
     ],
     "amendments_ai": [
@@ -671,7 +676,8 @@
         "origin": "ai_proposal",
         "priority": "P3",
         "effort": "large",
-        "status": "in_progress",
+        "status": "done",
+        "completion": "⟦AI⟧ ET02-ET07, ET09, ET10 and ET12 built and tested, 2026-12-28. What was built, and the test of each constraint: docs/sabes_etalon/design.md section 10. ET08 is the conditional action below and is not part of this item. Fits were checked on synthetic scans only; real scans belong to sabes-calibration-campaign.",
         "depends_on": [
           "sabes-calibration-trust-schema"
         ],
@@ -3309,6 +3315,23 @@
       "acceptance_criteria": [
         "⟦AI⟧ 대상 버전에서 오래된 CSV 모듈 복구와 재생성된 클래스의 캐시 직렬화를 확인한다. AppTest에서만 등록 누락을 처리하고 실제 런타임·콜백에서 같은 메시지가 발생하면 오류가 전달돼야 한다.",
         "⟦AI⟧ 실제 브라우저에서 컴포넌트 등록·렌더링을 확인한다. 공개 API 또는 테스트 전용 대체 경로가 같은 동작을 보장할 때 해당 우회를 축소한다."
+      ]
+    },
+    {
+      "id": "streamlit-1-69-interface-tests",
+      "area": "tests/test_ui_derived_controls.py, tests/test_ui_rubidium_theme.py, tests/test_frontend_startup.py, requirements.txt",
+      "title": "⟦AI⟧ Three interface tests fail with Streamlit 1.69, which requirements.txt allows",
+      "origin": "ai_proposal",
+      "status": "pending",
+      "priority": "P3",
+      "effort": "small",
+      "related_items": [
+        "streamlit-compatibility-guards-on-upgrade"
+      ],
+      "problem": "⟦AI⟧ Found on 2026-12-28 on Linux, also at 77d06ba. requirements.txt allows >=1.40,<2 and the design basis is 1.54.0, where all three pass. With 1.69: test_derived_rows_are_read_only_current_and_omitted_from_inputs finds no derived rows, test_theme_switch_is_session_local_and_preserves_query gets query values as plain strings instead of lists, and test_legacy_details_expand_below_spectra_without_replacing_main_export fails in its child process. Not known whether the app itself is affected or only the test interface.",
+      "acceptance_criteria": [
+        "⟦AI⟧ For each of the three, a statement whether the page or only AppTest behaves differently, checked in a browser with the newer version.",
+        "⟦AI⟧ The tests pass on 1.54.0 and on the newest allowed version, or the allowed range is narrowed after a decision."
       ]
     },
     {
@@ -6930,7 +6953,7 @@
       "blocked_on": [
         "Sideband ratio versus RF power and independent insertion-loss measurements for the installed EOM path.",
         "TA output versus current at multiple known seed powers, including threshold, linear, and saturation regions.",
-        "Per-stage etalon transmission scans and carrier/sideband leakage with frequency and angular alignment metadata.",
+        "Per-stage etalon transmission scans and carrier/sideband leakage with frequency and angular alignment metadata. ⟦AI⟧ sabes/etalon_scan.py reads and fits them. For the floor, one stage alone and T(carrier)/T(peak) are enough; light returning between stages needs two stages and a changed gap, tilt or isolator.",
         "Installed-S3883 balanced-detector dark noise, transfer response, responsivity, saturation, and common-mode rejection measurements.",
         "Per-arm optical powers/transmissions and geometry records with uncertainties, plus named fit and held-out operating points.",
         "Synchronized cell-input seed and cell-output probe/conjugate powers, independent per-arm post-cell losses, arm PSDs and complex cross PSD with common timestamps/conditions; small OPD-TPD, pump-seed and temperature sweeps with uncertainties and a predeclared holdout."
@@ -11020,7 +11043,7 @@
       "status": "pending",
       "problem": "⟦AI⟧ Proposals only. Each value change needs its own user decision.",
       "proposals": [
-        "⟦AI⟧ Etalons follow the EOM frequency automatically and are tuned in GHz. Model a temperature set point per etalon; the etalon material is not recorded.",
+        "⟦AI⟧ Etalons follow the EOM frequency automatically and are tuned in GHz. Model a temperature set point per etalon; the etalon material is not recorded. Done 2026-12-28 as an option of SABES (sabes-etalon-physical-module); the default still follows the EOM, and the installed material is still unknown.",
         "⟦AI⟧ The solve uses ideal-telescope waists (540/324 µm). The recorded table distances give 489/457 µm at the cell centre; resolve the disagreement (review-20261219-b7).",
         "⟦AI⟧ The loss of both cell windows is applied before the cell. Move the exit window after the cell once it is clear whether the 5.5 % loss of Sim et al. includes it.",
         "⟦AI⟧ eom_v_pi_v belongs to the EOM model in the paper, not to the installed one.",
