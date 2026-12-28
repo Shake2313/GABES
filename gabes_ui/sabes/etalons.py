@@ -70,7 +70,7 @@ class Session:
     """The page's own session-state functions."""
     key: Callable
     widget_key: Callable
-    copy_widget: Callable
+    bind: Callable
 
     def get(self, name):
         return st.session_state[self.key(name)]
@@ -80,16 +80,6 @@ class Session:
         for name, value in values.items():
             st.session_state[self.key(name)] = value
             st.session_state[self.widget_key(name)] = value
-
-    def bind(self, name):
-        """Widget arguments that tie a control to its stored value.
-
-        The browser knows a widget by its key and ignores a new ``value=``. So the value
-        travels through the widget's own state, which also reaches it after Reset.
-        """
-        key = self.widget_key(name)
-        st.session_state.setdefault(key, self.get(name))
-        return dict(key=key, on_change=self.copy_widget, args=(name,))
 
 
 def route(get):

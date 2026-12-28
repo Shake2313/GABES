@@ -205,18 +205,29 @@ def _copy_widget(name):
     st.session_state[_key(name)] = st.session_state[_widget_key(name)]
 
 
-def _render_bool_control(label, name, **kwargs):
+def _bind(name, shown=None):
+    """Widget arguments that tie a control to its stored value.
+
+    The browser knows a widget by its key and ignores a new ``value=`` or ``index=``.
+    So the value travels through the widget's own state, which also reaches the browser
+    after Reset, a change of profile or a button that fills fields. ``shown`` replaces
+    the stored value on screen where a control shows a limited or a calculated one.
+    """
     widget_key = _widget_key(name)
-    return st.checkbox(label, key=widget_key,
-                       value=st.session_state[_key(name)],
-                       on_change=_copy_widget, args=(name,), **kwargs)
+    wanted = st.session_state[_key(name)] if shown is None else shown
+    if widget_key not in st.session_state or st.session_state[widget_key] != wanted:
+        st.session_state[widget_key] = wanted
+    return dict(key=widget_key, on_change=_copy_widget, args=(name,))
+
+
+def _render_bool_control(label, name, **kwargs):
+    return st.checkbox(label, **_bind(name), **kwargs)
 
 
 def _render_mode_choice(widget, name, label, choices, **kwargs):
     selected = st.session_state.get(_key(name))
-    index = choices.index(selected) if selected in choices else 0
-    return widget(label, choices, index=index, key=_widget_key(name),
-                  on_change=_copy_widget, args=(name,), **kwargs)
+    return widget(label, choices,
+                  **_bind(name, selected if selected in choices else choices[0]), **kwargs)
 
 
 def _selected_profile():
@@ -393,7 +404,7 @@ def _back_to_gabes():
 
 
 def _etalon_session():
-    return etalons.Session(_key, _widget_key, _copy_widget)
+    return etalons.Session(_key, _widget_key, _bind)
 
 
 def _reset_defaults():
@@ -493,15 +504,13 @@ def _owned_parameters():
 def _render_control(container, name):
     """Keep typed, conditionally disabled inputs under persistent optic state."""
     label, unit, low, high, step, help_text = CONTROLS[name]
-    widget_key = _widget_key(name)
     flag = ("use_recorded_waists" if name.endswith("waist_override_um") else
             "use_recorded_detection" if name in
             ("post_cell_transmission_override", "qe_pct_override") else None)
     container.number_input(
         f"{label} [{unit}]" if unit else label,
         min_value=float(low), max_value=float(high), step=float(step),
-        key=widget_key, value=float(st.session_state[_key(name)]), help=help_text,
-        on_change=_copy_widget, args=(name,),
+        **_bind(name, float(st.session_state[_key(name)])), help=help_text,
         disabled=flag is not None and not st.session_state[_key(flag)],
         format="%.4f" if step < 0.05 else "%.2f")
 
@@ -645,8 +654,7 @@ def _optic_dialog(part_key, node_id):
         name = node.transmission_key
         st.number_input(
             "Per-pass transmission", min_value=0.0, max_value=1.0, step=0.001,
-            key=_widget_key(name), value=float(st.session_state[_key(name)]),
-            on_change=_copy_widget, args=(name,), format="%.4f",
+            **_bind(name, float(st.session_state[_key(name)])), format="%.4f",
             help="Fraction of power this optic passes. Editing it marks the "
                  "coefficient as hand-set, which is what it is until somebody "
                  "measures it.")
@@ -1083,19 +1091,17 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
     with p_cols[2]:
         rbw_choices = [f / 1e3 for f in sa.DSA875_RBW_STEPS_HZ]
         rbw_cur = float(st.session_state[_key("sa_bench_rbw_khz")])
-        rbw_idx = int(np.argmin(np.abs(np.asarray(rbw_choices) - rbw_cur)))
+        rbw_near = rbw_choices[int(np.argmin(np.abs(np.asarray(rbw_choices) - rbw_cur)))]
         rbw_khz = float(st.selectbox(
-            "RBW [kHz]", rbw_choices, index=rbw_idx,
-            format_func=lambda v: f"{v:g}",
-            key=_widget_key("sa_bench_rbw_khz"),
-            on_change=_copy_widget, args=("sa_bench_rbw_khz",)))
+            "RBW [kHz]", rbw_choices, format_func=lambda v: f"{v:g}",
+            **_bind("sa_bench_rbw_khz", rbw_near)))
     with p_cols[3]:
         marker_mhz = st.number_input(
             "Marker [MHz]", min_value=start_mhz, max_value=stop_mhz,
-            value=float(np.clip(st.session_state[_key("sa_bench_marker_mhz")],
-                                start_mhz, stop_mhz)),
-            step=0.05, format="%.3f", key=_widget_key("sa_bench_marker_mhz"),
-            on_change=_copy_widget, args=("sa_bench_marker_mhz",))
+            step=0.05, format="%.3f",
+            **_bind("sa_bench_marker_mhz",
+                    float(np.clip(st.session_state[_key("sa_bench_marker_mhz")],
+                                  start_mhz, stop_mhz))))
 
     det_obj = _detector_from_calibration(calibration, result.geometry)
     elec_asd = det_obj.responsivity_a_per_w * det_obj.nep_w_per_rthz
@@ -1126,15 +1132,13 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         with ec_cols[0]:
             probe_uw = st.number_input(
                 "Probe power [µW]", min_value=0.0, max_value=100000.0,
-                value=float(st.session_state[_key("sa_bench_probe_uw")]),
-                step=1.0, format="%.1f", key=_widget_key("sa_bench_probe_uw"),
-                on_change=_copy_widget, args=("sa_bench_probe_uw",))
+                step=1.0, format="%.1f",
+                **_bind("sa_bench_probe_uw", float(st.session_state[_key("sa_bench_probe_uw")])))
         with ec_cols[1]:
             conj_uw = st.number_input(
                 "Conjugate power [µW]", min_value=0.0, max_value=100000.0,
-                value=float(st.session_state[_key("sa_bench_conj_uw")]),
-                step=1.0, format="%.1f", key=_widget_key("sa_bench_conj_uw"),
-                on_change=_copy_widget, args=("sa_bench_conj_uw",))
+                step=1.0, format="%.1f",
+                **_bind("sa_bench_conj_uw", float(st.session_state[_key("sa_bench_conj_uw")])))
         probe_w = float(probe_uw) * 1e-6
         conj_w = float(conj_uw) * 1e-6
         explicit = sa.ExplicitCurrentInput(
@@ -1257,42 +1261,31 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         with s_cols[0]:
             st.number_input(
                 "Start [MHz]", min_value=0.0, max_value=100.0,
-                value=start_mhz, step=0.1, format="%.3f",
-                key=_widget_key("sa_bench_start_mhz"),
-                on_change=_copy_widget, args=("sa_bench_start_mhz",))
+                step=0.1, format="%.3f", **_bind("sa_bench_start_mhz", start_mhz))
             _render_bool_control("Enable VBW filter", "sa_bench_vbw_on")
             _render_bool_control("Show single-arm traces", "sa_bench_single_arms")
         with s_cols[1]:
             st.number_input(
                 "Stop [MHz]", min_value=start_mhz + 0.01, max_value=200.0,
-                value=stop_mhz, step=0.5, format="%.3f",
-                key=_widget_key("sa_bench_stop_mhz"),
-                on_change=_copy_widget, args=("sa_bench_stop_mhz",))
+                step=0.5, format="%.3f", **_bind("sa_bench_stop_mhz", stop_mhz))
             vbw_choices = [f / 1e3 for f in sa.DSA875_VBW_STEPS_HZ]
-            vbw_idx = int(np.argmin(np.abs(np.asarray(vbw_choices) - vbw_khz)))
+            vbw_near = vbw_choices[
+                int(np.argmin(np.abs(np.asarray(vbw_choices) - vbw_khz)))]
             st.selectbox(
-                "VBW [kHz]", vbw_choices, index=vbw_idx,
-                format_func=lambda v: f"{v:g}", disabled=not vbw_on,
-                key=_widget_key("sa_bench_vbw_khz"),
-                on_change=_copy_widget, args=("sa_bench_vbw_khz",))
+                "VBW [kHz]", vbw_choices, format_func=lambda v: f"{v:g}",
+                disabled=not vbw_on, **_bind("sa_bench_vbw_khz", vbw_near))
             _render_bool_control("Auto SWT", "sa_bench_swt_auto")
         with s_cols[2]:
             st.number_input(
                 "Points", min_value=11, max_value=4001,
-                value=points, step=50,
-                key=_widget_key("sa_bench_points"),
-                on_change=_copy_widget, args=("sa_bench_points",))
+                step=50, **_bind("sa_bench_points", points))
             st.number_input(
                 "Averages (m)", min_value=1, max_value=10000,
-                value=averages, step=1,
-                key=_widget_key("sa_bench_averages"),
-                on_change=_copy_widget, args=("sa_bench_averages",))
+                step=1, **_bind("sa_bench_averages", averages))
             st.number_input(
                 "SWT [s]", min_value=0.001, max_value=1500.0,
-                value=float(auto_swt if swt_auto else swt_s_manual),
                 step=0.1, format="%.2f", disabled=swt_auto,
-                key=_widget_key("sa_bench_swt_s"),
-                on_change=_copy_widget, args=("sa_bench_swt_s",))
+                **_bind("sa_bench_swt_s", float(auto_swt if swt_auto else swt_s_manual)))
         with s_cols[3]:
             _render_mode_choice(
                 st.selectbox, "sa_bench_unit", "Scale", ("dBm", "dBm/Hz"))
@@ -1301,9 +1294,8 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 ("Simulated noise", "Expectation"), horizontal=True)
             st.number_input(
                 "Bypass available [mW]", min_value=0.0, max_value=50.0,
-                value=bypass_mw, step=0.5, format="%.2f",
-                key=_widget_key("sa_bench_bypass_mw"),
-                on_change=_copy_widget, args=("sa_bench_bypass_mw",))
+                step=0.5, format="%.2f",
+                **_bind("sa_bench_bypass_mw", bypass_mw))
         f_cols = st.columns(2)
         with f_cols[0]:
             _render_mode_choice(
@@ -1316,10 +1308,9 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
             st.number_input(
                 "Flat SA floor [dBm/Hz]",
                 min_value=-180.0, max_value=-80.0,
-                value=sa_floor_dbm_hz, step=1.0, format="%.1f",
+                step=1.0, format="%.1f",
                 disabled=(sa_floor_mode != "Flat override"),
-                key=_widget_key("sa_bench_sa_floor_dbm_hz"),
-                on_change=_copy_widget, args=("sa_bench_sa_floor_dbm_hz",))
+                **_bind("sa_bench_sa_floor_dbm_hz", sa_floor_dbm_hz))
 
     # Fig. 3(b)-style power test plot; numeric table inside expander below.
     fit_data = sa.three_power_integrated_pw(
@@ -1339,9 +1330,8 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 ("Common mode", "Single arm"), horizontal=True)
         st.number_input(
             "Fractional RIN [dBc/Hz]", min_value=-180.0, max_value=-60.0,
-            value=rin_dbc, step=1.0, format="%.1f", disabled=not rin_on,
-            key=_widget_key("sa_bench_rin_dbc_hz"),
-            on_change=_copy_widget, args=("sa_bench_rin_dbc_hz",))
+            step=1.0, format="%.1f", disabled=not rin_on,
+            **_bind("sa_bench_rin_dbc_hz", rin_dbc))
         p_rows = []
         for idx, case in enumerate(three_pwr.all_cases):
             s_step = "—" if case.shot_step_db is None else f"{case.shot_step_db:+.3f} dB"

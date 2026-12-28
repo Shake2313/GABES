@@ -177,8 +177,8 @@ def test_optional_paper_controls_remain_numeric_but_panels_accept_none(
 
     class Container:
         def number_input(self, label, **kwargs):
-            assert isinstance(kwargs["value"], (int, float))
             assert kwargs["key"].startswith(page._widget_key(""))
+            assert isinstance(state[kwargs["key"]], (int, float))
             controls.append((label, kwargs))
 
     settings, detection = page._current()
@@ -266,6 +266,121 @@ st.write("Active transmission", detection.post_cell_transmission_override)
     assert app.checkbox(key=flag).value is True
     assert not app.warning
 
+
+
+@pytest.fixture(scope="module")
+def sabes_app():
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file("streamlit_app.py", default_timeout=300)
+    app.query_params["app"] = "sabes"
+    app.run()
+    assert not app.exception
+    return app
+
+
+def _bound(app):
+    """{stored name: element} of every control on the page that has a stored value."""
+    prefix = page._widget_key("")
+    return {item.key[len(prefix):]: item for kind in
+            ("number_input", "selectbox", "radio", "checkbox") for item in getattr(app, kind)
+            if (item.key or "").startswith(prefix)}
+
+
+def _press(app, label):
+    next(button for button in app.button if button.label == label).click().run()
+    assert not app.exception
+
+
+def _assert_shown(app, names):
+    """The browser takes a value for a known key only where the script sets it."""
+    items = _bound(app)
+    for name in names:
+        assert items[name].value == app.session_state[page._key(name)], name
+        assert items[name].proto.set_value, name
+
+
+def test_reset_and_profile_reach_every_control_on_the_bench(sabes_app):
+    app, key = sabes_app, page._widget_key
+    app.selectbox(key=key("instrument")).select("Spectrum analyser").run()
+    app.radio(key=key("sa_mode")).set_value("Bench").run()
+    app.radio(key=key("sa_bench_source")).set_value("Explicit powers").run()
+    changed = {"sa_bench_start_mhz": 0.4, "sa_bench_stop_mhz": 3.2, "sa_bench_points": 301,
+               "sa_bench_averages": 7, "sa_bench_bypass_mw": 2.5, "sa_bench_marker_mhz": 1.9,
+               "sa_bench_sa_floor_dbm_hz": -140.0, "sa_bench_rin_dbc_hz": -141.0,
+               "sa_bench_probe_uw": 12.0, "sa_bench_conj_uw": 13.0}
+    for name, value in changed.items():
+        app.number_input(key=key(name)).set_value(value)
+    app.selectbox(key=key("sa_bench_rbw_khz")).set_value(1.0)
+    app.selectbox(key=key("sa_bench_vbw_khz")).set_value(1.0)
+    app.selectbox(key=key("sa_bench_unit")).select("dBm/Hz")
+    app.checkbox(key=key("sa_bench_single_arms")).check()
+    app.run()
+    assert not app.exception
+    for name, value in changed.items():
+        assert app.session_state[page._key(name)] == value
+        assert _bound(app)[name].value == value
+    # A shorter span moves the marker on screen and keeps the stored one.
+    app.number_input(key=key("sa_bench_stop_mhz")).set_value(1.5).run()
+    assert _bound(app)["sa_bench_marker_mhz"].value == 1.5
+    assert app.session_state[page._key("sa_bench_marker_mhz")] == 1.9
+
+    _press(app, "Reset")
+    assert {name: app.session_state[page._key(name)] for name in page._defaults()} \
+        == page._defaults(PAPER_PROFILE)
+    _assert_shown(app, ("instrument",))
+
+    app.selectbox(key=key("instrument")).select("Wavemeter").run()
+    app.selectbox(key=page._key("profile")).select(LAB_PROFILE).run()
+    assert not app.exception
+    assert app.session_state[page._key("instrument")] == page.INSTRUMENTS[0]
+    _assert_shown(app, ("instrument",))
+    app.selectbox(key=page._key("profile")).select(PAPER_PROFILE).run()
+
+
+def test_automatic_sweep_time_is_shown_and_the_manual_one_kept(sabes_app):
+    app, key = sabes_app, page._widget_key
+    app.selectbox(key=key("instrument")).select("Spectrum analyser").run()
+    app.radio(key=key("sa_mode")).set_value("Bench").run()
+    app.checkbox(key=key("sa_bench_swt_auto")).uncheck().run()
+    app.number_input(key=key("sa_bench_swt_s")).set_value(2.5).run()
+    app.checkbox(key=key("sa_bench_swt_auto")).check().run()
+    automatic = app.number_input(key=key("sa_bench_swt_s"))
+    assert automatic.disabled and automatic.value != 2.5
+    assert app.session_state[page._key("sa_bench_swt_s")] == 2.5
+    app.checkbox(key=key("sa_bench_swt_auto")).uncheck().run()
+    assert app.number_input(key=key("sa_bench_swt_s")).value == 2.5
+    _press(app, "Reset")
+
+
+def test_buttons_reach_the_open_editor_of_an_optic():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string("""
+import streamlit as st
+from gabes_ui.sabes import page
+page._seed_session_state()
+page._seed_transmission_state(page._session_calibration())
+st.button("Solve knobs", on_click=page._apply_solved_knobs)
+st.button("Reset", on_click=page._reset_defaults)
+for name in ("hwp_split_deg", "seed_polarizer_deg", "seed_trim_hwp_deg"):
+    page._render_control(st, name)
+page._render_bool_control("Use recorded efficiency", "use_recorded_detection")
+""", default_timeout=60).run()
+    knobs = ("hwp_split_deg", "seed_polarizer_deg", "seed_trim_hwp_deg")
+    for name in knobs:
+        field = app.number_input(key=page._widget_key(name))
+        field.set_value(field.value + 3.0)
+    app.checkbox(key=page._widget_key("use_recorded_detection")).uncheck().run()
+    _press(app, "Solve knobs")
+    _assert_shown(app, knobs)
+    solved = [_bound(app)[name].value for name in knobs]
+    for name in knobs:
+        field = app.number_input(key=page._widget_key(name))
+        field.set_value(field.value + 3.0)
+    app.run()
+    _press(app, "Reset")
+    _assert_shown(app, (*knobs, "use_recorded_detection"))
+    assert [_bound(app)[name].value for name in knobs] != solved
 
 
 def test_instrument_and_profiler_choice_survive_canvas_rerun():
