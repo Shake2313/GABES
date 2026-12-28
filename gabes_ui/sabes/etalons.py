@@ -250,7 +250,9 @@ def render_inputs(session, settings, chain, calibrated_stage):
 
 
 def _choice(host, session, name, label, options, text, **extra):
-    host.selectbox(label, options, format_func=text, index=None, **session.bind(name),
+    # Only a choice that starts empty can be emptied again.
+    host.selectbox(label, options, format_func=text,
+                   index=None if DEFAULTS[name] is None else 0, **session.bind(name),
                    **extra)
 
 

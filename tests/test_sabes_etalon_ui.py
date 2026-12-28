@@ -84,6 +84,14 @@ def test_default_view_adds_read_only_columns_and_labels(opened):
     assert opened.selectbox(key=page._widget_key("et_material")).value is None
 
 
+def test_only_the_material_can_be_left_empty(opened):
+    for name, empty in (("et_material", True), ("etalon_model", False),
+                        ("et_cascade", False)):
+        proto = opened.selectbox(key=page._widget_key(name)).proto
+        # The browser offers its clear button to a choice without a default.
+        assert proto.HasField("default") != empty, name
+
+
 def test_one_gigahertz_is_shown_as_a_temperature():
     chain = bridge.run(replace(SetupSettings(), etalon_detune_ghz=(1.0, -0.4714, 0.0)),
                        solve=False).chain
