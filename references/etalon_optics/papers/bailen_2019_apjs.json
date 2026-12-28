@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "paper_id": "bailen_2019_apjs",
+  "title": "On Fabry-Pérot Etalon based Instruments. I. The Isotropic Case",
+  "authors": [
+    "F. J. Bailén",
+    "D. Orozco Suárez",
+    "J. C. del Toro Iniesta"
+  ],
+  "year": 2019,
+  "publication": {
+    "status": "published",
+    "journal": "The Astrophysical Journal Supplement Series",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3847/1538-4365/aafdb3",
+    "arxiv_id": "1903.06403"
+  },
+  "study_type": "review",
+  "topics": [
+    "finesse_budget",
+    "beam_divergence",
+    "tuning"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "general_fabry_perot",
+    "measurement": "spectral_transmission",
+    "inclusion": "primary",
+    "reason": "결함 finesse 규약과 유한 각도 효과의 정리."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1903.06403",
+      "access": "full_text",
+      "version": "arXiv:1903.06403v1",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "defect_finesses",
+      "claim": "결함 finesse. 구면 λ/(2Δs_pp), 가우시안 λ/(4√3Δs) 또는 한계값 λ/(4.7Δs), wedge λ/(√3Δs_pp).",
+      "source_id": "main",
+      "locator": "결함 절",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 가우시안 계수가 문헌에 따라 6.9와 4.7로 갈림. 업체 도구는 4.7. 구현은 rms 위상을 직접 받아 규약을 없앰.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "quadrature_rule",
+      "claim": "총 finesse는 1/F²=ΣF_i⁻²로 근사.",
+      "source_id": "main",
+      "locator": "결함 절",
+      "category": "approximation",
+      "model_implication": "⟦AI⟧ 시제품 비교. 균일 분포에서는 0.1% 안에서 맞고, 가우시안 분포에서는 9~16% 낙관적.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "absorption_peak",
+      "claim": "흡수 A가 있으면 최대 투과율은 (1−A/(1−R))².",
+      "source_id": "main",
+      "locator": "기본식 절",
+      "category": "formula",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "tilt_shift",
+      "claim": "외부각 θ에서 δλ/λ=√(1−sin²θ/n²)−1≈−θ²/(2n²).",
+      "source_id": "main",
+      "locator": "기울임 절",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 분산을 넣은 주파수 이동 계수는 1/(2 n n_g). 두 식의 차이는 약 1%.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

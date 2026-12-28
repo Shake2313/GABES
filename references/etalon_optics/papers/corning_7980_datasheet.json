@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "paper_id": "corning_7980_datasheet",
+  "title": "Corning HPFS 7980 Fused Silica",
+  "authors": [
+    "Corning"
+  ],
+  "year": 2019,
+  "publication": {
+    "status": "datasheet",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "material_index",
+    "thermal"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "bulk_material",
+    "measurement": "material_property",
+    "inclusion": "primary",
+    "reason": "열팽창과 상대 dn/dT."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://www.uqgoptics.com/wp-content/uploads/2019/03/Corning-7980.pdf",
+      "access": "full_text",
+      "version": "UQG 배포본. 문서에 발행일 없음. 연도는 배포 경로의 2019-03",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "room_temperature",
+      "label": "실온 물성",
+      "kind": "material_property",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "thermal_expansion",
+          "value": 5.2e-07,
+          "unit": "1/K",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "물성표",
+          "verification": "online_extraction",
+          "basis": "5~35 °C"
+        },
+        {
+          "quantity": "thermal_expansion",
+          "value": 5.7e-07,
+          "unit": "1/K",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "물성표",
+          "verification": "online_extraction",
+          "basis": "0~200 °C"
+        },
+        {
+          "quantity": "dn_dT",
+          "value": 9.7e-06,
+          "unit": "1/K",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "굴절률표, 852.11 nm",
+          "verification": "online_extraction",
+          "basis": "22 °C, 760 mmHg N₂ 기준 상대 굴절률"
+        },
+        {
+          "quantity": "stress_optic",
+          "value": 35.0,
+          "unit": "nm/cm/MPa",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "물성표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "thermal_conductivity",
+          "value": 1.3,
+          "unit": "W/m/K",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "물성표",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "relative_vs_absolute",
+      "claim": "제조사 dn/dT는 질소 기준. 진공 기준 측정보다 약 1×10⁻⁶ /K 큼.",
+      "source_id": "main",
+      "locator": "굴절률표",
+      "category": "convention",
+      "model_implication": "⟦AI⟧ 고체 에탈론 내부 위상에는 진공 기준값. 상대값을 그대로 넣으면 온도 계수가 약 12% 커짐.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

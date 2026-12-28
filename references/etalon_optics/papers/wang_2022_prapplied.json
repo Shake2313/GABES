@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "paper_id": "wang_2022_prapplied",
+  "title": "Field-deployable quantum memory for quantum networking",
+  "authors": [
+    "Yang Wang",
+    "Alexander N. Craddock",
+    "Rourke Sekelsky",
+    "Mael Flament",
+    "Mehdi Namazi"
+  ],
+  "year": 2022,
+  "publication": {
+    "status": "published",
+    "journal": "Physical Review Applied",
+    "volume": "18",
+    "pages": "044058",
+    "doi": "10.1103/PhysRevApplied.18.044058",
+    "arxiv_id": "2205.13091"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "cascade",
+    "tuning",
+    "inter_etalon_reflection",
+    "thermal"
+  ],
+  "scope": {
+    "species": "87Rb",
+    "line": "D1",
+    "configuration": "two_etalon_cascade_with_isolator",
+    "measurement": "pump_extinction",
+    "inclusion": "primary",
+    "reason": "795 nm, LightMachinery 제작 에탈론의 측정 온도 계수와 단 사이 반사 대책."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2205.13091",
+      "access": "full_text",
+      "version": "arXiv:2205.13091v2",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "filter_unit",
+      "label": "두 단 필터",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 795,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "p. 1",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "etalon_count",
+          "value": 2,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Appendix A, p. 11",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "free_spectral_range",
+          "value": 13,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Appendix A, p. 11",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "free_spectral_range",
+          "value": 21,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Appendix A, p. 11",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "net_finesse",
+          "value": null,
+          "unit": "1",
+          "value_type": "range",
+          "source_id": "main",
+          "locator": "Appendix A, p. 11",
+          "verification": "online_extraction",
+          "lower": 200,
+          "upper": 300
+        }
+      ],
+      "results": [
+        {
+          "quantity": "temperature_tuning",
+          "value": -2.4,
+          "unit": "MHz/mK",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "p. 7",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 80,
+          "unit": "percent",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "Sec. III.B.2",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "extinction",
+          "value": 80,
+          "unit": "dB",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "Appendix A, p. 11",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "isolator_rejection",
+          "value": 40,
+          "unit": "dB",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "Appendix A, pp. 11-12",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": [
+        "재료는 원문에 없음."
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "tuning_matches_fused_silica",
+      "claim": "측정 온도 계수 −2.4 GHz/K.",
+      "source_id": "main",
+      "locator": "p. 7",
+      "category": "thermal",
+      "model_implication": "⟦AI⟧ 용융 석영 계산 −2.39 GHz/K와 0.4% 안에서 같음. 재료 미보고라 확정 근거는 아님.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "isolator_between",
+      "claim": "두 번째 에탈론의 되반사가 간섭을 일으키지 않도록 두 에탈론 사이에 아이솔레이터를 둠.",
+      "source_id": "main",
+      "locator": "Appendix A, p. 11",
+      "category": "inter_etalon_reflection",
+      "model_implication": "⟦AI⟧ 단을 곱으로 처리하려면 단 사이 반사가 끊겨 있어야 한다는 직접 근거.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

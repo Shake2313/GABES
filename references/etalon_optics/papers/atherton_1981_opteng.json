@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "paper_id": "atherton_1981_opteng",
+  "title": "Tunable Fabry-Perot Filters",
+  "authors": [
+    "P. D. Atherton",
+    "N. K. Reay",
+    "J. Ring",
+    "T. R. Hicks"
+  ],
+  "year": 1981,
+  "publication": {
+    "status": "published",
+    "journal": "Optical Engineering",
+    "volume": "20",
+    "pages": "806-814",
+    "doi": "10.1117/12.7972819",
+    "arxiv_id": null
+  },
+  "study_type": "review",
+  "topics": [
+    "finesse_budget",
+    "tuning"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "general_fabry_perot",
+    "measurement": "spectral_transmission",
+    "inclusion": "context_only",
+    "reason": "업체 도구의 발산·finesse 정의 원전."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://scilit.com/publications/3b28f01d74ce423acf3f20e4b1c513de",
+      "access": "abstract_only",
+      "version": "서지·초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "scope",
+      "claim": "튜닝 가능한 필터로서의 이론 한계와 여러 튜닝 방법의 정리.",
+      "source_id": "main",
+      "locator": "Abstract",
+      "category": "review",
+      "model_implication": "",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

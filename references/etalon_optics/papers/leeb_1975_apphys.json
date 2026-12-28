@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "paper_id": "leeb_1975_apphys",
+  "title": "Losses introduced by tilting intracavity etalons",
+  "authors": [
+    "W. R. Leeb"
+  ],
+  "year": 1975,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Physics",
+    "volume": "6",
+    "pages": "267-272",
+    "doi": "10.1007/BF00883762",
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "walk_off"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "solid_etalon",
+    "measurement": "spectral_transmission",
+    "inclusion": "context_only",
+    "reason": "가우시안 빔 기울임 손실의 원전."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://link.springer.com/doi/10.1007/BF00883762",
+      "access": "abstract_only",
+      "version": "출판사 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "scope",
+      "claim": "공진점에서 기울인 에탈론 손실의 근사 해석식과 수치 결과. 기본 가우시안 모드 가정.",
+      "source_id": "main",
+      "locator": "Abstract",
+      "category": "walk_off",
+      "model_implication": "",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

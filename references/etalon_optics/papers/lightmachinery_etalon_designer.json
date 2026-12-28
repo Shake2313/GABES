@@ -1,0 +1,867 @@
+{
+  "schema_version": 1,
+  "paper_id": "lightmachinery_etalon_designer",
+  "title": "Etalon Designer",
+  "authors": [
+    "LightMachinery"
+  ],
+  "year": 2026,
+  "publication": {
+    "status": "online_tool",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_tool",
+  "topics": [
+    "vendor_calculator",
+    "tuning",
+    "finesse_budget"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "solid_etalon",
+    "measurement": "spectral_transmission",
+    "inclusion": "primary",
+    "reason": "실험실에서 쓰는 설계 도구. 구현 대조 기준값."
+  },
+  "sources": [
+    {
+      "source_id": "calc",
+      "url": "https://lightmachinery.com/optical-design-center/etalon-designer",
+      "access": "full_text",
+      "version": "화면 판독값 2026-12-28 KST",
+      "path": "calculator_readings.json",
+      "sha256": "a501755930d557572c3fa58266ea15fabb7bd0139598da907991e303800391db",
+      "access_method": "browser_reading",
+      "access_note": "표시값을 옮긴 자체 기록. 웹 도구의 저작 내용 사본이 아님."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "default_951nm",
+      "label": "default 951nm",
+      "kind": "vendor_calculator_reading",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 951,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.wavelength_nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "mirror_reflectivity",
+          "value": 80.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.mirror_reflectivity_percent",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "thickness",
+          "value": 4.1,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.separation_mm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "material",
+          "value": "fused silica",
+          "unit": "",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.material",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "clear_aperture",
+          "value": 2.5,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.clear_aperture_mm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "incident_angle",
+          "value": 0,
+          "unit": "deg",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.incident_angle_deg",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "spherical_power_pv",
+          "value": 0.005,
+          "unit": "wave@633nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.residual_power_pv_waves_633nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "wedge",
+          "value": 0.05,
+          "unit": "arcsec",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.mirror_tilt_arcsec",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "irregularity_rms",
+          "value": 1.5,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.surface_irregularity_rms_nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "mirror_loss",
+          "value": 50,
+          "unit": "ppm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.mirror_loss_ppm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "substrate_loss",
+          "value": 50,
+          "unit": "ppm/cm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].inputs.substrate_loss_ppm_per_cm",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "net_finesse",
+          "value": 14.1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.net_finesse",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 98,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.peak_transmission_percent",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "free_spectral_range",
+          "value": 24.971,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.fsr_GHz",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "fwhm",
+          "value": 1.766,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.bandwidth_GHz",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "phase_index",
+          "value": 1.4514,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.index",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "group_index",
+          "value": 1.4641,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.group_index",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -1994.231,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.temperature_tuning_MHz_per_degC",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "angle_tuning",
+          "value": 22594.004,
+          "unit": "MHz/deg^2",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.angle_tuning_MHz_per_deg2",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "gap_tuning",
+          "value": -76222.748,
+          "unit": "MHz/um",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.piezo_tuning_MHz_per_um",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "pressure_tuning",
+          "value": -840.541,
+          "unit": "MHz/kPa",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.pressure_tuning_MHz_per_kPa",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "fsr_angle_range",
+          "value": 1.05,
+          "unit": "deg",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.fsr_angle_range_deg",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "max_divergence",
+          "value": 4.05,
+          "unit": "mrad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.max_divergence_mrad",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_aperture",
+          "value": 547.4,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.finesse_aperture",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_spherical_power",
+          "value": 102.6,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.finesse_power",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_wedge",
+          "value": 618.9,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.finesse_tilt",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_irregularity",
+          "value": 92.1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.finesse_irregularity",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "reflectivity_finesse",
+          "value": 14.5,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.finesse_reflectivity",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "minimum_transmission",
+          "value": 1.19,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.min_transmission_percent",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "contrast_ratio",
+          "value": 82.03,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.contrast",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "insertion_loss",
+          "value": -0.098,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.insertion_loss_dB",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "isolation",
+          "value": -19.24,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[0].outputs.isolation_dB",
+          "verification": "full_text_checked"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "rb_d1_6mm_r80p5",
+      "label": "rb d1 6mm r80p5",
+      "kind": "vendor_calculator_reading",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 794.979,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.wavelength_nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "mirror_reflectivity",
+          "value": 80.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.mirror_reflectivity_percent",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "thickness",
+          "value": 6.0,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.separation_mm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "material",
+          "value": "fused silica",
+          "unit": "",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.material",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "clear_aperture",
+          "value": 2.5,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.clear_aperture_mm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "incident_angle",
+          "value": 0,
+          "unit": "deg",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.incident_angle_deg",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "spherical_power_pv",
+          "value": 0.005,
+          "unit": "wave@633nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.residual_power_pv_waves_633nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "wedge",
+          "value": 0.05,
+          "unit": "arcsec",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.mirror_tilt_arcsec",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "irregularity_rms",
+          "value": 1.5,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.surface_irregularity_rms_nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "mirror_loss",
+          "value": 50,
+          "unit": "ppm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.mirror_loss_ppm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "substrate_loss",
+          "value": 50,
+          "unit": "ppm/cm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].inputs.substrate_loss_ppm_per_cm",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "net_finesse",
+          "value": 14.0,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.net_finesse",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 97,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.peak_transmission_percent",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "free_spectral_range",
+          "value": 17.022,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.fsr_GHz",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "fwhm",
+          "value": 1.215,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.bandwidth_GHz",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "phase_index",
+          "value": 1.4538,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.index",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -2390.036,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.temperature_tuning_MHz_per_degC",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "angle_tuning",
+          "value": 26918.255,
+          "unit": "MHz/deg^2",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.angle_tuning_MHz_per_deg2",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "fsr_angle_range",
+          "value": 0.79,
+          "unit": "deg",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.fsr_angle_range_deg",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "max_divergence",
+          "value": 3.08,
+          "unit": "mrad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.max_divergence_mrad",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_aperture",
+          "value": 446.4,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.finesse_aperture",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_spherical_power",
+          "value": 85.6,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.finesse_power",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_wedge",
+          "value": 516.1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.finesse_tilt",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "finesse_irregularity",
+          "value": 76.8,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.finesse_irregularity",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "reflectivity_finesse",
+          "value": 14.5,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[1].outputs.finesse_reflectivity",
+          "verification": "full_text_checked"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "rb_d1_6mm_r90_tilt1deg",
+      "label": "rb d1 6mm r90 tilt1deg",
+      "kind": "vendor_calculator_reading",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 794.979,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.wavelength_nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "mirror_reflectivity",
+          "value": 90,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.mirror_reflectivity_percent",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "thickness",
+          "value": 6.0,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.separation_mm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "material",
+          "value": "fused silica",
+          "unit": "",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.material",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "clear_aperture",
+          "value": 2.5,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.clear_aperture_mm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "incident_angle",
+          "value": 1,
+          "unit": "deg",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.incident_angle_deg",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "spherical_power_pv",
+          "value": 0.005,
+          "unit": "wave@633nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.residual_power_pv_waves_633nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "wedge",
+          "value": 0.05,
+          "unit": "arcsec",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.mirror_tilt_arcsec",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "irregularity_rms",
+          "value": 1.5,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.surface_irregularity_rms_nm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "mirror_loss",
+          "value": 50,
+          "unit": "ppm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.mirror_loss_ppm",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "substrate_loss",
+          "value": 50,
+          "unit": "ppm/cm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].inputs.substrate_loss_ppm_per_cm",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "net_finesse",
+          "value": 26.4,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.net_finesse",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 88,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.peak_transmission_percent",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "free_spectral_range",
+          "value": 17.023,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.fsr_GHz",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "fwhm",
+          "value": 0.645,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.bandwidth_GHz",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "phase_index",
+          "value": 1.4538,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.index",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "fsr_angle_range",
+          "value": 0.28,
+          "unit": "deg",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.fsr_angle_range_deg",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "max_divergence",
+          "value": 2.24,
+          "unit": "mrad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.max_divergence_mrad",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "reflectivity_finesse",
+          "value": 29.8,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json readings[2].outputs.finesse_reflectivity",
+          "verification": "full_text_checked"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "temperature_table_d1",
+      "label": "고체 에탈론 재료별 온도 튜닝, 794.979 nm",
+      "kind": "vendor_calculator_reading",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 794.979,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json temperature_tuning_table_794p979nm_MHz_per_degC",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "temperature_tuning",
+          "value": -2390.63,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json temperature_tuning_table_794p979nm_MHz_per_degC.fused silica",
+          "verification": "full_text_checked",
+          "basis": "fused silica"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -2919.91,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json temperature_tuning_table_794p979nm_MHz_per_degC.N-BK7",
+          "verification": "full_text_checked",
+          "basis": "N-BK7"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -3405.451,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json temperature_tuning_table_794p979nm_MHz_per_degC.Zerodur",
+          "verification": "full_text_checked",
+          "basis": "Zerodur"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -4748.259,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json temperature_tuning_table_794p979nm_MHz_per_degC.sapphire",
+          "verification": "full_text_checked",
+          "basis": "sapphire"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -4751.133,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json temperature_tuning_table_794p979nm_MHz_per_degC.YAG",
+          "verification": "full_text_checked",
+          "basis": "YAG"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -4535.744,
+          "unit": "MHz/degC",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "calculator_readings.json temperature_tuning_table_794p979nm_MHz_per_degC.CaF2",
+          "verification": "full_text_checked",
+          "basis": "CaF2"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "formulas_recovered",
+      "claim": "표시값은 다음 식과 표시 자릿수에서 일치. FSR=c/(2 n_g d), F_R=π√R/(1−R), F_aperture=D²/(2λ n_g d), F_power=λ/(2 n_g δ_pv), F_wedge=λ/(√3 n_g δ), F_irr=λ/(4.7 n_g δ_rms), 1/F²=Σ1/F_i², 온도 −ν(nα+dn/dT)/n_g, 각도 ν/(2 n n_g)·θ².",
+      "source_id": "calc",
+      "locator": "calculator_readings.json, 세 판독값",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 결함 finesse 네 개는 n을 쓰면 판독값보다 약 1% 크고 n_g를 쓰면 0.1% 안. 구현의 기준값으로 쓰되 제곱합 규칙 자체의 오차는 별도 시험.",
+      "verification": "full_text_checked"
+    },
+    {
+      "finding_id": "variables",
+      "claim": "근본 변수 입력. 파장, 두 거울 반사율, 간격, 재료(n, n_g, CTE, dn/dT), clear aperture, 입사각, spherical power, wedge, irregularity, 거울·기판 손실, 곡률, 빔 직경·발산. 유효 변수 출력. net finesse, 최대 투과, FSR, 선폭, 온도·각도·piezo·압력 튜닝, 최대 발산, 대비, isolation.",
+      "source_id": "calc",
+      "locator": "도구 입력·출력 패널",
+      "category": "variables",
+      "model_implication": "⟦AI⟧ SABES의 네 유효 변수(FSR, FWHM, 최대 투과, 바닥)는 출력 쪽 일부. 입력 쪽은 현재 없음.",
+      "verification": "full_text_checked"
+    },
+    {
+      "finding_id": "max_divergence_convention",
+      "claim": "최대 발산은 √(λ/(d F_net))와 일치. 굴절률이 들어가지 않음.",
+      "source_id": "calc",
+      "locator": "calculator_readings.json max_divergence_mrad",
+      "category": "convention",
+      "model_implication": "⟦AI⟧ 고체 에탈론에서는 첫 원리 퍼짐 ν θ²/(2 n n_g)와 정의가 다름. 이 값을 물리식으로 옮기지 않고 각도 스펙트럼 적분을 사용.",
+      "verification": "full_text_checked"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 페이지에 자동화 도구를 향한 지시문이 섞여 있음. 자료가 아니므로 옮기지 않았고 따르지 않음. 계산 변수와 표시값만 사용."
+  ]
+}

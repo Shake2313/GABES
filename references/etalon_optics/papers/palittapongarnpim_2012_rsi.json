@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "paper_id": "palittapongarnpim_2012_rsi",
+  "title": "A Monolithic Filter Cavity for Experiments in Quantum Optics",
+  "authors": [
+    "Pantita Palittapongarnpim",
+    "Andrew MacRae",
+    "A. I. Lvovsky"
+  ],
+  "year": 2012,
+  "publication": {
+    "status": "published",
+    "journal": "Review of Scientific Instruments",
+    "volume": "83",
+    "pages": "066101",
+    "doi": "10.1063/1.4726458",
+    "arxiv_id": "1203.4843"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "thermal",
+    "tuning",
+    "birefringence"
+  ],
+  "scope": {
+    "species": "87Rb",
+    "line": "D1",
+    "configuration": "monolithic_lens_cavity",
+    "measurement": "spectral_transmission",
+    "inclusion": "primary",
+    "reason": "계산과 측정 온도 계수의 차이를 직접 보고."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1203.4843",
+      "access": "full_text",
+      "version": "arXiv:1203.4843v1",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "bk7",
+      "label": "BK7 평볼록 공진기",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "material",
+          "value": "BK7",
+          "unit": "",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "thickness",
+          "value": 4.3,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "mirror_reflectivity",
+          "value": 99.0,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "free_spectral_range",
+          "value": 23.1,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "fwhm",
+          "value": 0.084,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "net_finesse",
+          "value": 275,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 60,
+          "unit": "percent",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "temperature_tuning",
+          "value": -2.88,
+          "unit": "GHz/K",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "temperature_tuning_calculated",
+          "value": -3.32,
+          "unit": "GHz/K",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "polarization_splitting",
+          "value": 181,
+          "unit": "MHz",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "material_uncertainty",
+      "claim": "측정 −2.88, 계산 −3.32 GHz/K. 재료 자료가 최대 20% 다르다고 설명.",
+      "source_id": "main",
+      "locator": "본문",
+      "category": "thermal",
+      "model_implication": "⟦AI⟧ 온도 계수는 계산값을 초기값으로만 쓰고 측정값이 있으면 덮어씀. 허용 편차 20%.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "flat_limit",
+      "claim": "평판 에탈론의 finesse는 약 100에서 제한.",
+      "source_id": "main",
+      "locator": "서론",
+      "category": "limit",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

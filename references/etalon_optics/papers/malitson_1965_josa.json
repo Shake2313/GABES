@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "paper_id": "malitson_1965_josa",
+  "title": "Interspecimen comparison of the refractive index of fused silica",
+  "authors": [
+    "I. H. Malitson"
+  ],
+  "year": 1965,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of the Optical Society of America",
+    "volume": "55",
+    "pages": "1205",
+    "doi": "10.1364/JOSA.55.001205",
+    "arxiv_id": null
+  },
+  "study_type": "material_data",
+  "topics": [
+    "material_index"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "bulk_material",
+    "measurement": "refractive_index",
+    "inclusion": "primary",
+    "reason": "용융 석영 Sellmeier 식."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://www.doi.org/10.1364/JOSA.55.001205",
+      "access": "abstract_only",
+      "version": "출판사 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    },
+    {
+      "source_id": "coeff",
+      "url": "https://en.wikipedia.org/wiki/Sellmeier_equation",
+      "access": "full_text",
+      "version": "계수 표",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "sellmeier",
+      "label": "20 °C Sellmeier 계수",
+      "kind": "material_property",
+      "conditions": [
+        {
+          "quantity": "temperature",
+          "value": 20,
+          "unit": "degC",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Abstract",
+          "verification": "metadata_only"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "sellmeier_B",
+          "value": 0.6961663,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "coeff",
+          "locator": "표, fused silica",
+          "verification": "online_extraction",
+          "basis": "B1"
+        },
+        {
+          "quantity": "sellmeier_B",
+          "value": 0.4079426,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "coeff",
+          "locator": "표, fused silica",
+          "verification": "online_extraction",
+          "basis": "B2"
+        },
+        {
+          "quantity": "sellmeier_B",
+          "value": 0.8974794,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "coeff",
+          "locator": "표, fused silica",
+          "verification": "online_extraction",
+          "basis": "B3"
+        },
+        {
+          "quantity": "sellmeier_C",
+          "value": 0.004679148,
+          "unit": "um^2",
+          "value_type": "reported",
+          "source_id": "coeff",
+          "locator": "표, fused silica",
+          "verification": "online_extraction",
+          "basis": "C1"
+        },
+        {
+          "quantity": "sellmeier_C",
+          "value": 0.01351206,
+          "unit": "um^2",
+          "value_type": "reported",
+          "source_id": "coeff",
+          "locator": "표, fused silica",
+          "verification": "online_extraction",
+          "basis": "C2"
+        },
+        {
+          "quantity": "sellmeier_C",
+          "value": 97.934,
+          "unit": "um^2",
+          "value_type": "reported",
+          "source_id": "coeff",
+          "locator": "표, fused silica",
+          "verification": "online_extraction",
+          "basis": "C3"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "range",
+      "claim": "0.21~3.71 µm의 60개 파장. 식의 평균 잔차 10.5×10⁻⁶.",
+      "source_id": "main",
+      "locator": "Abstract",
+      "category": "accuracy",
+      "model_implication": "⟦AI⟧ 794.979 nm에서 n=1.45333, n_g=1.46731. FSR에는 n_g, 각도와 온도 위상에는 n.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

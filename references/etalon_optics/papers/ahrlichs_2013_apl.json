@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "paper_id": "ahrlichs_2013_apl",
+  "title": "A monolithic polarization-independent frequency-filter system for filtering of photon pairs",
+  "authors": [
+    "Ahrlichs et al."
+  ],
+  "year": 2013,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Physics Letters",
+    "volume": "103",
+    "pages": null,
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "cascade",
+    "birefringence"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "monolithic_cascade",
+    "measurement": "spectral_transmission",
+    "inclusion": "context_only",
+    "reason": "단을 쌓아 유효 FSR을 넓히는 예."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://www.osti.gov/scitech/biblio/22217747",
+      "access": "abstract_only",
+      "version": "OSTI 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "filter",
+      "label": "단일체 여러 단",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "fwhm",
+          "value": 0.192,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Abstract",
+          "verification": "metadata_only"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "vernier",
+      "claim": "FSR이 다른 단을 겹치면 유효 FSR이 수백 GHz로 넓어짐.",
+      "source_id": "main",
+      "locator": "Abstract",
+      "category": "cascade",
+      "model_implication": "⟦AI⟧ 같은 FSR 세 단은 17 GHz마다 함께 열림. 현재 EOM 차수는 여기에 걸리지 않지만 시험으로 고정.",
+      "verification": "metadata_only"
+    },
+    {
+      "finding_id": "stress_free_mount",
+      "claim": "응력 없는 고정으로 복굴절을 피함.",
+      "source_id": "main",
+      "locator": "Abstract",
+      "category": "birefringence",
+      "model_implication": "",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

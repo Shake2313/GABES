@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "paper_id": "sim_2025_scirep",
+  "title": "Intensity-difference squeezing from four-wave mixing in hot 85Rb and 87Rb atoms in single diode laser pumping system",
+  "authors": [
+    "Gisung Sim",
+    "Heewoo Kim",
+    "Han Seb Moon"
+  ],
+  "year": 2025,
+  "publication": {
+    "status": "published",
+    "journal": "Scientific Reports",
+    "volume": "15",
+    "pages": "7727",
+    "doi": "10.1038/s41598-025-86479-w",
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "seed_filtering",
+    "cascade"
+  ],
+  "scope": {
+    "species": "85Rb; 87Rb",
+    "line": "D1",
+    "configuration": "three_etalon_cascade",
+    "measurement": "carrier_to_seed_ratio",
+    "inclusion": "primary",
+    "reason": "SABES가 모사하는 장치. 현재 기본값의 출처."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11882955/",
+      "access": "full_text",
+      "version": "PMC11882955",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "etalon_spec",
+      "label": "세 단 에탈론 규격",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "etalon_count",
+          "value": 3,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "fwhm",
+          "value": 0.95,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "free_spectral_range",
+          "value": 17,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 85,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "two_stage",
+      "label": "두 단",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "etalon_count",
+          "value": 2,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 0.5,
+          "unit": "percent",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "three_stage",
+      "label": "세 단",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "etalon_count",
+          "value": 3,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 0.5,
+          "unit": "percent",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction",
+          "basis": "원문 표기 ≪0.5%"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "one_stage",
+      "label": "한 단",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "etalon_count",
+          "value": 1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 12.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 25,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 50,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": [
+        "한 단을 어떻게 맞춰 세 비율을 얻었는지는 원문에 없음."
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "purity_matters",
+      "claim": "남은 캐리어 비율이 커지면 스퀴징과 대역폭이 줄어듦.",
+      "source_id": "main",
+      "locator": "Multimode effect 절, Figs. 5-6",
+      "category": "seed_purity",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "consistency_bound",
+      "claim": "선폭 0.95 GHz, FSR 17 GHz, 최대 투과 85%를 함께 만족하는 √(R₁R₂)는 약 83.9~87.1%.",
+      "source_id": "main",
+      "locator": "⟦AI⟧ 세 보고값의 계산",
+      "category": "derived_bound",
+      "model_implication": "⟦AI⟧ 손실이 전부 퍼짐이면 87%, 전부 흡수·산란이면 83.9%. 두 거울이 같을 때만 반사율 자체의 범위. 이 범위를 벗어난 입력은 다른 보고값 중 하나와 모순.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 원문은 에탈론 재료, 두께, 온도, 기울기, 단 사이 아이솔레이터를 보고하지 않음. 고체 용융 석영을 가정하면 17 GHz는 6.0 mm."
+  ]
+}

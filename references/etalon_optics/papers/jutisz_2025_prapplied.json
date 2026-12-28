@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "paper_id": "jutisz_2025_prapplied",
+  "title": "Standalone mobile quantum memory system",
+  "authors": [
+    "Martin Jutisz",
+    "Alexander Erl",
+    "Janik Wolters",
+    "Mustafa Gündoğan",
+    "Markus Krutzik"
+  ],
+  "year": 2025,
+  "publication": {
+    "status": "published",
+    "journal": "Physical Review Applied",
+    "volume": "23",
+    "pages": "024045",
+    "doi": "10.1103/PhysRevApplied.23.024045",
+    "arxiv_id": "2410.21209"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "cascade",
+    "thermal"
+  ],
+  "scope": {
+    "species": "133Cs",
+    "line": "D1",
+    "configuration": "two_etalon_cascade",
+    "measurement": "pump_extinction",
+    "inclusion": "primary",
+    "reason": "선폭 1 GHz급 단의 실제 투과와 억제."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2410.21209",
+      "access": "full_text",
+      "version": "arXiv:2410.21209v1",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "filter",
+      "label": "두 단 필터",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "free_spectral_range",
+          "value": 51.6,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II.C",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "net_finesse",
+          "value": 50,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II.A",
+          "verification": "online_extraction",
+          "uncertainty": {
+            "value": 5,
+            "unit": "1"
+          },
+          "notes": "ASE 필터 절에 적힌 값"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "fwhm",
+          "value": 1.01,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II.C",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "fwhm",
+          "value": 1.16,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II.C",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 90,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II.C",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 87,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II.C",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "extinction",
+          "value": 30,
+          "unit": "dB",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Sec. II.C",
+          "verification": "online_extraction",
+          "basis": "단마다"
+        },
+        {
+          "quantity": "temperature_stability",
+          "value": 0.4,
+          "unit": "mK",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "Sec. II.C",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "per_stage_near_ideal",
+      "claim": "제어광을 단마다 약 30 dB 억제.",
+      "source_id": "main",
+      "locator": "Sec. II.C",
+      "category": "extinction",
+      "model_implication": "⟦AI⟧ finesse 50의 이상 Airy 최저 투과는 약 −30 dB. 한 단이 이상값에 가까이 작동한 예. SABES 바닥 0.076은 단일 에탈론의 일반 성질이 아님.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 51.6·25.8 GHz 쌍은 증폭기 뒤 ASE 제거용 별도 에탈론. 이 기록은 신호 필터만."
+  ]
+}

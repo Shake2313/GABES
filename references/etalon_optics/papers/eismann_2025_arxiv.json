@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "paper_id": "eismann_2025_arxiv",
+  "title": "Fabry-Pérot etalon walk-off loss in ring cavities",
+  "authors": [
+    "Ulrich Eismann"
+  ],
+  "year": 2025,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "2501.17558"
+  },
+  "study_type": "mixed",
+  "topics": [
+    "walk_off",
+    "tuning"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "solid_etalon",
+    "measurement": "spectral_transmission",
+    "inclusion": "primary",
+    "reason": "기울인 에탈론의 가우시안 빔 손실 닫힌식."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/html/2501.17558v1",
+      "access": "full_text",
+      "version": "arXiv:2501.17558v1",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "ring_etalon",
+      "label": "1342 nm 링 레이저 안 에탈론",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "thickness",
+          "value": 4,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. 5",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "mirror_reflectivity",
+          "value": 27,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. 5",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "beam_radius",
+          "value": 370,
+          "unit": "um",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. 5",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "wavelength",
+          "value": 1342,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. 5",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "small_walkoff",
+      "claim": "δ=2dθ/(n w₀), 재정렬 뒤 손실 L=R/(1−R)²·δ².",
+      "source_id": "main",
+      "locator": "Eqs. (2), (13)",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 시제품의 각도 스펙트럼 계산과 δ≪(1−R)/√R 구간에서 0.5% 안에서 일치. 그 밖에서는 식이 1을 넘으므로 사용 금지.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "large_walkoff",
+      "claim": "차수가 완전히 갈라지면 손실은 1−(1−R)².",
+      "source_id": "main",
+      "locator": "Eq. (3)",
+      "category": "limit",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

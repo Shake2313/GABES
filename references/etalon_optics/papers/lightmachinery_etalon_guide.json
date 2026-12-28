@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "paper_id": "lightmachinery_etalon_guide",
+  "title": "Etalon Designer Users' Guide and custom etalon notes",
+  "authors": [
+    "LightMachinery"
+  ],
+  "year": 2026,
+  "publication": {
+    "status": "online_document",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "vendor_specification",
+    "finesse_budget",
+    "tuning"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "solid_etalon",
+    "measurement": "spectral_transmission",
+    "inclusion": "primary",
+    "reason": "설계 도구의 정의·한계와 제조 공차."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://lightmachinery.com/optical-design-center/library/users-guides/etalon-designer-users-guide/",
+      "access": "full_text",
+      "version": "온라인 안내서 2026-12-28",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "custom",
+      "url": "https://lightmachinery.com/optics/custom-optics/etalons/",
+      "access": "full_text",
+      "version": "온라인 제품 설명 2026-12-28",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "dual",
+      "url": "https://lightmachinery.com/optical-design-center/more-optical-design-tools/dual-etalon-designer/",
+      "access": "full_text",
+      "version": "온라인 도구 2026-12-28",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "angle_plot_ignores_loss",
+      "claim": "각도 그래프는 각도에서 생기는 손실을 넣지 않음. 큰 각에서는 빛이 결국 빠져나가고 편광 효과가 생김.",
+      "source_id": "main",
+      "locator": "Users' Guide, Angle Tuning",
+      "category": "limit",
+      "model_implication": "⟦AI⟧ 도구의 각도 튜닝 값은 피크 위치만 믿을 수 있음. 투과 손실은 walk-off 계산으로.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "divergence_convention",
+      "claim": "빔 발산 추정은 Atherton 1981. 그 전체각에서 총 finesse가 √2배 줄어듦.",
+      "source_id": "main",
+      "locator": "Users' Guide, Beam divergence",
+      "category": "convention",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "reflectivity_not_specified",
+      "claim": "보통 반사율을 규격에 적지 않음. 규격은 FSR, finesse, 투과율, 파장 범위, clear aperture.",
+      "source_id": "custom",
+      "locator": "Custom etalons, specifications",
+      "category": "specification",
+      "model_implication": "⟦AI⟧ 반사율을 모르는 채 finesse만 아는 것이 정상 상태. 두 입력 방식을 모두 받아야 함.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "loss_negligible_low_finesse",
+      "claim": "산란·흡수는 finesse가 약 200을 넘기 전에는 보통 무시 가능.",
+      "source_id": "custom",
+      "locator": "Custom etalons, scatter and absorption",
+      "category": "limit",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "air_spaced_outer_faces",
+      "claim": "공기 간격형은 바깥 면을 wedge와 AR 코팅으로 처리해 가짜 에탈론 효과를 막음.",
+      "source_id": "custom",
+      "locator": "Custom etalons, air-spaced",
+      "category": "parasitic_reflection",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "dualon",
+      "claim": "거울 셋으로 두 공진기를 결합한 Dualon 도구. 이상적 가운데 반사율, 두께 차이, 대비를 따로 계산.",
+      "source_id": "dual",
+      "locator": "Dual Etalon Designer",
+      "category": "coupled_etalons",
+      "model_implication": "⟦AI⟧ 결합 공진기는 독립 투과율의 곱이 아님. 근접·정렬된 두 에탈론을 곱으로 다루면 안 된다는 같은 물리의 업체 쪽 예.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

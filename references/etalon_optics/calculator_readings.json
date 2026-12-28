@@ -1,0 +1,28 @@
+{
+  "schema": "gabes-etalon-calculator-readings/1",
+  "tool": "LightMachinery Etalon Designer",
+  "tool_url": "https://lightmachinery.com/optical-design-center/etalon-designer",
+  "tuning_table_url": "https://lightmachinery.com/optical-design-center/etalons-etc/etalon-tuning",
+  "read_at": "2026-12-28T16:46:00+09:00",
+  "read_by": "manual reading of the displayed fields in a browser; no form submitted",
+  "readings": [
+    {
+      "id": "default_951nm",
+      "inputs": {"wavelength_nm": 951, "mirror_reflectivity_percent": 80.5, "separation_mm": 4.1, "material": "fused silica", "clear_aperture_mm": 2.5, "incident_angle_deg": 0, "residual_power_pv_waves_633nm": 0.005, "mirror_tilt_arcsec": 0.05, "surface_irregularity_rms_nm": 1.5, "mirror_loss_ppm": 50, "substrate_loss_ppm_per_cm": 50},
+      "outputs": {"net_finesse": 14.1, "peak_transmission_percent": 98, "fsr_GHz": 24.971, "bandwidth_GHz": 1.766, "index": 1.4514, "group_index": 1.4641, "temperature_tuning_MHz_per_degC": -1994.231, "angle_tuning_MHz_per_deg2": 22594.004, "piezo_tuning_MHz_per_um": -76222.748, "pressure_tuning_MHz_per_kPa": -840.541, "fsr_angle_range_deg": 1.05, "max_divergence_mrad": 4.05, "finesse_aperture": 547.4, "finesse_power": 102.6, "finesse_tilt": 618.9, "finesse_irregularity": 92.1, "finesse_reflectivity": 14.5, "min_transmission_percent": 1.19, "contrast": 82.03, "insertion_loss_dB": -0.098, "isolation_dB": -19.24}
+    },
+    {
+      "id": "rb_d1_6mm_r80p5",
+      "inputs": {"wavelength_nm": 794.979, "mirror_reflectivity_percent": 80.5, "separation_mm": 6.0, "material": "fused silica", "clear_aperture_mm": 2.5, "incident_angle_deg": 0, "residual_power_pv_waves_633nm": 0.005, "mirror_tilt_arcsec": 0.05, "surface_irregularity_rms_nm": 1.5, "mirror_loss_ppm": 50, "substrate_loss_ppm_per_cm": 50},
+      "outputs": {"net_finesse": 14.0, "peak_transmission_percent": 97, "fsr_GHz": 17.022, "bandwidth_GHz": 1.215, "index": 1.4538, "temperature_tuning_MHz_per_degC": -2390.036, "angle_tuning_MHz_per_deg2": 26918.255, "fsr_angle_range_deg": 0.79, "max_divergence_mrad": 3.08, "finesse_aperture": 446.4, "finesse_power": 85.6, "finesse_tilt": 516.1, "finesse_irregularity": 76.8, "finesse_reflectivity": 14.5}
+    },
+    {
+      "id": "rb_d1_6mm_r90_tilt1deg",
+      "inputs": {"wavelength_nm": 794.979, "mirror_reflectivity_percent": 90, "separation_mm": 6.0, "material": "fused silica", "clear_aperture_mm": 2.5, "incident_angle_deg": 1, "residual_power_pv_waves_633nm": 0.005, "mirror_tilt_arcsec": 0.05, "surface_irregularity_rms_nm": 1.5, "mirror_loss_ppm": 50, "substrate_loss_ppm_per_cm": 50},
+      "outputs": {"net_finesse": 26.4, "peak_transmission_percent": 88, "fsr_GHz": 17.023, "bandwidth_GHz": 0.645, "index": 1.4538, "fsr_angle_range_deg": 0.28, "max_divergence_mrad": 2.24, "finesse_reflectivity": 29.8}
+    }
+  ],
+  "temperature_tuning_table_794p979nm_MHz_per_degC": {"fused silica": -2390.63, "N-BK7": -2919.91, "Zerodur": -3405.451, "sapphire": -4748.259, "YAG": -4751.133, "CaF2": -4535.744},
+  "temperature_tuning_table_633nm": {"fused silica": {"shift_pm_per_degC": 4.017, "dndT_1e-6_per_K": 8.62, "cte_1e-6_per_K": 0.51}},
+  "tuning_table_materials_794p979nm": {"fused silica": {"dndT_1e-6_per_K": 8.561, "cte_1e-6_per_K": 0.51}, "N-BK7": {"dndT_1e-6_per_K": 1.095, "cte_1e-6_per_K": 7.1}, "Zerodur": {"dndT_1e-6_per_K": 14.0, "cte_1e-6_per_K": 0.02}}
+}

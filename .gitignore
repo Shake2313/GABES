@@ -28,6 +28,7 @@ references/*
 !references/fwm_experiments/
 !references/psr_experiments/
 !references/rydberg_experiments/
+!references/etalon_optics/
 # Curated data/views are reviewable; downloaded reference media stay local.
 references/fwm_experiments/sources/
 references/psr_experiments/sources/

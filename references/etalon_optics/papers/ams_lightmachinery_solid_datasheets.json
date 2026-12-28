@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "paper_id": "ams_lightmachinery_solid_datasheets",
+  "title": "Solid Fused Silica Etalons, LightMachinery datasheets (AMS Technologies)",
+  "authors": [
+    "LightMachinery",
+    "AMS Technologies"
+  ],
+  "year": 2014,
+  "publication": {
+    "status": "datasheet",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "vendor_specification"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "solid_etalon",
+    "measurement": "spectral_transmission",
+    "inclusion": "primary",
+    "reason": "코팅된 고체 에탈론의 실제 공차."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://shop.amstechnologies.com/media/34/38/fd/1720716698/Solid-Fused-Silica-Etalons-LightMachinery-Datasheets.pdf",
+      "access": "full_text",
+      "version": "도면 OP-7423-X rev A 2014 외",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "op7423",
+      "label": "OP-7423-X 코팅 에탈론 규격",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "mirror_reflectivity",
+          "value": 94.0,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "OP-7423-X",
+          "verification": "online_extraction",
+          "uncertainty": {
+            "value": 2,
+            "unit": "percent"
+          }
+        },
+        {
+          "quantity": "material",
+          "value": "fused silica",
+          "unit": "",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "OP-7423-X",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "net_finesse",
+          "value": 30,
+          "unit": "1",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "OP-7423-X",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "peak_transmission",
+          "value": 50,
+          "unit": "percent",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "OP-7423-X",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "thickness_uniformity_rms",
+          "value": 1.5,
+          "unit": "nm",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "OP-7423-X",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "thickness_tolerance",
+          "value": 1,
+          "unit": "percent",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "OP-7423-X",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "thickness_not_absolute",
+      "claim": "코팅품 두께 공차는 1%. 실제 두께를 재서 시험 성적서에 적음.",
+      "source_id": "main",
+      "locator": "OP-7423-X notes",
+      "category": "calibration_need",
+      "model_implication": "⟦AI⟧ 3 mm급 두께 1% 오차는 수십 차수에 해당. 재료와 두께만으로 투과 피크의 절대 위치를 계산할 수 없음. 기준 온도에서 잰 피크가 필요.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

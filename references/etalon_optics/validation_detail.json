@@ -1,0 +1,291 @@
+{
+  "date": "2026-12-28",
+  "origin": "⟦AI⟧ Focused etalon_optics DB verification",
+  "status": "PASS",
+  "checks": [
+    {
+      "id": "schema_evidence_source_hashes_pdf_pages",
+      "status": "PASS",
+      "detail": {
+        "schema_version": 1,
+        "validation_date": "2026-12-28",
+        "status": "PASS",
+        "paper_count": 25,
+        "experiment_count": 24,
+        "quantity_count": 178,
+        "finding_count": 47,
+        "source_count": 31,
+        "study_type_counts": {
+          "experiment": 9,
+          "vendor_document": 4,
+          "review": 4,
+          "mixed": 2,
+          "theory": 2,
+          "material_data": 2,
+          "vendor_tool": 1,
+          "textbook": 1
+        },
+        "full_text_paper_count": 22,
+        "errors": [],
+        "warnings": [
+          "ahrlichs_2013_apl/main: abstract_only; evidence must be marked metadata_only",
+          "ams_lightmachinery_solid_datasheets/main: full text inspected online; no local snapshot",
+          "atherton_1981_opteng/main: abstract_only; evidence must be marked metadata_only",
+          "bailen_2019_apjs/main: full text inspected online; no local snapshot",
+          "corning_7980_datasheet/main: full text inspected online; no local snapshot",
+          "eismann_2025_arxiv/main: full text inspected online; no local snapshot",
+          "fox_1995_spie/main: full text inspected online; no local snapshot",
+          "higgins_2020_osac/main: full text inspected online; no local snapshot",
+          "ismail_2016_oe/main: full text inspected online; no local snapshot",
+          "jutisz_2025_prapplied/main: full text inspected online; no local snapshot",
+          "leeb_1975_apphys/main: abstract_only; evidence must be marked metadata_only",
+          "leviton_2008_arxiv/main: full text inspected online; no local snapshot",
+          "lightmachinery_etalon_guide/main: full text inspected online; no local snapshot",
+          "lightmachinery_etalon_guide/custom: full text inspected online; no local snapshot",
+          "lightmachinery_etalon_guide/dual: full text inspected online; no local snapshot",
+          "malitson_1965_josa/main: abstract_only; evidence must be marked metadata_only",
+          "malitson_1965_josa/coeff: full text inspected online; no local snapshot",
+          "marques_2021_oe/main: full text inspected online; no local snapshot",
+          "namazi_2017_prapplied/main: full text inspected online; no local snapshot",
+          "palittapongarnpim_2012_rsi/main: full text inspected online; no local snapshot",
+          "rp_photonics_etalons/etalons: full text inspected online; no local snapshot",
+          "rp_photonics_etalons/tilt: full text inspected online; no local snapshot",
+          "rukdee_2020_arxiv/main: full text inspected online; no local snapshot",
+          "sanchez_soto_2016_ejp/main: full text inspected online; no local snapshot",
+          "sim_2025_scirep/main: full text inspected online; no local snapshot",
+          "tecoptics_pmoptics_solid_etalons/tec: full text inspected online; no local snapshot",
+          "tecoptics_pmoptics_solid_etalons/pm: full text inspected online; no local snapshot",
+          "textbooks_fabry_perot/main: metadata_only; evidence must be marked metadata_only",
+          "textbooks_fabry_perot/uw: full text inspected online; no local snapshot",
+          "wang_2022_prapplied/main: full text inspected online; no local snapshot"
+        ],
+        "scope": "Structure, evidence links, source bytes and page counts; scientific interpretation requires source review."
+      }
+    },
+    {
+      "id": "combined_json_lossless",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "all_generated_views_and_manifest_fresh",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "papers.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 25,
+        "actual": 25
+      }
+    },
+    {
+      "id": "experiments.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 24,
+        "actual": 24
+      }
+    },
+    {
+      "id": "observations.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 178,
+        "actual": 178
+      }
+    },
+    {
+      "id": "findings.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 47,
+        "actual": 47
+      }
+    },
+    {
+      "id": "observations_all_fields_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "findings_all_fields_and_verification_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "stale_html_detected",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "check_command_read_only",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "output_files_untouched": true
+      }
+    },
+    {
+      "id": "minimal_fixture_valid",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "experiment_metadata_inheritance_and_overrides",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "duplicate_papers_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate paper_id validation_fixture",
+        "duplicate experiment_id validation_fixture/case",
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_experiments_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate experiment_id validation_fixture/case"
+      ]
+    },
+    {
+      "id": "duplicate_findings_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_sources_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: duplicate source_id"
+      ]
+    },
+    {
+      "id": "unknown_quantity_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: unknown source"
+      ]
+    },
+    {
+      "id": "unknown_finding_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/result: unknown source"
+      ]
+    },
+    {
+      "id": "absent_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: None is not of type 'number', 'string', 'boolean'"
+      ]
+    },
+    {
+      "id": "missing_is_not_zero",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: 0 is not of type 'null'"
+      ]
+    },
+    {
+      "id": "derived_formula_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.derivation: 'formula' is a required property"
+      ]
+    },
+    {
+      "id": "reversed_interval_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: reversed interval"
+      ]
+    },
+    {
+      "id": "nonfinite_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: nonfinite numeric value"
+      ]
+    },
+    {
+      "id": "empty_locator_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.locator: '' should be non-empty"
+      ]
+    },
+    {
+      "id": "transmission_above_unity_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 peak_transmission: transmission must be 0-100 percent; FSR and FWHM positive GHz; finesse positive and dimensionless"
+      ]
+    },
+    {
+      "id": "negative_fsr_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 free_spectral_range: transmission must be 0-100 percent; FSR and FWHM positive GHz; finesse positive and dimensionless"
+      ]
+    },
+    {
+      "id": "fwhm_in_wavelength_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 fwhm: transmission must be 0-100 percent; FSR and FWHM positive GHz; finesse positive and dimensionless"
+      ]
+    },
+    {
+      "id": "repository_escape_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: source path outside repository"
+      ]
+    },
+    {
+      "id": "abstract_not_fulltext_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: non-full-text evidence requires explicit metadata_only verification",
+        "validation_fixture/result: non-full-text evidence requires explicit metadata_only verification"
+      ]
+    },
+    {
+      "id": "online_fulltext_audit_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: online full text needs access_method and access_note"
+      ]
+    },
+    {
+      "id": "explicit_metadata_only_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "metadata_only_visible_in_experiment_summary",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "theory_without_experiments_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "source_checksum_corruption_rejected",
+      "status": "PASS",
+      "detail": null
+    }
+  ],
+  "scope": "Data structure, evidence provenance and exports only; no solver, fit or scientific acceptance test."
+}

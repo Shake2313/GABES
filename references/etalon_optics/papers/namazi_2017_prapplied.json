@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "paper_id": "namazi_2017_prapplied",
+  "title": "Ultra-low-noise room-temperature quantum memory for polarization qubits",
+  "authors": [
+    "Mehdi Namazi",
+    "Connor Kupchak",
+    "Bertus Jordaan",
+    "Reihaneh Shahrokhshahi",
+    "Eden Figueroa"
+  ],
+  "year": 2017,
+  "publication": {
+    "status": "published",
+    "journal": "Physical Review Applied",
+    "volume": "8",
+    "pages": "034023",
+    "doi": "10.1103/PhysRevApplied.8.034023",
+    "arxiv_id": "1512.07374"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "cascade"
+  ],
+  "scope": {
+    "species": "87Rb",
+    "line": "D1",
+    "configuration": "two_etalon_cascade",
+    "measurement": "pump_extinction",
+    "inclusion": "context_only",
+    "reason": "고 finesse 두 단의 억제 수준."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1512.07374",
+      "access": "full_text",
+      "version": "arXiv:1512.07374v2",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "filter",
+      "label": "두 단 필터",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 795,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "설정 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "free_spectral_range",
+          "value": 13.6,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "배경 감소 절, 투과 모형",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "mirror_reflectivity",
+          "value": 99.55,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "배경 감소 절, 투과 모형",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "fwhm",
+          "value": 0.04,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "제어광 억제 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "fwhm",
+          "value": 0.024,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "제어광 억제 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "extinction",
+          "value": 102,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "제어광 억제 절",
+          "verification": "online_extraction",
+          "basis": "두 단 합"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "absorption_in_model",
+      "claim": "투과 모형이 흡수항 2×10⁻⁴를 사용.",
+      "source_id": "main",
+      "locator": "배경 감소 절",
+      "category": "loss",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "paper_id": "ismail_2016_oe",
+  "title": "Fabry-Pérot resonator: spectral line shapes, generic and related Airy distributions, linewidths, finesses, and performance at low or frequency-dependent reflectivity",
+  "authors": [
+    "Nur Ismail",
+    "Cristine Calil Kores",
+    "Dimitri Geskus",
+    "Markus Pollnau"
+  ],
+  "year": 2016,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Express",
+    "volume": "24",
+    "pages": "16366-16389",
+    "doi": "10.1364/OE.24.016366",
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "airy_theory",
+    "finesse_definition"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "general_fabry_perot",
+    "measurement": "spectral_transmission",
+    "inclusion": "primary",
+    "reason": "Airy 선폭과 Lorentzian 선폭의 구분, 정확한 식."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://scispace.com/pdf/fabry-perot-resonator-spectral-line-shapes-generic-and-3bi2990nzi.pdf",
+      "access": "full_text",
+      "version": "출판본 PDF, 외부 색인",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "limits",
+      "label": "정의의 한계",
+      "kind": "theory_prediction",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "airy_fwhm_existence_reflectivity",
+          "value": 17.2,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Eq. (49)",
+          "verification": "online_extraction",
+          "basis": "두 거울 동일"
+        },
+        {
+          "quantity": "lorentzian_finesse_unity_reflectivity",
+          "value": 4.32,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Eq. (45)",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "two_finesses",
+      "claim": "Airy finesse는 (π/2)/arcsin[(1−√(R1R2))/(2(R1R2)^¼)], Lorentzian finesse는 2π/(−ln R1R2). π√R/(1−R)은 근사.",
+      "source_id": "main",
+      "locator": "Eqs. (45), (48), (50), (52)",
+      "category": "definition",
+      "model_implication": "⟦AI⟧ 현재 EtalonFilter의 FSR/FWHM과 정확한 F=1/sin²(π·FWHM/2FSR)는 Airy 정의와 같음. 유지.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "sum_of_lorentzians",
+      "claim": "Airy 분포는 모든 차수 Lorentzian의 합과 같음.",
+      "source_id": "main",
+      "locator": "Eq. (42)",
+      "category": "identity",
+      "model_implication": "⟦AI⟧ 독립 시험 경로로 사용.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "general_transmission",
+      "claim": "손실 없는 두 거울 투과율은 (1−R1)(1−R2)/[(1−√(R1R2))²+4√(R1R2) sin²φ].",
+      "source_id": "main",
+      "locator": "Eq. (31)",
+      "category": "formula",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

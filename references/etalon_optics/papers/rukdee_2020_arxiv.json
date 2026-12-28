@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "paper_id": "rukdee_2020_arxiv",
+  "title": "Characterization of a multi-etalon array for ultra-high resolution spectroscopy",
+  "authors": [
+    "Surangkhana Rukdee",
+    "Sagi Ben-Ami",
+    "Andrew Szentgyorgyi",
+    "Mercedes López-Morales",
+    "David Charbonneau",
+    "Juliana García-Mejía"
+  ],
+  "year": 2020,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "2012.04007"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "cascade",
+    "finesse_budget"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "reflection_chained_etalons",
+    "measurement": "spectral_transmission",
+    "inclusion": "context_only",
+    "reason": "반사광까지 추적하는 사슬 모형."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2012.04007",
+      "access": "full_text",
+      "version": "arXiv:2012.04007v1",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "reflection_chain",
+      "claim": "둘째 팔의 입력은 첫 에탈론의 반사광. 투과율은 I_R1과 둘째 Airy의 곱.",
+      "source_id": "main",
+      "locator": "Eq. (5)",
+      "category": "cascade",
+      "model_implication": "⟦AI⟧ 반사광은 사라지는 빛이 아니라 다음 광학계로 가는 빛. 반사·흡수 장부가 필요한 이유.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 추출본의 finesse 표에 서로 맞지 않는 값이 있어 수치는 싣지 않음."
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "paper_id": "fox_1995_spie",
+  "title": "Amplitude modulation on frequency locked extended cavity diode lasers",
+  "authors": [
+    "R. W. Fox",
+    "L. D'Evelyn",
+    "H. G. Robinson",
+    "C. S. Weimer",
+    "L. Hollberg"
+  ],
+  "year": 1995,
+  "publication": {
+    "status": "proceedings",
+    "journal": "Proc. SPIE",
+    "volume": "2378",
+    "pages": "58-62",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "frequency_to_amplitude_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "external_cavity_diode_laser",
+    "measurement": "intensity_noise",
+    "inclusion": "context_only",
+    "reason": "주파수 잡음이 주파수 선택 소자에서 세기 잡음으로 바뀌는 배경."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://tf.nist.gov/general/pdf/1111.pdf",
+      "access": "full_text",
+      "version": "NIST TF 1111, Proc. SPIE 2378",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-28",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "dispersive_elements",
+      "claim": "공진기의 주파수 의존 손실·이득이 FM을 AM으로 바꿈.",
+      "source_id": "main",
+      "locator": "본문",
+      "category": "noise_conversion",
+      "model_implication": "⟦AI⟧ 에탈론 옆면의 변환식은 원문에 없음. d ln T/dν는 Airy 식에서 직접 유도하고 시제품에서 확인.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}
