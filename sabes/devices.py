@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 import math
 
+from gabes import etalon as etalon_optics
+
 from .beamstate import SpectralLine, apply_jones_matrix, linear_jones
 
 # ---------------------------------------------------------------------------
@@ -433,16 +435,12 @@ class EtalonFilter:
 
     @property
     def coefficient_of_finesse(self):
-        # Exact finite-FSR coefficient: at +/-FWHM/2 the Airy contribution is
-        # one half.  (2 F/pi)^2 is only its narrow-line approximation.
-        angle = math.pi * self.fwhm_hz / (2.0 * self.fsr_hz)
-        return 1.0 / math.sin(angle) ** 2
+        return etalon_optics.coefficient_from_fwhm(self.fwhm_hz, self.fsr_hz)
 
     def airy_shape(self, offset_hz):
         """Normalized Airy profile: 1 on resonance, ~1/F deep in the stopband."""
         detune = (float(offset_hz) - self.center_offset_hz) / self.fsr_hz
-        return 1.0 / (1.0 + self.coefficient_of_finesse
-                      * math.sin(math.pi * detune) ** 2)
+        return etalon_optics.airy(math.pi * detune, self.coefficient_of_finesse)
 
     def transmission(self, offset_hz):
         return ((self.peak_transmission - self.leak) * self.airy_shape(offset_hz)
