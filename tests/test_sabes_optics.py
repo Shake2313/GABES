@@ -229,8 +229,14 @@ def test_etalon_leak_floor_reproduces_both_published_suppressions():
                        / bare.transmission(0.0)) ** 2 < 0.005 / 10.0
 
 
-def test_etalon_chain_equals_the_frozen_record_bit_for_bit():
-    """Nineteen EOM orders times three stages, at the default and three detunings."""
+def test_etalon_chain_equals_the_frozen_record():
+    """Nineteen EOM orders times three stages, at the default and three detunings.
+
+    The record was taken on Linux. The sine of another platform moves a few of these
+    numbers by one unit in the last place, hence the tolerance. The test below is
+    the exact one: it compares both formulas on the same machine.
+    """
+    same = lambda value: pytest.approx(value, rel=1e-15, abs=0.0)
     recorded = json.loads(ETALON_CHAIN_RECORD.read_text(encoding="ascii"))["cases"]
     assert len(recorded) == 4
     for case in recorded:
@@ -240,13 +246,17 @@ def test_etalon_chain_equals_the_frozen_record_bit_for_bit():
         assert [row.order for row in rows] == [row["order"] for row in case["orders"]]
         assert sum(len(row.stage_power_transmissions) for row in rows) == 57
         for row, expected in zip(rows, case["orders"]):
-            assert list(row.stage_power_transmissions) == expected["stages"]
-            assert row.total_power_transmission == expected["total"]
-        assert chain.carrier_ratio == case["carrier_ratio"]
-        assert chain.seed_purity == case["seed_purity"]
-        assert chain.seed_power_w == case["seed_power_w"]
-    assert recorded[0]["carrier_ratio"] == 0.0005986926253098959
-    assert recorded[0]["seed_purity"] == 0.9974382099643385
+            assert list(row.stage_power_transmissions) == same(expected["stages"])
+            assert row.total_power_transmission == same(expected["total"])
+        assert chain.carrier_ratio == same(case["carrier_ratio"])
+        assert chain.seed_purity == same(case["seed_purity"])
+        assert chain.seed_power_w == same(case["seed_power_w"])
+
+
+def test_default_carrier_ratio_and_seed_purity_are_exact():
+    chain = build_source_chain()
+    assert chain.carrier_ratio == 0.0005986926253098959
+    assert chain.seed_purity == 0.9974382099643385
 
 
 @pytest.mark.parametrize("fsr, fwhm, peak, centre, leak", [
