@@ -32,11 +32,12 @@ import math
 from gabes import constants
 from gabes.optical_frequency import RbOpticalFrequency
 
-from .beamstate import (BeamState, JONES_H, JONES_V, linear_jones,
+from .beamstate import (BeamState, JONES_H, JONES_V, SpectralLine, linear_jones,
                         monochromatic)
 from .calibration import default_calibration
 from .etalon_stage import (PhysicalEtalons, PhysicalStage, fibre_mode_fraction,
                            row_transmission, stage_warnings)
+from .eom_stage import ModulatorStage, PhysicalModulator
 from .layout import parts as layout_parts
 from .layout.parts import CELL_TO_DMIRROR_M
 from .devices import (EtalonFilter, FiberCollimator, FiberCoupling, FreeSpace,
@@ -53,6 +54,7 @@ SEED_SPECTRUM_PROVENANCE = (
 )
 _SPECTRAL_MATCH_TOLERANCE_HZ = 1.0
 ETALON_MODELS = ("effective", "physical")
+EOM_MODELS = ("effective", "physical")
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,10 @@ class SetupSettings:
     # so the internal delta = nu_HF - f_EOM is +8 MHz.
     eom_frequency_hz: float = NU_HF_HZ - 8.0e6
     eom_rf_dbm: float = 18.0
+    # "effective" is one ideal phase tone from `eom_rf_dbm` and the nominal V_pi.
+    # "physical" uses `eom_physical`, and `eom_rf_dbm` has no effect.
+    eom_model: str = "effective"
+    eom_physical: PhysicalModulator | None = None
     etalon_detune_ghz: Tuple[float, float, float] = (0.0, 0.0, 0.0)
     # "effective" follows the seed and uses the calibrated width, peak and floor.
     # "physical" uses `etalon_physical`; its peaks stay where temperature puts them
@@ -118,6 +124,10 @@ class SetupSettings:
             raise ValueError(f"unknown etalon model: {self.etalon_model!r}")
         if self.etalon_model == "physical" and self.etalon_physical is None:
             raise ValueError("the physical etalon model needs etalon_physical")
+        if self.eom_model not in EOM_MODELS:
+            raise ValueError(f"unknown EOM model: {self.eom_model!r}")
+        if self.eom_model == "physical" and self.eom_physical is None:
+            raise ValueError("the physical EOM model needs eom_physical")
 
     @property
     def tpd_mhz(self):
@@ -211,6 +221,11 @@ class SourceChain:
     etalon_model: str = "effective"
     # The product assumes that no light returns between stages.
     etalon_cascade: str = "isolated"
+    eom_model: str = "effective"
+    modulator: PhaseModulator | ModulatorStage | None = None
+    # Lines that left the modulator in the other polarisation. They are not part of
+    # `seed`: the polariser behind the modulator removes them.
+    eom_other_polarisation: Tuple[SpectralLine, ...] = ()
 
     @property
     def frequency_metadata(self):
@@ -275,6 +290,11 @@ class SourceChain:
     @property
     def seed_spectrum_provenance(self):
         """Origin and evidence class of the cell-plane spectral powers."""
+        if self.eom_model == "physical":
+            return SEED_SPECTRUM_PROVENANCE.replace(
+                "PhaseModulator Bessel sideband ladder",
+                "physical modulator lines, drive "
+                f"{self.modulator.inputs.drive_origin}")
         return SEED_SPECTRUM_PROVENANCE
 
     @property
@@ -490,20 +510,26 @@ def build_source_chain(settings=None, calibration=None):
     seed = FiberCoupling(c("seed_fiber_in_efficiency")).apply(seed)
     record("seed", "into fiber EOM", seed)
 
-    modulator = PhaseModulator(
-        frequency_hz=settings.eom_frequency_hz,
-        v_pi_v=c("eom_v_pi_v"),
-        rf_power_dbm=settings.eom_rf_dbm,
-        insertion_loss_db=c("eom_insertion_loss_db"),
-        max_input_w=c("eom_max_input_w"),
-        orthogonal_leakage=c("eom_orthogonal_leakage"),
-    )
-    if modulator.overdriven(seed):
-        warnings.append(
-            f"fiber EOM input {seed.total_power_w * 1e3:.1f} mW exceeds its "
-            f"{c('eom_max_input_w') * 1e3:.0f} mW rating; modulation depth is "
-            f"not trustworthy above it")
-    seed = modulator.apply(seed)
+    other_polarisation = ()
+    if settings.eom_model == "physical":
+        modulator = settings.eom_physical.build(settings.eom_frequency_hz, calibration)
+        warnings.extend(modulator.warnings(seed))
+        seed, other_polarisation = modulator.apply(seed)
+    else:
+        modulator = PhaseModulator(
+            frequency_hz=settings.eom_frequency_hz,
+            v_pi_v=c("eom_v_pi_v"),
+            rf_power_dbm=settings.eom_rf_dbm,
+            insertion_loss_db=c("eom_insertion_loss_db"),
+            max_input_w=c("eom_max_input_w"),
+            orthogonal_leakage=c("eom_orthogonal_leakage"),
+        )
+        if modulator.overdriven(seed):
+            warnings.append(
+                f"fiber EOM input {seed.total_power_w * 1e3:.1f} mW exceeds its "
+                f"{c('eom_max_input_w') * 1e3:.0f} mW rating; modulation depth is "
+                f"not trustworthy above it")
+        seed = modulator.apply(seed)
     eom_output = seed
     record("seed", "EOM sidebands", seed)
 
@@ -579,7 +605,9 @@ def build_source_chain(settings=None, calibration=None):
         pump=pump, seed=seed, seed_offset_hz=seed_offset_hz,
         eom_output=eom_output, etalon_filters=tuple(etalon_filters),
         stages=tuple(stages), warnings=tuple(warnings), carrier_frequency=carrier_frequency,
-        etalon_model=settings.etalon_model, etalon_cascade=etalon_cascade)
+        etalon_model=settings.etalon_model, etalon_cascade=etalon_cascade,
+        eom_model=settings.eom_model, modulator=modulator,
+        eom_other_polarisation=other_polarisation)
 
 
 def incident_collimator_beam(chain, arm):

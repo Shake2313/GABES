@@ -21,6 +21,12 @@ from gabes.electro_optic import bessel_j, dbm_to_watt, rf_peak_volts  # noqa: F4
 from .beamstate import SpectralLine, apply_jones_matrix, linear_jones
 
 
+def aligned_fraction(beam, axis):
+    """Fraction of the power whose polarization lies along the Jones vector `axis`."""
+    return abs(beam.jones[0] * axis[0].conjugate()
+               + beam.jones[1] * axis[1].conjugate()) ** 2
+
+
 def db_to_fraction(db):
     """Transmission fraction of a positive insertion loss in dB."""
     return 10.0 ** (-abs(float(db)) / 10.0)
@@ -293,11 +299,11 @@ class PhaseModulator:
     that maximizes J_1, the carrier leaving the modulator is *not* small -- the
     filter chain, not the EOM, is what makes the seed pure.
 
-    Polarization: a single-polarization LiNbO3 waveguide modulates only light on
-    its axis. `orthogonal_leakage` is the fraction of the mismatched component
-    that still reaches the output as *unmodulated carrier*; the EOSPACE default
-    of 0 means the waveguide rejects it entirely (it becomes coupling loss, not
-    carrier contamination).
+    Polarization: only light on the waveguide axis counts as modulated.
+    `orthogonal_leakage` is the fraction of the other component that is added to
+    the carrier on the modulated axis, and the default of 0 loses it. That is a
+    simplification: a guide that carries the other polarization modulates it too,
+    about a third as deeply, and does not turn it. `sabes.eom_stage` models this.
     """
     frequency_hz: float
     v_pi_v: float
@@ -343,8 +349,7 @@ class PhaseModulator:
 
     def apply(self, beam):
         axis = linear_jones(self.axis_deg)
-        aligned = abs(beam.jones[0] * axis[0].conjugate()
-                      + beam.jones[1] * axis[1].conjugate()) ** 2
+        aligned = aligned_fraction(beam, axis)
         p_in = beam.total_power_w
         transmission = db_to_fraction(self.insertion_loss_db)
 
@@ -357,7 +362,7 @@ class PhaseModulator:
             if order == 0:
                 power += leaked_w
             lines.append(SpectralLine(order * self.frequency_hz, power,
-                                      _sideband_label(order)))
+                                      sideband_label(order)))
         return beam.with_lines(lines).with_jones(axis)
 
     def overdriven(self, beam):
@@ -365,7 +370,7 @@ class PhaseModulator:
         return beam.total_power_w > self.max_input_w
 
 
-def _sideband_label(order):
+def sideband_label(order):
     if order == 0:
         return "carrier"
     return f"sideband{order:+d}"

@@ -243,7 +243,8 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   `?app=sabes`). Package map, rules and status: `gabes-ui-design` skill (`gabes_ui/DESIGN.md` points to it).
 - `sabes/` — SABES apparatus model: beamline, instruments, detection and the
   optical-table layout geometry. `etalon_stage.py` holds the optional physical
-  etalons and `etalon_scan.py` fits their transmission scans.
+  etalons, `eom_stage.py` the optional physical modulator, and `etalon_scan.py` fits
+  transmission scans of the etalons.
 - Retired legacy entry points and artifacts live under `archive/` in
   GABES-archive since the split, not in main: the early `AutoOD/` calculator, the
   `fwm_obe.py` compatibility shim and its generated
@@ -531,6 +532,7 @@ python -m pytest -q tests/test_detection.py # shared photodetection: photon coun
 python -m pytest -q tests/test_etalon.py # etalon optics against docs/sabes_etalon/design.md C01-C26
 python -m pytest -q tests/test_electro_optic.py # modulator optics against docs/sabes_eom/design.md
 python -m pytest -q tests/test_sabes_etalon.py # physical etalon route against the default one
+python -m pytest -q tests/test_sabes_eom.py # physical modulator route against the default one
 python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_etalon_scan.py # etalon section of the page, fits of transmission scans
 python -m pytest -q tests/test_rydberg_experiment.py # thermal/axial/SAM/dephasing experiment helpers
 python -m pytest -q tests/test_vapor_cell.py # shared cell layer: cold-spot pressure, Rydberg density pin

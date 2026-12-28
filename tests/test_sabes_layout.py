@@ -268,8 +268,8 @@ def test_every_settings_knob_has_an_optic_that_owns_it():
     # Recorded-only annotations and internal numerics are deliberately unowned.
     knobs -= {"ecdl_temp_c", "ecdl_current_ma", "ecdl_pzt_v", "ta_temp_c",
               "eom_frequency_hz", "bpd_gain_v_per_a", "analysis_bandwidth_hz"}
-    # The physical etalon route has one group on the Power budget tab.
-    knobs -= {"etalon_model", "etalon_physical"}
+    # The physical routes have one group each on the Power budget tab.
+    knobs -= {"etalon_model", "etalon_physical", "eom_model", "eom_physical"}
     # Exposed per stage rather than as one tuple, so the owner check is on the
     # per-stage names instead.
     knobs.discard("etalon_detune_ghz")
