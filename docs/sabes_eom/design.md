@@ -4,7 +4,7 @@
 
 ## ⟦AI⟧ Proposed design for review, version 2
 
-Base `origin/main b71c562`. Revised after one review round on 2026-12-29. Design only. No value, calibration or default is changed. Evidence: [EOM reference database](../../references/eom_modulators/README.md) and its [notes](../../references/eom_modulators/NOTES.md). The [etalon design](../sabes_etalon/design.md) is the pattern.
+Base `origin/main b71c562`. Revised after one review round on 2026-12-29 and built the same day. No value, calibration or default is changed. What was built, what the work corrected here and the test of each constraint: section 11. Evidence: [EOM reference database](../../references/eom_modulators/README.md) and its [notes](../../references/eom_modulators/NOTES.md). The [etalon design](../sabes_etalon/design.md) is the pattern.
 
 ### 1. What exists
 
@@ -75,7 +75,7 @@ All lines follow the same drive, so their power changes add **with sign**. With 
 
     S_RIN,unwanted(f) = (Σ s_n P_n / Σ P_n)² S_α(f)      n over the unwanted lines
 
-A power-weighted mean of per-line RINs is wrong. For the default chain at the first-order maximum it gives 3.47² S_α instead of 0.46² S_α. The seed part goes to `seed_classical_rin_scaled` and this one number to the existing `eom_unwanted_rin_db_per_hz`. The budget adds the two as independent, so the omitted cross term is printed. The table per line stays in the export. RF phase noise appears on order n as n² S_φ. The adopted law `S = 1 + 2u†Cu/I₀ + ε` gains no term.
+A power-weighted mean of per-line RINs is wrong. For the default chain at the first-order maximum it gives 3.55² S_α instead of 0.27² S_α. The seed part goes to `seed_classical_rin_scaled`. The unwanted part goes to the existing `eom_unwanted_rin_db_per_hz`, which the budget applies to every mode as if the modes were independent. The value entered there is therefore (Σ s_n P_n)²/Σ P_n² · S_α, which returns the current noise of the summed light. The budget adds the two as independent, so the omitted cross term is printed. The table per line stays in the export. RF phase noise appears on order n as n² S_φ. The adopted law `S = 1 + 2u†Cu/I₀ + ε` gains no term.
 
 ### 4. Constraints the module must satisfy
 
@@ -98,7 +98,7 @@ Values from a prototype outside the repository. "Published" marks independent ev
 | C13 | Opposite arms at half transmission have the phase-modulator ratio P₀/P₁ | θ = π/2 | exact |
 | C14 | Opposite arms at minimum transmission leave P₀/P₁ = ε² J₀²/J₁² | θ = π | 0.295 % at 20 dB, 0.0295 % at 30 dB. 0.05 V_π of bias error at 30 dB gives 0.21 % |
 | C15 | Best first order is 0.3386 at minimum and 0.1693 at half transmission | opposite arms, ε = 0 | 10⁻⁶ |
-| C16 | P₂/P₀ gives β, then (P₁/P₀)/(J₁²/J₀²) = tan²(θ/2). It is 1 for a phase modulator | opposite arms, below the null | 10⁻⁹ |
+| C16 | P₂/P₀ gives β, then (P₁/P₀)/(J₁²/J₀²) = (s² + ε²c²)/(c² + ε²s²) with s, c = sin, cos(θ/2), which is tan²(θ/2) for equal arms. It is 1 for a phase modulator | opposite arms, below the null, ε known | 10⁻⁹. Without ε the angle is apparent: at 20 dB, 0° reads as 11.4° |
 | C17 | d ln P₀/d ln β = −2β², d ln P₂/d ln β = 2(β² − 2), d ln P₁/d ln β = 0 | at C03 | −6.780, 2.780, 0 |
 | C18 | ±0.8 dB of drive at the maximum costs at most 2.2 % of the seed | phase | second order −(β² − 1)(δ ln β)² |
 | C19 | RF phase noise on order n is n² S_φ | small noise | −124 dBc/Hz at 100 kHz is 0.008 Hz²/Hz, −195 dB/Hz on an etalon flank of 2.1 GHz⁻¹ |
@@ -109,7 +109,7 @@ Values from a prototype outside the repository. "Published" marks independent ev
 | C24 | Shipped chain | defaults | β 1.7934827181550856, carrier ratio 0.0005986926253098959, purity 0.9974382099643385 |
 | C25 | A scan fixes V_π only if it reaches the turn | 9 points, 2 % noise | σ = 2.8 % for −10 to −3 dB below the maximum, 0.46 % for −6 to +3 dB |
 | C26 | Beat of two fields from one laser with delay τ | fτ ≪ 1 | S_I = 4R²P_aP_b sin²φ₀ (2πτ)² S_ν. 1.003 of a simulated value |
-| C27 | Unwanted light follows (Σ s_n P_n/ΣP_n)² S_α, signed. Over all lines Σ s_n P_n = 0 | one drive | lines to ±2, three default stages: 0.460 at the first-order maximum, 0.525 at the default drive. Equal to a time-domain drive record within 10⁻⁵ |
+| C27 | Unwanted light follows (Σ s_n P_n/ΣP_n)² S_α, signed. Over all lines Σ s_n P_n = 0 | one drive | all lines, three default stages: 0.265 at the first-order maximum, 0.355 at the default drive. Cut after ±2 it would be 0.462 and 0.527. Equal to a drive record within 10⁻⁵ |
 | C28 | With equal first orders, +1 over seed behind the stages is T(+1)/T(−1), whatever the drive | any modulator with P₁ = P₋₁ | one centred stage: 0.94 % ideal, 10.4 % with the fitted floor, never below 10.4 % with it |
 | C29 | Largest first order at a fixed carrier-to-seed ratio | before any loss | 4.7: phase 0.147, opposite arms 0.076, single arm 0.085. 7.1: 0.109, 0.059, 0.079. Single arm never above 0.0846 |
 
@@ -147,7 +147,7 @@ If a ratio of 5 were adopted later without a floor and with the seed power kept,
 
 ### 6. What it gives the bench
 
-- **Self-check.** First-order maximum and carrier null must be 2.32 dB apart on the generator. A different distance means a compressed amplifier, a harmonic or a two-arm device.
+- **Self-check.** First-order maximum and carrier null must be 2.32 dB apart on the generator. A different distance means a compressed amplifier, a harmonic or a single driven arm. Opposite arms show the same distance.
 - **Carrier test.** From the maximum to the null the carrier vanishes, the seed drops by 20 % and the sum of unwanted lines goes from 0.59 to 0.69 of the seed. If excess noise follows the carrier it falls. If it follows unwanted light in general it does not.
 - **Floor test.** Behind one etalon the +1 line against the seed separates a real floor (10 %) from a strong carrier (0.9 %).
 - **Low noise at the maximum.** RF amplitude noise reaches the seed only in second order there.
@@ -170,7 +170,7 @@ Photorefractive damage as a predicted number (it depends on polarisation, temper
 
 ### 9. Decisions that stay with the user
 
-1. Start of implementation.
+1. Start of implementation. Given on 2026-12-29 for EO01–EO09 and EO11.
 2. Any change of `eom_v_pi_v`, `eom_rf_dbm`, `eom_insertion_loss_db` or `etalon_leak`. They are decided together (EO10 with ET11).
 3. Whether the Sim profile becomes a two-arm modulator or a weakly driven phase modulator. The published data fix neither.
 4. Whether measured V_π, sideband ratios and the test sheet of the installed device may be public.
@@ -179,3 +179,75 @@ Photorefractive damage as a predicted number (it depends on polarisation, temper
 ### 10. Order of work
 
 EO01 adds the evidence. EO02 freezes today's lines and adds the core. EO03 (drive), EO04 (harmonic and polarisation) and EO05 (two arms) build on it independently. EO06 is the SABES route. EO07 shows it and EO09 fits scans. EO08 adds noise and nothing waits for it. EO10 is dormant until a decision. EO11 closes documentation. See [dag.json](dag.json).
+
+### 11. What was built
+
+EO01–EO09 and EO11 are done. EO10 waits for measured line powers and a user decision and is not started. EO08 exists as code without any value: the source of the RF noise, the laser frequency noise, the delay and the leaked pump stay open.
+
+| Part | Where |
+|---|---|
+| Optics: lines of one or two tones, of two arms and of a second polarisation, drive scales, sensitivities, beat estimate | `gabes/electro_optic.py` |
+| Physical modulator, its inputs, warnings and export record | `sabes/eom_stage.py` |
+| Route switch `eom_model` | `sabes/beamline.py` |
+| Fits of drive scans and line powers | `sabes/eom_scan.py` |
+| Drive noise | `sabes/noise.py`, `drive_noise` |
+| Modulator rows and the Physical EOM group of the Power budget tab | `gabes_ui/sabes/eom.py` |
+
+Corrected during the work:
+
+- **Noise of the unwanted light (C27).** Version 2 gave 0.460 and 0.525, summed to order ±2 at 3.036 GHz. The third order holds only 3 % of the unwanted power, but its sensitivity is 5.1 and of the opposite sign to the carrier's. All lines give 0.265 and 0.355.
+- **How that number enters the budget.** The budget adds one RIN per mode in quadrature. Entering the RIN of the summed light there would understate the noise by a factor 3.4 in power. The code converts it.
+- **Bias from three lines (C16).** The odd and even lines give tan²(θ/2) only for equal arms. With a stated extinction the full formula is inverted. Without it the angle is marked as apparent.
+- **Marker distance.** Opposite arms have the same 2.3197 dB as a phase modulator. Only a single driven arm departs from it.
+- **Second harmonic.** Reversing the harmonic (φ + π) or the whole phase mirrors the lines. φ → −φ changes no power, because the amplitudes become their complex conjugates.
+
+Points settled during the work:
+
+- The drive is stated once: an index with its origin, or an RF reading with a scale measured for it. A reading alone is refused.
+- A carrier ratio, a second harmonic and a guided second polarisation are refused for two arms. Each would depend on a bias that the inputs do not hold.
+- Orders 0, 1 and 2 cannot tell opposite arms from a single driven arm. The third order can.
+- The polarisation warning appears only when the guide is said to carry the other polarisation. The fraction of the input on the modulator axis is in the export record for both routes. At the default settings it is 0.888, because the half-wave plate before the EOM does not undo the angle of the seed polariser. That loss is part of today's seed power.
+- The optic note no longer names the installed modulator, and the control help no longer quotes its generator display (D40).
+
+One example, not the installed modulator: a phase modulator with 5.3 dB of loss and the shipped etalons.
+
+| Drive | Carrier over seed at the EOM output | At the cell, fitted floor | At the cell, no floor |
+|---|---|---|---|
+| Default drive, β = 1.793 | 0.35 | 0.0599 % | 0.000655 % |
+| First-order maximum | 0.295 | 0.0505 % | 0.000552 % |
+| Ratio 5 at the EOM output, β = 0.818 | 5 | 0.856 % | 0.00936 % |
+| Carrier null | 0 | 0 | 0 |
+
+**Constraints and their tests.** In `tests/test_electro_optic.py`, `tests/test_sabes_eom.py`, `tests/test_sabes_eom_drive_noise.py`, `tests/test_sabes_eom_scan.py` and `tests/test_sabes_optics.py`.
+
+| ID | Test |
+|---|---|
+| C01 | `test_c01_one_tone_conserves_power_and_adds_no_intensity_modulation` |
+| C02 | `test_c02_one_tone_has_equal_powers_on_both_sides` |
+| C03 | `test_c03_c21_line_powers_agree_with_30_digit_references`, `test_c03_first_order_maximum` |
+| C04 | `test_c04_carrier_null_is_a_fixed_distance_above_the_maximum`, `test_c04_both_markers_of_one_device_give_one_scale`, `test_c04_markers_at_a_wrong_distance_are_reported` |
+| C05 | `test_c05_carrier_ratio_gives_the_index_back_below_the_null`, `test_c05_the_side_of_the_null_must_be_stated` |
+| C06 | `test_c06_published_half_wave_voltages_and_drives` |
+| C07 | `test_c07_loss_may_sit_in_the_reading_or_in_the_half_wave_voltage` |
+| C08 | `test_c08_electrode_factor_limits` |
+| C09 | `test_c09_two_tones_equal_the_transform_of_their_phase` |
+| C10 | `test_c10_harmonic_moves_the_seed_and_fills_the_carrier_null` |
+| C11 | `test_c11_index_ratio_of_the_other_polarisation` |
+| C12 | `test_c12_two_arms_equal_the_transform_of_their_field` |
+| C13 | `test_c13_half_transmission_has_the_ratio_of_a_phase_modulator` |
+| C14 | `test_c14_minimum_transmission_leaves_the_extinction` |
+| C15 | `test_c15_best_first_order_of_opposite_arms` |
+| C16 | `test_c16_three_lines_give_index_and_bias`, `test_c16_bias_with_a_finite_extinction`, `test_c16_the_three_line_test_knows_its_limits`, `test_c16_line_powers_tell_two_arms_from_one_path` |
+| C17 | `test_c17_power_slopes_equal_a_numerical_derivative`, `test_c17_sensitivities_at_the_first_order_maximum`, `test_c17_seed_noise_vanishes_at_the_first_order_maximum` |
+| C18 | `test_c18_drive_error_at_the_maximum_is_second_order` |
+| C19 | `test_c19_rf_phase_noise_becomes_frequency_noise` |
+| C20 | `test_c20_stages_on_the_seed_keep_the_second_order_over_the_carrier` |
+| C21 | `test_c03_c21_line_powers_agree_with_30_digit_references`, `test_c21_published_line_splittings` |
+| C22 | `test_c22_seed_power_fixes_only_loss_times_the_first_order` |
+| C23 | `test_modulator_equals_its_original_formula`, `test_eom_lines_keep_the_recorded_floats` |
+| C24 | `test_c24_default_route_is_effective_and_exact`, `test_eom_lines_keep_the_recorded_floats` |
+| C25 | `test_c25_pulls_and_error_of_the_half_wave_voltage` |
+| C26 | `test_c26_beat_vanishes_without_any_one_of_its_causes`, `test_c26_beat_agrees_with_a_simulated_frequency_noise_record`, `test_c26_example_of_the_design_reaches_the_shot_noise` |
+| C27 | `test_c27_unwanted_lines_add_with_sign`, `test_c27_a_pure_phase_modulator_moves_no_total_power` |
+| C28 | `test_c28_plus_one_line_behind_one_stage_does_not_ask_for_the_drive` |
+| C29 | `test_c29_largest_first_order_at_a_fixed_carrier_ratio` |

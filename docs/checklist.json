@@ -661,6 +661,11 @@
         "node_ai": "EO10",
         "status": "needs_decision",
         "decision_required": "⟦AI⟧ EO10. Dormant until measured line powers at the EOM output or the +1 line behind one etalon, and a dated user decision. Decided together with ET11 of the etalon design."
+      },
+      {
+        "node_ai": "EO08",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ EO08. The calculation is in sabes/noise.py and off. Using it needs a source for the RF amplitude-noise density and its analysis frequency, and for the beat estimate the laser frequency noise, path delay and leaked pump power."
       }
     ],
     "amendments_ai": [
@@ -672,7 +677,8 @@
         "origin": "ai_proposal",
         "priority": "P3",
         "effort": "large",
-        "status": "in_progress",
+        "status": "done",
+        "completion": "⟦AI⟧ EO01-EO09 and EO11 built and tested, 2026-12-29. What was built, what the work corrected and the test of each constraint: docs/sabes_eom/design.md section 11. EO08 exists without any preset value and waits for sources, see the conditional action. Fits were checked on synthetic data only; real scans belong to sabes-calibration-campaign. EO10 is not part of this item.",
         "depends_on": [
           "sabes-calibration-trust-schema"
         ],
@@ -7027,7 +7033,7 @@
         "sabes-calibration-trust-schema"
       ],
       "blocked_on": [
-        "Sideband ratio versus RF power and independent insertion-loss measurements for the installed EOM path.",
+        "Sideband ratio versus RF power and independent insertion-loss measurements for the installed EOM path. ⟦AI⟧ sabes/eom_scan.py fits a drive scan (seed power against the generator reading, best from 6 dB below to 3 dB above the maximum) and the line powers of a scanning cavity (orders 0 to 3). The +1 line behind one centred etalon tells a real etalon floor from a strong carrier.",
         "TA output versus current at multiple known seed powers, including threshold, linear, and saturation regions.",
         "Per-stage etalon transmission scans and carrier/sideband leakage with frequency and angular alignment metadata. ⟦AI⟧ sabes/etalon_scan.py reads and fits them. For the floor, one stage alone and T(carrier)/T(peak) are enough; light returning between stages needs two stages and a changed gap, tilt or isolator.",
         "Installed-S3883 balanced-detector dark noise, transfer response, responsivity, saturation, and common-mode rejection measurements.",
@@ -11122,7 +11128,7 @@
         "⟦AI⟧ Etalons follow the EOM frequency automatically and are tuned in GHz. Model a temperature set point per etalon; the etalon material is not recorded. Done 2026-12-28 as an option of SABES (sabes-etalon-physical-module); the default still follows the EOM, and the installed material is still unknown.",
         "⟦AI⟧ The solve uses ideal-telescope waists (540/324 µm). The recorded table distances give 489/457 µm at the cell centre; resolve the disagreement (review-20261219-b7).",
         "⟦AI⟧ The loss of both cell windows is applied before the cell. Move the exit window after the cell once it is clear whether the 5.5 % loss of Sim et al. includes it.",
-        "⟦AI⟧ eom_v_pi_v belongs to the EOM model in the paper, not to the installed one.",
+        "⟦AI⟧ eom_v_pi_v belongs to the EOM model in the paper, not to the installed one. Since 2026-12-29 SABES can take a measured drive scale, an assumed index or a line ratio instead (sabes-eom-physical-module); the default keeps the nominal value.",
         "⟦AI⟧ PBS reflection uses the transmission extinction (3000:1); the data sheet gives about 100:1.",
         "⟦AI⟧ No map links heater set point, sensor voltage and OD temperature.",
         "⟦AI⟧ With the 24-level reference the 2026-10-13 gain calibration returns G_s about 0.005 in the lab profile, because it was fitted to the lumped model (fwm-lab-refit-on-zeeman24)."

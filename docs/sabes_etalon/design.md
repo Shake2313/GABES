@@ -122,6 +122,8 @@ Paper values: about 0.5 % residual carrier after two stages, much less than 0.5 
 
 **What would decide it.** Measure T(carrier)/T(peak) of one stage directly: 0.027 for an ideal stage, 0.120 for the fitted floor. This ratio does not depend on q. One stage can reject a per-stage floor and cannot confirm returning light. That needs two stages with the gap or the relative tilt changed, or an isolator inserted, and the noise floor of the instrument recorded. A published 795 nm filter places an isolator between its two etalons to prevent this interference (Wang 2022).
 
+**⟦AI⟧ Note of 2026-12-29, from the [EOM design](../sabes_eom/design.md), section 5.** A second hypothesis for the floor: q was assumed too small. The paper states no ratio at the EOM output. With q near 5 to 7 and no floor, one stage gives 12 to 19 % and two give 0.33 to 0.50 %, close to the published 12.5 % and 0.5 %, which q = 0.35 without a floor does not. The two can be told apart without knowing q: behind one centred stage the +1 line is 0.94 % of the seed for an ideal stage and 10.4 % with the fitted floor, whatever drives the EOM. The published one-stage spectra show no +1 line. `etalon_leak` and the drive of the EOM are therefore decided together (ET11 with EO10).
+
 Consequence for the design: the floor stays a separate named calibration number, the cascade rule becomes explicit, and neither is allowed to hide in the other.
 
 ### 6. SABES after the port

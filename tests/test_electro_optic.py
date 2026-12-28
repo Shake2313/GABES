@@ -6,6 +6,7 @@ Each test name carries the constraint it checks (C01-C29).
 """
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -490,3 +491,18 @@ def test_c29_largest_first_order_at_a_fixed_carrier_ratio(ratio, phase, opposite
     assert best_opposite == pytest.approx(opposite, abs=1e-3)
     assert best_single == pytest.approx(single, abs=1e-3)
     assert best_single <= 0.0847
+
+
+# ---------------------------------------------------------------- the design
+
+def test_every_constraint_of_the_design_has_its_named_test():
+    root = Path(__file__).parents[1]
+    design = (root / "docs" / "sabes_eom" / "design.md").read_text(encoding="utf-8")
+    defined = "".join((root / "tests" / name).read_text(encoding="utf-8") for name in (
+        "test_electro_optic.py", "test_sabes_eom.py", "test_sabes_eom_drive_noise.py",
+        "test_sabes_eom_scan.py", "test_sabes_optics.py"))
+    table = dict(re.findall(r"^\| (C\d\d) \| (`test_.*`) \|$", design, re.M))
+    assert sorted(table) == [f"C{number:02d}" for number in range(1, 30)]
+    for names in table.values():
+        for name in re.findall(r"`(\w+)`", names):
+            assert f"def {name}(" in defined, name

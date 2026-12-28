@@ -49,10 +49,10 @@ def test_c17_seed_noise_vanishes_at_the_first_order_maximum():
 
 
 @pytest.mark.parametrize("beta, to_second, all_lines", (
-    (eo.FIRST_ORDER_MAXIMUM, 0.460, 0.263), (BETA, 0.525, 0.352)))
+    (eo.FIRST_ORDER_MAXIMUM, 0.462, 0.265), (BETA, 0.527, 0.355)))
 def test_c27_unwanted_lines_add_with_sign(beta, to_second, all_lines):
     """The third order pulls against the carrier, so a sum to order 2 is too large."""
-    chain = _chain(beta, eom_frequency_hz=constants.NU_GROUND_HF)
+    chain = _chain(beta)
     result = drive_noise(chain, UNIT)
     assert _factor(result, 2) == pytest.approx(to_second, abs=1e-3)
     assert abs(result.unwanted_factor) == pytest.approx(all_lines, abs=1e-3)

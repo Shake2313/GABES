@@ -1,6 +1,7 @@
 {
  "_proposal": "⟦AI⟧ 2026-12-29 KST · design only, version 2 after one review round · origin/main b71c562. No values, calibrations or default switches approved.",
  "_rules": "needs lists local predecessors. external_requires adds outside gates. Constraint IDs C01-C29 are in design.md section 4. Any number from a source marked online_extraction is checked against the original document before a node relies on it. Announce EO06 and EO07 in the hub before starting. New files and tolerances are proposals. sabes/devices.py, sabes/beamline.py and gabes_ui/sabes/page.py are shared with other SABES work: serialise with their owner. EO10 is a dormant switch outside the 10 work nodes and is decided together with ET11 of docs/sabes_etalon/dag.json. Where an original cannot be opened, the online_extraction mark stays and no exit check rests on that number.",
+ "_built": "⟦AI⟧ 2026-12-29 · EO01-EO09 and EO11 built, EO10 not started. The node texts are the agreed ones. Three of their statements were corrected by the work, see design.md section 11: the unwanted-light factors of EO08 are 0.265 and 0.355 over all lines (0.460 and 0.525 stop at order 2), the mirror image of EO04 belongs to the sign of the whole phase or of the harmonic and not to that of its phase angle, and the marker distance of EO03 does not reveal opposite arms.",
  "_legend": {
   "impact": "P preserves results, M changes API, display or support, V adds calculation, D changes default, R requires shared FWM regression",
   "size": "S 1 commit, M 2, L 3"

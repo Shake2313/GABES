@@ -1247,6 +1247,34 @@ print(fit.fsr_hz, fit.fwhm_hz, fit.peak_transmission, fit.floor)</pre>
     한 단의 스캔으로는 단 사이에서 돌아오는 빛을 알 수 없습니다. 이를 확인하려면 두 단을 놓고
     간격, 상대 기울기, 아이솔레이터 중 하나를 바꾸어 비교합니다.</p>
 
+  <h3 id="sabes-eom">SABES에서 EOM 구동 조건을 살펴볼 때</h3>
+  <p><b>Power budget</b> 탭의 순도 표에는 EOM의 변조 세기 <b>EOM index β</b>와, 신호발생기의 RF를 얼마나 더 올리면
+    시드 사이드밴드가 가장 커지는지(<b>RF to the largest seed line</b>), 반송파가 사라지는지
+    (<b>RF to a vanishing carrier</b>)가 나옵니다. 두 지점의 간격은 위상 변조기라면 항상 2.32 dB입니다.
+    케이블 손실이나 V_π를 몰라도 되므로, 실험에서 두 지점을 찾아 이 간격을 확인하면 앰프의 포화나
+    고조파를 알아챌 수 있습니다.</p>
+  <p>계산 경로는 <b>Physical EOM → EOM route</b>에서 고릅니다.</p>
+  <ul>
+    <li><b>Nominal</b>은 기본값입니다. 유효 RF 입력과 논문 장비의 공칭 V_π로 β를 계산합니다.
+      신호발생기 화면의 값을 유효 RF 입력에 그대로 넣으면 맞지 않습니다.</li>
+    <li><b>Physical</b>은 β를 직접 정합니다. <b>Index β</b>에 가정한 값을 넣거나, <b>Carrier : seed</b>에
+      에탈론을 지나기 전 EOM 출력에서 잰 반송파와 1차 사이드밴드의 파워 비를 넣습니다.</li>
+  </ul>
+  <p>같은 파워 비를 내는 구동은 반송파가 사라지는 지점의 아래와 위에 하나씩 있습니다.
+    <b>Drive is</b>에서 어느 쪽인지 고릅니다. β는 시드 파워와 잔류 반송파를 함께 바꾸므로,
+    β를 바꾼 뒤에는 시드 파워도 다시 확인합니다.</p>
+  <p>신호발생기 눈금을 바꾸며 시드 파워를 잰 결과는 Python에서 맞춥니다. CSV에는 눈금(dBm), 파워,
+    필요하면 오차를 차례로 적습니다. 시드가 가장 큰 눈금보다 6 dB 낮은 곳부터 3 dB 높은 곳까지 재는 것이 좋습니다.
+    너무 낮은 구동에서만 재면 V_π와 손실을 나누어 알 수 없습니다.</p>
+  <pre class="code">from pathlib import Path
+from sabes.eom_scan import fit_drive_scan, read_drive_scan
+
+scan = read_drive_scan(Path("drive.csv").read_bytes(), 3.0277e9, relative_sigma=0.02)
+fit = fit_drive_scan(scan)
+print(fit.v_pi_v, fit.turned)</pre>
+  <p>이 V_π는 신호발생기 눈금에 대한 값이라 케이블과 커넥터의 손실이 들어 있습니다. 케이블, 앰프, 주파수를 바꾸면
+    다시 재야 합니다. SABES의 보정값은 자동으로 바뀌지 않습니다.</p>
+
   <h3 id="current-examples">현재 계산 예제 실행</h3>
   <p>저장소에서 <code>python -m gabes_lab.tools.current_scheme_examples</code>를 실행하면
     OD, CPT, Rydberg의 현재 수치 곡선과 그림을 생성합니다. 결과 폴더의 <code>run.json</code>에
@@ -1301,6 +1329,10 @@ print(fit.fsr_hz, fit.fwhm_hz, fit.peak_transmission, fit.floor)</pre>
         <td>네 보정값을 쓰는 투과 필터, 또는 재료와 거울 사양에서 계산하는 평면 에탈론</td>
         <td>평행한 평면 거울을 가정합니다. 곡면 거울, 복굴절, 광흡수에 의한 자체 가열, 필터를 지난 빛의
           양자 상관 변화는 포함하지 않습니다. 누설 바닥의 물리적 원인은 정해지지 않았습니다.</td></tr>
+      <tr><td><a href="#sabes-eom">SABES EOM</a></td>
+        <td>한 주파수로 구동하는 이상적인 위상 변조기의 베셀 사이드밴드</td>
+        <td>기본 계산의 V_π와 손실은 공칭값입니다. 고조파, 다른 편광, 두 팔을 쓰는 세기 변조기는 Python에서만 고를 수 있습니다.
+          시간에 따른 바이어스 이동과 광굴절 손상은 포함하지 않습니다.</td></tr>
     </tbody>
   </table>
   </div>
