@@ -14,12 +14,12 @@ sideband is the seeded twin-beam input; every other mode is treated as unpaired
 light in the probe detector.  Its Poisson shot noise and a positive classical
 ``I^2 RIN`` term enter the balanced difference channel.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Tuple
 
 import math
 
-from gabes import constants, detection
+from gabes import constants, detection, electro_optic
 
 
 ELEMENTARY_CHARGE_C = constants.ELEMENTARY_CHARGE   # kept for importers
@@ -241,3 +241,140 @@ def build_eom_noise_budget(chain, gains, optics_transmission,
         classical_rin_psd_a2_per_hz=sum(
             mode.classical_rin_psd_a2_per_hz for mode in modes),
     )
+
+
+# ---------------------------------------------------------------------------
+# Noise of the modulator drive. Opt-in, never called by the default route.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DriveNoise:
+    """Noise of the RF drive at the modulator, at one analysis frequency.
+
+    ``amplitude_db_per_hz`` is the one-sided density of the relative voltage noise
+    delta V / V. A data sheet that gives AM noise as a single sideband in dBc/Hz is 3 dB
+    below it. ``phase_ssb_dbc_per_hz`` is that single-sideband value for phase noise.
+    ``source`` says where the numbers come from. There is no default for either.
+    """
+    amplitude_db_per_hz: float
+    analysis_frequency_hz: float
+    source: str
+    phase_ssb_dbc_per_hz: float | None = None
+
+    def __post_init__(self):
+        if not self.source:
+            raise ValueError("drive noise needs its source")
+        if math.isnan(self.amplitude_db_per_hz) or self.amplitude_db_per_hz == math.inf:
+            raise ValueError("amplitude_db_per_hz must be a number or -inf")
+        if not 0.0 < self.analysis_frequency_hz < math.inf:
+            raise ValueError("the analysis frequency must be positive")
+
+
+@dataclass(frozen=True)
+class DriveNoiseLine:
+    """One line at the detector. ``log_sensitivity`` is d ln P / d ln beta."""
+    order: int
+    detector_power_w: float
+    log_sensitivity: float
+    rin_per_hz: float
+
+
+@dataclass(frozen=True)
+class DriveNoiseResult:
+    """Intensity noise that one drive puts on the seed and on the unwanted light.
+
+    All lines follow the same drive, so the unwanted ones add with sign before the
+    square: ``unwanted_rin_per_hz`` belongs to their summed power.
+
+    ``per_mode_rin_per_hz`` is the same noise in the form that `EOMNoiseBudget` takes.
+    The budget gives every mode one RIN and adds the modes as independent, so this
+    number is chosen to return the same current noise.
+
+    ``cross_term_w2_per_hz`` is the covariance of seed and unwanted light, twice and
+    with its sign, in power units at the detector for unit seed gain. The budget treats
+    both as independent and leaves it out.
+
+    ``seed_rin_from_phase_per_hz`` is a bound: the etalon flank turns the frequency
+    noise of the seed line into power, all stages taken with the same sign.
+
+    The seed and the unwanted part are those before the noise eater, whose servo this
+    model does not have.
+    """
+    noise: DriveNoise
+    lines: Tuple[DriveNoiseLine, ...]
+    seed_rin_per_hz: float
+    unwanted_factor: float
+    unwanted_rin_per_hz: float
+    per_mode_rin_per_hz: float
+    cross_term_w2_per_hz: float
+    seed_rin_from_phase_per_hz: float | None
+
+    def detection_settings(self, detection, *, measured_behind_eom):
+        """``detection`` with the unwanted-mode RIN raised by the drive part.
+
+        ``measured_behind_eom`` says whether the RIN that is there was measured behind
+        the modulator. It then holds the drive noise already and stays as it is.
+        """
+        if measured_behind_eom:
+            return detection
+        total = _db_to_linear(detection.eom_unwanted_rin_db_per_hz) + self.per_mode_rin_per_hz
+        return replace(detection, eom_unwanted_rin_db_per_hz=_linear_to_db(total))
+
+    def solver_parameters(self, *, seed_rin_scaled=0.0, measured_behind_eom):
+        """The seed part as the solver input ``seed_classical_rin_scaled`` [1e-14 / Hz]."""
+        added = 0.0 if measured_behind_eom else self.seed_rin_per_hz * 1e14
+        return dict(seed_classical_rin_scaled=seed_rin_scaled + added)
+
+    def as_record(self):
+        """Plain values for a session export, one row per line."""
+        return dict(
+            source=self.noise.source, analysis_frequency_hz=self.noise.analysis_frequency_hz,
+            rf_amplitude_noise_db_per_hz=self.noise.amplitude_db_per_hz,
+            rf_phase_noise_ssb_dbc_per_hz=self.noise.phase_ssb_dbc_per_hz,
+            lines=self.lines, seed_rin_per_hz=self.seed_rin_per_hz,
+            unwanted_rin_per_hz=self.unwanted_rin_per_hz,
+            unwanted_factor=self.unwanted_factor,
+            per_mode_rin_per_hz=self.per_mode_rin_per_hz,
+            omitted_cross_term_w2_per_hz=self.cross_term_w2_per_hz,
+            seed_rin_from_phase_bound_per_hz=self.seed_rin_from_phase_per_hz)
+
+
+def drive_noise(chain, noise, *, probe_transmission=1.0):
+    """Drive noise of either EOM route at the detector plane.
+
+    ``probe_transmission`` scales the powers and the cross term. The RINs do not depend
+    on it. Gain of the seed line is not applied: a RIN of the seed at the cell belongs
+    to the solver, not to this budget.
+    """
+    if not 0.0 < probe_transmission <= 1.0:
+        raise ValueError("probe_transmission must lie between zero and one")
+    amplitude = (0.0 if noise.amplitude_db_per_hz == -math.inf
+                 else _db_to_linear(noise.amplitude_db_per_hz))
+    lines, rows = chain.modulator.lines, []
+    for line in chain.seed.lines:
+        order = round(line.offset_hz / chain.modulator.frequency_hz)
+        # A line without power has no slope either, at the detector as at the EOM.
+        sensitivity = lines.log_sensitivity(order) if line.power_w > 0.0 else 0.0
+        rows.append(DriveNoiseLine(order, line.power_w * probe_transmission, sensitivity,
+                                   sensitivity ** 2 * amplitude))
+    seed = next(row for row in rows if row.order == -1)
+    unwanted = [row for row in rows if row.order != -1]
+    change = math.fsum(row.log_sensitivity * row.detector_power_w for row in unwanted)
+    power = math.fsum(row.detector_power_w for row in unwanted)
+    squares = math.fsum(row.detector_power_w ** 2 for row in unwanted)
+    factor = change / power if power > 0.0 else 0.0
+
+    from_phase = None
+    if noise.phase_ssb_dbc_per_hz is not None:
+        flank = sum(abs(stage.log_slope(chain.seed_offset_hz))
+                    for stage in chain.etalon_filters)
+        from_phase = flank ** 2 * electro_optic.line_frequency_noise(
+            noise.phase_ssb_dbc_per_hz, noise.analysis_frequency_hz)
+    return DriveNoiseResult(
+        noise=noise, lines=tuple(rows), seed_rin_per_hz=seed.rin_per_hz,
+        unwanted_factor=factor, unwanted_rin_per_hz=factor ** 2 * amplitude,
+        per_mode_rin_per_hz=change ** 2 / squares * amplitude if squares > 0.0 else 0.0,
+        cross_term_w2_per_hz=2.0 * seed.log_sensitivity * seed.detector_power_w * change
+        * amplitude,
+        seed_rin_from_phase_per_hz=from_phase)

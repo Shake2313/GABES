@@ -239,13 +239,11 @@ def eom_record(chain):
         model=chain.eom_model, **drive_view(chain), frequency_hz=stage.frequency_hz,
         insertion_loss_db=stage.insertion_loss_db, input_power_w=arrived.total_power_w,
         aligned_fraction=aligned, off_axis_power_w=(1.0 - aligned) * arrived.total_power_w,
-        lines=[dict(order=round(line.offset_hz / stage.frequency_hz),
-                    power_w=line.power_w) for line in output.lines])
+        lines=[dict(order=order, power_w=line.power_w,
+                    log_sensitivity=stage.lines.log_sensitivity(order))
+               for line in output.lines
+               for order in (round(line.offset_hz / stage.frequency_hz),)])
     if chain.eom_model == "physical":
-        slopes = stage.lines.power_slopes
-        for row in record["lines"]:
-            row["log_sensitivity"] = stage.lines.log_sensitivity(row["order"])
-            row["power_slope"] = slopes[row["order"]]
         record.update(
             insertion_loss_origin=stage.insertion_loss_origin,
             other_polarisation=[

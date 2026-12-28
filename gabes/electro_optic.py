@@ -32,7 +32,8 @@ mismatch loss are inside it, so it needs no separate knowledge of them. It belon
 one frequency and one RF chain.
 
 All lines follow one drive. `Lines.power_slopes` holds dP_n/d ln β with its sign, from
-which drive changes of several lines add up before anything is squared.
+which drive changes of several lines add up before anything is squared. All noise
+densities here are one-sided.
 
 Outside this model: photorefractive drift, drift of the bias in time, residual
 amplitude modulation of a phase modulator, acoustic resonances, serrodyne and IQ
@@ -59,6 +60,7 @@ __all__ = [
     "MARKERS", "DriveScale", "MarkerCheck", "check_markers", "marker_sigma_db",
     "scale_from_marker", "scale_from_ratio", "scale_from_port",
     "electrode_factor", "estimate_v_pi_at_wavelength", "estimate_v_pi_at_frequency",
+    "line_frequency_noise", "beat_current_psd",
 ]
 
 # Zeros of J₁′, J₀ and J₁.
@@ -532,3 +534,36 @@ def estimate_v_pi_at_wavelength(v_pi_v, from_m, to_m):
 def estimate_v_pi_at_frequency(v_pi_low_v, loss_db, walk_off_rad=0.0):
     """Estimate from the low-frequency V_π and the electrode loss at the frequency."""
     return v_pi_low_v / electrode_factor(loss_db, walk_off_rad)
+
+
+# ---- Noise that the drive or a second path adds ----
+
+def line_frequency_noise(ssb_dbc_per_hz, analysis_hz, order=1):
+    """Frequency noise [Hz²/Hz] that RF phase noise puts on order n: n²·f²·S_φ.
+
+    ``ssb_dbc_per_hz`` is the single-sideband L(f) of the data sheet, S_φ = 2L.
+    """
+    return order ** 2 * analysis_hz ** 2 * 2.0 * 10.0 ** (ssb_dbc_per_hz / 10.0)
+
+
+def beat_current_psd(power_a_w, power_b_w, responsivity_a_per_w, *, overlap, delay_s,
+                     frequency_noise_hz2_per_hz, analysis_hz, sine_squared=1.0):
+    """Estimate of the current noise [A²/Hz] where two fields of one laser interfere.
+
+    Both fields have the same frequency, and one arrives ``delay_s`` later, so that laser
+    frequency noise S_ν turns into noise of their relative phase:
+
+        S_I = 4·R²·P_a·P_b·η·sin²φ₀·(2·sin(πfτ)/f)²·S_ν
+
+    η is the ``overlap`` of polarisation and spatial mode, 0 to 1. ``sine_squared`` is
+    sin²φ₀ of the static phase, 1 at its worst. Valid for a small relative phase noise.
+    """
+    if not (0.0 <= overlap <= 1.0 and 0.0 <= sine_squared <= 1.0):
+        raise ValueError("overlap and sine_squared lie between 0 and 1")
+    if min(power_a_w, power_b_w, delay_s, frequency_noise_hz2_per_hz) < 0.0:
+        raise ValueError("powers, delay and noise density must not be negative")
+    if not analysis_hz > 0.0:
+        raise ValueError("the analysis frequency must be positive")
+    transfer = 2.0 * math.sin(math.pi * analysis_hz * delay_s) / analysis_hz
+    return (4.0 * responsivity_a_per_w ** 2 * power_a_w * power_b_w * overlap
+            * sine_squared * transfer ** 2 * frequency_noise_hz2_per_hz)

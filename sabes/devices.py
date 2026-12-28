@@ -342,10 +342,14 @@ class PhaseModulator:
         return electro_optic.phase_order(self.modulation_index,
                                          self.sideband_tail_tolerance)
 
+    @property
+    def lines(self):
+        """Line amplitudes and what a change of the drive does to them."""
+        return electro_optic.phase_lines(self.modulation_index, self.resolved_max_order)
+
     def sideband_fractions(self):
         """``{order: J_n(beta)^2}`` with a power-closed adaptive ladder."""
-        return electro_optic.phase_lines(self.modulation_index,
-                                         self.resolved_max_order).powers
+        return self.lines.powers
 
     def apply(self, beam):
         axis = linear_jones(self.axis_deg)
