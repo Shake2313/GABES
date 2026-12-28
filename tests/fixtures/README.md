@@ -79,3 +79,11 @@ seed power of the default SABES source chain on public main `77d06ba`, at the de
 detuned settings, as exact floats. It is generated, not copied:
 `python -m tests.fixtures.sabes_etalon_chain.capture`. Rewrite it only for a value change that the
 user decided (node ET11 of `docs/sabes_etalon/dag.json`).
+
+## SABES EOM lines (EO02)
+
+⟦AI⟧ `sabes_eom_lines/lines.json` holds the modulation index, highest order, line fractions and output
+powers of the SABES phase modulator on public main `b71c562`, at the default drive and at indices near
+0.5, 1.841 and 7.1, as exact floats. The last column of powers has light off the modulator axis. It is
+generated, not copied: `python -m tests.fixtures.sabes_eom_lines.capture`. Rewrite it only for a value
+change that the user decided (node EO10 of `docs/sabes_eom/dag.json`).

@@ -30,6 +30,7 @@ from sabes.detection import ArmGeometry, DetectionReadout  # noqa: E402
 WAVELENGTH = constants.WAVELENGTH_D1_85RB
 ETALON_CHAIN_RECORD = (Path(__file__).parent / "fixtures" / "sabes_etalon_chain"
                        / "chain.json")
+EOM_LINES_RECORD = Path(__file__).parent / "fixtures" / "sabes_eom_lines" / "lines.json"
 
 
 # ---------------------------------------------------------------- primitives
@@ -62,6 +63,24 @@ def test_adaptive_eom_ladder_closes_power_over_the_full_ui_range(rf_dbm):
         1.0, abs=eom.sideband_tail_tolerance)
     if rf_dbm == 30.0:
         assert eom.resolved_max_order > 6
+
+
+def test_eom_lines_keep_the_recorded_floats():
+    """Frozen on main b71c562, before the optics moved to `gabes.electro_optic`.
+
+    Another platform may round the last bit differently, hence the relative 1e-15.
+    """
+    from fixtures.sabes_eom_lines import capture
+
+    same = lambda value: pytest.approx(value, rel=1e-15, abs=0.0)
+    recorded = json.loads(EOM_LINES_RECORD.read_text(encoding="ascii"))["cases"]
+    assert [case["rf_power_dbm"] for case in recorded] == list(capture.RF_DBM)
+    for case, now in zip(recorded, capture.record()):
+        assert now["max_order"] == case["max_order"]
+        assert now["modulation_index"] == same(case["modulation_index"])
+        for column in ("fractions", "output_w", "misaligned_output_w"):
+            assert len(now[column]) == 2 * case["max_order"] + 1
+            assert now[column] == same(case[column])
 
 
 def test_rf_drive_reaches_the_j1_maximum_at_18_dbm():
