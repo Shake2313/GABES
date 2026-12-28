@@ -14,7 +14,7 @@ import pytest
 
 from gabes import etalon
 from gabes.constants import C_LIGHT
-from gabes.etalon import (CASCADE_RULES, FUSED_SILICA, N_BK7, CascadeStage, Passband,
+from gabes.etalon import (CASCADE_RULES, FUSED_SILICA, N_BK7, CascadeStage, MirrorPair, Passband,
                           PhaseSpread, Spacer, air_gap, cascade)
 from sabes import devices
 from sabes.beamline import build_source_chain
@@ -444,12 +444,12 @@ def test_c18_powers_add_between_stages_beyond_the_coherence_length():
 
 
 def test_c23_coherent_mean_over_independent_gap_phases():
-    two = cascade([SUPPRESSED] * 2, "phase_averaged")
+    two = cascade([SUPPRESSED] * 2, "phase_averaged", with_median=True)
     assert two.transmission == pytest.approx(0.013456, abs=1e-6)
     assert two.transmission == pytest.approx(
         cascade([SUPPRESSED] * 2, "incoherent_power").transmission, rel=1e-12)
     assert two.median == pytest.approx(0.00036208, rel=1e-3)
-    three = cascade([SUPPRESSED] * 3, "phase_averaged")
+    three = cascade([SUPPRESSED] * 3, "phase_averaged", with_median=True)
     assert three.transmission == pytest.approx(0.0021856, rel=5e-3)
     assert three.median < three.transmission / 100
 
@@ -458,7 +458,7 @@ def test_c23_coherent_mean_over_independent_gap_phases():
 def test_c23_agrees_with_a_grid_over_both_gap_phases(stages):
     turn = (np.arange(3000) + 0.5) * 2 * np.pi / 3000
     grid = etalon.coherent_transmission(stages, (turn[:, None], turn[None, :]))
-    result = cascade(stages, "phase_averaged")
+    result = cascade(stages, "phase_averaged", with_median=True)
     assert result.transmission == pytest.approx(grid.mean(), rel=5e-3)
     assert result.median == pytest.approx(np.median(grid), rel=5e-3)
     bounds = cascade(stages, "coherent_bounds")
@@ -510,3 +510,24 @@ def test_coincident_passbands():
     assert [row[0] for row in found] == [-102e9, 0.0, 102e9]
     shifted = [vernier[0], Passband(2e9, 17e9, 0.95e9)]
     assert etalon.coincident_passbands(shifted, -50e9, 50e9) == ()
+
+
+# ---------------------------------------------------------------- consistency of inputs
+
+def test_c26_width_spacing_and_peak_bound_the_reflectivity():
+    assert etalon.reflectivity_range(0.95e9, 17e9, 0.80) == pytest.approx(
+        (0.839, 0.881), abs=5e-4)
+    assert etalon.reflectivity_range(0.95e9, 17e9, 0.85) == pytest.approx(
+        (0.839, 0.871), abs=5e-4)
+    low, high = etalon.reflectivity_range(0.95e9, 17e9, 1.0)
+    assert low == high
+
+
+def test_power_split_of_an_average():
+    """Reflected power averages like transmitted power, with loss and unequal mirrors."""
+    pair = MirrorPair(0.84, 0.88, 0.01, 0.003, 0.995)
+    draws = np.random.default_rng(1).uniform(0.05, 0.25, 1000)
+    each = pair.powers(draws)
+    split = pair.split(each.transmitted.mean())
+    assert split.reflected == pytest.approx(each.reflected.mean(), rel=1e-10)
+    assert split.absorbed == pytest.approx(each.absorbed.mean(), rel=1e-8)

@@ -446,6 +446,15 @@ class EtalonFilter:
         return ((self.peak_transmission - self.leak) * self.airy_shape(offset_hz)
                 + self.leak)
 
+    def log_slope(self, offset_hz):
+        """d ln T/dν [1/Hz] of the full transmission, floor included."""
+        transmission = self.transmission(offset_hz)
+        if transmission <= 0.0:
+            return 0.0
+        return ((transmission - self.leak) / transmission * float(
+            etalon_optics.log_slope(float(offset_hz) - self.center_offset_hz,
+                                    self.fsr_hz, self.coefficient_of_finesse)))
+
     def field_amplitude_transmission(self, offset_hz):
         """Calibration has no phase data; return ``sqrt(T)`` only."""
         return math.sqrt(max(self.transmission(offset_hz), 0.0))

@@ -35,6 +35,8 @@ from gabes.optical_frequency import RbOpticalFrequency
 from .beamstate import (BeamState, JONES_H, JONES_V, linear_jones,
                         monochromatic)
 from .calibration import default_calibration
+from .etalon_stage import (PhysicalEtalons, PhysicalStage, fibre_mode_fraction,
+                           row_transmission, stage_warnings)
 from .layout import parts as layout_parts
 from .layout.parts import CELL_TO_DMIRROR_M
 from .devices import (EtalonFilter, FiberCollimator, FiberCoupling, FreeSpace,
@@ -50,6 +52,7 @@ SEED_SPECTRUM_PROVENANCE = (
     "independent spectral measurement"
 )
 _SPECTRAL_MATCH_TOLERANCE_HZ = 1.0
+ETALON_MODELS = ("effective", "physical")
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,11 @@ class SetupSettings:
     eom_frequency_hz: float = NU_HF_HZ - 8.0e6
     eom_rf_dbm: float = 18.0
     etalon_detune_ghz: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+    # "effective" follows the seed and uses the calibrated width, peak and floor.
+    # "physical" uses `etalon_physical`; its peaks stay where temperature puts them
+    # and `etalon_detune_ghz` has no effect.
+    etalon_model: str = "effective"
+    etalon_physical: PhysicalEtalons | None = None
 
     # --- seed power trim (QWP + HWP + GTP) ---
     seed_trim_qwp_deg: float = 0.0
@@ -106,6 +114,10 @@ class SetupSettings:
             if value is not None and (not math.isfinite(float(value))
                                       or float(value) <= 0.0):
                 raise ValueError(f"{name} must be finite and positive")
+        if self.etalon_model not in ETALON_MODELS:
+            raise ValueError(f"unknown etalon model: {self.etalon_model!r}")
+        if self.etalon_model == "physical" and self.etalon_physical is None:
+            raise ValueError("the physical etalon model needs etalon_physical")
 
     @property
     def tpd_mhz(self):
@@ -162,6 +174,9 @@ class EtalonModeTransfer:
     frequency-convert a sideband, it multiplies each existing EOM mode by its
     own transfer coefficient.  A centre error therefore changes the *mixture*
     at the output by transmitting the modes in different proportions.
+
+    The last three tuples are fractions of the power that reaches each stage. The
+    effective model does not know them: its floor does not say where light goes.
     """
     order: int
     label: str
@@ -173,6 +188,9 @@ class EtalonModeTransfer:
     field_magnitude_transmission: float
     after_filter_power_w: float
     cell_power_w: float
+    stage_power_reflections: Tuple[float, ...] = ()
+    stage_power_absorptions: Tuple[float, ...] = ()
+    stage_fibre_mode_transmissions: Tuple[float, ...] = ()
 
     @property
     def filtered_power_fraction(self):
@@ -188,8 +206,11 @@ class SourceChain:
     stages: Tuple[Stage, ...] = ()
     warnings: Tuple[str, ...] = ()
     eom_output: BeamState | None = None
-    etalon_filters: Tuple[EtalonFilter, ...] = ()
+    etalon_filters: Tuple[EtalonFilter | PhysicalStage, ...] = ()
     carrier_frequency: RbOpticalFrequency | None = None
+    etalon_model: str = "effective"
+    # The product assumes that no light returns between stages.
+    etalon_cascade: str = "isolated"
 
     @property
     def frequency_metadata(self):
@@ -262,7 +283,7 @@ class SourceChain:
 
     @property
     def etalon_mode_transfers(self):
-        """Per-mode transmission; field magnitude is ``sqrt(product(T))``.
+        """Per-mode transmission; field magnitude is the square root of the total.
 
         Calibration has no phase data.
         """
@@ -275,7 +296,19 @@ class SourceChain:
             stage_t = tuple(
                 etalon.transmission(line.offset_hz)
                 for etalon in self.etalon_filters)
-            total_t = math.prod(stage_t)
+            total_t = (math.prod(stage_t) if self.etalon_cascade == "isolated"
+                       else row_transmission(self.etalon_filters, line.offset_hz,
+                                             self.etalon_cascade))
+            extra = {}
+            if self.etalon_model == "physical":
+                splits = [stage.power_split(line.offset_hz)
+                          for stage in self.etalon_filters]
+                extra = dict(
+                    stage_power_reflections=tuple(float(s.reflected) for s in splits),
+                    stage_power_absorptions=tuple(float(s.absorbed) for s in splits),
+                    stage_fibre_mode_transmissions=tuple(
+                        float(stage.beam_transmission(line.offset_hz).fibre)
+                        for stage in self.etalon_filters))
             order = (int(round(line.offset_hz / eom_frequency_hz))
                      if eom_frequency_hz > 0.0 else 0)
             rows.append(EtalonModeTransfer(
@@ -292,6 +325,7 @@ class SourceChain:
                 cell_power_w=self.seed.power_at(
                     line.offset_hz,
                     tolerance_hz=_SPECTRAL_MATCH_TOLERANCE_HZ),
+                **extra,
             ))
         return tuple(rows)
 
@@ -474,14 +508,33 @@ def build_source_chain(settings=None, calibration=None):
     record("seed", "EOM sidebands", seed)
 
     stage_count = int(round(c("etalon_stages")))
-    detunes = list(settings.etalon_detune_ghz)
-    detunes += [0.0] * max(stage_count - len(detunes), 0)
-    etalon_filters = []
-    for index in range(stage_count):
-        etalon = _etalon(calibration, seed_offset_hz, detunes[index])
-        etalon_filters.append(etalon)
-        seed = etalon.apply(seed)
-        record("seed", f"etalon {index + 1}", seed)
+    etalon_cascade = "isolated"
+    if settings.etalon_model == "physical":
+        inputs = settings.etalon_physical
+        etalon_cascade = inputs.cascade
+        etalon_filters = inputs.build(
+            carrier_frequency.absolute_hz,
+            carrier_frequency.absolute_hz - settings.opd_ghz * 1e9, stage_count)
+        for index in range(stage_count):
+            # The power behind stage k of a row that ends there.
+            row = etalon_filters[:index + 1]
+            seed = eom_output.with_lines(
+                line.scaled(row_transmission(row, line.offset_hz, etalon_cascade))
+                for line in eom_output.lines)
+            record("seed", f"etalon {index + 1}", seed)
+        warnings.extend(stage_warnings(
+            inputs, etalon_filters, eom_output.lines, seed_offset_hz,
+            fwhm_hz=c("etalon_fwhm_hz"), fsr_hz=c("etalon_fsr_hz"),
+            peak_transmission=c("etalon_peak_transmission")))
+    else:
+        detunes = list(settings.etalon_detune_ghz)
+        detunes += [0.0] * max(stage_count - len(detunes), 0)
+        etalon_filters = []
+        for index in range(stage_count):
+            etalon = _etalon(calibration, seed_offset_hz, detunes[index])
+            etalon_filters.append(etalon)
+            seed = etalon.apply(seed)
+            record("seed", f"etalon {index + 1}", seed)
 
     seed = LossElement(layout_parts.transmission_of(
         layout_parts.ROUTE_SEED_FILTERS_TO_GT, calibration)).apply(seed)
@@ -494,6 +547,10 @@ def build_source_chain(settings=None, calibration=None):
     record("seed", "noise eater", seed)
     seed = LossElement(layout_parts.transmission_of(
         layout_parts.ROUTE_SEED_FILTERS_AFTER_NEL, calibration)).apply(seed)
+    if settings.etalon_model == "physical" and settings.etalon_physical.fibre_mode_loss:
+        seed = seed.with_lines(
+            line.scaled(fibre_mode_fraction(etalon_filters, line.offset_hz))
+            for line in seed.lines)
     seed = FiberCoupling(c("seed_fiber_out_efficiency")).apply(seed)
     seed = FiberCollimator(c("seed_collimator_diameter_mm") * 1e-3).apply(seed)
     record("seed", "delivery fiber + collimator", seed)
@@ -521,7 +578,8 @@ def build_source_chain(settings=None, calibration=None):
     return SourceChain(
         pump=pump, seed=seed, seed_offset_hz=seed_offset_hz,
         eom_output=eom_output, etalon_filters=tuple(etalon_filters),
-        stages=tuple(stages), warnings=tuple(warnings), carrier_frequency=carrier_frequency)
+        stages=tuple(stages), warnings=tuple(warnings), carrier_frequency=carrier_frequency,
+        etalon_model=settings.etalon_model, etalon_cascade=etalon_cascade)
 
 
 def incident_collimator_beam(chain, arm):

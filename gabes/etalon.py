@@ -41,8 +41,10 @@ Evidence and long-term notes: references/etalon_optics/.
 """
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
+from scipy.optimize import brentq
 
 from .constants import C_LIGHT
 
@@ -54,7 +56,7 @@ __all__ = [
     "Material", "FUSED_SILICA", "N_BK7", "air_gap", "TuningRate", "Spacer",
     "FWHM_MIN_REFLECTIVITY", "MirrorPair", "PowerSplit", "airy", "log_slope",
     "coefficient_from_reflectivity", "reflectivity_from_coefficient",
-    "coefficient_from_fwhm", "fwhm_from_coefficient", "finesse",
+    "coefficient_from_fwhm", "fwhm_from_coefficient", "finesse", "reflectivity_range",
 ]
 
 # Below this ρ the transmission between two peaks never falls to one half.
@@ -192,11 +194,27 @@ class MirrorPair:
         reflected = r.real ** 2 + r.imag ** 2
         return PowerSplit(transmitted, reflected, 1.0 - transmitted - reflected)
 
+    def split(self, transmitted):
+        """The power split that belongs to a transmitted fraction, averaged or not.
+
+        Reflected power is linear in transmitted power as the phase varies, so this
+        also holds for an average over a `PhaseSpread`.
+        """
+        ends = self.powers(np.array([0.0, np.pi / 2.0]))
+        slope = ((ends.reflected[0] - ends.reflected[1])
+                 / (ends.transmitted[0] - ends.transmitted[1]))
+        reflected = ends.reflected[0] + slope * (transmitted - ends.transmitted[0])
+        return PowerSplit(transmitted, reflected, 1.0 - transmitted - reflected)
+
+    def reversed(self):
+        """The same etalon entered from the other side."""
+        return MirrorPair(self.reflectivity_2, self.reflectivity_1, self.loss_2,
+                          self.loss_1, self.spacer_transmission)
+
     def stage(self, phase):
         """This etalon at one phase as a member of a `cascade`."""
         t, front = self.fields(float(phase))
-        _, back = MirrorPair(self.reflectivity_2, self.reflectivity_1, self.loss_2,
-                             self.loss_1, self.spacer_transmission).fields(float(phase))
+        _, back = self.reversed().fields(float(phase))
         fields = complex(t), complex(front), complex(back)
         return CascadeStage(*(abs(field) ** 2 for field in fields), fields)
 
@@ -483,6 +501,36 @@ class PhaseSpread:
         return BeamTransmission(*values), tuple(phases)
 
 
+@lru_cache(maxsize=64)
+def reflectivity_range(fwhm_hz, fsr_hz, peak_transmission):
+    """(low, high) of √(R₁R₂) that a measured width, spacing and peak allow.
+
+    The low end explains the missing peak by absorption: the width is all mirror. The
+    high end explains it by phase spread in lossless mirrors, even or random,
+    whichever allows more: a narrower mirror line widened to the measured width.
+    """
+    low = reflectivity_from_coefficient(coefficient_from_fwhm(fwhm_hz, fsr_hz))
+    half_maximum = math.pi * fwhm_hz / (2.0 * fsr_hz)
+
+    def peak(reflectivity, make):
+        mirrors = MirrorPair(reflectivity, reflectivity)
+
+        def excess(width):
+            top, half = make(width).transmission(mirrors, [0.0, half_maximum]).total
+            return half / top - 0.5
+        width = brentq(excess, 0.0, 4.0 * half_maximum, xtol=1e-7)
+        return float(make(width).transmission(mirrors, 0.0).total)
+
+    ends = [low]
+    if peak_transmission < 1.0:
+        for make in (lambda width: PhaseSpread(uniform_widths=(width,)),
+                     lambda width: PhaseSpread(sigma=width / 2.0)):
+            ends.append(brentq(
+                lambda r: peak(r, make) - peak_transmission, low + 1e-9,
+                1.0 - 0.05 * (1.0 - low), xtol=1e-5))
+    return low, max(ends)
+
+
 def walk_off_loss(rho, displacement_ratio):
     """Closed form ρδ²/(1 − ρ)² of the peak power lost by a tilted Gaussian beam.
 
@@ -580,7 +628,10 @@ def coherent_transmission(stages, gap_phases):
 
 def _fields(stage):
     if stage.fields is None:
-        raise ValueError("this cascade rule needs the complex fields of every stage")
+        raise ValueError(
+            "this cascade rule needs the complex fields of every stage, and a stage "
+            "with figure error or a real beam has none: use isolated or "
+            "incoherent_power")
     return stage.fields
 
 
@@ -598,7 +649,7 @@ def _pair_powers(stages, phase):
     return np.abs(row[0]) ** 2, np.abs(row[1]) ** 2
 
 
-def _phase_averaged(stages):
+def _phase_averaged(stages, with_median):
     last = stages[-1]
     _fields(last)
     points = 1
@@ -609,6 +660,8 @@ def _phase_averaged(stages):
     # The mean over the last gap is exact: the power sum of a two-mirror ring.
     mean = np.mean(transmitted * last.transmission
                    / (1.0 - back * last.reflection_front))
+    if not with_median:
+        return float(mean), None
     if len(stages) == 2:
         median = coherent_transmission(stages, (
             np.pi / 2.0 - np.angle(stages[0].fields[2] * last.fields[1]),))
@@ -640,7 +693,7 @@ def _coherent_bounds(stages):
     return search(1.0, np.argmin), search(-1.0, np.argmax)
 
 
-def cascade(stages, rule="isolated"):
+def cascade(stages, rule="isolated", with_median=False):
     """Transmission of stages in a row under one named assumption.
 
     isolated          the plain product: no light returns between the stages
@@ -650,7 +703,8 @@ def cascade(stages, rule="isolated"):
 
     The second and third agree for two stages and differ from three on. Both assume
     perfectly aligned stages, so they are upper estimates of the returning light.
-    The coherent rules take at most three stages.
+    The coherent rules take at most three stages. ``with_median`` adds the median of
+    phase_averaged, which costs a grid over the gap phases.
     """
     if rule not in CASCADE_RULES:
         raise ValueError(f"unknown cascade rule: {rule!r}")
@@ -670,7 +724,7 @@ def cascade(stages, rule="isolated"):
     if rule == "phase_averaged":
         if len(stages) < 2:
             return CascadeResult(rule, product, product)
-        return CascadeResult(rule, *_phase_averaged(stages))
+        return CascadeResult(rule, *_phase_averaged(stages, with_median))
     if len(stages) < 2:
         return CascadeResult(rule, low=product, high=product)
     low, high = _coherent_bounds(stages)

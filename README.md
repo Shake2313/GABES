@@ -524,6 +524,7 @@ python -m pytest -q tests/test_rydberg_eit.py     # 85Rb Rydberg-EIT reference d
 python -m pytest -q tests/test_rydberg_electrometry.py # finite-IF response and detector/noise conventions
 python -m pytest -q tests/test_detection.py # shared photodetection: photon count, 2eI = R^2 2hbar omega P, Planck split pin
 python -m pytest -q tests/test_etalon.py # etalon optics against docs/sabes_etalon/design.md C01-C26
+python -m pytest -q tests/test_sabes_etalon.py # physical etalon route against the default one
 python -m pytest -q tests/test_rydberg_experiment.py # thermal/axial/SAM/dephasing experiment helpers
 python -m pytest -q tests/test_vapor_cell.py # shared cell layer: cold-spot pressure, Rydberg density pin
 python -m pytest -q tests/test_rydberg_experimental_csv.py # unit-aware EIT/RF/PSD import

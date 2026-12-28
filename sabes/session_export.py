@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 import json
 import math
 
+from .etalon_stage import etalon_record
+
 
 def json_value(value):
     """Strict JSON: unavailable numeric values become null, not NaN/Infinity."""
@@ -88,6 +90,7 @@ def session_payload(result, detection, calibration, apparatus, profile, *,
         "literature_reference": _gold_reference(),
         "detection_geometry": result.geometry,
         "source_power_budget": rows,
+        "etalons": etalon_record(result.settings, result.chain),
         "operating_point": {
             "gains": result.gains,
             "NF_dB": result.gain_referred_noise_db,
