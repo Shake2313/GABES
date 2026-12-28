@@ -14,6 +14,11 @@ drives are therefore 2.3197 dB apart on any generator, which makes them markers.
 The carrier-to-first-order ratio J₀²/J₁² takes every value once below the carrier null
 and once more above it, so it gives β only together with the side.
 
+Drive calibration. A generator display says little about the voltage at the electrode.
+`DriveScale` therefore holds V_π **referred to the reading**: cable, connector and
+mismatch loss are inside it, so it needs no separate knowledge of them. It belongs to
+one frequency and one RF chain.
+
 All lines follow one drive. `Lines.power_slopes` holds dP_n/d ln β with its sign, from
 which drive changes of several lines add up before anything is squared.
 
@@ -28,6 +33,7 @@ Evidence and long-term notes: references/eom_modulators/.
 import math
 from dataclasses import dataclass
 
+import numpy as np
 from scipy.optimize import brentq
 from scipy.special import jv
 
@@ -35,6 +41,9 @@ __all__ = [
     "bessel_j", "dbm_to_watt", "rf_peak_volts", "modulation_index",
     "FIRST_ORDER_MAXIMUM", "CARRIER_NULL", "MARKER_SPACING_DB", "drive_distance_db",
     "Lines", "phase_order", "phase_lines", "index_from_carrier_ratio",
+    "MARKERS", "DriveScale", "MarkerCheck", "check_markers", "marker_sigma_db",
+    "scale_from_marker", "scale_from_ratio", "scale_from_port",
+    "electrode_factor", "estimate_v_pi_at_wavelength", "estimate_v_pi_at_frequency",
 ]
 
 # Zeros of J₁′, J₀ and J₁.
@@ -42,6 +51,7 @@ FIRST_ORDER_MAXIMUM = 1.8411837813406593
 CARRIER_NULL = 2.404825557695773
 _FIRST_ORDER_ZERO = 3.8317059702075125
 MARKER_SPACING_DB = 20.0 * math.log10(CARRIER_NULL / FIRST_ORDER_MAXIMUM)
+MARKERS = {"first_order_maximum": FIRST_ORDER_MAXIMUM, "carrier_null": CARRIER_NULL}
 
 _LARGEST_ORDER = 64
 
@@ -170,3 +180,156 @@ def index_from_carrier_ratio(ratio, *, side=None):
         return CARRIER_NULL
     return float(brentq(lambda beta: sign * bessel_j(0, beta) - root * bessel_j(1, beta),
                         *span, xtol=1e-15, rtol=1e-15))
+
+
+# ---- Drive calibration ----
+
+_DB_PER_LOG = 20.0 / math.log(10.0)
+
+
+@dataclass(frozen=True)
+class DriveScale:
+    """V_π referred to an RF power reading: β = π·V_peak(reading)/v_pi_v.
+
+    ``source`` is "marker", "ratio", "port" or "scan". ``sigma_db`` is one standard
+    deviation of the reading that belongs to a given index. ``chain`` names the
+    generator, amplifier and cable for which the number holds. V_π is that of one
+    optical path.
+    """
+    v_pi_v: float
+    frequency_hz: float
+    source: str
+    sigma_db: float
+    chain: str = ""
+    impedance_ohm: float = 50.0
+
+    def __post_init__(self):
+        if not (0.0 < self.v_pi_v < math.inf and 0.0 < self.frequency_hz < math.inf
+                and 0.0 < self.impedance_ohm < math.inf):
+            raise ValueError("V_pi, frequency and impedance must be positive and finite")
+        if self.source not in ("marker", "ratio", "port", "scan"):
+            raise ValueError(f"unknown source of a drive scale: {self.source!r}")
+        if not 0.0 <= self.sigma_db < math.inf:
+            raise ValueError("sigma_db must be finite and not negative")
+
+    @classmethod
+    def from_index(cls, beta, reading_dbm, frequency_hz, source, sigma_db, **details):
+        """The scale for which this reading drives the index ``beta``."""
+        if not beta > 0.0:
+            raise ValueError("a drive scale needs a positive modulation index")
+        volts = rf_peak_volts(reading_dbm, details.get("impedance_ohm", 50.0))
+        return cls(math.pi * volts / beta, frequency_hz, source, sigma_db, **details)
+
+    def index(self, reading_dbm):
+        return modulation_index(rf_peak_volts(reading_dbm, self.impedance_ohm),
+                                self.v_pi_v)
+
+    def reading_dbm(self, beta):
+        """Reading that drives the index ``beta``."""
+        return drive_distance_db(self.index(0.0), beta)
+
+    def frequency_error(self, frequency_hz):
+        """Relative distance of a frequency from the one of the calibration."""
+        return abs(frequency_hz / self.frequency_hz - 1.0)
+
+
+def marker_sigma_db(marker, resolution):
+    """How far off a marker can be set when a line is judged to ``resolution``.
+
+    For the first-order maximum the resolution is a fraction of its top, for the
+    carrier null a fraction of the input power. Leading order in the drive error.
+    """
+    if not 0.0 < resolution < 1.0:
+        raise ValueError("the resolution is a fraction between 0 and 1")
+    if marker == "first_order_maximum":
+        error = math.sqrt(resolution / (FIRST_ORDER_MAXIMUM ** 2 - 1.0))
+    elif marker == "carrier_null":
+        error = math.sqrt(resolution) / (CARRIER_NULL * bessel_j(1, CARRIER_NULL))
+    else:
+        raise ValueError(f"unknown marker: {marker!r}")
+    return _DB_PER_LOG * error
+
+
+def scale_from_marker(marker, reading_dbm, frequency_hz, sigma_db, **details):
+    """Drive scale from the reading at the first-order maximum or the carrier null.
+
+    Both hold for a phase modulator. The first-order maximum is also that of either
+    kind of two-arm drive, the carrier null only that of opposite arms.
+    """
+    if marker not in MARKERS:
+        raise ValueError(f"unknown marker: {marker!r}")
+    return DriveScale.from_index(MARKERS[marker], reading_dbm, frequency_hz, "marker",
+                                 sigma_db, **details)
+
+
+def scale_from_ratio(ratio, reading_dbm, frequency_hz, *, side, relative_sigma,
+                     **details):
+    """Drive scale of a phase modulator from P₀/P₁ at one reading."""
+    if not relative_sigma >= 0.0:
+        raise ValueError("relative_sigma must not be negative")
+    beta = index_from_carrier_ratio(ratio, side=side)
+    if ratio == 0.0:
+        raise ValueError("a vanishing carrier is the carrier null: use scale_from_marker")
+    lines = phase_lines(beta)
+    steepness = abs(lines.log_sensitivity(0) - lines.log_sensitivity(1))
+    return DriveScale.from_index(beta, reading_dbm, frequency_hz, "ratio",
+                                 _DB_PER_LOG * relative_sigma / steepness, **details)
+
+
+def scale_from_port(v_pi_v, loss_db, frequency_hz, sigma_db, **details):
+    """Drive scale from V_π at the connector and the loss between reading and connector.
+
+    V_π must be that at ``frequency_hz`` and of one optical path (`arm_indices` says
+    what a data sheet may mean). ``loss_db`` is positive for a loss.
+    """
+    return DriveScale(v_pi_v * 10.0 ** (loss_db / 20.0), frequency_hz, "port", sigma_db,
+                      **details)
+
+
+@dataclass(frozen=True)
+class MarkerCheck:
+    """Distance between two markers against the fixed one, all in dB."""
+    spacing_db: float
+    deviation_db: float
+    sigma_db: float
+    consistent: bool
+
+
+def check_markers(maximum_dbm, null_dbm, maximum_sigma_db, null_sigma_db, coverage=2.0):
+    """Are both readings of one phase modulator with a linear, clean drive?
+
+    A distance that is off by more than ``coverage`` standard deviations points to a
+    compressed amplifier, a harmonic or a two-arm device.
+    """
+    spacing, sigma = null_dbm - maximum_dbm, math.hypot(maximum_sigma_db, null_sigma_db)
+    deviation = spacing - MARKER_SPACING_DB
+    # The margin is for readings that agree but for rounding.
+    return MarkerCheck(spacing, deviation, sigma,
+                       abs(deviation) <= coverage * sigma + 1e-9)
+
+
+# ---- Planning estimates. A V_π at the operating frequency replaces all of them. ----
+
+def electrode_factor(loss_db, walk_off_rad=0.0):
+    """V_π(0)/V_π(f) of a travelling-wave electrode, at most 1.
+
+    ``loss_db`` is the RF loss from end to end and ``walk_off_rad`` the phase by which
+    the RF wave slips against the light over the length. Published V_π of one device
+    does not follow such a smooth curve.
+    """
+    if loss_db < 0.0:
+        raise ValueError("the electrode loss must not be negative")
+    gamma = complex(loss_db / _DB_PER_LOG, walk_off_rad)
+    if gamma == 0.0:
+        return 1.0
+    return float(abs(np.expm1(-gamma) / gamma))
+
+
+def estimate_v_pi_at_wavelength(v_pi_v, from_m, to_m):
+    """Estimate, V_π ∝ λ. The index and overlap change it by a further percent or so."""
+    return v_pi_v * to_m / from_m
+
+
+def estimate_v_pi_at_frequency(v_pi_low_v, loss_db, walk_off_rad=0.0):
+    """Estimate from the low-frequency V_π and the electrode loss at the frequency."""
+    return v_pi_low_v / electrode_factor(loss_db, walk_off_rad)

@@ -164,3 +164,96 @@ def test_an_undriven_modulator_is_a_window():
 def test_a_ladder_that_does_not_close_is_refused():
     with pytest.raises(RuntimeError, match="order 64"):
         phase_lines(80.0)
+
+
+# ---------------------------------------------------------------- drive calibration
+
+F_EOM = 3.0277e9
+
+
+def test_c04_both_markers_of_one_device_give_one_scale():
+    top = eo.scale_from_marker("first_order_maximum", 12.0, F_EOM, 0.8)
+    null = eo.scale_from_marker("carrier_null", 12.0 + eo.MARKER_SPACING_DB, F_EOM, 0.2)
+    assert null.v_pi_v == pytest.approx(top.v_pi_v, rel=1e-12)
+    assert top.index(12.0) == pytest.approx(FIRST_ORDER_MAXIMUM, rel=1e-12)
+    assert top.reading_dbm(CARRIER_NULL) == pytest.approx(
+        12.0 + eo.MARKER_SPACING_DB, abs=1e-12)
+    assert (top.source, top.sigma_db, top.frequency_hz) == ("marker", 0.8, F_EOM)
+    with pytest.raises(ValueError, match="unknown marker"):
+        eo.scale_from_marker("largest second order", 12.0, F_EOM, 0.1)
+
+
+def test_c04_markers_at_a_wrong_distance_are_reported():
+    good = eo.check_markers(12.0, 14.32, 0.1, 0.1)
+    assert good.consistent and good.deviation_db == pytest.approx(0.0003, abs=1e-3)
+    bad = eo.check_markers(12.0, 15.3, 0.1, 0.1)
+    assert not bad.consistent and bad.deviation_db == pytest.approx(0.98, abs=1e-2)
+    assert eo.check_markers(12.0, 15.3, 0.8, 0.2).consistent
+    assert eo.check_markers(12.0, 12.0 + eo.MARKER_SPACING_DB, 0.0, 0.0).consistent
+
+
+@pytest.mark.parametrize("loss_db", (0.0, 1.3, 3.0, 6.0))
+def test_c07_loss_may_sit_in_the_reading_or_in_the_half_wave_voltage(loss_db):
+    at_port = eo.scale_from_port(3.8, 0.0, F_EOM, 0.3).index(17.0 - loss_db)
+    referred = eo.scale_from_port(3.8, loss_db, F_EOM, 0.3).index(17.0)
+    direct, moved = phase_lines(at_port, 12).powers, phase_lines(referred, 12).powers
+    assert max(abs(direct[n] - moved[n]) for n in direct) < 1e-12
+
+
+def test_c08_electrode_factor_limits():
+    assert eo.electrode_factor(0.0) == 1.0
+    assert eo.electrode_factor(1e-9, 1e-9) == pytest.approx(1.0, abs=1e-8)
+    for slip in (0.3, 2.0, 5.0):
+        assert eo.electrode_factor(0.0, slip) == pytest.approx(
+            math.sin(slip / 2) / (slip / 2), rel=1e-12)
+    grid = [eo.electrode_factor(loss, slip) for loss in np.linspace(0, 20, 21)
+            for slip in np.linspace(0, 12, 25)]
+    assert 0.0 <= min(grid) and max(grid) <= 1.0
+    assert eo.estimate_v_pi_at_frequency(1.0, 3.0) == pytest.approx(1.183, abs=1e-3)
+    # The definition, integrated along the electrode.
+    z = (np.arange(200000) + 0.5) / 200000
+    gamma = 4.0 * math.log(10) / 20 + 1.7j
+    assert eo.electrode_factor(4.0, 1.7) == pytest.approx(
+        abs(np.exp(-gamma * z).mean()), rel=1e-9)
+    assert eo.estimate_v_pi_at_wavelength(2.0, 850e-9, 795e-9) == pytest.approx(1.8706, abs=1e-4)
+    with pytest.raises(ValueError, match="negative"):
+        eo.electrode_factor(-1.0)
+
+
+def test_marker_reading_errors():
+    """Leading-order rule against the exact line powers."""
+    maximum = eo.marker_sigma_db("first_order_maximum", 0.02)
+    null = eo.marker_sigma_db("carrier_null", 0.001)
+    assert maximum == pytest.approx(0.8, abs=0.05) and null == pytest.approx(0.2, abs=0.05)
+    drop = 1 - (phase_lines(FIRST_ORDER_MAXIMUM * 10 ** (maximum / 20)).powers[1]
+                / phase_lines(FIRST_ORDER_MAXIMUM).powers[1])
+    assert drop == pytest.approx(0.02, rel=0.15)
+    assert phase_lines(CARRIER_NULL * 10 ** (null / 20)).powers[0] == pytest.approx(
+        0.001, rel=0.15)
+    for marker, resolution in (("first_order_maximum", 0.0), ("other", 0.1)):
+        with pytest.raises(ValueError):
+            eo.marker_sigma_db(marker, resolution)
+
+
+def test_scale_from_a_ratio_and_its_error():
+    beta, reading = 0.9, 10.0
+    powers = phase_lines(beta).powers
+    scale = eo.scale_from_ratio(powers[0] / powers[1], reading, F_EOM, side="below",
+                                relative_sigma=0.02, chain="bench cable")
+    assert scale.index(reading) == pytest.approx(beta, rel=1e-10)
+    assert (scale.source, scale.chain) == ("ratio", "bench cable")
+    off = eo.index_from_carrier_ratio(1.02 * powers[0] / powers[1], side="below")
+    assert scale.sigma_db == pytest.approx(20 * math.log10(beta / off), rel=0.02)
+    assert scale.frequency_error(1.02 * F_EOM) == pytest.approx(0.02, rel=1e-9)
+    with pytest.raises(ValueError, match="state side"):
+        eo.scale_from_ratio(1.0, reading, F_EOM, side=None, relative_sigma=0.02)
+    with pytest.raises(ValueError, match="carrier null"):
+        eo.scale_from_ratio(0.0, reading, F_EOM, side="below", relative_sigma=0.02)
+
+
+@pytest.mark.parametrize("change", (dict(v_pi_v=0.0), dict(source="data sheet"),
+                                    dict(sigma_db=math.nan), dict(frequency_hz=-1.0)))
+def test_impossible_drive_scales_are_refused(change):
+    with pytest.raises(ValueError):
+        eo.DriveScale(**(dict(v_pi_v=3.0, frequency_hz=F_EOM, source="port",
+                              sigma_db=0.1) | change))
