@@ -42,7 +42,8 @@ class PhysicalModulator:
     device                  "phase", or a two-arm intensity modulator driven on
                             "opposite arms" or on a "single arm"
     phase_difference_rad    bias of a two-arm device: 0 at maximum, π at minimum
-    extinction_db           its undriven maximum over minimum
+    extinction_db           its undriven maximum over minimum. None: not given, the arms
+                            then count as equal
     harmonic_dbc, harmonic_phase_rad
                             second harmonic at the electrode against the tone
     other_polarisation_ratio
@@ -61,7 +62,7 @@ class PhysicalModulator:
     reading_dbm: float | None = None
     scale: DriveScale | None = None
     phase_difference_rad: float | None = None
-    extinction_db: float = math.inf
+    extinction_db: float | None = None
     harmonic_dbc: float | None = None
     harmonic_phase_rad: float = 0.0
     other_polarisation_ratio: float | None = None
@@ -82,8 +83,11 @@ class PhysicalModulator:
             raise ValueError(f"unknown origin of the index: {self.index_origin!r}")
         if self.insertion_loss_db is not None and not self.insertion_loss_db >= 0.0:
             raise ValueError("the insertion loss must not be negative")
+        if self.extinction_db is not None and not 0.0 < self.extinction_db < math.inf:
+            raise ValueError("the extinction ratio must be positive and finite: leave it "
+                             "out for equal arms")
         if self.device == "phase":
-            if self.phase_difference_rad is not None or self.extinction_db != math.inf:
+            if self.phase_difference_rad is not None or self.extinction_db is not None:
                 raise ValueError("a phase modulator has no bias and no extinction ratio")
             return
         if self.phase_difference_rad is None:
@@ -128,7 +132,8 @@ class PhysicalModulator:
         if self.device != "phase":
             return electro_optic.two_arm_lines(
                 beta, -beta if self.device == "opposite arms" else 0.0,
-                self.phase_difference_rad, self.extinction_db)
+                self.phase_difference_rad,
+                math.inf if self.extinction_db is None else self.extinction_db)
         if self.harmonic_dbc is None:
             return electro_optic.phase_lines(beta)
         return electro_optic.two_tone_lines(
@@ -227,9 +232,13 @@ def drive_view(chain):
 def eom_record(chain):
     """The modulator of a chain as plain values, for a session export."""
     stage, output = chain.modulator, chain.eom_output
+    arrived = next(row.beam for row in chain.stages
+                   if (row.path, row.name) == ("seed", "into fiber EOM"))
+    aligned = min(aligned_fraction(arrived, linear_jones(stage.axis_deg)), 1.0)
     record = dict(
         model=chain.eom_model, **drive_view(chain), frequency_hz=stage.frequency_hz,
-        insertion_loss_db=stage.insertion_loss_db,
+        insertion_loss_db=stage.insertion_loss_db, input_power_w=arrived.total_power_w,
+        aligned_fraction=aligned, off_axis_power_w=(1.0 - aligned) * arrived.total_power_w,
         lines=[dict(order=round(line.offset_hz / stage.frequency_hz),
                     power_w=line.power_w) for line in output.lines])
     if chain.eom_model == "physical":
@@ -243,4 +252,7 @@ def eom_record(chain):
                 dict(order=round(line.offset_hz / stage.frequency_hz), power_w=line.power_w)
                 for line in chain.eom_other_polarisation],
             inputs=stage.inputs)
+        if stage.inputs.device != "phase":
+            record["extinction"] = ("equal arms assumed" if stage.inputs.extinction_db is None
+                                    else "stated")
     return record

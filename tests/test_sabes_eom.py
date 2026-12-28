@@ -188,6 +188,7 @@ def test_limits_warn_with_their_source():
     dict(index=1.0, device="IQ"), dict(index=1.0, index_origin="measured"),
     dict(index=1.0, phase_difference_rad=0.1), dict(index=1.0, extinction_db=20.0),
     dict(index=1.0, insertion_loss_db=-1.0),
+    dict(index=1.0, device="single arm", phase_difference_rad=1.0, extinction_db=math.inf),
     dict(index=1.0, device="opposite arms"),
     dict(index=1.0, device="single arm", phase_difference_rad=1.0, harmonic_dbc=-30.0),
     dict(index=1.0, device="single arm", phase_difference_rad=1.0,
@@ -255,6 +256,10 @@ def test_session_export_records_the_modulator():
     assert sum(row["power_w"] for row in record["lines"]) == pytest.approx(
         CHAIN.eom_output.total_power_w, rel=1e-12)
 
+    # The light that is lost off the modulator axis is visible in either route.
+    assert record["aligned_fraction"] == pytest.approx(0.888, abs=1e-3)
+    assert record["off_axis_power_w"] == pytest.approx(0.112 * record["input_power_w"], rel=0.01)
+
     scale = eo.scale_from_marker("first_order_maximum", 12.0, F_EOM, 0.8, chain="bench")
     record = json_value(eom_record(_chain(reading_dbm=12.0, scale=scale)))
     json.dumps(record, allow_nan=False)
@@ -264,6 +269,14 @@ def test_session_export_records_the_modulator():
     sensitivity = {row["order"]: row["log_sensitivity"] for row in record["lines"]}
     assert sensitivity[0] == pytest.approx(-6.780, abs=1e-3)
     assert sensitivity[-1] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_the_record_tells_ideal_arms_from_a_stated_extinction():
+    arms = dict(index=1.0, device="opposite arms", phase_difference_rad=2.0)
+    for extra, expected in (({}, "equal arms assumed"), (dict(extinction_db=25.0), "stated")):
+        record = json_value(eom_record(_chain(**arms, **extra)))
+        assert record["extinction"] == expected
+        assert record["inputs"]["extinction_db"] == extra.get("extinction_db")
 
 
 def test_the_solver_sees_the_physical_route_through_the_chain():

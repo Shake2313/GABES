@@ -109,7 +109,8 @@ def session_payload(result, detection, calibration, apparatus, profile, *,
             "distance_plane": "cell output end to D-mirror",
             "rf_generator_display_dbm": apparatus.get_fact("rf_display_setting").value,
             "rf_eom_port_measured_dbm": apparatus.get_fact("eom_port_power").value,
-            "rf_model_input_dbm": result.settings.eom_rf_dbm,
+            "rf_model_input_dbm": (result.settings.eom_rf_dbm
+                                   if result.chain.eom_model == "effective" else None),
             "detector_gain_switch_v_per_a": apparatus.get_fact("detector_gain_switch").value,
             "detector_load_measured_ohm": apparatus.get_fact("detector_load").value,
             "instrument_models": "Virtual traces; 50-ohm SA conversion and "

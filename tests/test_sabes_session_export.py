@@ -212,3 +212,17 @@ def test_sa04_bench_export_is_strict_json_without_squeezing_number():
     with_bench = session_payload(res, det, cal, default_apparatus(), PAPER_PROFILE,
                                  sa_bench=data)
     assert with_bench["sa_bench"]["schema_version"] == "sabes-sa-bench-v1"
+
+
+@pytest.mark.parametrize("physical, exported", ((False, 18.0), (True, None)))
+def test_unused_rf_input_is_not_exported_as_a_drive(physical, exported):
+    from sabes.eom_stage import PhysicalModulator
+    calibration, (settings, detection) = default_calibration(), profile_settings(PAPER_PROFILE)
+    if physical:
+        settings = replace(settings, eom_model="physical",
+                           eom_physical=PhysicalModulator(index=1.0))
+    result = bridge.run(settings, calibration, detection, solve=False)
+    payload = session_payload(result, detection, calibration, default_apparatus(),
+                              PAPER_PROFILE)
+    assert payload["scope"]["rf_model_input_dbm"] == exported
+    assert payload["eom"]["model"] == ("physical" if physical else "effective")
