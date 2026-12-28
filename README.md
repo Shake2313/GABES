@@ -209,8 +209,9 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   - `detection.py` — photodetection shared by every scheme: photon energy and
     flux, photodiode responsivity ηeλ/(hc), Schottky 2eI and optical 2ħωP shot
     noise, and the balanced-detector budget (shot, common-mode RIN, electronics).
-  - `etalon.py` — Fabry–Perot etalon fields and powers (unequal mirrors, loss)
-    and exact conversions between reflectivity, coefficient of finesse and width.
+  - `etalon.py` — Fabry–Perot etalons: fields and powers (unequal mirrors, loss),
+    exact widths, materials with temperature and tilt tuning, figure error and
+    tilted beams by exact averages, and four named rules for stages in a row.
   - `rydberg_electrometry.py` — finite-IF Liouvillian response, explicit RF
     dipole/peak-RMS conventions, and absolute field ASD; re-exports the
     `detection` detector model.

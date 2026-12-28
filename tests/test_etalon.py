@@ -14,7 +14,8 @@ import pytest
 
 from gabes import etalon
 from gabes.constants import C_LIGHT
-from gabes.etalon import FUSED_SILICA, N_BK7, PhaseSpread, Spacer, air_gap
+from gabes.etalon import (CASCADE_RULES, FUSED_SILICA, N_BK7, CascadeStage, Passband,
+                          PhaseSpread, Spacer, air_gap, cascade)
 from sabes import devices
 from sabes.beamline import build_source_chain
 
@@ -411,3 +412,101 @@ def test_one_evaluation_is_fast():
     for _ in range(10):
         beam.transmission(_equal(0.85), 0.1)
     assert (time.perf_counter() - start) / 10 < 0.05
+
+
+# ---------------------------------------------------------------- stages in a row
+
+SUPPRESSED = CascadeStage.lossless(0.026555)
+LOSSY = [etalon.MirrorPair(0.84, 0.86, 0.01, 0.02, 0.995).stage(phase)
+         for phase in (0.55, 0.2, 0.7)]
+
+
+@pytest.mark.parametrize("count, narrowing", [(2, 0.6436), (3, 0.5098)])
+def test_c17_isolated_stages_narrow_the_line(count, narrowing):
+    phase = np.linspace(-0.2, 0.2, 200001)
+    single = etalon.airy(phase, etalon.coefficient_from_reflectivity(0.99))
+    assert _numeric_width(phase, single ** count) / _numeric_width(
+        phase, single) == pytest.approx(narrowing, rel=1e-3)
+
+
+def test_isolated_is_the_plain_product():
+    values = (0.8, 0.0957098, 0.31)
+    stages = [CascadeStage.lossless(value) for value in values]
+    assert cascade(stages).transmission == math.prod(values)
+
+
+def test_c18_powers_add_between_stages_beyond_the_coherence_length():
+    for count, expected in ((2, 0.013456), (3, 0.009011)):
+        result = cascade([SUPPRESSED] * count, "incoherent_power").transmission
+        t = SUPPRESSED.transmission
+        assert result == pytest.approx(t / (count - (count - 1) * t), rel=1e-12)
+        assert result == pytest.approx(expected, abs=1e-6)
+
+
+def test_c23_coherent_mean_over_independent_gap_phases():
+    two = cascade([SUPPRESSED] * 2, "phase_averaged")
+    assert two.transmission == pytest.approx(0.013456, abs=1e-6)
+    assert two.transmission == pytest.approx(
+        cascade([SUPPRESSED] * 2, "incoherent_power").transmission, rel=1e-12)
+    assert two.median == pytest.approx(0.00036208, rel=1e-3)
+    three = cascade([SUPPRESSED] * 3, "phase_averaged")
+    assert three.transmission == pytest.approx(0.0021856, rel=5e-3)
+    assert three.median < three.transmission / 100
+
+
+@pytest.mark.parametrize("stages", [[SUPPRESSED] * 3, LOSSY], ids=["lossless", "lossy"])
+def test_c23_agrees_with_a_grid_over_both_gap_phases(stages):
+    turn = (np.arange(3000) + 0.5) * 2 * np.pi / 3000
+    grid = etalon.coherent_transmission(stages, (turn[:, None], turn[None, :]))
+    result = cascade(stages, "phase_averaged")
+    assert result.transmission == pytest.approx(grid.mean(), rel=5e-3)
+    assert result.median == pytest.approx(np.median(grid), rel=5e-3)
+    bounds = cascade(stages, "coherent_bounds")
+    assert bounds.low <= grid.min() * (1 + 1e-12)
+    assert bounds.high >= grid.max() * (1 - 1e-12)
+
+
+def test_c23_mean_logarithm_is_the_isolated_product():
+    turn = (np.arange(2000) + 0.5) * 2 * np.pi / 2000
+    for stages in ([SUPPRESSED] * 2, LOSSY[:2]):
+        logs = np.log(etalon.coherent_transmission(stages, (turn,)))
+        assert logs.mean() == pytest.approx(
+            math.log(cascade(stages).transmission), rel=1e-6)
+    logs = np.log(etalon.coherent_transmission(LOSSY, (turn[:, None], turn[None, :])))
+    assert logs.mean() == pytest.approx(math.log(cascade(LOSSY).transmission), rel=1e-6)
+
+
+@pytest.mark.parametrize("stages", [[SUPPRESSED] * 2, [SUPPRESSED] * 3, LOSSY[:2], LOSSY])
+def test_every_rule_lies_inside_the_coherent_bounds(stages):
+    bounds = cascade(stages, "coherent_bounds")
+    for rule in CASCADE_RULES[:3]:
+        assert bounds.low <= cascade(stages, rule).transmission <= bounds.high
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_every_rule_agrees_when_nothing_is_reflected(count):
+    stages = [CascadeStage.lossless(1.0)] * count
+    bounds = cascade(stages, "coherent_bounds")
+    values = [cascade(stages, rule).transmission for rule in CASCADE_RULES[:3]]
+    assert [bounds.low, bounds.high, *values] == pytest.approx([1.0] * 5, abs=1e-12)
+
+
+def test_cascade_refuses_what_it_cannot_do():
+    with pytest.raises(ValueError, match="unknown cascade rule"):
+        cascade([SUPPRESSED], "coherent")
+    with pytest.raises(ValueError, match="at most three"):
+        cascade([SUPPRESSED] * 4, "phase_averaged")
+    with pytest.raises(ValueError, match="complex fields"):
+        cascade([CascadeStage(0.5, 0.4, 0.4)] * 2, "phase_averaged")
+    assert cascade([SUPPRESSED] * 4, "incoherent_power").transmission > 0.0
+
+
+def test_coincident_passbands():
+    equal = [Passband(3e9, 17e9, 0.95e9)] * 2
+    assert etalon.coincident_passbands(equal, -20e9, 40e9) == (
+        (-14e9, 0.0), (3e9, 0.0), (20e9, 0.0), (37e9, 0.0))
+    vernier = [Passband(0.0, 17e9, 0.95e9), Passband(0.0, 20.4e9, 0.95e9)]
+    found = etalon.coincident_passbands(vernier, -110e9, 110e9)
+    assert [row[0] for row in found] == [-102e9, 0.0, 102e9]
+    shifted = [vernier[0], Passband(2e9, 17e9, 0.95e9)]
+    assert etalon.coincident_passbands(shifted, -50e9, 50e9) == ()

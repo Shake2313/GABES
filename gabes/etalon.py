@@ -1,5 +1,5 @@
 """
-Fabry–Perot etalon optics: fields, widths, tuning, real beams and surfaces.
+Fabry–Perot etalon optics: fields, widths, tuning, real beams and cascades.
 
 Plane-parallel optics in SI units, with nothing about any apparatus.
 Reflectivities and losses are power fractions. ``phase`` is the single-pass phase
@@ -22,6 +22,9 @@ A real beam or surface spreads the phase. With E(m) = ⟨e^{imδφ}⟩ over the 
 
     ⟨|t|²⟩ = T₀/(1 − ρ²)·[1 + 2·Σ_k ρ^k·Re(E(2k)·e^{2ikφ})]        total power
     |⟨t⟩|² = T₀·|Σ_k ρ^k·E(2k + 1)·e^{i(2k+1)φ}|²                   single-mode fibre
+
+Stages in a row multiply only when light reflected by one cannot return to it.
+`cascade` names the four assumptions one can make about that light.
 
 Outside this model: curved mirrors and transverse modes, stress birefringence,
 self-heating by the laser, dispersion of the coatings, and the quantum covariance
@@ -46,6 +49,8 @@ from .constants import C_LIGHT
 __all__ = [
     "BeamTransmission", "PhaseSpread", "surface_phase", "walk_off_loss",
     "quadrature_finesse", "defect_finesses",
+    "CASCADE_RULES", "CascadeStage", "CascadeResult", "cascade",
+    "coherent_transmission", "Passband", "coincident_passbands",
     "Material", "FUSED_SILICA", "N_BK7", "air_gap", "TuningRate", "Spacer",
     "FWHM_MIN_REFLECTIVITY", "MirrorPair", "PowerSplit", "airy", "log_slope",
     "coefficient_from_reflectivity", "reflectivity_from_coefficient",
@@ -186,6 +191,14 @@ class MirrorPair:
         transmitted = t.real ** 2 + t.imag ** 2
         reflected = r.real ** 2 + r.imag ** 2
         return PowerSplit(transmitted, reflected, 1.0 - transmitted - reflected)
+
+    def stage(self, phase):
+        """This etalon at one phase as a member of a `cascade`."""
+        t, front = self.fields(float(phase))
+        _, back = MirrorPair(self.reflectivity_2, self.reflectivity_1, self.loss_2,
+                             self.loss_1, self.spacer_transmission).fields(float(phase))
+        fields = complex(t), complex(front), complex(back)
+        return CascadeStage(*(abs(field) ** 2 for field in fields), fields)
 
 
 # ---- Materials ----
@@ -506,3 +519,189 @@ def defect_finesses(spacer, frequency_hz, *, aperture_m, sphere_pv_m=0.0,
         sphere=limit(2.0 * sphere_pv_m),
         wedge=limit(math.sqrt(3.0) * wedge_rad * aperture_m),
         irregularity=limit(4.7 * irregularity_rms_m))
+
+
+# ---- Stages in a row ----
+
+CASCADE_RULES = ("isolated", "incoherent_power", "phase_averaged", "coherent_bounds")
+
+
+@dataclass(frozen=True)
+class CascadeStage:
+    """One stage at one frequency: power fractions, and (t, r_front, r_back) if known."""
+    transmission: float
+    reflection_front: float
+    reflection_back: float
+    fields: tuple | None = None
+
+    @classmethod
+    def lossless(cls, transmission):
+        """A symmetric stage that reflects everything it does not transmit."""
+        reflection = 1.0 - transmission
+        field = 1j * math.sqrt(reflection)
+        return cls(transmission, reflection, reflection,
+                   (complex(math.sqrt(transmission)), field, field))
+
+
+@dataclass(frozen=True)
+class CascadeResult:
+    """Transmission of a row of stages. Entries a rule does not define are None.
+
+    ``median`` is the transmission exceeded for half of the gap phases. The mean is
+    carried by rare resonances of the gaps and is usually far above it.
+    """
+    rule: str
+    transmission: float | None = None
+    median: float | None = None
+    low: float | None = None
+    high: float | None = None
+
+
+def _add_stage(left, right, gap_phase):
+    """(t, r_back) of two stages whose gap adds ``gap_phase`` per round trip."""
+    t_left, back_left = left
+    t_right, front_right, back_right = right
+    gap = np.exp(1j * np.asarray(gap_phase, dtype=float))
+    circulating = 1.0 / (1.0 - back_left * front_right * gap)
+    return (t_left * t_right * np.sqrt(gap) * circulating,
+            back_right + t_right * t_right * back_left * gap * circulating)
+
+
+def coherent_transmission(stages, gap_phases):
+    """Power transmission for given round-trip phases of the gaps, arrays allowed."""
+    if len(gap_phases) != len(stages) - 1:
+        raise ValueError("give one phase per gap")
+    t, _, back = _fields(stages[0])
+    row = (t, back)
+    for stage, phase in zip(stages[1:], gap_phases):
+        row = _add_stage(row, _fields(stage), phase)
+    return np.abs(row[0]) ** 2
+
+
+def _fields(stage):
+    if stage.fields is None:
+        raise ValueError("this cascade rule needs the complex fields of every stage")
+    return stage.fields
+
+
+def _turns(points):
+    """Midpoints over one turn. The mean of a periodic function converges fast."""
+    return (np.arange(points) + 0.5) * 2.0 * np.pi / points
+
+
+def _pair_powers(stages, phase):
+    """T and back reflectivity of all stages but the last, over the first gap phase."""
+    t, _, back = _fields(stages[0])
+    row = (t, back)
+    if len(stages) == 3:
+        row = _add_stage(row, _fields(stages[1]), phase)
+    return np.abs(row[0]) ** 2, np.abs(row[1]) ** 2
+
+
+def _phase_averaged(stages):
+    last = stages[-1]
+    _fields(last)
+    points = 1
+    if len(stages) == 3:
+        ring = math.sqrt(stages[0].reflection_back * stages[1].reflection_front)
+        points = int(np.clip(math.ceil(40.0 / max(1.0 - ring, 1e-9)), 256, 1_000_000))
+    transmitted, back = _pair_powers(stages, _turns(points))
+    # The mean over the last gap is exact: the power sum of a two-mirror ring.
+    mean = np.mean(transmitted * last.transmission
+                   / (1.0 - back * last.reflection_front))
+    if len(stages) == 2:
+        median = coherent_transmission(stages, (
+            np.pi / 2.0 - np.angle(stages[0].fields[2] * last.fields[1]),))
+    else:
+        turns = _turns(1000)
+        median = np.median(coherent_transmission(stages, (turns[:, None], turns[None, :])))
+    return float(mean), float(median)
+
+
+def _coherent_bounds(stages):
+    last = stages[-1]
+    _fields(last)
+
+    def extreme(phase, sign):
+        transmitted, back = _pair_powers(stages, phase)
+        return (transmitted * last.transmission
+                / (1.0 + sign * np.sqrt(back * last.reflection_front)) ** 2)
+
+    def search(sign, pick):
+        low, high, points = 0.0, 2.0 * np.pi, 20001
+        for _ in range(8 if len(stages) == 3 else 1):
+            grid = np.linspace(low, high, points)
+            curve = np.broadcast_to(extreme(grid, sign), grid.shape)
+            best = int(pick(curve))
+            step = grid[1] - grid[0]
+            low, high, points = grid[best] - step, grid[best] + step, 41
+        return float(curve[best])
+
+    return search(1.0, np.argmin), search(-1.0, np.argmax)
+
+
+def cascade(stages, rule="isolated"):
+    """Transmission of stages in a row under one named assumption.
+
+    isolated          the plain product: no light returns between the stages
+    incoherent_power  returning light adds in power (gap beyond the coherence length)
+    phase_averaged    returning light interferes, averaged over independent gap phases
+    coherent_bounds   returning light interferes, smallest and largest value
+
+    The second and third agree for two stages and differ from three on. Both assume
+    perfectly aligned stages, so they are upper estimates of the returning light.
+    The coherent rules take at most three stages.
+    """
+    if rule not in CASCADE_RULES:
+        raise ValueError(f"unknown cascade rule: {rule!r}")
+    stages = tuple(stages)
+    product = math.prod(stage.transmission for stage in stages)
+    if rule == "isolated":
+        return CascadeResult(rule, product)
+    if rule == "incoherent_power":
+        total, back = 1.0, 0.0
+        for stage in stages:
+            ring = 1.0 - back * stage.reflection_front
+            total = total * stage.transmission / ring
+            back = stage.reflection_back + stage.transmission ** 2 * back / ring
+        return CascadeResult(rule, total)
+    if len(stages) > 3:
+        raise ValueError("the coherent rules take at most three stages")
+    if rule == "phase_averaged":
+        if len(stages) < 2:
+            return CascadeResult(rule, product, product)
+        return CascadeResult(rule, *_phase_averaged(stages))
+    if len(stages) < 2:
+        return CascadeResult(rule, low=product, high=product)
+    low, high = _coherent_bounds(stages)
+    return CascadeResult(rule, low=low, high=high)
+
+
+@dataclass(frozen=True)
+class Passband:
+    """The peaks of one stage: one centre, their spacing and their width [Hz]."""
+    centre_hz: float
+    fsr_hz: float
+    fwhm_hz: float
+
+    def distance(self, frequency_hz):
+        """Distance [Hz] to the nearest peak."""
+        return abs(math.remainder(frequency_hz - self.centre_hz, self.fsr_hz))
+
+
+def coincident_passbands(passbands, low_hz, high_hz):
+    """Peaks between two frequencies at which every stage is open.
+
+    Each entry is (frequency of a peak of the first stage, largest distance of any
+    stage from its own nearest peak). A stage counts as open within one FWHM.
+    """
+    first, *others = passbands
+    start = math.ceil((low_hz - first.centre_hz) / first.fsr_hz)
+    stop = math.floor((high_hz - first.centre_hz) / first.fsr_hz)
+    found = []
+    for order in range(start, stop + 1):
+        frequency = first.centre_hz + order * first.fsr_hz
+        distances = [stage.distance(frequency) for stage in others]
+        if all(distance <= stage.fwhm_hz for distance, stage in zip(distances, others)):
+            found.append((frequency, max(distances, default=0.0)))
+    return tuple(found)
