@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "paper_id": "yuan_2020_arxiv",
+  "title": "Correlated self-heterodyne method for ultra-low-noise laser linewidth measurements",
+  "authors": [
+    "Zhiquan Yuan",
+    "Heming Wang",
+    "Peng Liu",
+    "Bohan Li",
+    "Boqiang Shen",
+    "Maodong Gao",
+    "Lin Chang",
+    "Warren Jin",
+    "Avi Feshali",
+    "Mario Paniccia",
+    "John Bowers",
+    "Kerry Vahala"
+  ],
+  "year": 2020,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "2010.09248"
+  },
+  "study_type": "mixed",
+  "topics": [
+    "noise",
+    "path_delay"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "delayed_interferometer",
+    "measurement": "laser_frequency_noise",
+    "inclusion": "context_only",
+    "reason": "지연이 다른 두 빛의 위상차 잡음."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2010.09248",
+      "access": "full_text",
+      "version": "arXiv:2010.09248",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "delay_formula",
+      "claim": "지연 τ인 두 빛의 위상차 잡음은 4 sin²(πfτ) S_φ(f).",
+      "source_id": "main",
+      "locator": "이론 절",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 같은 레이저에서 갈라진 잔류 캐리어와 새어 든 펌프가 검출기에서 만날 때의 간섭 잡음 어림에 사용. f τ가 작으면 (2πτ)² S_ν.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

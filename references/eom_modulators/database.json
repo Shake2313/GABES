@@ -1,0 +1,3720 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-29",
+  "purpose": "Electro-optic modulator evidence for the SABES seed",
+  "unit_aliases": {
+    "µW": "uW",
+    "μW": "uW",
+    "µm": "um",
+    "μm": "um",
+    "°C": "degC",
+    "%": "percent"
+  },
+  "papers": [
+    {
+      "schema_version": 1,
+      "paper_id": "alibart_2016_jopt",
+      "title": "Quantum photonics at telecom wavelengths based on lithium niobate waveguides",
+      "authors": [
+        "Olivier Alibart",
+        "Virginia D'Auria",
+        "Marc De Micheli",
+        "Florent Doutre",
+        "Florian Kaiser",
+        "Laurent Labonté",
+        "Tommaso Lunghi",
+        "Éric Picholle",
+        "Sébastien Tanzilli"
+      ],
+      "year": 2016,
+      "publication": {
+        "status": "published",
+        "journal": "Journal of Optics",
+        "volume": "18",
+        "pages": "104001",
+        "doi": "10.1088/2040-8978/18/10/104001",
+        "arxiv_id": "1608.01100"
+      },
+      "study_type": "review",
+      "topics": [
+        "polarization",
+        "device_type"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "lithium_niobate_waveguide",
+        "measurement": "guided_polarization",
+        "inclusion": "primary",
+        "reason": "도파로 공정에 따라 지나는 편광이 다름."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1608.01100",
+          "access": "full_text",
+          "version": "arXiv:1608.01100",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "process_sets_polarization",
+          "claim": "Ti 확산 도파로는 TE와 TM을 모두 지나게 하고, proton exchange는 비정상 축 굴절률만 올려 한 편광만 지나게 함.",
+          "source_id": "main",
+          "locator": "Sec. II.D, p. 5; Table III, p. 7",
+          "category": "polarization",
+          "model_implication": "⟦AI⟧ EOSPACE 장치의 공정은 공개 자료에 없음. 어긋난 편광이 손실이 되는지 약하게 변조된 빛으로 나오는지 장치에서 확인.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "capmany_2010_oe",
+      "title": "Quantum model for electro-optical amplitude modulation",
+      "authors": [
+        "José Capmany",
+        "Carlos R. Fernández-Pousa"
+      ],
+      "year": 2010,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Express",
+        "volume": "18",
+        "pages": "25127",
+        "doi": "10.1364/OE.18.025127",
+        "arxiv_id": "1103.4733"
+      },
+      "study_type": "theory",
+      "topics": [
+        "quantum_theory"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "mode_transformation",
+        "inclusion": "primary",
+        "reason": "위상 변조가 만드는 주파수 모드 변환이 유니터리라는 근거."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1103.4733",
+          "access": "full_text",
+          "version": "arXiv:1103.4733",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "unitary",
+          "claim": "이상적 위상 변조는 주파수 모드 사이의 유니터리 변환. 계수는 J_{q−q₀}. 진공은 진공으로 유지.",
+          "source_id": "main",
+          "locator": "모형 절",
+          "category": "quantum_theory",
+          "model_implication": "⟦AI⟧ 결맞은 빛 하나를 넣으면 모든 차수가 결맞은 상태. 이상적 EOM은 시드에 추가 양자 잡음을 만들지 않음. 남는 것은 손실과 구동의 고전 잡음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "dammalapati_2025_jopt",
+      "title": "Control of electro-optic sideband spectrum using sequential modulators",
+      "authors": [
+        "U. Dammalapati",
+        "R. Elvin",
+        "P. F. Griffin",
+        "E. Riis"
+      ],
+      "year": 2025,
+      "publication": {
+        "status": "published",
+        "journal": "Journal of Optics",
+        "volume": "27",
+        "pages": "045803",
+        "doi": "10.1088/2040-8986/adb860",
+        "arxiv_id": null
+      },
+      "study_type": "mixed",
+      "topics": [
+        "alternative_shift",
+        "theory_basics",
+        "carrier_residual"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D1",
+        "configuration": "phase_and_intensity_modulator_in_series",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "795 nm에서 위상 변조기와 세기 변조기를 이어 한쪽 사이드밴드를 지움."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://strathprints.strath.ac.uk/92236/1/Dammalapati-etal-JO-2025-Control-of-electro-optic-sideband-spectrum-using-sequential-modulators.pdf",
+          "access": "full_text",
+          "version": "Strathprints 출판본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "series",
+          "label": "NIR-MPX800-LN-10 뒤 NIR-MX800-LN-10",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "wavelength",
+              "value": 795,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. 2",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "rf_frequency",
+              "value": 6.2,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. 4.2",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "sideband_suppression",
+              "value": 20,
+              "unit": "dB",
+              "value_type": "lower_bound",
+              "source_id": "main",
+              "locator": "Sec. 4.2",
+              "verification": "online_extraction",
+              "basis": "원하지 않는 1차"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 5,
+              "unit": "dB",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. 5",
+              "verification": "online_extraction",
+              "basis": "변조기마다"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "field_formula",
+          "claim": "E = E₀ Σ Jₙ(δ) exp[−i(ω+nΩ)t]. 세기 변조기는 두 팔 ±β/√2와 바이어스 위상 φ의 평균.",
+          "source_id": "main",
+          "locator": "Eqs. (1), (6)-(8), pp. 3-4",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 차수별 복소 진폭을 벡터로 두고 소자마다 행렬을 곱하는 구조. 코어의 형태로 채택. 팔의 위상 진폭 규약이 문헌마다 달라 코어는 팔의 위상 진폭을 직접 받음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "deb_2012_josab",
+      "title": "A versatile laser system for experiments with cold atomic gases",
+      "authors": [
+        "A. B. Deb",
+        "A. Rakonjac",
+        "N. Kjærgaard"
+      ],
+      "year": 2012,
+      "publication": {
+        "status": "published",
+        "journal": "Journal of the Optical Society of America B",
+        "volume": "29",
+        "pages": "3109",
+        "doi": "10.1364/JOSAB.29.003109",
+        "arxiv_id": "1209.4117"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "photorefractive",
+        "polarization",
+        "power_limit"
+      ],
+      "scope": {
+        "species": "87Rb",
+        "line": "D2",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "780 nm 파이버 위상 변조기의 출력 감소를 편광과 온도까지 추적."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1209.4117",
+          "access": "full_text",
+          "version": "arXiv:1209.4117",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "modulator",
+          "label": "NIR-MPX800 (PE, x-cut)",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "wavelength",
+              "value": 780,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 6.05,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "max_optical_input",
+              "value": 20,
+              "unit": "mW",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "변조기 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "max_rf_input",
+              "value": 28,
+              "unit": "dBm",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "변조기 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "throughput",
+              "value": 40,
+              "unit": "percent",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "변조기 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "per_dependence",
+          "label": "입력 편광 소광비에 따른 출력",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "input_polarization_extinction",
+              "value": 15,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "광굴절 손상 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "relative_output_after_minutes",
+              "value": 50,
+              "unit": "percent",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "광굴절 손상 절",
+              "verification": "online_extraction",
+              "basis": "몇 분 안에 줄어든 뒤"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "heating",
+          "label": "가열",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "temperature",
+              "value": 55,
+              "unit": "degC",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "광굴절 손상 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "input_polarization_extinction",
+              "value": 15,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "광굴절 손상 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_decrease_seen",
+              "value": "no",
+              "unit": "",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "광굴절 손상 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "drive_statement",
+          "claim": "약 21 dBm에서 캐리어가 거의 0이고 1차가 최대라고 적음.",
+          "source_id": "main",
+          "locator": "Sec. II.B, II.D, Fig. 1(b)",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 이상적 위상 변조기에서는 두 조건이 함께 성립하지 않음. 1차 최대에서 캐리어는 10 %. Vπ = 6.05 V와 21 dBm은 β = 1.842로 1차 최대와 맞지만 캐리어 소멸은 23.3 dBm이어야 함. 독립 확인으로 쓰지 않음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "output_drift",
+          "claim": "광굴절 손상은 되돌릴 수 있음. 입력 편광 소광비 20 dB 이상이 필요. 26 dB에서도 약 1시간 간격의 출력 변화가 남음. 55 °C로 데우면 15 dB에서도 사라짐.",
+          "source_id": "main",
+          "locator": "광굴절 손상 절",
+          "category": "photorefractive",
+          "model_implication": "⟦AI⟧ EOM 출력이 느리게 줄거나 흔들리면 입력 편광 소광비와 EOM 온도를 먼저 확인. 숫자 예측은 불가, 경고로만 구현.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 본문의 1차 사이드밴드 3.8 mW도 전체 출력 8 mW에 J₁² 최대 0.339를 곱한 2.7 mW보다 큼. 구동과 파워 수치는 검증에 쓰지 않음."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "du_burck_2022_ptl",
+      "title": "Effects of polarization modulation induced by electro-optic modulators in fiber-based setups",
+      "authors": [
+        "Frédéric Du-Burck",
+        "Karim Manamanni",
+        "Tatiana Steshchenko",
+        "Amine Chaouche",
+        "Vincent Roncin"
+      ],
+      "year": 2022,
+      "publication": {
+        "status": "published",
+        "journal": "IEEE Photonics Technology Letters",
+        "volume": null,
+        "pages": null,
+        "doi": "10.1109/LPT.2022.3142944",
+        "arxiv_id": "2201.07470"
+      },
+      "study_type": "mixed",
+      "topics": [
+        "polarization",
+        "ram"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "두 편광의 변조 깊이가 다를 때 생기는 편광 변조와 세기 변조."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2201.07470",
+          "access": "full_text",
+          "version": "arXiv:2201.07470v1",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "two_axes",
+          "label": "MPX-LN-0.1의 두 축 변조 지수",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "modulation_index",
+              "value": 0.28,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "측정 절",
+              "verification": "online_extraction",
+              "basis": "x 축"
+            },
+            {
+              "quantity": "modulation_index",
+              "value": 0.91,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "측정 절",
+              "verification": "online_extraction",
+              "basis": "z 축"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "index_ratio",
+          "claim": "두 축의 지수 비는 0.31.",
+          "source_id": "main",
+          "locator": "측정 절",
+          "category": "polarization",
+          "model_implication": "⟦AI⟧ r₁₃/r₃₃ = 0.31과 같은 크기. 어긋난 편광은 변조되지 않은 캐리어가 아니라 약 1/3 깊이로 변조된 빛.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "ram_needs_pdl",
+          "claim": "세기 변조는 편광 변조와 편광 의존 손실이 함께 있을 때 생기고 J₁(B_z−B_x)에 비례. 출력 편광자로 없앨 수 있음.",
+          "source_id": "main",
+          "locator": "이론 절",
+          "category": "ram",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "eospace_short_wavelength_modulators",
+      "title": "EOSPACE short-wavelength modulators, 1550 nm phase-modulator sample sheet, product brochure",
+      "authors": [
+        "EOSPACE"
+      ],
+      "year": 2024,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "vendor_specification",
+        "device_type",
+        "polarization"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "논문과 지금 장비의 EOM 제조사. 공개된 규격의 범위와 빈칸."
+      },
+      "sources": [
+        {
+          "source_id": "sw",
+          "url": "https://www.eospace.com/short-wavelength-modulator",
+          "access": "full_text",
+          "version": "온라인 제품 규격 2026-12-29",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "sample",
+          "url": "https://www.physics.utoronto.ca/~astummer/Archives/2011%20Dual%20%B5Wave%20EOM%20Driver/Docs/EOspace%20Phase%20Mod%20(very-lowVpi)%20sample.pdf",
+          "access": "full_text",
+          "version": "1550 nm 위상 변조기 견본 규격서, Univ. of Toronto 보관본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "brochure",
+          "url": "https://static1.squarespace.com/static/5b4391a0a2772c7a5b0dae43/t/65fc777677b0500bb240bc2e/1711044471997/EOSPACE_Product_Brochure_2024.pdf",
+          "access": "full_text",
+          "version": "Product Brochure 2024",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "reseller",
+          "url": "http://m.gys.cn/guangdianqijian/4390459214.html",
+          "access": "full_text",
+          "version": "판매처 품목 목록 2026-12-29",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "short_wavelength",
+          "label": "단파장 위상 변조기 규격 묶음",
+          "kind": "vendor_specification",
+          "conditions": [
+            {
+              "quantity": "rf_frequency",
+              "value": 1,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "sw",
+              "locator": "Key Specifications, Modulation Port Vπ",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 4,
+              "unit": "V",
+              "value_type": "upper_bound",
+              "source_id": "sw",
+              "locator": "Key Specifications",
+              "verification": "online_extraction",
+              "basis": "표준"
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 3,
+              "unit": "V",
+              "value_type": "upper_bound",
+              "source_id": "sw",
+              "locator": "Key Specifications",
+              "verification": "online_extraction",
+              "basis": "낮은 Vπ 선택품"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 4,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "sw",
+              "locator": "Key Specifications",
+              "verification": "online_extraction",
+              "basis": "표준"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 2,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "sw",
+              "locator": "Key Specifications",
+              "verification": "online_extraction",
+              "basis": "가장 낮은 등급"
+            },
+            {
+              "quantity": "return_loss_s11",
+              "value": -10,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "sw",
+              "locator": "Key Specifications",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "dc_extinction",
+              "value": 18,
+              "unit": "dB",
+              "value_type": "lower_bound",
+              "source_id": "sw",
+              "locator": "Key Specifications",
+              "verification": "online_extraction",
+              "basis": "세기 변조기만. 고소광 선택품은 30, 40, 50 dB"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "sample_1550",
+          "label": "1550 nm 위상 변조기 견본",
+          "kind": "vendor_specification",
+          "conditions": [
+            {
+              "quantity": "wavelength",
+              "value": 1550,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "sample",
+              "locator": "견본 규격서",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "rf_frequency",
+              "value": 1,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "sample",
+              "locator": "견본 규격서",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 3,
+              "unit": "V",
+              "value_type": "approximate",
+              "source_id": "sample",
+              "locator": "견본 규격서",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 4,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "sample",
+              "locator": "견본 규격서",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "polarization_crosstalk",
+              "value": -20,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "sample",
+              "locator": "견본 규격서",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "az_is_intensity",
+          "claim": "판매처 목록에서 AZ-0S5-10-…-780은 780 nm LiNbO₃ intensity modulator, PM-0S5-10-…-780은 phase modulator. UL은 Ultra-Low-Insertion-Loss, LV는 Low-Vπ. AZ 계열의 1550 nm 품목에는 Z-cut, AX에는 X-cut으로 적힘.",
+          "source_id": "reseller",
+          "locator": "품목 목록",
+          "category": "device_type",
+          "model_implication": "⟦AI⟧ Sim 2025가 적은 AZ-0S5-10-PFA-PFA-780-UL은 세기 변조기. SABES는 위상 변조기 하나로만 계산. 품번 해석은 판매처 목록과 Valenzuela 2013이 같은 방향이지만 제조사 규격서로는 확인 못 함.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "polarizer_is_an_option",
+          "claim": "내장 편광자는 선택 사양이고 두 편광을 모두 지나는 형과 한 편광만 지나는 형이 있음.",
+          "source_id": "sample",
+          "locator": "Options; 견본 규격서 Polarization options",
+          "category": "polarization",
+          "model_implication": "⟦AI⟧ 편광자가 없는 도파로는 어긋난 편광도 내보낼 수 있음. 보정값 eom_orthogonal_leakage = 0은 장치마다 확인할 항목.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "no_optical_power_rating",
+          "claim": "제품 쪽에 광 입력 한계가 없음.",
+          "source_id": "sw",
+          "locator": "Short-Wavelength 규격 표",
+          "category": "power_limit",
+          "model_implication": "⟦AI⟧ 10 mW 한계는 제조사 규격이 아니라 따로 확인된 값으로 기록해야 함.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "vpi_at_one_ghz",
+          "claim": "Vπ는 1 GHz 값으로만 적힘.",
+          "source_id": "sw",
+          "locator": "Key Specifications",
+          "category": "rf_response",
+          "model_implication": "⟦AI⟧ 3 GHz에서 쓰는 장치에 그대로 넣으면 안 됨. 동작 주파수에서 잰 값이나 사이드밴드 비로 정함.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "exail_high_power_note_2026",
+      "title": "Breaking the power barrier in phase modulation in the 1064 and 780 nm bands (sponsored article)",
+      "authors": [
+        "Exail"
+      ],
+      "year": 2026,
+      "publication": {
+        "status": "sponsored_article",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "power_limit",
+        "photorefractive"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "context_only",
+        "reason": "780 nm에서 10 mW 한계가 일반적이라는 업체 설명."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://www.laserfocusworld.com/sponsored/article/55423225/breaking-the-power-barrier-in-phase-modulation-in-the-1064-and-780-nm-bands",
+          "access": "full_text",
+          "version": "온라인 기사",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "ratings",
+          "label": "업체 설명의 광 입력 한계",
+          "kind": "vendor_specification",
+          "conditions": [
+            {
+              "quantity": "wavelength",
+              "value": 780,
+              "unit": "nm",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "max_optical_input",
+              "value": 10,
+              "unit": "mW",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction",
+              "basis": "보통 LiNbO₃ 광대역 변조기"
+            },
+            {
+              "quantity": "max_optical_input",
+              "value": 80,
+              "unit": "mW",
+              "value_type": "lower_bound",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction",
+              "basis": "NIR-MPZ800"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "claim",
+          "claim": "보통 광대역 LiNbO₃ 변조기는 780 nm에서 10 mW 정도만 허용.",
+          "source_id": "main",
+          "locator": "본문",
+          "category": "power_limit",
+          "model_implication": "⟦AI⟧ 광고 기사. 독립 측정이 아님.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ year 칸은 기사 번호 기준 추정."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "exail_nir_mpx800_datasheet",
+      "title": "NIR-MPX800-LN series phase modulators (iXblue / Exail)",
+      "authors": [
+        "iXblue",
+        "Exail"
+      ],
+      "year": 2024,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "vendor_specification",
+        "power_limit",
+        "polarization"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "같은 파장대에서 공개 규격이 가장 자세한 위상 변조기."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://www.lasercomponents.com/fileadmin/user_upload/home/Datasheets/ixblue/nir-mpx800-ln-phase-modulators.pdf",
+          "access": "full_text",
+          "version": "V13, 07/24",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "ln10",
+          "label": "NIR-MPX800-LN-10",
+          "kind": "vendor_specification",
+          "conditions": [
+            {
+              "quantity": "rf_frequency",
+              "value": 50,
+              "unit": "kHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "p. 4, Vπ 시험 조건",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 4,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction",
+              "basis": "대표값"
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 5,
+              "unit": "V",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction",
+              "basis": "최댓값"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 3.5,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction",
+              "basis": "대표값, 커넥터 제외"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 4.5,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction",
+              "basis": "최댓값"
+            },
+            {
+              "quantity": "return_loss_s11",
+              "value": -10,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "max_optical_input",
+              "value": 14,
+              "unit": "dBm",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction",
+              "basis": "연속광 25 mW"
+            },
+            {
+              "quantity": "max_rf_input",
+              "value": 33,
+              "unit": "dBm",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "eo_bandwidth",
+              "value": 12,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction",
+              "basis": "대표값"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "process",
+          "claim": "X-cut, Y 전파, proton exchange 도파로. 연결 커넥터마다 최대 0.6 dB 추가 손실.",
+          "source_id": "main",
+          "locator": "pp. 1-5",
+          "category": "device_type",
+          "model_implication": "⟦AI⟧ Vπ 시험 주파수가 50 kHz. 3 GHz 값은 전극 손실만큼 더 큼.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "feugnet_2026_arxiv",
+      "title": "Comparison between methods to measure intensity modulator Vpi",
+      "authors": [
+        "Gilles Feugnet",
+        "Salma Essawab",
+        "Jimmy Pennanech",
+        "Delphine Pommier",
+        "Jerome Bourderionnet",
+        "Arnaud Brignon",
+        "Benoit Benazet",
+        "Homa Zarebidaki",
+        "Waldemar Schmidt"
+      ],
+      "year": 2026,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "2607.24294"
+      },
+      "study_type": "mixed",
+      "topics": [
+        "vpi_measurement"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "mach_zehnder_intensity_modulator",
+        "measurement": "half_wave_voltage",
+        "inclusion": "primary",
+        "reason": "동작 주파수에서 Vπ를 재는 방법 비교."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2607.24294",
+          "access": "full_text",
+          "version": "arXiv:2607.24294",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "markers",
+          "claim": "J₀의 첫 영점(약 2.4)이나 J₁의 첫 최대(약 1.83)에서 구동을 읽어 Vπ를 구함. 50 Ω에서 P = V²/100.",
+          "source_id": "main",
+          "locator": "방법 절",
+          "category": "vpi_measurement",
+          "model_implication": "⟦AI⟧ 두 표식을 다 쓰면 구동 비 1.306(2.32 dB)이 스스로 검산됨. 이 비는 Vπ, 임피던스, 케이블 손실과 무관.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "cable_error",
+          "claim": "케이블 손실과 파워계 오차가 결과에 바로 들어감.",
+          "source_id": "main",
+          "locator": "오차 절",
+          "category": "vpi_measurement",
+          "model_implication": "⟦AI⟧ 포트 파워를 모를 때는 신호원 표시값 기준의 유효 Vπ로 보관.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "gillot_2022_oe",
+      "title": "Residual amplitude modulation at the 10^-7 level for ultra-stable lasers",
+      "authors": [
+        "Jonathan Gillot",
+        "Santerelli Falzon Tetsing-Talla",
+        "Séverine Denis",
+        "Gwenhaël Goavec-Merou",
+        "Jacques Millo",
+        "Clément Lacroûte",
+        "Yann Kersalé"
+      ],
+      "year": 2022,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Express",
+        "volume": null,
+        "pages": null,
+        "doi": "10.1364/OE.465597",
+        "arxiv_id": "2206.03332"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ram"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "residual_amplitude_modulation",
+        "inclusion": "context_only",
+        "reason": "잔류 세기 변조의 원인 목록과 온도 주기."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2206.03332",
+          "access": "full_text",
+          "version": "arXiv:2206.03332",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "ram",
+          "label": "안정화 결과",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "relative_ram",
+              "value": 1.4e-07,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "초록",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "ram_temperature_period",
+              "value": 0.4,
+              "unit": "degC",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "sources",
+          "claim": "편광 어긋남, 결정 안의 에탈론, 광굴절, 온도.",
+          "source_id": "main",
+          "locator": "서론",
+          "category": "ram",
+          "model_implication": "⟦AI⟧ 시드로 쓰는 차수 하나만 고르면 RF 주파수에서의 세기 변조는 검출 대역 밖. 차수별 파워의 비대칭으로만 남음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "houtz_2009_oe",
+      "title": "Wideband, Efficient Optical Serrodyne Frequency Shifting with a Phase Modulator and a Nonlinear Transmission Line",
+      "authors": [
+        "Rachel Houtz",
+        "Cheong Chan",
+        "Holger Müller"
+      ],
+      "year": 2009,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Express",
+        "volume": "17",
+        "pages": "19235",
+        "doi": "10.1364/OE.17.019235",
+        "arxiv_id": "0909.3066"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "alternative_shift",
+        "vendor_specification"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "EOSPACE PM-UL 계열의 850 nm 규격값과 톱니파 구동."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/0909.3066",
+          "access": "full_text",
+          "version": "arXiv:0909.3066",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "modulator",
+          "label": "PM-0K5-10-PFU-PFU-850-UL",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "wavelength",
+              "value": 850,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "장치 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "rf_frequency",
+              "value": 1,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "장치 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 2.3,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. 2",
+              "verification": "online_extraction",
+              "basis": "규격값"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 2.4,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. 2",
+              "verification": "online_extraction",
+              "basis": "규격값"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "range",
+          "label": "톱니파 이동 범위",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "rf_frequency",
+              "value": null,
+              "unit": "MHz",
+              "value_type": "range",
+              "source_id": "main",
+              "locator": "초록",
+              "verification": "online_extraction",
+              "lower": 350,
+              "upper": 1650
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "pm_ul_scale",
+          "claim": "같은 계열의 위상 변조기 Vπ는 규격으로 1 GHz에서 2.3 V. 레이저는 850 nm.",
+          "source_id": "main",
+          "locator": "장치 절",
+          "category": "rf_response",
+          "model_implication": "⟦AI⟧ 파장 비로 옮기면 795 nm에서 약 2.15 V. 기본 보정값 4.4 V의 절반. 다른 개체이므로 설치된 장치의 값으로 쓰지 않음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "jenoptik_modulator_primer",
+      "title": "Integrated-optical modulators: technical information (Modulatorfibel)",
+      "authors": [
+        "Jenoptik"
+      ],
+      "year": 2024,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "theory_basics",
+        "power_limit",
+        "dc_drift",
+        "ram"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "Vπ의 구조, 광 입력 한계, DC 드리프트를 한곳에 정리한 업체 입문서."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://www.jenoptik.de/-/media/websitedocuments/optics/modulators/modulatorfibel.pdf",
+          "access": "full_text",
+          "version": "온라인 문서. 발행일 없음",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "constants",
+          "label": "설계 상수",
+          "kind": "vendor_specification",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "overlap_factor",
+              "value": 0.65,
+              "unit": "1",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction",
+              "basis": "x-cut, coplanar 전극"
+            },
+            {
+              "quantity": "r33",
+              "value": 33,
+              "unit": "pm/V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "p. 4",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "max_optical_input",
+              "value": 20,
+              "unit": "mW",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 8",
+              "verification": "online_extraction",
+              "basis": "적색"
+            },
+            {
+              "quantity": "max_optical_input",
+              "value": 10,
+              "unit": "mW",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 8",
+              "verification": "online_extraction",
+              "basis": "녹색"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "vpi_formula",
+          "claim": "위상은 전압에 비례. Vπ = λ g /(n_e³ r₃₃ Γ L) 꼴. 파장이 길면 Vπ가 큼.",
+          "source_id": "main",
+          "locator": "p. 4",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 다른 파장의 규격은 파장 비로 어림. Γ도 파장에 따라 변하므로 어림값.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "dc_drift",
+          "claim": "전하 이동이 걸어 준 전기장을 일부 상쇄. 보상은 처음 값의 약 75 %에서 멈춤.",
+          "source_id": "main",
+          "locator": "pp. 17-18",
+          "category": "dc_drift",
+          "model_implication": "⟦AI⟧ 바이어스가 있는 세기 변조기만 해당. 순수 위상 변조기의 파워에는 DC 위상이 들어가지 않음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "ram_from_modes",
+          "claim": "짧은 파장에서 고차 모드 간섭으로 위상 변조기에도 잔류 세기 변조가 생김.",
+          "source_id": "main",
+          "locator": "p. 7",
+          "category": "ram",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 추출본에서 식의 글자가 깨져 있음. 식의 모양은 r₃₃, n, Γ, L, λ의 관계 설명으로 확인."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "keysight_e8257d_datasheet",
+      "title": "E8257D PSG microwave analog signal generator data sheet",
+      "authors": [
+        "Keysight"
+      ],
+      "year": 2023,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "rf_source",
+        "rf_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "rf_generator",
+        "measurement": "rf_spectrum",
+        "inclusion": "primary",
+        "reason": "EOM을 구동하는 신호원의 고조파와 잡음."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://literature.cdn.keysight.com/litweb/pdf/5989-0698EN.pdf?id=484534",
+          "access": "full_text",
+          "version": "5989-0698EN",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "band_2_3p2",
+          "label": "2-3.2 GHz 대역",
+          "kind": "instrument_specification",
+          "conditions": [
+            {
+              "quantity": "rf_frequency",
+              "value": null,
+              "unit": "GHz",
+              "value_type": "range",
+              "source_id": "main",
+              "locator": "Phase noise 표",
+              "verification": "online_extraction",
+              "lower": 2,
+              "upper": 3.2
+            }
+          ],
+          "results": [
+            {
+              "quantity": "rf_phase_noise",
+              "value": -120,
+              "unit": "dBc/Hz",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Phase noise 표",
+              "verification": "online_extraction",
+              "basis": "10-100 kHz 오프셋, 표준. 대표값 −124"
+            },
+            {
+              "quantity": "rf_second_harmonic",
+              "value": -55,
+              "unit": "dBc",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Harmonics 표",
+              "verification": "online_extraction",
+              "basis": "2-20 GHz, +10 dBm. Option 521은 −35"
+            },
+            {
+              "quantity": "rf_level_accuracy",
+              "value": 0.8,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Level accuracy 표",
+              "verification": "online_extraction",
+              "basis": "±"
+            },
+            {
+              "quantity": "rf_output_max",
+              "value": 15,
+              "unit": "dBm",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Output power 표",
+              "verification": "online_extraction",
+              "basis": "표준"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "am_noise_missing",
+          "claim": "AM 잡음은 10 GHz 대표 곡선만 있음.",
+          "source_id": "main",
+          "locator": "AM noise 그림",
+          "category": "rf_noise",
+          "model_implication": "⟦AI⟧ 3 GHz에서 사이드밴드 세기 잡음을 계산하려면 AM 잡음을 따로 재야 함. 기본값 없음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ year 칸은 배포본 확인 시점 기준."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "kokeyama_2014_josaa",
+      "title": "Residual Amplitude Modulation in Interferometric Gravitational Wave Detectors",
+      "authors": [
+        "Keiko Kokeyama",
+        "Kiwamu Izumi",
+        "William Z. Korth",
+        "Nicolas Smith-Lefebvre",
+        "Koji Arai",
+        "Rana X. Adhikari"
+      ],
+      "year": 2014,
+      "publication": {
+        "status": "published",
+        "journal": "Journal of the Optical Society of America A",
+        "volume": "31",
+        "pages": "81",
+        "doi": "10.1364/JOSAA.31.000081",
+        "arxiv_id": "1309.4522"
+      },
+      "study_type": "mixed",
+      "topics": [
+        "ram",
+        "theory_basics"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "residual_amplitude_modulation",
+        "inclusion": "context_only",
+        "reason": "위상 변조와 세기 변조가 섞인 장의 식."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1309.4522",
+          "access": "full_text",
+          "version": "arXiv:1309.4522",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "field_with_ram",
+          "claim": "위상 지수 Γ_p와 세기 지수 Γ_a를 함께 둔 장의 식. 실제 비는 10⁻⁴ 정도.",
+          "source_id": "main",
+          "locator": "모형 절",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 이 크기에서는 ±1차 파워의 비대칭이 10⁻⁴ 정도라 무시 가능. RF 2차 고조파가 훨씬 큰 원인.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "lithium_niobate_constants",
+      "title": "Lithium niobate electro-optic and index data: Zhu et al. 2021; Jundt 1997",
+      "authors": [
+        "Di Zhu",
+        "Linbo Shao",
+        "Mengjie Yu",
+        "Rebecca Cheng",
+        "Boris Desiatov",
+        "C. J. Xin",
+        "Yaowen Hu",
+        "Jeffrey Holzgrafe",
+        "Soumya Ghosh",
+        "Amirhassan Shams-Ansari",
+        "Eric Puma",
+        "Neil Sinclair",
+        "Christian Reimer",
+        "Mian Zhang",
+        "Marko Lončar",
+        "Dieter H. Jundt"
+      ],
+      "year": 2021,
+      "publication": {
+        "status": "published",
+        "journal": "Advances in Optics and Photonics",
+        "volume": "13",
+        "pages": "242-352",
+        "doi": "10.1364/AOP.411024",
+        "arxiv_id": "2102.11956"
+      },
+      "study_type": "material_data",
+      "topics": [
+        "material_constant"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "bulk_material",
+        "measurement": "electro_optic_coefficient",
+        "inclusion": "primary",
+        "reason": "편광별 변조 깊이의 비를 정하는 상수."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2102.11956",
+          "access": "full_text",
+          "version": "arXiv:2102.11956",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "jundt",
+          "url": "https://doi.org/10.1364/OL.22.001553",
+          "access": "metadata_only",
+          "version": "Jundt, Opt. Lett. 22, 1553 (1997). 계수 표만 2차 자료에서 확인",
+          "path": null,
+          "sha256": null,
+          "access_note": "서지 또는 초록만 확인. 본문 미확보."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "pockels",
+          "label": "Pockels 계수",
+          "kind": "material_property",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "r33",
+              "value": 30.9,
+              "unit": "pm/V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "재료 상수 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "r13",
+              "value": 9.6,
+              "unit": "pm/V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "재료 상수 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "r22",
+              "value": 6.8,
+              "unit": "pm/V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "재료 상수 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "r51",
+              "value": 32.5,
+              "unit": "pm/V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "재료 상수 표",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "ratio",
+          "claim": "지수 비는 (n_o/n_e)³ r₁₃/r₃₃. 795 nm에서 0.35.",
+          "source_id": "main",
+          "locator": "⟦AI⟧ 상수의 계산",
+          "category": "derived_bound",
+          "model_implication": "⟦AI⟧ n_e는 Jundt 식으로 2.176, n_o는 약 2.26. 겹침 계수가 두 편광에서 같다고 둔 값. Du-Burck 2022의 실측은 0.31.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ authors 칸은 리뷰 저자 15명과 Jundt."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "ma_2017_pra",
+      "title": "Generating quantum correlated twin beams by four-wave mixing in hot cesium vapor",
+      "authors": [
+        "Rong Ma",
+        "Wei Liu",
+        "Zhongzhong Qin",
+        "Xiaojun Jia",
+        "Jiangrui Gao"
+      ],
+      "year": 2017,
+      "publication": {
+        "status": "published",
+        "journal": "Physical Review A",
+        "volume": "96",
+        "pages": "043843",
+        "doi": "10.1103/PhysRevA.96.043843",
+        "arxiv_id": "1710.06706"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "seed_generation",
+        "carrier_residual"
+      ],
+      "scope": {
+        "species": "133Cs",
+        "line": "D1",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "twin_beam_squeezing",
+        "inclusion": "primary",
+        "reason": "EOM과 에탈론 세 단으로 시드를 만든 다른 FWM 장치."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1710.06706",
+          "access": "full_text",
+          "version": "arXiv:1710.06706",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "seed",
+          "label": "9.2 GHz 시드",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "rf_frequency",
+              "value": 9.2,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "rf_power",
+              "value": 34,
+              "unit": "dBm",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "etalon_count",
+              "value": 3,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "line_power_share",
+              "value": 80,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction",
+              "basis": "캐리어"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 10,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction",
+              "basis": "±1차 각각"
+            },
+            {
+              "quantity": "frequency_shift_efficiency",
+              "value": 8,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "squeezing",
+              "value": -6.5,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "초록",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "weak_drive",
+          "claim": "80:10:10은 β = 0.667인 위상 변조와 맞음(79.5 : 9.9 : 9.9, 나머지 0.6 %).",
+          "source_id": "main",
+          "locator": "⟦AI⟧ 보고값의 계산",
+          "category": "derived_bound",
+          "model_implication": "⟦AI⟧ 캐리어가 시드의 8배인 채로도 에탈론 세 단 뒤 6.5 dB. 필터가 충분하면 EOM 시드 자체가 스퀴징을 막지 않음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "ma_2018_ol",
+      "title": "Compact sub-kilohertz low-frequency quantum light source based on four-wave mixing in cesium vapor",
+      "authors": [
+        "Rong Ma",
+        "Wei Liu",
+        "Zhongzhong Qin",
+        "Xiaolong Su",
+        "Xiaojun Jia",
+        "Junxiang Zhang",
+        "Jiangrui Gao"
+      ],
+      "year": 2018,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Letters",
+        "volume": "43",
+        "pages": "1243",
+        "doi": "10.1364/OL.43.001243",
+        "arxiv_id": "1803.02882"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "seed_generation",
+        "noise"
+      ],
+      "scope": {
+        "species": "133Cs",
+        "line": "D1",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "twin_beam_squeezing",
+        "inclusion": "primary",
+        "reason": "EOM 시드로 낮은 주파수까지 스퀴징."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1803.02882",
+          "access": "full_text",
+          "version": "arXiv:1803.02882",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "seed",
+          "label": "시드",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "line_power_share",
+              "value": 88,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction",
+              "basis": "캐리어"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 6,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction",
+              "basis": "±1차 각각"
+            },
+            {
+              "quantity": "extinction",
+              "value": 40,
+              "unit": "dB",
+              "value_type": "lower_bound",
+              "source_id": "main",
+              "locator": "실험 장치 절",
+              "verification": "online_extraction",
+              "basis": "에탈론 세 단"
+            },
+            {
+              "quantity": "squeezing_lower_frequency",
+              "value": 0.7,
+              "unit": "kHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "초록",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "eom_seed_can_be_quiet",
+          "claim": "EOM으로 만든 시드에서 0.7 kHz부터 스퀴징.",
+          "source_id": "main",
+          "locator": "초록",
+          "category": "noise",
+          "model_implication": "⟦AI⟧ EOM 자체가 큰 기술 잡음을 반드시 만든다는 생각에 대한 반례. β = 0.505에 해당.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "mondain_2020_oe",
+      "title": "Photorefractive effect in LiNbO3-based integrated-optical circuits for continuous variable experiments",
+      "authors": [
+        "François Mondain",
+        "Floriane Brunel",
+        "Xin Hua",
+        "Elie Gouzien",
+        "Alessandro Zavatta",
+        "Tommaso Lunghi",
+        "Florent Doutre",
+        "Marc P. De Micheli",
+        "Sébastien Tanzilli",
+        "Virginia D'Auria"
+      ],
+      "year": 2020,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Express",
+        "volume": null,
+        "pages": null,
+        "doi": "10.1364/OE.399841",
+        "arxiv_id": "2007.11375"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "photorefractive"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "lithium_niobate_waveguide",
+        "measurement": "index_change",
+        "inclusion": "primary",
+        "reason": "파워와 온도에 따른 굴절률 변화 크기."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2007.11375",
+          "access": "full_text",
+          "version": "arXiv:2007.11375",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "index_change",
+          "label": "775 nm soft proton exchange 도파로",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "wavelength",
+              "value": 775,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "optical_power",
+              "value": 10,
+              "unit": "mW",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "refractive_index_change",
+              "value": 0.0001,
+              "unit": "1",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "temperature_negligible_effect",
+              "value": 90,
+              "unit": "degC",
+              "value_type": "lower_bound",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "starts_at_mw",
+          "claim": "5 mW에서 이미 효과가 보임.",
+          "source_id": "main",
+          "locator": "실험 절",
+          "category": "photorefractive",
+          "model_implication": "⟦AI⟧ 10 mW 근처는 안전한 여유가 아니라 효과가 시작된 뒤의 값.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "optilab_pm785_datasheet",
+      "title": "PM-785-10 phase modulator (Optilab)",
+      "authors": [
+        "Optilab"
+      ],
+      "year": 2024,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "vendor_specification",
+        "power_limit"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "785 nm 위상 변조기의 광 입력 한계 비교."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://cdn.shopify.com/s/files/1/0597/2534/9053/files/PM-785-10_Datasheet_Rev2.pdf",
+          "access": "full_text",
+          "version": "Rev2. 문서에 발행 연도 없음",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "pm785",
+          "label": "PM-785-10",
+          "kind": "vendor_specification",
+          "conditions": [
+            {
+              "quantity": "rf_frequency",
+              "value": 1,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 4.2,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "basis": "대표값"
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 4.8,
+              "unit": "V",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 3.5,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "basis": "대표값"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 4.5,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "max_optical_input",
+              "value": 10,
+              "unit": "mW",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "max_rf_input",
+              "value": 27,
+              "unit": "dBm",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "return_loss_s11",
+              "value": -9,
+              "unit": "dB",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [],
+      "ai_notes": [
+        "⟦AI⟧ year 칸은 확인 시점의 추정. 문서에 발행일 없음."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "phase_modulator_reference_values",
+      "title": "High-precision phase-modulator line powers (own calculation)",
+      "authors": [
+        "GABES"
+      ],
+      "year": 2026,
+      "publication": {
+        "status": "own_calculation",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "theory",
+      "topics": [
+        "theory_basics"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "waveguide_phase_modulator",
+        "measurement": "bessel_line_power",
+        "inclusion": "primary",
+        "reason": "구현 시험의 독립 대조값. SciPy를 쓰지 않은 30자리 계산."
+      },
+      "sources": [
+        {
+          "source_id": "calc",
+          "url": "https://dlmf.nist.gov/10",
+          "access": "full_text",
+          "version": "2026-12-29 계산",
+          "path": "reference_values.json",
+          "sha256": "0576996ce4c2531b980656ecdcdb7ad3c51311e2acabe96bd93fb65b6c6e56fb",
+          "access_method": "own_calculation",
+          "access_note": "mpmath로 계산한 자체 기록. 주소는 함수의 정의 위치."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "default_18dBm_4p4V",
+          "label": "default 18dBm 4p4V",
+          "kind": "theory_prediction",
+          "conditions": [
+            {
+              "quantity": "modulation_index",
+              "value": 1.793482718155086,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[0].beta",
+              "verification": "full_text_checked"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "line_power_share",
+              "value": 11.818189868422811,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[0].power_fractions[0]",
+              "verification": "full_text_checked",
+              "basis": "캐리어"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 33.80235542177352,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[0].power_fractions[1]",
+              "verification": "full_text_checked",
+              "basis": "±1차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 9.276241575799615,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[0].power_fractions[2]",
+              "verification": "full_text_checked",
+              "basis": "±2차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.9580897079634988,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[0].power_fractions[3]",
+              "verification": "full_text_checked",
+              "basis": "±3차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.0523948840718446,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[0].power_fractions[4]",
+              "verification": "full_text_checked",
+              "basis": "±4차 각각"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "first_order_maximum",
+          "label": "first order maximum",
+          "kind": "theory_prediction",
+          "conditions": [
+            {
+              "quantity": "modulation_index",
+              "value": 1.8411837813406593,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[1].beta",
+              "verification": "full_text_checked"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "line_power_share",
+              "value": 9.987355817542845,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[1].power_fractions[0]",
+              "verification": "full_text_checked",
+              "basis": "캐리어"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 33.85671392282725,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[1].power_fractions[1]",
+              "verification": "full_text_checked",
+              "basis": "±1차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 9.987355817542845,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[1].power_fractions[2]",
+              "verification": "full_text_checked",
+              "basis": "±2차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 1.096417900326303,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[1].power_fractions[3]",
+              "verification": "full_text_checked",
+              "basis": "±3차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.06349523635235489,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[1].power_fractions[4]",
+              "verification": "full_text_checked",
+              "basis": "±4차 각각"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "carrier_null",
+          "label": "carrier null",
+          "kind": "theory_prediction",
+          "conditions": [
+            {
+              "quantity": "modulation_index",
+              "value": 2.404825557695773,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[2].beta",
+              "verification": "full_text_checked"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "line_power_share",
+              "value": 26.951412394191692,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[2].power_fractions[1]",
+              "verification": "full_text_checked",
+              "basis": "±1차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 18.64122133846014,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[2].power_fractions[2]",
+              "verification": "full_text_checked",
+              "basis": "±2차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 3.96009623323699,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[2].power_fractions[3]",
+              "verification": "full_text_checked",
+              "basis": "±3차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.41921307793755075,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[2].power_fractions[4]",
+              "verification": "full_text_checked",
+              "basis": "±4차 각각"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "ma_2017_80_10_10",
+          "label": "ma 2017 80 10 10",
+          "kind": "theory_prediction",
+          "conditions": [
+            {
+              "quantity": "modulation_index",
+              "value": 0.667030252138318,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[3].beta",
+              "verification": "full_text_checked"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "line_power_share",
+              "value": 79.5348004334891,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[3].power_fractions[0]",
+              "verification": "full_text_checked",
+              "basis": "캐리어"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 9.941850054186137,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[3].power_fractions[1]",
+              "verification": "full_text_checked",
+              "basis": "±1차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.2871086886587945,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[3].power_fractions[2]",
+              "verification": "full_text_checked",
+              "basis": "±2차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.0036155080349775373,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[3].power_fractions[3]",
+              "verification": "full_text_checked",
+              "basis": "±3차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 2.5418082721249795e-05,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[3].power_fractions[4]",
+              "verification": "full_text_checked",
+              "basis": "±4차 각각"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "ma_2018_88_6_6",
+          "label": "ma 2018 88 6 6",
+          "kind": "theory_prediction",
+          "conditions": [
+            {
+              "quantity": "modulation_index",
+              "value": 0.505379795466254,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[4].beta",
+              "verification": "full_text_checked"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "line_power_share",
+              "value": 87.82686562250656,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[4].power_fractions[0]",
+              "verification": "full_text_checked",
+              "basis": "캐리어"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 5.9881953833527195,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[4].power_fractions[1]",
+              "verification": "full_text_checked",
+              "basis": "±1차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.09766859947221102,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[4].power_fractions[2]",
+              "verification": "full_text_checked",
+              "basis": "±2차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 0.0007003856498731383,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[4].power_fractions[3]",
+              "verification": "full_text_checked",
+              "basis": "±3차 각각"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 2.813043577611053e-06,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json points[4].power_fractions[4]",
+              "verification": "full_text_checked",
+              "basis": "±4차 각각"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "fixed_ratio",
+          "claim": "캐리어 소멸과 1차 최대의 구동 전압 비는 1.30613, 2.3197 dB.",
+          "source_id": "calc",
+          "locator": "reference_values.json drive_ratio_dB",
+          "category": "identity",
+          "model_implication": "⟦AI⟧ Vπ, 임피던스, 케이블 손실과 무관한 검산값.",
+          "verification": "full_text_checked"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "rogers_2010_oe",
+      "title": "Characterization and Compensation of the Residual Chirp in a Mach-Zehnder-Type Electro-Optical Intensity Modulator",
+      "authors": [
+        "C. E. Rogers",
+        "J. L. Carini",
+        "J. A. Pechkis",
+        "P. L. Gould"
+      ],
+      "year": 2010,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Express",
+        "volume": "18",
+        "pages": "1166",
+        "doi": "10.1364/OE.18.001166",
+        "arxiv_id": "0910.5698"
+      },
+      "study_type": "mixed",
+      "topics": [
+        "device_type",
+        "theory_basics"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "mach_zehnder_intensity_modulator",
+        "measurement": "residual_chirp",
+        "inclusion": "primary",
+        "reason": "두 팔의 위상이 다른 실제 세기 변조기의 장."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/0910.5698",
+          "access": "full_text",
+          "version": "arXiv:0910.5698",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "chirp",
+          "label": "780 nm 변조기",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "chirp_parameter",
+              "value": 0.81,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "측정 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 1.58,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "측정 절",
+              "verification": "online_extraction",
+              "basis": "논문 정의의 두 팔 위상차"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "two_arm_field",
+          "claim": "E = ½[exp(iφ₁) + exp(iφ₂)]. 두 팔의 위상 변화가 다르면 세기와 함께 위상도 변조.",
+          "source_id": "main",
+          "locator": "모형 절",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 팔마다 지수를 따로 받는 일반식으로 구현. 대칭 구동만 가정하지 않음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "rubiola_2009_arxiv",
+      "title": "Primary calibration of AM and PM noise measurements",
+      "authors": [
+        "Enrico Rubiola"
+      ],
+      "year": 2009,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "0901.1073"
+      },
+      "study_type": "theory",
+      "topics": [
+        "rf_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "rf_generator",
+        "measurement": "am_pm_noise",
+        "inclusion": "context_only",
+        "reason": "S_α, S_φ, L(f)의 정의."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/0901.1073",
+          "access": "full_text",
+          "version": "arXiv:0901.1073",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "conventions",
+          "claim": "L(f) = S_φ(f)/2. S_α는 진폭 상대 요동의 PSD.",
+          "source_id": "main",
+          "locator": "정의 절",
+          "category": "convention",
+          "model_implication": "⟦AI⟧ 변조 지수의 상대 요동은 전압의 상대 요동과 같으므로 S_β/β² = S_α. 단측 PSD로 통일.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "sim_2025_scirep",
+      "title": "Intensity-difference squeezing from four-wave mixing in hot 85Rb and 87Rb atoms in single diode laser pumping system",
+      "authors": [
+        "Gisung Sim",
+        "Heewoo Kim",
+        "Han Seb Moon"
+      ],
+      "year": 2025,
+      "publication": {
+        "status": "published",
+        "journal": "Scientific Reports",
+        "volume": "15",
+        "pages": "7727",
+        "doi": "10.1038/s41598-025-86479-w",
+        "arxiv_id": null
+      },
+      "study_type": "experiment",
+      "topics": [
+        "seed_generation",
+        "carrier_residual"
+      ],
+      "scope": {
+        "species": "85Rb; 87Rb",
+        "line": "D1",
+        "configuration": "mach_zehnder_intensity_modulator",
+        "measurement": "carrier_to_seed_ratio",
+        "inclusion": "primary",
+        "reason": "SABES가 모사하는 장치. 시드를 EOM으로 만들고 캐리어 비에 따른 스퀴징을 잼."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11882955/",
+          "access": "full_text",
+          "version": "PMC11882955",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "seed_eom",
+          "label": "시드 발생",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "modulator",
+              "value": "EOSPACE AZ-0S5-10-PFA-PFA-780-UL",
+              "unit": "",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Experimental schematic",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "used_order",
+              "value": -1,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Experimental schematic",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "used_order_offset",
+              "value": -3.036,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Experimental schematic",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": [
+            "원문에 이 장치의 이동 효율, EOM 입출력 파워, 손실이 없음."
+          ]
+        },
+        {
+          "experiment_id": "carrier_scan",
+          "label": "에탈론 한 단에서 캐리어/시드 비를 바꾼 측정",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "etalon_count",
+              "value": 1,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Multimode effect 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "carrier_to_seed_ratio",
+              "value": 12.5,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Multimode effect 절, Fig. 5",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "carrier_to_seed_ratio",
+              "value": 25,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Multimode effect 절, Fig. 5",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "carrier_to_seed_ratio",
+              "value": 50,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Multimode effect 절, Fig. 5",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "plus_one_bound",
+          "label": "에탈론 한 단 스펙트럼의 +1차 자리",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "etalon_count",
+              "value": 1,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 6(b)",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "carrier_to_seed_ratio",
+              "value": 12.5,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 6(b)",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "carrier_to_seed_ratio",
+              "value": 25,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 6(b)",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "plus_one_to_seed_ratio",
+              "value": 1.6,
+              "unit": "percent",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Fig. 6(b), +3 GHz",
+              "verification": "online_extraction",
+              "notes": "원문 수치가 아니라 그림 판독. 시드 봉우리 높이 약 64픽셀에서 1픽셀. claude-coord가 읽었고 이 자료를 쓴 쪽은 그림을 직접 보지 못함."
+            }
+          ],
+          "notes": [
+            "669픽셀 JPEG. 세로축을 선형으로 가정. ±1차가 같다고 가정한 해석. 세 비율을 맞춘 방법은 원문에 없음."
+          ]
+        },
+        {
+          "experiment_id": "noise_slope",
+          "label": "FWM 잡음과 SQL의 기울기 비",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "noise_slope_ratio",
+              "value": 0.134,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Multimode effect 절, Fig. 6",
+              "verification": "online_extraction",
+              "basis": "캐리어/시드 ≪0.5 %"
+            },
+            {
+              "quantity": "noise_slope_ratio",
+              "value": 0.589,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Multimode effect 절, Fig. 6",
+              "verification": "online_extraction",
+              "basis": "12.5 %"
+            },
+            {
+              "quantity": "noise_slope_ratio",
+              "value": 0.964,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Multimode effect 절, Fig. 6",
+              "verification": "online_extraction",
+              "basis": "25 %"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "carrier_largest_unwanted",
+          "claim": "필터를 지난 스펙트럼에서 캐리어는 원하지 않는 모드 가운데 가장 큼.",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5(a)",
+          "category": "carrier_residual",
+          "model_implication": "⟦AI⟧ 비교 대상은 다른 원하지 않는 모드이고 시드가 아님. EOM 바로 뒤의 캐리어/시드 비는 원문에 없음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "efficiency_is_cited",
+          "claim": "이동 효율 \"on the order of 10%\"는 서론에서 세슘 실험(원문 참고문헌 44)을 인용한 일반적 크기.",
+          "source_id": "main",
+          "locator": "Introduction",
+          "category": "frequency_shift",
+          "model_implication": "⟦AI⟧ 이 장치의 측정값이 아님. SABES의 eom_insertion_loss_db = 5.3은 이 값에서 거꾸로 구한 것이라 같은 약점이 있음. 원문에 EOM 입력 파워가 없어 손실을 계산할 수 없음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "no_visible_plus_one",
+          "claim": "에탈론 한 단, 12.5 %와 25 %에서 +3 GHz에 보이는 선이 없음.",
+          "source_id": "main",
+          "locator": "Fig. 6(b)",
+          "category": "carrier_residual",
+          "model_implication": "⟦AI⟧ 그림 판독. ±1차가 같은 변조기라면 +1차/시드는 캐리어/시드 0.35와 맞춘 바닥값에서 28 %와 49 %, 바닥값 없이 4.7이면 0.9 %와 1.6 %. 지금 SABES의 짝(0.35와 바닥값)에 불리한 근거이고, 한 단의 고른 바닥값 자체에도 불리함(최소 10.4 %).",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "noise_with_carrier",
+          "claim": "캐리어/시드 비가 커지면 잡음 기울기 비가 0.134에서 0.964로 커짐.",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 6",
+          "category": "noise",
+          "model_implication": "⟦AI⟧ 독립된 광의 산탄 잡음만 더하면 12.5 %에서 이만큼 늘지 않음. 캐리어 쪽에 고전 잡음이나 펌프와의 간섭이 있어야 함. 어느 쪽인지는 원문만으로 정할 수 없음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 원문은 Vπ, RF 구동, 바이어스, EOM 광 입력, 삽입 손실, 이동 효율을 적지 않음."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "single_sideband_and_serrodyne_overview",
+      "title": "Alternatives to a filtered phase modulator: single-sideband and serrodyne shifters",
+      "authors": [
+        "Clemens Rammeloo",
+        "Lingxiao Zhu",
+        "Yu-Hung Lien",
+        "Kai Bongs",
+        "Michael Holynski",
+        "Ashok Kodigala",
+        "D. M. S. Johnson",
+        "J. M. Hogan",
+        "S.-w. Chiow",
+        "M. A. Kasevich",
+        "Roame A. Hildebrand",
+        "Joseph W. Britton"
+      ],
+      "year": 2020,
+      "publication": {
+        "status": "collection",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "review",
+      "topics": [
+        "alternative_shift",
+        "dc_drift"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "single_sideband_or_serrodyne",
+        "measurement": "sideband_spectrum",
+        "inclusion": "context_only",
+        "reason": "EOM 시드에서 캐리어를 줄이는 다른 방법의 실제 성능."
+      },
+      "sources": [
+        {
+          "source_id": "ssb780",
+          "url": "https://arxiv.org/pdf/2004.11645",
+          "access": "full_text",
+          "version": "arXiv:2004.11645 (JOSA B, 10.1364/JOSAB.385919)",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "sip",
+          "url": "https://arxiv.org/pdf/2204.12537",
+          "access": "full_text",
+          "version": "arXiv:2204.12537 (Sci. Adv., 10.1126/sciadv.ade4454)",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "serro780",
+          "url": "https://arxiv.org/pdf/0909.1834",
+          "access": "full_text",
+          "version": "arXiv:0909.1834 (Opt. Lett. 35, 745, 2010)",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "serro2024",
+          "url": "https://arxiv.org/pdf/2412.05411",
+          "access": "full_text",
+          "version": "arXiv:2412.05411 (Opt. Express, 10.1364/OE.569114)",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "iq_ssb",
+          "label": "IQ 단측파대 변조기",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "sideband_suppression",
+              "value": 23,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "ssb780",
+              "locator": "성능 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "bias_drift",
+              "value": null,
+              "unit": "percent/h",
+              "value_type": "range",
+              "source_id": "ssb780",
+              "locator": "성능 절",
+              "verification": "online_extraction",
+              "lower": 15,
+              "upper": 25
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "silicon_ssb",
+          "label": "실리콘 단측파대 변조기",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "carrier_suppression",
+              "value": 30,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "sip",
+              "locator": "성능 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "sideband_suppression",
+              "value": 47.8,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "sip",
+              "locator": "성능 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "serrodyne_780",
+          "label": "톱니파 구동",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "rf_frequency",
+              "value": null,
+              "unit": "MHz",
+              "value_type": "range",
+              "source_id": "serro780",
+              "locator": "초록",
+              "verification": "online_extraction",
+              "lower": 200,
+              "upper": 1200
+            }
+          ],
+          "results": [
+            {
+              "quantity": "frequency_shift_efficiency",
+              "value": null,
+              "unit": "percent",
+              "value_type": "range",
+              "source_id": "serro780",
+              "locator": "초록",
+              "verification": "online_extraction",
+              "lower": 60,
+              "upper": 80
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "serrodyne_2024",
+          "label": "톱니파 구동",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "rf_frequency",
+              "value": null,
+              "unit": "MHz",
+              "value_type": "range",
+              "source_id": "serro2024",
+              "locator": "초록",
+              "verification": "online_extraction",
+              "lower": 40,
+              "upper": 1600
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 1.6,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "serro2024",
+              "locator": "장치 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "no_3ghz_serrodyne",
+          "claim": "여기 모은 톱니파 이동은 1.65 GHz 이하.",
+          "source_id": "serro780",
+          "locator": "초록들",
+          "category": "limit",
+          "model_implication": "⟦AI⟧ 3 GHz 시드에는 바로 쓸 수 없음. 두 톤 합성은 코어의 여러 톤 계산으로 다룰 수 있음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "ssb_needs_bias_lock",
+          "claim": "단측파대 변조기는 바이어스가 시간당 15~25 % 움직여 되먹임이 필요.",
+          "source_id": "ssb780",
+          "locator": "성능 절",
+          "category": "dc_drift",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 넷을 한 기록으로 묶음. 저자 칸은 일부."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "srs_sg380_datasheet",
+      "title": "SG380 series RF signal generators",
+      "authors": [
+        "Stanford Research Systems"
+      ],
+      "year": 2014,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "rf_source",
+        "rf_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "rf_generator",
+        "measurement": "rf_spectrum",
+        "inclusion": "context_only",
+        "reason": "고조파가 큰 신호원의 예."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://www.thinksrs.com/downloads/pdfs/manuals/SG380m.pdf",
+          "access": "full_text",
+          "version": "사용 설명서 SG380m",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "sg384",
+          "label": "SG384 N 단자",
+          "kind": "instrument_specification",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "rf_second_harmonic",
+              "value": -25,
+              "unit": "dBc",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "규격, Harmonics",
+              "verification": "online_extraction",
+              "basis": "+7 dBm 아래"
+            },
+            {
+              "quantity": "rf_phase_noise",
+              "value": -116,
+              "unit": "dBc/Hz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "규격, Phase noise",
+              "verification": "online_extraction",
+              "basis": "1 GHz, 20 kHz 오프셋. 주파수가 두 배면 6 dB 증가"
+            },
+            {
+              "quantity": "rf_output_max",
+              "value": 16.5,
+              "unit": "dBm",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "규격, Output power",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "harmonic_is_large",
+          "claim": "고조파 −25 dBc는 전압비 5.6 %.",
+          "source_id": "main",
+          "locator": "규격, Harmonics",
+          "category": "rf_harmonic",
+          "model_implication": "⟦AI⟧ 이 크기의 2차 고조파면 −1차 파워가 위상에 따라 0.88~1.12배, 캐리어 소멸점의 잔류 캐리어가 시드의 최대 1.3 %.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "textbooks_electro_optics",
+      "title": "Electro-optics textbooks: Saleh & Teich (Fundamentals of Photonics, ch. 21), Yariv & Yeh (Photonics)",
+      "authors": [
+        "B. E. A. Saleh",
+        "M. C. Teich",
+        "A. Yariv",
+        "P. Yeh"
+      ],
+      "year": 2019,
+      "publication": {
+        "status": "book",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "textbook",
+      "topics": [
+        "theory_basics"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "general_electro_optic",
+        "measurement": "sideband_spectrum",
+        "inclusion": "context_only",
+        "reason": "Pockels 효과와 변조기 기본식의 교과서 위치."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://www.oreilly.com/library/view/fundamentals-of-photonics/9781119506874/c21.xhtml",
+          "access": "metadata_only",
+          "version": "3판 21장 차례",
+          "path": null,
+          "sha256": null,
+          "access_note": "서지 또는 초록만 확인. 본문 미확보."
+        },
+        {
+          "source_id": "lab",
+          "url": "https://www.montana.edu/ddickensheets/courses/eele482/labs/Lab7.pdf",
+          "access": "full_text",
+          "version": "Montana State Univ. EELE 482 Lab 7",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "bulk_ln",
+          "label": "벌크 LiNbO₃ 실습 결정",
+          "kind": "instrument_specification",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 96,
+              "unit": "V",
+              "value_type": "approximate",
+              "source_id": "lab",
+              "locator": "p. 3",
+              "verification": "online_extraction",
+              "basis": "수직 편광"
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 270,
+              "unit": "V",
+              "value_type": "approximate",
+              "source_id": "lab",
+              "locator": "p. 3",
+              "verification": "online_extraction",
+              "basis": "수평 편광"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "chapter",
+          "claim": "21.1 B 전기광학 변조기와 스위치, 21.2 B 이방성 매질의 변조기.",
+          "source_id": "main",
+          "locator": "21장 차례",
+          "category": "textbook",
+          "model_implication": "",
+          "verification": "metadata_only"
+        },
+        {
+          "finding_id": "polarization_ratio",
+          "claim": "같은 결정에서 두 편광의 Vπ 비는 0.36.",
+          "source_id": "lab",
+          "locator": "p. 3",
+          "category": "polarization",
+          "model_implication": "⟦AI⟧ 계산값 0.35와 맞음. 벌크 결정의 대조값.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 교재 본문은 확보하지 않음. 본문을 근거로 한 수치는 넣지 않음."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "valenzuela_2013_josab",
+      "title": "Multiple Isotope Magneto Optical Trap from a single diode laser",
+      "authors": [
+        "V. M. Valenzuela",
+        "S. Hamzeloui",
+        "M. Gutierrez",
+        "E. Gomez"
+      ],
+      "year": 2013,
+      "publication": {
+        "status": "published",
+        "journal": "Journal of the Optical Society of America B",
+        "volume": "30",
+        "pages": "1205",
+        "doi": "10.1364/JOSAB.30.001205",
+        "arxiv_id": "1304.3702"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "device_type",
+        "rf_response",
+        "carrier_residual"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D2",
+        "configuration": "mach_zehnder_intensity_modulator",
+        "measurement": "sideband_spectrum",
+        "inclusion": "primary",
+        "reason": "같은 AZ 계열 EOSPACE 변조기의 780 nm 실측."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1304.3702",
+          "access": "full_text",
+          "version": "arXiv:1304.3702",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "vpi",
+          "label": "AZ0K5-10-PFU-SFU-780의 Vπ",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "wavelength",
+              "value": 780,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 특성 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "half_wave_voltage",
+              "value": 3.32,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 특성 절",
+              "verification": "online_extraction",
+              "basis": "2.7 GHz",
+              "uncertainty": {
+                "value": 0.08,
+                "unit": "V"
+              }
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 4.17,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 특성 절",
+              "verification": "online_extraction",
+              "basis": "5.6 GHz",
+              "uncertainty": {
+                "value": 0.08,
+                "unit": "V"
+              }
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 3.8,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 특성 절",
+              "verification": "online_extraction",
+              "basis": "6.8 GHz",
+              "uncertainty": {
+                "value": 0.06,
+                "unit": "V"
+              }
+            },
+            {
+              "quantity": "half_wave_voltage",
+              "value": 1.1,
+              "unit": "V",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 특성 절",
+              "verification": "online_extraction",
+              "basis": "DC 단자"
+            },
+            {
+              "quantity": "insertion_loss",
+              "value": 3.2,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 특성 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "dc_extinction",
+              "value": 19,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "변조기 특성 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "rf_power_at_sideband_maximum",
+              "value": 18,
+              "unit": "dBm",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. 4, p. 6",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "line_power_share",
+              "value": 30,
+              "unit": "percent",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. 4, p. 6",
+              "verification": "online_extraction",
+              "basis": "1차 한쪽, 전체 광 파워 대비"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "is_mach_zehnder",
+          "claim": "Mach-Zehnder 간섭계의 한 팔 위상을 바꾸는 fiber intensity modulator로 설명.",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "category": "device_type",
+          "model_implication": "⟦AI⟧ AZ가 세기 변조기라는 논문 쪽 근거.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "vpi_not_monotonic",
+          "claim": "Vπ가 5.6 GHz에서 6.8 GHz로 가며 줄어듦.",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "category": "rf_response",
+          "model_implication": "⟦AI⟧ 전극 손실의 매끈한 곡선 하나로는 설명 못 함. 정합과 케이블이 섞임. 동작 주파수에서 잰 값 하나가 규격 곡선보다 나음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "temperature_polarization",
+          "claim": "0.2 °C 변화로 편광이 변함. 두 톤을 함께 넣으면 곱 신호가 −27 dB로 생김.",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "category": "polarization",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 한 팔의 위상 진폭을 πV/Vπ로 두면 J₁ 최대는 15.8~17.8 dBm. 보고된 18 dBm과 0.2~2.2 dB 차이. 어느 주파수의 최대인지는 원문에 없음."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "whittaker_1985_josab",
+      "title": "Residual amplitude modulation in laser electro-optic phase modulation",
+      "authors": [
+        "E. A. Whittaker",
+        "M. Gehrtz",
+        "G. C. Bjorklund"
+      ],
+      "year": 1985,
+      "publication": {
+        "status": "published",
+        "journal": "Journal of the Optical Society of America B",
+        "volume": "2",
+        "pages": "1320",
+        "doi": "10.1364/JOSAB.2.001320",
+        "arxiv_id": null
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ram"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "bulk_phase_modulator",
+        "measurement": "residual_amplitude_modulation",
+        "inclusion": "context_only",
+        "reason": "잔류 세기 변조의 고전 문헌."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://doi.org/10.1364/JOSAB.2.001320",
+          "access": "metadata_only",
+          "version": "서지",
+          "path": null,
+          "sha256": null,
+          "access_note": "서지 또는 초록만 확인. 본문 미확보."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "scope",
+          "claim": "벌크 위상 변조기의 잔류 세기 변조 측정과 원인.",
+          "source_id": "main",
+          "locator": "서지",
+          "category": "ram",
+          "model_implication": "",
+          "verification": "metadata_only"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "yuan_2020_arxiv",
+      "title": "Correlated self-heterodyne method for ultra-low-noise laser linewidth measurements",
+      "authors": [
+        "Zhiquan Yuan",
+        "Heming Wang",
+        "Peng Liu",
+        "Bohan Li",
+        "Boqiang Shen",
+        "Maodong Gao",
+        "Lin Chang",
+        "Warren Jin",
+        "Avi Feshali",
+        "Mario Paniccia",
+        "John Bowers",
+        "Kerry Vahala"
+      ],
+      "year": 2020,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "2010.09248"
+      },
+      "study_type": "mixed",
+      "topics": [
+        "noise",
+        "path_delay"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "delayed_interferometer",
+        "measurement": "laser_frequency_noise",
+        "inclusion": "context_only",
+        "reason": "지연이 다른 두 빛의 위상차 잡음."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2010.09248",
+          "access": "full_text",
+          "version": "arXiv:2010.09248",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "delay_formula",
+          "claim": "지연 τ인 두 빛의 위상차 잡음은 4 sin²(πfτ) S_φ(f).",
+          "source_id": "main",
+          "locator": "이론 절",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 같은 레이저에서 갈라진 잔류 캐리어와 새어 든 펌프가 검출기에서 만날 때의 간섭 잡음 어림에 사용. f τ가 작으면 (2πτ)² S_ν.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    }
+  ]
+}

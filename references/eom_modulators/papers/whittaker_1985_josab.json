@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "whittaker_1985_josab",
+  "title": "Residual amplitude modulation in laser electro-optic phase modulation",
+  "authors": [
+    "E. A. Whittaker",
+    "M. Gehrtz",
+    "G. C. Bjorklund"
+  ],
+  "year": 1985,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of the Optical Society of America B",
+    "volume": "2",
+    "pages": "1320",
+    "doi": "10.1364/JOSAB.2.001320",
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "ram"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "bulk_phase_modulator",
+    "measurement": "residual_amplitude_modulation",
+    "inclusion": "context_only",
+    "reason": "잔류 세기 변조의 고전 문헌."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://doi.org/10.1364/JOSAB.2.001320",
+      "access": "metadata_only",
+      "version": "서지",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "scope",
+      "claim": "벌크 위상 변조기의 잔류 세기 변조 측정과 원인.",
+      "source_id": "main",
+      "locator": "서지",
+      "category": "ram",
+      "model_implication": "",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "paper_id": "lithium_niobate_constants",
+  "title": "Lithium niobate electro-optic and index data: Zhu et al. 2021; Jundt 1997",
+  "authors": [
+    "Di Zhu",
+    "Linbo Shao",
+    "Mengjie Yu",
+    "Rebecca Cheng",
+    "Boris Desiatov",
+    "C. J. Xin",
+    "Yaowen Hu",
+    "Jeffrey Holzgrafe",
+    "Soumya Ghosh",
+    "Amirhassan Shams-Ansari",
+    "Eric Puma",
+    "Neil Sinclair",
+    "Christian Reimer",
+    "Mian Zhang",
+    "Marko Lončar",
+    "Dieter H. Jundt"
+  ],
+  "year": 2021,
+  "publication": {
+    "status": "published",
+    "journal": "Advances in Optics and Photonics",
+    "volume": "13",
+    "pages": "242-352",
+    "doi": "10.1364/AOP.411024",
+    "arxiv_id": "2102.11956"
+  },
+  "study_type": "material_data",
+  "topics": [
+    "material_constant"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "bulk_material",
+    "measurement": "electro_optic_coefficient",
+    "inclusion": "primary",
+    "reason": "편광별 변조 깊이의 비를 정하는 상수."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2102.11956",
+      "access": "full_text",
+      "version": "arXiv:2102.11956",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "jundt",
+      "url": "https://doi.org/10.1364/OL.22.001553",
+      "access": "metadata_only",
+      "version": "Jundt, Opt. Lett. 22, 1553 (1997). 계수 표만 2차 자료에서 확인",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "pockels",
+      "label": "Pockels 계수",
+      "kind": "material_property",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "r33",
+          "value": 30.9,
+          "unit": "pm/V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "재료 상수 표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "r13",
+          "value": 9.6,
+          "unit": "pm/V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "재료 상수 표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "r22",
+          "value": 6.8,
+          "unit": "pm/V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "재료 상수 표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "r51",
+          "value": 32.5,
+          "unit": "pm/V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "재료 상수 표",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "ratio",
+      "claim": "지수 비는 (n_o/n_e)³ r₁₃/r₃₃. 795 nm에서 0.35.",
+      "source_id": "main",
+      "locator": "⟦AI⟧ 상수의 계산",
+      "category": "derived_bound",
+      "model_implication": "⟦AI⟧ n_e는 Jundt 식으로 2.176, n_o는 약 2.26. 겹침 계수가 두 편광에서 같다고 둔 값. Du-Burck 2022의 실측은 0.31.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ authors 칸은 리뷰 저자 15명과 Jundt."
+  ]
+}

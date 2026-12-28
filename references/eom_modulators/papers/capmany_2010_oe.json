@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "capmany_2010_oe",
+  "title": "Quantum model for electro-optical amplitude modulation",
+  "authors": [
+    "José Capmany",
+    "Carlos R. Fernández-Pousa"
+  ],
+  "year": 2010,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Express",
+    "volume": "18",
+    "pages": "25127",
+    "doi": "10.1364/OE.18.025127",
+    "arxiv_id": "1103.4733"
+  },
+  "study_type": "theory",
+  "topics": [
+    "quantum_theory"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "waveguide_phase_modulator",
+    "measurement": "mode_transformation",
+    "inclusion": "primary",
+    "reason": "위상 변조가 만드는 주파수 모드 변환이 유니터리라는 근거."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1103.4733",
+      "access": "full_text",
+      "version": "arXiv:1103.4733",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "unitary",
+      "claim": "이상적 위상 변조는 주파수 모드 사이의 유니터리 변환. 계수는 J_{q−q₀}. 진공은 진공으로 유지.",
+      "source_id": "main",
+      "locator": "모형 절",
+      "category": "quantum_theory",
+      "model_implication": "⟦AI⟧ 결맞은 빛 하나를 넣으면 모든 차수가 결맞은 상태. 이상적 EOM은 시드에 추가 양자 잡음을 만들지 않음. 남는 것은 손실과 구동의 고전 잡음.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

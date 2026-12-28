@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "paper_id": "rubiola_2009_arxiv",
+  "title": "Primary calibration of AM and PM noise measurements",
+  "authors": [
+    "Enrico Rubiola"
+  ],
+  "year": 2009,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "0901.1073"
+  },
+  "study_type": "theory",
+  "topics": [
+    "rf_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "rf_generator",
+    "measurement": "am_pm_noise",
+    "inclusion": "context_only",
+    "reason": "S_α, S_φ, L(f)의 정의."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/0901.1073",
+      "access": "full_text",
+      "version": "arXiv:0901.1073",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "conventions",
+      "claim": "L(f) = S_φ(f)/2. S_α는 진폭 상대 요동의 PSD.",
+      "source_id": "main",
+      "locator": "정의 절",
+      "category": "convention",
+      "model_implication": "⟦AI⟧ 변조 지수의 상대 요동은 전압의 상대 요동과 같으므로 S_β/β² = S_α. 단측 PSD로 통일.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

@@ -268,6 +268,7 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
 - `references/` — Sim et al. 2025 paper PDF + Steck Rb85 data + OE stabilization paper. The Rydberg-EIT scheme cites arXiv:2606.04354 for its 85Rb reference defaults; the Biphoton defaults cite the Cs biphoton-temporal-waveform paper and the 87Rb telecom biphoton source paper from the app's Reference panel.
 - `references/rydberg_experiments/` — [Rydberg-EIT electrometry literature database](references/rydberg_experiments/README.md), using the FWM/PSR evidence structure. Ju et al. (2026) is the temporary Gold reference for experimental geometry and conditions, designated by the user on 2026-11-03.
 - `references/etalon_optics/` — [etalon optics evidence database](references/etalon_optics/README.md): vendor documents and calculator readings, papers and material data behind the SABES seed filter, with [long-term notes](references/etalon_optics/NOTES.md).
+- `references/eom_modulators/` — [electro-optic modulator evidence database](references/eom_modulators/README.md): vendor documents, papers, RF sources and material data behind the SABES seed modulator, with [long-term notes](references/eom_modulators/NOTES.md).
 
 ## Run
 

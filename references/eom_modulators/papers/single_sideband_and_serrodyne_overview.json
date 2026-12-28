@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "paper_id": "single_sideband_and_serrodyne_overview",
+  "title": "Alternatives to a filtered phase modulator: single-sideband and serrodyne shifters",
+  "authors": [
+    "Clemens Rammeloo",
+    "Lingxiao Zhu",
+    "Yu-Hung Lien",
+    "Kai Bongs",
+    "Michael Holynski",
+    "Ashok Kodigala",
+    "D. M. S. Johnson",
+    "J. M. Hogan",
+    "S.-w. Chiow",
+    "M. A. Kasevich",
+    "Roame A. Hildebrand",
+    "Joseph W. Britton"
+  ],
+  "year": 2020,
+  "publication": {
+    "status": "collection",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "review",
+  "topics": [
+    "alternative_shift",
+    "dc_drift"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "single_sideband_or_serrodyne",
+    "measurement": "sideband_spectrum",
+    "inclusion": "context_only",
+    "reason": "EOM 시드에서 캐리어를 줄이는 다른 방법의 실제 성능."
+  },
+  "sources": [
+    {
+      "source_id": "ssb780",
+      "url": "https://arxiv.org/pdf/2004.11645",
+      "access": "full_text",
+      "version": "arXiv:2004.11645 (JOSA B, 10.1364/JOSAB.385919)",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "sip",
+      "url": "https://arxiv.org/pdf/2204.12537",
+      "access": "full_text",
+      "version": "arXiv:2204.12537 (Sci. Adv., 10.1126/sciadv.ade4454)",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "serro780",
+      "url": "https://arxiv.org/pdf/0909.1834",
+      "access": "full_text",
+      "version": "arXiv:0909.1834 (Opt. Lett. 35, 745, 2010)",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "serro2024",
+      "url": "https://arxiv.org/pdf/2412.05411",
+      "access": "full_text",
+      "version": "arXiv:2412.05411 (Opt. Express, 10.1364/OE.569114)",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "iq_ssb",
+      "label": "IQ 단측파대 변조기",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "sideband_suppression",
+          "value": 23,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "ssb780",
+          "locator": "성능 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "bias_drift",
+          "value": null,
+          "unit": "percent/h",
+          "value_type": "range",
+          "source_id": "ssb780",
+          "locator": "성능 절",
+          "verification": "online_extraction",
+          "lower": 15,
+          "upper": 25
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "silicon_ssb",
+      "label": "실리콘 단측파대 변조기",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "carrier_suppression",
+          "value": 30,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "sip",
+          "locator": "성능 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "sideband_suppression",
+          "value": 47.8,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "sip",
+          "locator": "성능 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "serrodyne_780",
+      "label": "톱니파 구동",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "rf_frequency",
+          "value": null,
+          "unit": "MHz",
+          "value_type": "range",
+          "source_id": "serro780",
+          "locator": "초록",
+          "verification": "online_extraction",
+          "lower": 200,
+          "upper": 1200
+        }
+      ],
+      "results": [
+        {
+          "quantity": "frequency_shift_efficiency",
+          "value": null,
+          "unit": "percent",
+          "value_type": "range",
+          "source_id": "serro780",
+          "locator": "초록",
+          "verification": "online_extraction",
+          "lower": 60,
+          "upper": 80
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "serrodyne_2024",
+      "label": "톱니파 구동",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "rf_frequency",
+          "value": null,
+          "unit": "MHz",
+          "value_type": "range",
+          "source_id": "serro2024",
+          "locator": "초록",
+          "verification": "online_extraction",
+          "lower": 40,
+          "upper": 1600
+        }
+      ],
+      "results": [
+        {
+          "quantity": "half_wave_voltage",
+          "value": 1.6,
+          "unit": "V",
+          "value_type": "reported",
+          "source_id": "serro2024",
+          "locator": "장치 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "no_3ghz_serrodyne",
+      "claim": "여기 모은 톱니파 이동은 1.65 GHz 이하.",
+      "source_id": "serro780",
+      "locator": "초록들",
+      "category": "limit",
+      "model_implication": "⟦AI⟧ 3 GHz 시드에는 바로 쓸 수 없음. 두 톤 합성은 코어의 여러 톤 계산으로 다룰 수 있음.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "ssb_needs_bias_lock",
+      "claim": "단측파대 변조기는 바이어스가 시간당 15~25 % 움직여 되먹임이 필요.",
+      "source_id": "ssb780",
+      "locator": "성능 절",
+      "category": "dc_drift",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 넷을 한 기록으로 묶음. 저자 칸은 일부."
+  ]
+}

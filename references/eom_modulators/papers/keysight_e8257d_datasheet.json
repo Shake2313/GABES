@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "paper_id": "keysight_e8257d_datasheet",
+  "title": "E8257D PSG microwave analog signal generator data sheet",
+  "authors": [
+    "Keysight"
+  ],
+  "year": 2023,
+  "publication": {
+    "status": "datasheet",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "rf_source",
+    "rf_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "rf_generator",
+    "measurement": "rf_spectrum",
+    "inclusion": "primary",
+    "reason": "EOM을 구동하는 신호원의 고조파와 잡음."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://literature.cdn.keysight.com/litweb/pdf/5989-0698EN.pdf?id=484534",
+      "access": "full_text",
+      "version": "5989-0698EN",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "band_2_3p2",
+      "label": "2-3.2 GHz 대역",
+      "kind": "instrument_specification",
+      "conditions": [
+        {
+          "quantity": "rf_frequency",
+          "value": null,
+          "unit": "GHz",
+          "value_type": "range",
+          "source_id": "main",
+          "locator": "Phase noise 표",
+          "verification": "online_extraction",
+          "lower": 2,
+          "upper": 3.2
+        }
+      ],
+      "results": [
+        {
+          "quantity": "rf_phase_noise",
+          "value": -120,
+          "unit": "dBc/Hz",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "Phase noise 표",
+          "verification": "online_extraction",
+          "basis": "10-100 kHz 오프셋, 표준. 대표값 −124"
+        },
+        {
+          "quantity": "rf_second_harmonic",
+          "value": -55,
+          "unit": "dBc",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "Harmonics 표",
+          "verification": "online_extraction",
+          "basis": "2-20 GHz, +10 dBm. Option 521은 −35"
+        },
+        {
+          "quantity": "rf_level_accuracy",
+          "value": 0.8,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Level accuracy 표",
+          "verification": "online_extraction",
+          "basis": "±"
+        },
+        {
+          "quantity": "rf_output_max",
+          "value": 15,
+          "unit": "dBm",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "Output power 표",
+          "verification": "online_extraction",
+          "basis": "표준"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "am_noise_missing",
+      "claim": "AM 잡음은 10 GHz 대표 곡선만 있음.",
+      "source_id": "main",
+      "locator": "AM noise 그림",
+      "category": "rf_noise",
+      "model_implication": "⟦AI⟧ 3 GHz에서 사이드밴드 세기 잡음을 계산하려면 AM 잡음을 따로 재야 함. 기본값 없음.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ year 칸은 배포본 확인 시점 기준."
+  ]
+}

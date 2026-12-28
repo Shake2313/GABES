@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "paper_id": "eospace_short_wavelength_modulators",
+  "title": "EOSPACE short-wavelength modulators, 1550 nm phase-modulator sample sheet, product brochure",
+  "authors": [
+    "EOSPACE"
+  ],
+  "year": 2024,
+  "publication": {
+    "status": "datasheet",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "vendor_specification",
+    "device_type",
+    "polarization"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "waveguide_phase_modulator",
+    "measurement": "sideband_spectrum",
+    "inclusion": "primary",
+    "reason": "논문과 지금 장비의 EOM 제조사. 공개된 규격의 범위와 빈칸."
+  },
+  "sources": [
+    {
+      "source_id": "sw",
+      "url": "https://www.eospace.com/short-wavelength-modulator",
+      "access": "full_text",
+      "version": "온라인 제품 규격 2026-12-29",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "sample",
+      "url": "https://www.physics.utoronto.ca/~astummer/Archives/2011%20Dual%20%B5Wave%20EOM%20Driver/Docs/EOspace%20Phase%20Mod%20(very-lowVpi)%20sample.pdf",
+      "access": "full_text",
+      "version": "1550 nm 위상 변조기 견본 규격서, Univ. of Toronto 보관본",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "brochure",
+      "url": "https://static1.squarespace.com/static/5b4391a0a2772c7a5b0dae43/t/65fc777677b0500bb240bc2e/1711044471997/EOSPACE_Product_Brochure_2024.pdf",
+      "access": "full_text",
+      "version": "Product Brochure 2024",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "reseller",
+      "url": "http://m.gys.cn/guangdianqijian/4390459214.html",
+      "access": "full_text",
+      "version": "판매처 품목 목록 2026-12-29",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "short_wavelength",
+      "label": "단파장 위상 변조기 규격 묶음",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "rf_frequency",
+          "value": 1,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "sw",
+          "locator": "Key Specifications, Modulation Port Vπ",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "half_wave_voltage",
+          "value": 4,
+          "unit": "V",
+          "value_type": "upper_bound",
+          "source_id": "sw",
+          "locator": "Key Specifications",
+          "verification": "online_extraction",
+          "basis": "표준"
+        },
+        {
+          "quantity": "half_wave_voltage",
+          "value": 3,
+          "unit": "V",
+          "value_type": "upper_bound",
+          "source_id": "sw",
+          "locator": "Key Specifications",
+          "verification": "online_extraction",
+          "basis": "낮은 Vπ 선택품"
+        },
+        {
+          "quantity": "insertion_loss",
+          "value": 4,
+          "unit": "dB",
+          "value_type": "upper_bound",
+          "source_id": "sw",
+          "locator": "Key Specifications",
+          "verification": "online_extraction",
+          "basis": "표준"
+        },
+        {
+          "quantity": "insertion_loss",
+          "value": 2,
+          "unit": "dB",
+          "value_type": "upper_bound",
+          "source_id": "sw",
+          "locator": "Key Specifications",
+          "verification": "online_extraction",
+          "basis": "가장 낮은 등급"
+        },
+        {
+          "quantity": "return_loss_s11",
+          "value": -10,
+          "unit": "dB",
+          "value_type": "upper_bound",
+          "source_id": "sw",
+          "locator": "Key Specifications",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "dc_extinction",
+          "value": 18,
+          "unit": "dB",
+          "value_type": "lower_bound",
+          "source_id": "sw",
+          "locator": "Key Specifications",
+          "verification": "online_extraction",
+          "basis": "세기 변조기만. 고소광 선택품은 30, 40, 50 dB"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "sample_1550",
+      "label": "1550 nm 위상 변조기 견본",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 1550,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "sample",
+          "locator": "견본 규격서",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "rf_frequency",
+          "value": 1,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "sample",
+          "locator": "견본 규격서",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "half_wave_voltage",
+          "value": 3,
+          "unit": "V",
+          "value_type": "approximate",
+          "source_id": "sample",
+          "locator": "견본 규격서",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "insertion_loss",
+          "value": 4,
+          "unit": "dB",
+          "value_type": "upper_bound",
+          "source_id": "sample",
+          "locator": "견본 규격서",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "polarization_crosstalk",
+          "value": -20,
+          "unit": "dB",
+          "value_type": "upper_bound",
+          "source_id": "sample",
+          "locator": "견본 규격서",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "az_is_intensity",
+      "claim": "판매처 목록에서 AZ-0S5-10-…-780은 780 nm LiNbO₃ intensity modulator, PM-0S5-10-…-780은 phase modulator. UL은 Ultra-Low-Insertion-Loss, LV는 Low-Vπ. AZ 계열의 1550 nm 품목에는 Z-cut, AX에는 X-cut으로 적힘.",
+      "source_id": "reseller",
+      "locator": "품목 목록",
+      "category": "device_type",
+      "model_implication": "⟦AI⟧ Sim 2025가 적은 AZ-0S5-10-PFA-PFA-780-UL은 세기 변조기. SABES는 위상 변조기 하나로만 계산. 품번 해석은 판매처 목록과 Valenzuela 2013이 같은 방향이지만 제조사 규격서로는 확인 못 함.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "polarizer_is_an_option",
+      "claim": "내장 편광자는 선택 사양이고 두 편광을 모두 지나는 형과 한 편광만 지나는 형이 있음.",
+      "source_id": "sample",
+      "locator": "Options; 견본 규격서 Polarization options",
+      "category": "polarization",
+      "model_implication": "⟦AI⟧ 편광자가 없는 도파로는 어긋난 편광도 내보낼 수 있음. 보정값 eom_orthogonal_leakage = 0은 장치마다 확인할 항목.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "no_optical_power_rating",
+      "claim": "제품 쪽에 광 입력 한계가 없음.",
+      "source_id": "sw",
+      "locator": "Short-Wavelength 규격 표",
+      "category": "power_limit",
+      "model_implication": "⟦AI⟧ 10 mW 한계는 제조사 규격이 아니라 따로 확인된 값으로 기록해야 함.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "vpi_at_one_ghz",
+      "claim": "Vπ는 1 GHz 값으로만 적힘.",
+      "source_id": "sw",
+      "locator": "Key Specifications",
+      "category": "rf_response",
+      "model_implication": "⟦AI⟧ 3 GHz에서 쓰는 장치에 그대로 넣으면 안 됨. 동작 주파수에서 잰 값이나 사이드밴드 비로 정함.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

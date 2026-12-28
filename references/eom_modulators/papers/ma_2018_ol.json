@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "paper_id": "ma_2018_ol",
+  "title": "Compact sub-kilohertz low-frequency quantum light source based on four-wave mixing in cesium vapor",
+  "authors": [
+    "Rong Ma",
+    "Wei Liu",
+    "Zhongzhong Qin",
+    "Xiaolong Su",
+    "Xiaojun Jia",
+    "Junxiang Zhang",
+    "Jiangrui Gao"
+  ],
+  "year": 2018,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Letters",
+    "volume": "43",
+    "pages": "1243",
+    "doi": "10.1364/OL.43.001243",
+    "arxiv_id": "1803.02882"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "seed_generation",
+    "noise"
+  ],
+  "scope": {
+    "species": "133Cs",
+    "line": "D1",
+    "configuration": "waveguide_phase_modulator",
+    "measurement": "twin_beam_squeezing",
+    "inclusion": "primary",
+    "reason": "EOM 시드로 낮은 주파수까지 스퀴징."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1803.02882",
+      "access": "full_text",
+      "version": "arXiv:1803.02882",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "seed",
+      "label": "시드",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "line_power_share",
+          "value": 88,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "실험 장치 절",
+          "verification": "online_extraction",
+          "basis": "캐리어"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 6,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "실험 장치 절",
+          "verification": "online_extraction",
+          "basis": "±1차 각각"
+        },
+        {
+          "quantity": "extinction",
+          "value": 40,
+          "unit": "dB",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "실험 장치 절",
+          "verification": "online_extraction",
+          "basis": "에탈론 세 단"
+        },
+        {
+          "quantity": "squeezing_lower_frequency",
+          "value": 0.7,
+          "unit": "kHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "초록",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "eom_seed_can_be_quiet",
+      "claim": "EOM으로 만든 시드에서 0.7 kHz부터 스퀴징.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "noise",
+      "model_implication": "⟦AI⟧ EOM 자체가 큰 기술 잡음을 반드시 만든다는 생각에 대한 반례. β = 0.505에 해당.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

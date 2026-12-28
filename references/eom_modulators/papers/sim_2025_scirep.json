@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "paper_id": "sim_2025_scirep",
+  "title": "Intensity-difference squeezing from four-wave mixing in hot 85Rb and 87Rb atoms in single diode laser pumping system",
+  "authors": [
+    "Gisung Sim",
+    "Heewoo Kim",
+    "Han Seb Moon"
+  ],
+  "year": 2025,
+  "publication": {
+    "status": "published",
+    "journal": "Scientific Reports",
+    "volume": "15",
+    "pages": "7727",
+    "doi": "10.1038/s41598-025-86479-w",
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "seed_generation",
+    "carrier_residual"
+  ],
+  "scope": {
+    "species": "85Rb; 87Rb",
+    "line": "D1",
+    "configuration": "mach_zehnder_intensity_modulator",
+    "measurement": "carrier_to_seed_ratio",
+    "inclusion": "primary",
+    "reason": "SABES가 모사하는 장치. 시드를 EOM으로 만들고 캐리어 비에 따른 스퀴징을 잼."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11882955/",
+      "access": "full_text",
+      "version": "PMC11882955",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "seed_eom",
+      "label": "시드 발생",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "modulator",
+          "value": "EOSPACE AZ-0S5-10-PFA-PFA-780-UL",
+          "unit": "",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "used_order",
+          "value": -1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "used_order_offset",
+          "value": -3.036,
+          "unit": "GHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": [
+        "원문에 이 장치의 이동 효율, EOM 입출력 파워, 손실이 없음."
+      ]
+    },
+    {
+      "experiment_id": "carrier_scan",
+      "label": "에탈론 한 단에서 캐리어/시드 비를 바꾼 측정",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "etalon_count",
+          "value": 1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 12.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 25,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 50,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 5",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "plus_one_bound",
+      "label": "에탈론 한 단 스펙트럼의 +1차 자리",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "etalon_count",
+          "value": 1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 6(b)",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 12.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 6(b)",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "carrier_to_seed_ratio",
+          "value": 25,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 6(b)",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "plus_one_to_seed_ratio",
+          "value": 1.6,
+          "unit": "percent",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "Fig. 6(b), +3 GHz",
+          "verification": "online_extraction",
+          "notes": "원문 수치가 아니라 그림 판독. 시드 봉우리 높이 약 64픽셀에서 1픽셀. claude-coord가 읽었고 이 자료를 쓴 쪽은 그림을 직접 보지 못함."
+        }
+      ],
+      "notes": [
+        "669픽셀 JPEG. 세로축을 선형으로 가정. ±1차가 같다고 가정한 해석. 세 비율을 맞춘 방법은 원문에 없음."
+      ]
+    },
+    {
+      "experiment_id": "noise_slope",
+      "label": "FWM 잡음과 SQL의 기울기 비",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "noise_slope_ratio",
+          "value": 0.134,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 6",
+          "verification": "online_extraction",
+          "basis": "캐리어/시드 ≪0.5 %"
+        },
+        {
+          "quantity": "noise_slope_ratio",
+          "value": 0.589,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 6",
+          "verification": "online_extraction",
+          "basis": "12.5 %"
+        },
+        {
+          "quantity": "noise_slope_ratio",
+          "value": 0.964,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Multimode effect 절, Fig. 6",
+          "verification": "online_extraction",
+          "basis": "25 %"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "carrier_largest_unwanted",
+      "claim": "필터를 지난 스펙트럼에서 캐리어는 원하지 않는 모드 가운데 가장 큼.",
+      "source_id": "main",
+      "locator": "Multimode effect 절, Fig. 5(a)",
+      "category": "carrier_residual",
+      "model_implication": "⟦AI⟧ 비교 대상은 다른 원하지 않는 모드이고 시드가 아님. EOM 바로 뒤의 캐리어/시드 비는 원문에 없음.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "efficiency_is_cited",
+      "claim": "이동 효율 \"on the order of 10%\"는 서론에서 세슘 실험(원문 참고문헌 44)을 인용한 일반적 크기.",
+      "source_id": "main",
+      "locator": "Introduction",
+      "category": "frequency_shift",
+      "model_implication": "⟦AI⟧ 이 장치의 측정값이 아님. SABES의 eom_insertion_loss_db = 5.3은 이 값에서 거꾸로 구한 것이라 같은 약점이 있음. 원문에 EOM 입력 파워가 없어 손실을 계산할 수 없음.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "no_visible_plus_one",
+      "claim": "에탈론 한 단, 12.5 %와 25 %에서 +3 GHz에 보이는 선이 없음.",
+      "source_id": "main",
+      "locator": "Fig. 6(b)",
+      "category": "carrier_residual",
+      "model_implication": "⟦AI⟧ 그림 판독. ±1차가 같은 변조기라면 +1차/시드는 캐리어/시드 0.35와 맞춘 바닥값에서 28 %와 49 %, 바닥값 없이 4.7이면 0.9 %와 1.6 %. 지금 SABES의 짝(0.35와 바닥값)에 불리한 근거이고, 한 단의 고른 바닥값 자체에도 불리함(최소 10.4 %).",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "noise_with_carrier",
+      "claim": "캐리어/시드 비가 커지면 잡음 기울기 비가 0.134에서 0.964로 커짐.",
+      "source_id": "main",
+      "locator": "Multimode effect 절, Fig. 6",
+      "category": "noise",
+      "model_implication": "⟦AI⟧ 독립된 광의 산탄 잡음만 더하면 12.5 %에서 이만큼 늘지 않음. 캐리어 쪽에 고전 잡음이나 펌프와의 간섭이 있어야 함. 어느 쪽인지는 원문만으로 정할 수 없음.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 원문은 Vπ, RF 구동, 바이어스, EOM 광 입력, 삽입 손실, 이동 효율을 적지 않음."
+  ]
+}

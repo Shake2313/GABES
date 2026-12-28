@@ -1,0 +1,387 @@
+{
+  "schema_version": 1,
+  "paper_id": "phase_modulator_reference_values",
+  "title": "High-precision phase-modulator line powers (own calculation)",
+  "authors": [
+    "GABES"
+  ],
+  "year": 2026,
+  "publication": {
+    "status": "own_calculation",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "theory_basics"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "waveguide_phase_modulator",
+    "measurement": "bessel_line_power",
+    "inclusion": "primary",
+    "reason": "구현 시험의 독립 대조값. SciPy를 쓰지 않은 30자리 계산."
+  },
+  "sources": [
+    {
+      "source_id": "calc",
+      "url": "https://dlmf.nist.gov/10",
+      "access": "full_text",
+      "version": "2026-12-29 계산",
+      "path": "reference_values.json",
+      "sha256": "0576996ce4c2531b980656ecdcdb7ad3c51311e2acabe96bd93fb65b6c6e56fb",
+      "access_method": "own_calculation",
+      "access_note": "mpmath로 계산한 자체 기록. 주소는 함수의 정의 위치."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "default_18dBm_4p4V",
+      "label": "default 18dBm 4p4V",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "modulation_index",
+          "value": 1.793482718155086,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[0].beta",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "line_power_share",
+          "value": 11.818189868422811,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[0].power_fractions[0]",
+          "verification": "full_text_checked",
+          "basis": "캐리어"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 33.80235542177352,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[0].power_fractions[1]",
+          "verification": "full_text_checked",
+          "basis": "±1차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 9.276241575799615,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[0].power_fractions[2]",
+          "verification": "full_text_checked",
+          "basis": "±2차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.9580897079634988,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[0].power_fractions[3]",
+          "verification": "full_text_checked",
+          "basis": "±3차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.0523948840718446,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[0].power_fractions[4]",
+          "verification": "full_text_checked",
+          "basis": "±4차 각각"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "first_order_maximum",
+      "label": "first order maximum",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "modulation_index",
+          "value": 1.8411837813406593,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[1].beta",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "line_power_share",
+          "value": 9.987355817542845,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[1].power_fractions[0]",
+          "verification": "full_text_checked",
+          "basis": "캐리어"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 33.85671392282725,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[1].power_fractions[1]",
+          "verification": "full_text_checked",
+          "basis": "±1차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 9.987355817542845,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[1].power_fractions[2]",
+          "verification": "full_text_checked",
+          "basis": "±2차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 1.096417900326303,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[1].power_fractions[3]",
+          "verification": "full_text_checked",
+          "basis": "±3차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.06349523635235489,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[1].power_fractions[4]",
+          "verification": "full_text_checked",
+          "basis": "±4차 각각"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "carrier_null",
+      "label": "carrier null",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "modulation_index",
+          "value": 2.404825557695773,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[2].beta",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "line_power_share",
+          "value": 26.951412394191692,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[2].power_fractions[1]",
+          "verification": "full_text_checked",
+          "basis": "±1차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 18.64122133846014,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[2].power_fractions[2]",
+          "verification": "full_text_checked",
+          "basis": "±2차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 3.96009623323699,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[2].power_fractions[3]",
+          "verification": "full_text_checked",
+          "basis": "±3차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.41921307793755075,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[2].power_fractions[4]",
+          "verification": "full_text_checked",
+          "basis": "±4차 각각"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "ma_2017_80_10_10",
+      "label": "ma 2017 80 10 10",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "modulation_index",
+          "value": 0.667030252138318,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[3].beta",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "line_power_share",
+          "value": 79.5348004334891,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[3].power_fractions[0]",
+          "verification": "full_text_checked",
+          "basis": "캐리어"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 9.941850054186137,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[3].power_fractions[1]",
+          "verification": "full_text_checked",
+          "basis": "±1차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.2871086886587945,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[3].power_fractions[2]",
+          "verification": "full_text_checked",
+          "basis": "±2차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.0036155080349775373,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[3].power_fractions[3]",
+          "verification": "full_text_checked",
+          "basis": "±3차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 2.5418082721249795e-05,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[3].power_fractions[4]",
+          "verification": "full_text_checked",
+          "basis": "±4차 각각"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "ma_2018_88_6_6",
+      "label": "ma 2018 88 6 6",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "modulation_index",
+          "value": 0.505379795466254,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[4].beta",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "line_power_share",
+          "value": 87.82686562250656,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[4].power_fractions[0]",
+          "verification": "full_text_checked",
+          "basis": "캐리어"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 5.9881953833527195,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[4].power_fractions[1]",
+          "verification": "full_text_checked",
+          "basis": "±1차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.09766859947221102,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[4].power_fractions[2]",
+          "verification": "full_text_checked",
+          "basis": "±2차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 0.0007003856498731383,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[4].power_fractions[3]",
+          "verification": "full_text_checked",
+          "basis": "±3차 각각"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 2.813043577611053e-06,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json points[4].power_fractions[4]",
+          "verification": "full_text_checked",
+          "basis": "±4차 각각"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "fixed_ratio",
+      "claim": "캐리어 소멸과 1차 최대의 구동 전압 비는 1.30613, 2.3197 dB.",
+      "source_id": "calc",
+      "locator": "reference_values.json drive_ratio_dB",
+      "category": "identity",
+      "model_implication": "⟦AI⟧ Vπ, 임피던스, 케이블 손실과 무관한 검산값.",
+      "verification": "full_text_checked"
+    }
+  ],
+  "ai_notes": []
+}

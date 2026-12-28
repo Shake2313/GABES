@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "paper_id": "deb_2012_josab",
+  "title": "A versatile laser system for experiments with cold atomic gases",
+  "authors": [
+    "A. B. Deb",
+    "A. Rakonjac",
+    "N. Kjærgaard"
+  ],
+  "year": 2012,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of the Optical Society of America B",
+    "volume": "29",
+    "pages": "3109",
+    "doi": "10.1364/JOSAB.29.003109",
+    "arxiv_id": "1209.4117"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "photorefractive",
+    "polarization",
+    "power_limit"
+  ],
+  "scope": {
+    "species": "87Rb",
+    "line": "D2",
+    "configuration": "waveguide_phase_modulator",
+    "measurement": "sideband_spectrum",
+    "inclusion": "primary",
+    "reason": "780 nm 파이버 위상 변조기의 출력 감소를 편광과 온도까지 추적."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1209.4117",
+      "access": "full_text",
+      "version": "arXiv:1209.4117",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "modulator",
+      "label": "NIR-MPX800 (PE, x-cut)",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 780,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "half_wave_voltage",
+          "value": 6.05,
+          "unit": "V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "max_optical_input",
+          "value": 20,
+          "unit": "mW",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "변조기 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "max_rf_input",
+          "value": 28,
+          "unit": "dBm",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "변조기 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "throughput",
+          "value": 40,
+          "unit": "percent",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "변조기 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "per_dependence",
+      "label": "입력 편광 소광비에 따른 출력",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "input_polarization_extinction",
+          "value": 15,
+          "unit": "dB",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "광굴절 손상 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "relative_output_after_minutes",
+          "value": 50,
+          "unit": "percent",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "광굴절 손상 절",
+          "verification": "online_extraction",
+          "basis": "몇 분 안에 줄어든 뒤"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "heating",
+      "label": "가열",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "temperature",
+          "value": 55,
+          "unit": "degC",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "광굴절 손상 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "input_polarization_extinction",
+          "value": 15,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "광굴절 손상 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "output_decrease_seen",
+          "value": "no",
+          "unit": "",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "광굴절 손상 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "drive_statement",
+      "claim": "약 21 dBm에서 캐리어가 거의 0이고 1차가 최대라고 적음.",
+      "source_id": "main",
+      "locator": "Sec. II.B, II.D, Fig. 1(b)",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 이상적 위상 변조기에서는 두 조건이 함께 성립하지 않음. 1차 최대에서 캐리어는 10 %. Vπ = 6.05 V와 21 dBm은 β = 1.842로 1차 최대와 맞지만 캐리어 소멸은 23.3 dBm이어야 함. 독립 확인으로 쓰지 않음.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "output_drift",
+      "claim": "광굴절 손상은 되돌릴 수 있음. 입력 편광 소광비 20 dB 이상이 필요. 26 dB에서도 약 1시간 간격의 출력 변화가 남음. 55 °C로 데우면 15 dB에서도 사라짐.",
+      "source_id": "main",
+      "locator": "광굴절 손상 절",
+      "category": "photorefractive",
+      "model_implication": "⟦AI⟧ EOM 출력이 느리게 줄거나 흔들리면 입력 편광 소광비와 EOM 온도를 먼저 확인. 숫자 예측은 불가, 경고로만 구현.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 본문의 1차 사이드밴드 3.8 mW도 전체 출력 8 mW에 J₁² 최대 0.339를 곱한 2.7 mW보다 큼. 구동과 파워 수치는 검증에 쓰지 않음."
+  ]
+}

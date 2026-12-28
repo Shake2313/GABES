@@ -1,0 +1,65 @@
+{
+ "description": "High-precision Bessel powers for phase-modulator checks. Computed with 30-digit arithmetic, independent of SciPy. No measured or vendor value.",
+ "origin": "ai_calculation",
+ "generated": "2026-12-29",
+ "method": "mpmath besselj, besseljzero and findroot at 30 digits, rounded to 17",
+ "drive_ratio_null_over_maximum": 1.3061301006815829,
+ "drive_ratio_dB": 2.3197287638039334,
+ "points": [
+  {
+   "id": "default_18dBm_4p4V",
+   "beta": 1.793482718155086,
+   "power_fractions": [
+    0.11818189868422811,
+    0.3380235542177352,
+    0.09276241575799615,
+    0.009580897079634988,
+    0.000523948840718446
+   ]
+  },
+  {
+   "id": "first_order_maximum",
+   "beta": 1.8411837813406593,
+   "power_fractions": [
+    0.09987355817542845,
+    0.3385671392282725,
+    0.09987355817542845,
+    0.010964179003263031,
+    0.0006349523635235489
+   ]
+  },
+  {
+   "id": "carrier_null",
+   "beta": 2.404825557695773,
+   "power_fractions": [
+    4.4695174035629306e-64,
+    0.2695141239419169,
+    0.18641221338460143,
+    0.0396009623323699,
+    0.004192130779375507
+   ]
+  },
+  {
+   "id": "ma_2017_80_10_10",
+   "beta": 0.667030252138318,
+   "power_fractions": [
+    0.795348004334891,
+    0.09941850054186137,
+    0.002871086886587945,
+    3.615508034977537e-05,
+    2.5418082721249796e-07
+   ]
+  },
+  {
+   "id": "ma_2018_88_6_6",
+   "beta": 0.505379795466254,
+   "power_fractions": [
+    0.8782686562250656,
+    0.05988195383352719,
+    0.0009766859947221102,
+    7.003856498731383e-06,
+    2.813043577611053e-08
+   ]
+  }
+ ]
+}

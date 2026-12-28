@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "paper_id": "kokeyama_2014_josaa",
+  "title": "Residual Amplitude Modulation in Interferometric Gravitational Wave Detectors",
+  "authors": [
+    "Keiko Kokeyama",
+    "Kiwamu Izumi",
+    "William Z. Korth",
+    "Nicolas Smith-Lefebvre",
+    "Koji Arai",
+    "Rana X. Adhikari"
+  ],
+  "year": 2014,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of the Optical Society of America A",
+    "volume": "31",
+    "pages": "81",
+    "doi": "10.1364/JOSAA.31.000081",
+    "arxiv_id": "1309.4522"
+  },
+  "study_type": "mixed",
+  "topics": [
+    "ram",
+    "theory_basics"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "waveguide_phase_modulator",
+    "measurement": "residual_amplitude_modulation",
+    "inclusion": "context_only",
+    "reason": "위상 변조와 세기 변조가 섞인 장의 식."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1309.4522",
+      "access": "full_text",
+      "version": "arXiv:1309.4522",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "field_with_ram",
+      "claim": "위상 지수 Γ_p와 세기 지수 Γ_a를 함께 둔 장의 식. 실제 비는 10⁻⁴ 정도.",
+      "source_id": "main",
+      "locator": "모형 절",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 이 크기에서는 ±1차 파워의 비대칭이 10⁻⁴ 정도라 무시 가능. RF 2차 고조파가 훨씬 큰 원인.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

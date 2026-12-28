@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "paper_id": "valenzuela_2013_josab",
+  "title": "Multiple Isotope Magneto Optical Trap from a single diode laser",
+  "authors": [
+    "V. M. Valenzuela",
+    "S. Hamzeloui",
+    "M. Gutierrez",
+    "E. Gomez"
+  ],
+  "year": 2013,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of the Optical Society of America B",
+    "volume": "30",
+    "pages": "1205",
+    "doi": "10.1364/JOSAB.30.001205",
+    "arxiv_id": "1304.3702"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "device_type",
+    "rf_response",
+    "carrier_residual"
+  ],
+  "scope": {
+    "species": "Rb",
+    "line": "D2",
+    "configuration": "mach_zehnder_intensity_modulator",
+    "measurement": "sideband_spectrum",
+    "inclusion": "primary",
+    "reason": "같은 AZ 계열 EOSPACE 변조기의 780 nm 실측."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1304.3702",
+      "access": "full_text",
+      "version": "arXiv:1304.3702",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "vpi",
+      "label": "AZ0K5-10-PFU-SFU-780의 Vπ",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "wavelength",
+          "value": 780,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "half_wave_voltage",
+          "value": 3.32,
+          "unit": "V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "verification": "online_extraction",
+          "basis": "2.7 GHz",
+          "uncertainty": {
+            "value": 0.08,
+            "unit": "V"
+          }
+        },
+        {
+          "quantity": "half_wave_voltage",
+          "value": 4.17,
+          "unit": "V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "verification": "online_extraction",
+          "basis": "5.6 GHz",
+          "uncertainty": {
+            "value": 0.08,
+            "unit": "V"
+          }
+        },
+        {
+          "quantity": "half_wave_voltage",
+          "value": 3.8,
+          "unit": "V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "verification": "online_extraction",
+          "basis": "6.8 GHz",
+          "uncertainty": {
+            "value": 0.06,
+            "unit": "V"
+          }
+        },
+        {
+          "quantity": "half_wave_voltage",
+          "value": 1.1,
+          "unit": "V",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "verification": "online_extraction",
+          "basis": "DC 단자"
+        },
+        {
+          "quantity": "insertion_loss",
+          "value": 3.2,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "dc_extinction",
+          "value": 19,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "변조기 특성 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "rf_power_at_sideband_maximum",
+          "value": 18,
+          "unit": "dBm",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Sec. 4, p. 6",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "line_power_share",
+          "value": 30,
+          "unit": "percent",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Sec. 4, p. 6",
+          "verification": "online_extraction",
+          "basis": "1차 한쪽, 전체 광 파워 대비"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "is_mach_zehnder",
+      "claim": "Mach-Zehnder 간섭계의 한 팔 위상을 바꾸는 fiber intensity modulator로 설명.",
+      "source_id": "main",
+      "locator": "변조기 특성 절",
+      "category": "device_type",
+      "model_implication": "⟦AI⟧ AZ가 세기 변조기라는 논문 쪽 근거.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "vpi_not_monotonic",
+      "claim": "Vπ가 5.6 GHz에서 6.8 GHz로 가며 줄어듦.",
+      "source_id": "main",
+      "locator": "변조기 특성 절",
+      "category": "rf_response",
+      "model_implication": "⟦AI⟧ 전극 손실의 매끈한 곡선 하나로는 설명 못 함. 정합과 케이블이 섞임. 동작 주파수에서 잰 값 하나가 규격 곡선보다 나음.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "temperature_polarization",
+      "claim": "0.2 °C 변화로 편광이 변함. 두 톤을 함께 넣으면 곱 신호가 −27 dB로 생김.",
+      "source_id": "main",
+      "locator": "변조기 특성 절",
+      "category": "polarization",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 한 팔의 위상 진폭을 πV/Vπ로 두면 J₁ 최대는 15.8~17.8 dBm. 보고된 18 dBm과 0.2~2.2 dB 차이. 어느 주파수의 최대인지는 원문에 없음."
+  ]
+}

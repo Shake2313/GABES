@@ -1,0 +1,296 @@
+{
+  "date": "2026-12-29",
+  "origin": "⟦AI⟧ Focused eom_modulators DB verification",
+  "status": "PASS",
+  "checks": [
+    {
+      "id": "schema_evidence_source_hashes_pdf_pages",
+      "status": "PASS",
+      "detail": {
+        "schema_version": 1,
+        "validation_date": "2026-12-29",
+        "status": "PASS",
+        "paper_count": 29,
+        "experiment_count": 36,
+        "quantity_count": 150,
+        "finding_count": 43,
+        "source_count": 37,
+        "study_type_counts": {
+          "review": 2,
+          "theory": 3,
+          "mixed": 6,
+          "experiment": 9,
+          "vendor_document": 7,
+          "material_data": 1,
+          "textbook": 1
+        },
+        "full_text_paper_count": 28,
+        "errors": [],
+        "warnings": [
+          "alibart_2016_jopt/main: full text inspected online; no local snapshot",
+          "capmany_2010_oe/main: full text inspected online; no local snapshot",
+          "dammalapati_2025_jopt/main: full text inspected online; no local snapshot",
+          "deb_2012_josab/main: full text inspected online; no local snapshot",
+          "du_burck_2022_ptl/main: full text inspected online; no local snapshot",
+          "eospace_short_wavelength_modulators/sw: full text inspected online; no local snapshot",
+          "eospace_short_wavelength_modulators/sample: full text inspected online; no local snapshot",
+          "eospace_short_wavelength_modulators/brochure: full text inspected online; no local snapshot",
+          "eospace_short_wavelength_modulators/reseller: full text inspected online; no local snapshot",
+          "exail_high_power_note_2026/main: full text inspected online; no local snapshot",
+          "exail_nir_mpx800_datasheet/main: full text inspected online; no local snapshot",
+          "feugnet_2026_arxiv/main: full text inspected online; no local snapshot",
+          "gillot_2022_oe/main: full text inspected online; no local snapshot",
+          "houtz_2009_oe/main: full text inspected online; no local snapshot",
+          "jenoptik_modulator_primer/main: full text inspected online; no local snapshot",
+          "keysight_e8257d_datasheet/main: full text inspected online; no local snapshot",
+          "kokeyama_2014_josaa/main: full text inspected online; no local snapshot",
+          "lithium_niobate_constants/main: full text inspected online; no local snapshot",
+          "lithium_niobate_constants/jundt: metadata_only; evidence must be marked metadata_only",
+          "ma_2017_pra/main: full text inspected online; no local snapshot",
+          "ma_2018_ol/main: full text inspected online; no local snapshot",
+          "mondain_2020_oe/main: full text inspected online; no local snapshot",
+          "optilab_pm785_datasheet/main: full text inspected online; no local snapshot",
+          "rogers_2010_oe/main: full text inspected online; no local snapshot",
+          "rubiola_2009_arxiv/main: full text inspected online; no local snapshot",
+          "sim_2025_scirep/main: full text inspected online; no local snapshot",
+          "single_sideband_and_serrodyne_overview/ssb780: full text inspected online; no local snapshot",
+          "single_sideband_and_serrodyne_overview/sip: full text inspected online; no local snapshot",
+          "single_sideband_and_serrodyne_overview/serro780: full text inspected online; no local snapshot",
+          "single_sideband_and_serrodyne_overview/serro2024: full text inspected online; no local snapshot",
+          "srs_sg380_datasheet/main: full text inspected online; no local snapshot",
+          "textbooks_electro_optics/main: metadata_only; evidence must be marked metadata_only",
+          "textbooks_electro_optics/lab: full text inspected online; no local snapshot",
+          "valenzuela_2013_josab/main: full text inspected online; no local snapshot",
+          "whittaker_1985_josab/main: metadata_only; evidence must be marked metadata_only",
+          "yuan_2020_arxiv/main: full text inspected online; no local snapshot"
+        ],
+        "scope": "Structure, evidence links, source bytes and page counts; scientific interpretation requires source review."
+      }
+    },
+    {
+      "id": "combined_json_lossless",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "all_generated_views_and_manifest_fresh",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "papers.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 29,
+        "actual": 29
+      }
+    },
+    {
+      "id": "experiments.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 36,
+        "actual": 36
+      }
+    },
+    {
+      "id": "observations.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 150,
+        "actual": 150
+      }
+    },
+    {
+      "id": "findings.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 43,
+        "actual": 43
+      }
+    },
+    {
+      "id": "observations_all_fields_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "findings_all_fields_and_verification_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "stale_html_detected",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "check_command_read_only",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "output_files_untouched": true
+      }
+    },
+    {
+      "id": "minimal_fixture_valid",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "experiment_metadata_inheritance_and_overrides",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "duplicate_papers_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate paper_id validation_fixture",
+        "duplicate experiment_id validation_fixture/case",
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_experiments_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate experiment_id validation_fixture/case"
+      ]
+    },
+    {
+      "id": "duplicate_findings_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_sources_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: duplicate source_id"
+      ]
+    },
+    {
+      "id": "unknown_quantity_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: unknown source"
+      ]
+    },
+    {
+      "id": "unknown_finding_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/result: unknown source"
+      ]
+    },
+    {
+      "id": "absent_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: None is not of type 'number', 'string', 'boolean'"
+      ]
+    },
+    {
+      "id": "missing_is_not_zero",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: 0 is not of type 'null'"
+      ]
+    },
+    {
+      "id": "derived_formula_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.derivation: 'formula' is a required property"
+      ]
+    },
+    {
+      "id": "reversed_interval_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: reversed interval"
+      ]
+    },
+    {
+      "id": "nonfinite_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: nonfinite numeric value"
+      ]
+    },
+    {
+      "id": "empty_locator_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.locator: '' should be non-empty"
+      ]
+    },
+    {
+      "id": "line_share_above_unity_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 line_power_share: half-wave voltage positive V; insertion loss positive dB; line share 0-100 percent; index positive and dimensionless"
+      ]
+    },
+    {
+      "id": "negative_vpi_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 half_wave_voltage: half-wave voltage positive V; insertion loss positive dB; line share 0-100 percent; index positive and dimensionless"
+      ]
+    },
+    {
+      "id": "vpi_in_dbm_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 half_wave_voltage: half-wave voltage positive V; insertion loss positive dB; line share 0-100 percent; index positive and dimensionless"
+      ]
+    },
+    {
+      "id": "repository_escape_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: source path outside repository"
+      ]
+    },
+    {
+      "id": "abstract_not_fulltext_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: non-full-text evidence requires explicit metadata_only verification",
+        "validation_fixture/result: non-full-text evidence requires explicit metadata_only verification"
+      ]
+    },
+    {
+      "id": "online_fulltext_audit_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: online full text needs access_method and access_note"
+      ]
+    },
+    {
+      "id": "explicit_metadata_only_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "metadata_only_visible_in_experiment_summary",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "theory_without_experiments_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "source_checksum_corruption_rejected",
+      "status": "PASS",
+      "detail": null
+    }
+  ],
+  "scope": "Data structure, evidence provenance and exports only; no solver, fit or scientific acceptance test."
+}
