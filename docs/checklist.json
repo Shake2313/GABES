@@ -632,13 +632,17 @@
   },
   "_sabes_eom_design_2026_12_29": {
     "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES EOM module by the same steps as the etalon module (research, references and long-term notes, mathematical constraints, audit of the existing EOM code, design DAG reviewed by claude-coord) and register it after two-party agreement. Module code is not part of this request.",
-    "status": "pending",
-    "approval": null,
+    "status": "approved 2026-12-29 for EO01-EO09 and EO11",
+    "approval": {
+      "date": "2026-12-29",
+      "source": "user in the Claude Duet chat, 01:40 KST, in reply to the question whether the implementation should follow as it did for the etalon",
+      "quote": "구현 시작해 주세요",
+      "scope": "⟦AI⟧ Implementation of EO01-EO09 and EO11 by claude-duet, with every default unchanged. Not covered: EO10, a source or value for the drive noise of EO08, measured numbers of the installed modulator in this repository, and any push. Those still go to the user."
+    },
     "base": "b71c562",
     "design_record": "⟦AI⟧ docs/sabes_eom/design.md and dag.json. Evidence in references/eom_modulators/.",
     "scope": "⟦AI⟧ 10 work nodes EO01-EO09 and EO11, and a dormant switch EO10. The effective route with today's numbers stays the default throughout. The official squeezing law is unchanged. EOM noise can only enter through existing RIN inputs.",
     "decision_required": [
-      "⟦AI⟧ Start of implementation (EO01 onwards). The 2026-12-29 request covers design only.",
       "⟦AI⟧ EO08. Source of the RF amplitude-noise density. Laser frequency noise, path delay and leaked pump power for the beat estimate. No defaults are proposed.",
       "⟦AI⟧ EO10. Device type, drive, insertion loss and etalon floor of the Sim profile, decided together with ET11 after measured line powers or the +1 line behind one etalon.",
       "⟦AI⟧ Whether measured V_pi, sideband ratios and the test sheet of the installed modulator may be public."
@@ -668,7 +672,7 @@
         "origin": "ai_proposal",
         "priority": "P3",
         "effort": "large",
-        "status": "pending",
+        "status": "in_progress",
         "depends_on": [
           "sabes-calibration-trust-schema"
         ],
