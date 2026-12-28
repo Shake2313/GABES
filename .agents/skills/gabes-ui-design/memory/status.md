@@ -45,6 +45,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-28 · ⟦AI⟧ SABES Power budget: per-stage etalon table (slope at the seed; temperature equivalent once a material is chosen), route labels beside the carrier ratio, and one closed Physical etalons group (`gabes_ui/sabes/etalons.py`). The transfer caption moved into the heading help (D4). An incomplete physical form keeps the calibrated route. Browser screenshots still to be taken.
 - 2026-12-22 · ⟦AI⟧ Group A product fixes: forwarded Rydberg reference-plane/per-observable validity/Doppler fallback rows to comparison and export; labeled FWM Biphoton delay x-axis; named Magneto optical detection channel across cards, comparison, exports and rotation-supported status summaries (transmission stays primary per D18); disclosed applied Ωc/2π, γgg/2π and inputs-only replay scope on Λ v1 settings import.
 - 2026-12-17 · ⟦AI⟧ D39 starts new SABES sessions on Sim Gold. The existing folded table, BP1 probing and both profiler diagnostics remain available.
 - 2026-12-16 · ⟦AI⟧ D38 adds optional Rydberg EIT Optical detuning and PSR RF × phase views. Biphoton 1D + 2D pairs the full and selected-angle maps. Continuous SAS pump comparison remains parked.
@@ -55,4 +56,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-14 · ⟦AI⟧ D33 confirms D32. Aligned the brand and paired readouts, grouped mobile controls, added Atom/Beam marks, reflowed live FWM axes and separated zoom, scope and available conditions. Preview retains its zoom preference. D32 shares five colours across the shell, screen figures, curves, maps and SABES. Light by default. Dark links survive reload.
 - 2026-12-14 · ⟦AI⟧ D30 moves OD/SAS pump and probe power into their Beam popovers. The Doppler toolbar only selects the group. CSV preserves the hidden pump settings.
 - 2026-12-14 · ⟦AI⟧ D29 shows the Diamond idler as a computed value. Old files keep their explicit idler and expose a one-click conversion without overwriting the file.
-- 2026-12-14 · ⟦AI⟧ D28 groups beam inputs, active scan axes and derived values. Both OD inspectors use the shared numeric formatter. The browser audit opens Beam and Advanced on desktop and phone.

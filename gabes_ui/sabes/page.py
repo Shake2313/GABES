@@ -32,13 +32,15 @@ from gabes.core import blas_single_thread
 from gabes.plot_style import LINE_CYCLE
 from gabes.schemes import fwm
 
-from sabes import bridge, detection as detection_model, instruments, layout
+from sabes import (bridge, detection as detection_model, etalon_stage, instruments,
+                   layout)
 from gabes_ui import theme
 from gabes_ui.controls import skey
 from gabes_ui.format import display_number
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
+from gabes_ui.sabes import etalons
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, legend_rows
 from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
@@ -232,6 +234,8 @@ def _defaults(profile=PAPER_PROFILE):
     for index, name in enumerate(ETALON_KEYS):
         values[name] = float(base.etalon_detune_ghz[index])
     values.pop("etalon_detune_ghz", None)
+    values.pop("etalon_physical", None)
+    values.update(etalons.DEFAULTS)
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
@@ -312,7 +316,10 @@ def _profile_changed():
 def _current():
     """Session state -> (SetupSettings, DetectionSettings)."""
     get = lambda name: st.session_state[_key(name)]
+    etalon_model, etalon_physical, _ = etalons.route(get)
     settings = SetupSettings(
+        etalon_model=etalon_model,
+        etalon_physical=etalon_physical,
         ecdl_power_mw=get("ecdl_power_mw"),
         ta_current_a=get("ta_current_a"),
         hwp_ta_deg=get("hwp_ta_deg"),
@@ -379,6 +386,10 @@ def _apply_solved_knobs():
 
 def _back_to_gabes():
     st.query_params.pop("app", None)
+
+
+def _etalon_session():
+    return etalons.Session(_key, _widget_key, _copy_widget)
 
 
 def _reset_defaults():
@@ -619,8 +630,10 @@ def _optic_dialog(part_key, node_id):
         _render_bool_control("Use recorded post-cell efficiency and QE",
                              "use_recorded_detection",
                              help="The aggregate transmission replaces per-optic losses in both arms.")
+    physical = etalons.route(_etalon_session().get)[0] == "physical"
     for name in editable:
-        _render_control(st, name)
+        if not (physical and name in ETALON_KEYS):
+            _render_control(st, name)
 
     if node.transmission_key:
         st.markdown("**Transmission**")
@@ -664,7 +677,8 @@ def _render_optic_panel(part, node_id, settings, detection):
     rows = [(CONTROLS[name][0] if name in CONTROLS else name,
              (f"{values[name]:.4g}" if values.get(name) is not None else "model default")
              + (f" {CONTROLS[name][1]}" if name in CONTROLS else ""))
-            for name in node.params]
+            for name in node.params
+            if not (settings.etalon_model == "physical" and name in ETALON_KEYS)]
     if rows:
         st.markdown(_markdown_table(("Parameter", "Value"), rows))
     if st.button("Edit…", key=f"edit_{part.key}_{node_id}",
@@ -1826,7 +1840,8 @@ def render(host=None):
     ]
     _render_metrics(metrics)
 
-    for warning in result.warnings:
+    waiting = etalons.route(_etalon_session().get)[2]
+    for warning in (*result.warnings, *([waiting] if waiting else [])):
         st.warning(warning, icon="⚠️")
 
     tabs = st.tabs(["Optical table", "Spectrum", "Derived parameters",
@@ -1864,18 +1879,23 @@ def render(host=None):
         st.markdown(_markdown_table(("Spectral purity", "Value"), [
             ("Residual carrier : seed",
              f"{params['eom_residual_carrier_to_wanted_ratio'] * 100:.3g} %"),
+            *etalons.purity_rows(result.chain),
         ]))
         st.caption(
             "Residual pump-frequency power / wanted seed power after the etalon "
             "chain, using the quantized solver inputs. The residual carrier "
             "is not applied to the reduced atomic response; its effective RIN "
             "is handled separately in Detection.")
-        st.markdown("#### EOM mode → etalon transfer")
-        st.caption(
-            "Each etalon attenuates each EOM line by the listed power "
-            "transmission. The table reports √(T) because phase was not "
-            "measured. Modes below 10⁻⁸ of EOM power are omitted.")
+        st.markdown(
+            "#### EOM mode → etalon transfer",
+            help="Each etalon attenuates each EOM line by the listed power "
+                 "transmission. The table reports √(T) because phase was not "
+                 "measured. Modes below 10⁻⁸ of EOM power are omitted.")
         st.markdown(_etalon_transfer_table(result.chain))
+        st.markdown(_markdown_table(*etalons.stage_table(
+            result.chain, st.session_state[_key("et_material")])))
+        etalons.render_inputs(_etalon_session(), settings, result.chain,
+                              etalon_stage.calibrated_stage(calibration))
 
     with tabs[4]:
         geom = result.geometry

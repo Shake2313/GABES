@@ -1,0 +1,148 @@
+"""Etalon section of the SABES page (ET09), driven through the real app.
+
+    python -m pytest -q tests/test_sabes_etalon_ui.py
+"""
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from gabes_ui.sabes import etalons, page
+from sabes import bridge
+from sabes.beamline import SetupSettings
+from sabes.presets import PAPER_PROFILE, profile_settings
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def opened():
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=300)
+    app.query_params["app"] = "sabes"
+    app.run()
+    assert not app.exception
+    return app
+
+
+def _stored(app):
+    return {name: app.session_state[page._key(name)] for name in page._defaults()}
+
+
+def _tables(app):
+    return "\n".join(item.value for item in app.markdown
+                     if "Residual carrier" in item.value or "| Detuning |" in item.value)
+
+
+def _set(app, kind, name, value):
+    widget = getattr(app, kind)(key=page._widget_key(name))
+    return (widget.select if kind == "selectbox" else widget.set_value)(value)
+
+
+def _press(app, label):
+    next(button for button in app.button if button.label == label).click().run()
+    assert not app.exception
+
+
+def test_opening_the_page_changes_nothing(opened, monkeypatch):
+    assert _stored(opened) == page._defaults(PAPER_PROFILE)
+    monkeypatch.setattr(page.st, "session_state", {
+        page._key(name): value for name, value in _stored(opened).items()})
+    settings, detection = page._current()
+    assert settings.etalon_model == "effective" and settings.etalon_physical is None
+    base, base_detection = profile_settings(PAPER_PROFILE)
+    page_key, base_key = (
+        bridge.solve_key(bridge.run(s, None, d, solve=False).params)
+        for s, d in ((settings, detection), (base, base_detection)))
+    assert page_key == base_key
+
+
+def test_default_view_adds_read_only_columns_and_labels(opened):
+    text = _tables(opened)
+    assert "Slope at seed (calculated)" in text
+    assert "calibrated · floor fitted" in text and "no light returns" in text
+    for absent in ("Reflected", "Absorbed", "median", "ΔT", "silica"):
+        assert absent not in text
+    group = next(item for item in opened.expander if item.label == "Physical etalons")
+    assert group.proto.expanded is False
+    # No material, thickness or mirror is suggested.
+    for name in ("et_thickness_mm", "et_r1_pct", "et_peak_detuning_ghz_1"):
+        assert opened.number_input(key=page._widget_key(name)).value is None
+    assert opened.selectbox(key=page._widget_key("et_material")).value is None
+
+
+def test_one_gigahertz_is_shown_as_a_temperature():
+    chain = bridge.run(replace(SetupSettings(), etalon_detune_ghz=(1.0, -0.4714, 0.0)),
+                       solve=False).chain
+    header, rows = etalons.stage_table(chain, "fused silica")
+    assert header[2] == "≈ ΔT (fused silica, calculated)"
+    assert rows[0][1:3] == ["+1 GHz", "−0.418 K"]
+    # The slope includes the fitted floor: 1.736 per GHz at this detuning.
+    assert rows[1][3] == "−0.174 %/MHz"
+    assert rows[2][1:] == ["0 GHz", "0 K", "0 %/MHz"]
+    for material in (None, "air gap"):
+        header, rows = etalons.stage_table(chain, material)
+        assert header == ["Etalon", "Detuning", "Slope at seed (calculated)"]
+        assert rows[2] == ["3", "0 GHz", "0 %/MHz"]
+
+
+def test_physical_route_from_empty_fields_to_a_result(opened):
+    app = opened
+    _set(app, "selectbox", "etalon_model", "physical").run()
+    waiting = " ".join(item.value for item in app.warning)
+    assert "waits for material, thickness" in waiting and "Shown: calibrated route" in waiting
+    assert "calibrated · floor fitted" in _tables(app)
+
+    _set(app, "selectbox", "et_material", "fused silica").run()
+    assert "≈ ΔT (fused silica, calculated)" in _tables(app)
+    _press(app, "Match calibrated etalon")
+    mirror = lambda: app.number_input(key=page._widget_key("et_r1_pct"))
+    assert mirror().label.endswith("· calculated")
+    for index in etalons.STAGES:
+        _set(app, "number_input", f"et_temperature_c_{index}", 40.0)
+    app.run()
+    _press(app, "Peaks are on the seed now")
+    text = _tables(app)
+    assert "calculated · peaks measured" in text and "≈ ΔT (calculated)" in text
+    assert "| 1 | 0 GHz | 0 K | 0 %/MHz | 80 % |" in text
+    assert not any("etalon route" in item.value for item in app.warning)
+
+    _set(app, "number_input", "et_temperature_c_1", 40.1).run()
+    assert "| 1 | −0.239 GHz | +0.1 K |" in _tables(app)
+
+    _set(app, "selectbox", "et_cascade", "phase_averaged").run()
+    assert "median over gap phases" in _tables(app)
+    # A rule and the inputs that exclude it are never offered together.
+    beam = lambda: app.number_input(key=page._widget_key("et_beam_radius_mm"))
+    assert beam().disabled
+    _set(app, "selectbox", "et_cascade", "isolated").run()
+    _set(app, "number_input", "et_beam_radius_mm", 0.5).run()
+    rules = app.selectbox(key=page._widget_key("et_cascade")).options
+    assert not beam().disabled and etalons.CASCADES["phase_averaged"] not in rules
+    assert "calculated · peaks measured" in _tables(app)
+    _set(app, "number_input", "et_r1_pct", 84.0).run()
+    assert not mirror().label.endswith("· calculated")
+
+    _press(app, "Reset")
+    assert _stored(app) == page._defaults(PAPER_PROFILE)
+
+
+def test_impossible_inputs_keep_the_calibrated_route():
+    state = dict(etalons.DEFAULTS, etalon_model="physical", et_material="fused silica",
+                 et_thickness_mm=6.0, et_r1_pct=99.0, et_r2_pct=85.0, et_loss1_pct=2.0)
+    for index in etalons.STAGES:
+        state[f"et_peak_detuning_ghz_{index}"] = -2.1
+        state[f"et_peak_temperature_c_{index}"] = 40.0
+    model, inputs, message = etalons.route(state.get)
+    assert (model, inputs) == ("effective", None)
+    assert "R + loss" in message and message.endswith("Shown: calibrated route.")
+    state["et_loss1_pct"] = 0.5
+    model, inputs, message = etalons.route(state.get)
+    assert (model, message) == ("physical", None)
+    assert inputs.stages[2].reference.temperature_c == 40.0
+
+
+def test_section_holds_no_optics():
+    source = (ROOT / "gabes_ui" / "sabes" / "etalons.py").read_text(encoding="utf-8")
+    assert "import math" not in source and "numpy" not in source
+    assert "gabes.etalon" not in source.replace("sabes.etalon_stage", "")
