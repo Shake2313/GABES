@@ -11,7 +11,10 @@ Three things are pinned here:
      because a silently optimistic filter model would inflate every squeezing
      number downstream.
 """
+import json
+import math
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -25,6 +28,8 @@ from sabes.beamline import (SetupSettings, SourceChain, build_source_chain,  # n
 from sabes.detection import ArmGeometry, DetectionReadout  # noqa: E402
 
 WAVELENGTH = constants.WAVELENGTH_D1_85RB
+ETALON_CHAIN_RECORD = (Path(__file__).parent / "fixtures" / "sabes_etalon_chain"
+                       / "chain.json")
 
 
 # ---------------------------------------------------------------- primitives
@@ -222,6 +227,47 @@ def test_etalon_leak_floor_reproduces_both_published_suppressions():
     # The ideal cascade would claim an order of magnitude better than observed.
     assert ratio_in * (bare.transmission(constants.NU_GROUND_HF)
                        / bare.transmission(0.0)) ** 2 < 0.005 / 10.0
+
+
+def test_etalon_chain_equals_the_frozen_record_bit_for_bit():
+    """Nineteen EOM orders times three stages, at the default and three detunings."""
+    recorded = json.loads(ETALON_CHAIN_RECORD.read_text(encoding="ascii"))["cases"]
+    assert len(recorded) == 4
+    for case in recorded:
+        chain = build_source_chain(SetupSettings(
+            etalon_detune_ghz=tuple(case["etalon_detune_ghz"])))
+        rows = chain.etalon_mode_transfers
+        assert [row.order for row in rows] == [row["order"] for row in case["orders"]]
+        assert sum(len(row.stage_power_transmissions) for row in rows) == 57
+        for row, expected in zip(rows, case["orders"]):
+            assert list(row.stage_power_transmissions) == expected["stages"]
+            assert row.total_power_transmission == expected["total"]
+        assert chain.carrier_ratio == case["carrier_ratio"]
+        assert chain.seed_purity == case["seed_purity"]
+        assert chain.seed_power_w == case["seed_power_w"]
+    assert recorded[0]["carrier_ratio"] == 0.0005986926253098959
+    assert recorded[0]["seed_purity"] == 0.9974382099643385
+
+
+@pytest.mark.parametrize("fsr, fwhm, peak, centre, leak", [
+    (17e9, 0.95e9, 0.8, -3.027732439e9, 0.076497),
+    (17e9, 0.95e9, 0.85, 0.0, 0.0),
+    (51.6e9, 1.01e9, 0.9, 7.3e9, 0.001),
+    (10e9, 6e9, 1.0, 1.1e8, 0.3),
+])
+def test_etalon_filter_equals_its_original_scalar_formula(fsr, fwhm, peak, centre, leak):
+    """The formula as it stood on main 77d06ba, kept here verbatim."""
+    et = devices.EtalonFilter(fsr_hz=fsr, fwhm_hz=fwhm, peak_transmission=peak,
+                              center_offset_hz=centre, leak=leak)
+    angle = math.pi * fwhm / (2.0 * fsr)
+    coefficient = 1.0 / math.sin(angle) ** 2
+    assert et.coefficient_of_finesse == coefficient
+    for step in range(-400, 401):
+        offset = step * 0.1037e9
+        detune = (float(offset) - centre) / fsr
+        shape = 1.0 / (1.0 + coefficient * math.sin(math.pi * detune) ** 2)
+        assert et.airy_shape(offset) == shape
+        assert et.transmission(offset) == (peak - leak) * shape + leak
 
 
 def test_etalon_passband_offset_cannot_be_used_to_solve_a_floor():

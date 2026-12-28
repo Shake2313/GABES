@@ -412,9 +412,8 @@ class EtalonFilter:
     achievable squeezing. See `sabes.calibration` for the fitted default and its
     provenance.
 
-    Tuning: the passband centre is moved by tilt and by temperature. Both are
-    lumped into `center_offset_hz`, which `tune_offset_hz` computes from lab
-    knob settings when calibration coefficients are available.
+    Tuning: tilt and temperature move the passband centre. This class takes the
+    result as `center_offset_hz` and does not compute it from either.
     """
     fsr_hz: float
     fwhm_hz: float

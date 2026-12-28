@@ -71,3 +71,11 @@ and noise-floor rules added after the Windows run at G1, G0_freeze.md §2.6).
 | `fwm_gate_l/presets_units.json` | 13 | 7901 | `86f0dd900c0633a2…` |
 | `fwm_gate_l/preset_runs.json` | 9 | 13496 | `906f5e3526646e0d…` |
 | `fwm_gate_l/rejection_states.json` | 1 | 1024 | `4d690c30c071170a…` |
+
+## SABES etalon chain (ET03)
+
+⟦AI⟧ `sabes_etalon_chain/chain.json` holds the etalon transmissions, carrier ratio, seed purity and
+seed power of the default SABES source chain on public main `77d06ba`, at the default and three
+detuned settings, as exact floats. It is generated, not copied:
+`python -m tests.fixtures.sabes_etalon_chain.capture`. Rewrite it only for a value change that the
+user decided (node ET11 of `docs/sabes_etalon/dag.json`).
