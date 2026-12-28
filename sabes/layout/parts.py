@@ -155,11 +155,9 @@ _PART1_NODES = (
     _optic("eom", "fiber EOM", *_at(-14.32, -7.5), w=92, h=22, modelled=True,
            params=("eom_offset_mhz", "eom_rf_dbm",
                    "eom_unwanted_rin_db_per_hz"),
-           note="EOSPACE PM-0S5-10-PFA-PFA-780-UL, replacing the paper EOM. "
-                "E8257D -> N-to-SMA adapter -> SMA cable -> EOM. "
-                "The RF offset from the ground-"
-                "state splitting sets the two-photon detuning. Unwanted-mode "
-                "RIN is a detector-level input.", label_dy=-25),
+           note="The RF offset from the ground-state splitting sets the two-photon "
+                "detuning. Unwanted-mode RIN is a detector-level input.",
+           label_dy=-25),
     _optic("f220_eom_out", "F220", *_at(-4.12, -11.7), kind="fiber", w=26, h=34,
            modelled=False,
            transmission_key="t_f220_eom_out", lumped=True, label_dy=-30),

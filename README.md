@@ -533,7 +533,7 @@ python -m pytest -q tests/test_etalon.py # etalon optics against docs/sabes_etal
 python -m pytest -q tests/test_electro_optic.py # modulator optics against docs/sabes_eom/design.md
 python -m pytest -q tests/test_sabes_etalon.py # physical etalon route against the default one
 python -m pytest -q tests/test_sabes_eom.py # physical modulator route against the default one
-python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_etalon_scan.py # etalon section of the page, fits of transmission scans
+python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_eom_ui.py tests/test_sabes_etalon_scan.py # sections of the page, fits of transmission scans
 python -m pytest -q tests/test_rydberg_experiment.py # thermal/axial/SAM/dephasing experiment helpers
 python -m pytest -q tests/test_vapor_cell.py # shared cell layer: cold-spot pressure, Rydberg density pin
 python -m pytest -q tests/test_rydberg_experimental_csv.py # unit-aware EIT/RF/PSD import

@@ -165,10 +165,10 @@ def stage_table(chain, material=None):
         header += ["Transmitted", "Reflected", "Absorbed", "Fibre mode"]
     rows = []
     for index, row in enumerate(data, start=1):
-        cells = [str(index), _signed(row["detuning_ghz"], "GHz"),
-                 _signed(row["log_slope_percent_per_mhz"], "%/MHz")]
+        cells = [str(index), signed(row["detuning_ghz"], "GHz"),
+                 signed(row["log_slope_percent_per_mhz"], "%/MHz")]
         if warm:
-            cells.insert(2, _signed(row["temperature_equivalent_k"], "K"))
+            cells.insert(2, signed(row["temperature_equivalent_k"], "K"))
         if physical:
             cells += [f"{100.0 * row[name]:.3g} %"
                       for name in ("transmission", "reflected", "absorbed", "fibre")]
@@ -176,8 +176,9 @@ def stage_table(chain, material=None):
     return header, rows
 
 
-def _signed(value, unit):
-    text = f"{round(value, 6):+.3g}"
+def signed(value, unit, digits=None):
+    """A signed number with a real minus sign: 3 significant digits, or fixed decimals."""
+    text = f"{round(value, 6):+.3g}" if digits is None else f"{value:+.{digits}f}"
     return f"{'0' if float(text) == 0.0 else text.replace('-', '−')} {unit}"
 
 

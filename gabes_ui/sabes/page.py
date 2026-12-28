@@ -40,7 +40,7 @@ from gabes_ui.format import display_number
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
-from gabes_ui.sabes import etalons
+from gabes_ui.sabes import eom, etalons
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, legend_rows
 from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
@@ -88,9 +88,9 @@ CONTROLS = {
                        "detuning, with the sign flipped and no calibration "
                        "coefficient in between."),
     "eom_rf_dbm": ("Effective EOM RF input (model)", "dBm", 0.0, 30.0, 0.5,
-                   "Sets β = π V_peak / V_π. The recorded generator display is "
-                   "11.8 dBm; actual power at the EOM port is unmeasured. "
-                   "This independent model input has not been calibrated to it."),
+                   "Sets β = π V_peak / V_π with the nominal V_π. A generator "
+                   "display is not this number: cable loss and the V_π of the "
+                   "device are not in it."),
     "eom_unwanted_rin_db_per_hz": (
         "Unwanted-mode RIN", "dBc/Hz", -180.0, -60.0, 1.0,
         "One-sided fractional-intensity-noise PSD for each unwanted "
@@ -246,7 +246,9 @@ def _defaults(profile=PAPER_PROFILE):
         values[name] = float(base.etalon_detune_ghz[index])
     values.pop("etalon_detune_ghz", None)
     values.pop("etalon_physical", None)
+    values.pop("eom_physical", None)
     values.update(etalons.DEFAULTS)
+    values.update(eom.DEFAULTS)
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
@@ -332,7 +334,10 @@ def _current():
     """Session state -> (SetupSettings, DetectionSettings)."""
     get = lambda name: st.session_state[_key(name)]
     etalon_model, etalon_physical, _ = etalons.route(get)
+    eom_model, eom_physical, _ = eom.route(get)
     settings = SetupSettings(
+        eom_model=eom_model,
+        eom_physical=eom_physical,
         etalon_model=etalon_model,
         etalon_physical=etalon_physical,
         ecdl_power_mw=get("ecdl_power_mw"),
@@ -403,7 +408,7 @@ def _back_to_gabes():
     st.query_params.pop("app", None)
 
 
-def _etalon_session():
+def _section_session():
     return etalons.Session(_key, _widget_key, _bind)
 
 
@@ -643,9 +648,10 @@ def _optic_dialog(part_key, node_id):
         _render_bool_control("Use recorded post-cell efficiency and QE",
                              "use_recorded_detection",
                              help="The aggregate transmission replaces per-optic losses in both arms.")
-    physical = etalons.route(_etalon_session().get)[0] == "physical"
+    get = _section_session().get
+    unused = _without_effect(etalons.route(get)[0], eom.route(get)[0])
     for name in editable:
-        if not (physical and name in ETALON_KEYS):
+        if name not in unused:
             _render_control(st, name)
 
     if node.transmission_key:
@@ -668,6 +674,12 @@ def _optic_dialog(part_key, node_id):
         st.rerun()
 
 
+def _without_effect(etalon_model, eom_model):
+    """Controls of the default routes that a physical route replaces."""
+    return ((*ETALON_KEYS,) if etalon_model == "physical" else ()) + (
+        ("eom_rf_dbm",) if eom_model == "physical" else ())
+
+
 def _render_optic_panel(part, node_id, settings, detection):
     """Summary of the selected optic, with a way into its editor."""
     try:
@@ -686,11 +698,11 @@ def _render_optic_panel(part, node_id, settings, detection):
     if node.note:
         st.caption(node.note)
     _render_hardware_details(node_id)
+    unused = _without_effect(settings.etalon_model, settings.eom_model)
     rows = [(CONTROLS[name][0] if name in CONTROLS else name,
              (f"{values[name]:.4g}" if values.get(name) is not None else "model default")
              + (f" {CONTROLS[name][1]}" if name in CONTROLS else ""))
-            for name in node.params
-            if not (settings.etalon_model == "physical" and name in ETALON_KEYS)]
+            for name in node.params if name not in unused]
     if rows:
         st.markdown(_markdown_table(("Parameter", "Value"), rows))
     if st.button("Edit…", key=f"edit_{part.key}_{node_id}",
@@ -1810,8 +1822,9 @@ def render(host=None):
     ]
     _render_metrics(metrics)
 
-    waiting = etalons.route(_etalon_session().get)[2]
-    _render_warnings((*result.warnings, *([waiting] if waiting else [])))
+    get = _section_session().get
+    waiting = [section.route(get)[2] for section in (eom, etalons)]
+    _render_warnings((*result.warnings, *filter(None, waiting)))
 
     tabs = st.tabs(["Optical table", "Spectrum", "Derived parameters",
                     "Power budget", "Detection", "Calibration"])
@@ -1848,6 +1861,7 @@ def render(host=None):
         st.markdown(_markdown_table(("Spectral purity", "Value"), [
             ("Residual carrier : seed",
              f"{params['eom_residual_carrier_to_wanted_ratio'] * 100:.3g} %"),
+            *eom.drive_rows(result.chain),
             *etalons.purity_rows(result.chain),
         ]))
         st.caption(
@@ -1863,7 +1877,8 @@ def render(host=None):
         st.markdown(_etalon_transfer_table(result.chain))
         st.markdown(_markdown_table(*etalons.stage_table(
             result.chain, st.session_state[_key("et_material")])))
-        etalons.render_inputs(_etalon_session(), settings, result.chain,
+        eom.render_inputs(_section_session())
+        etalons.render_inputs(_section_session(), settings, result.chain,
                               etalon_stage.calibrated_stage(calibration))
 
     with tabs[4]:
