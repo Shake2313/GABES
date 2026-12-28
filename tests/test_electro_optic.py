@@ -159,6 +159,8 @@ def test_an_undriven_modulator_is_a_window():
     assert lines.powers == {-1: 0.0, 0: 1.0, 1: 0.0}
     assert eo.drive_distance_db(0.0) == math.inf
     assert math.isnan(lines.log_sensitivity(1))
+    # An order that was not kept behaves like one without power.
+    assert lines.amplitude(9) == 0.0 and math.isnan(lines.log_sensitivity(9))
 
 
 def test_a_ladder_that_does_not_close_is_refused():
@@ -411,10 +413,37 @@ def test_c16_three_lines_give_index_and_bias(beta, degrees):
     assert found.phase_difference == pytest.approx(math.radians(degrees), abs=1e-9)
 
 
+@pytest.mark.parametrize("extinction, apparent", (
+    (20.0, (11.4, 12.5, 90.0, 167.6, 168.6)), (30.0, (3.6, 6.2, 90.0, 173.8, 176.4))))
+def test_c16_bias_with_a_finite_extinction(extinction, apparent):
+    for degrees, seen in zip((0.0, 5.0, 90.0, 175.0, 180.0), apparent):
+        lines = eo.two_arm_lines(1.2, -1.2, math.radians(degrees), extinction).powers
+        powers = [lines[n] for n in (0, 1, 2)]
+        known = eo.three_line_test(*powers, extinction_db=extinction)
+        assert not known.apparent and known.beta == pytest.approx(1.2, abs=1e-9)
+        # At both ends the angle enters only as a square.
+        assert math.degrees(known.phase_difference) == pytest.approx(
+            degrees, abs=1e-9 if 0 < degrees < 180 else 1e-5)
+        blind = eo.three_line_test(*powers)
+        assert blind.apparent
+        assert math.degrees(blind.phase_difference) == pytest.approx(seen, abs=0.06)
+    assert eo.bias_from_odd_over_even(0.0, 20.0) == 0.0
+    assert eo.bias_from_odd_over_even(1e9, 20.0) == math.pi
+
+
+def test_opposite_arms_share_both_markers_and_a_single_arm_has_no_null():
+    for theta in (0.5, 2.0):
+        at = lambda b: eo.two_arm_lines(b, -b, theta, 25.0)
+        assert at(CARRIER_NULL).powers[0] < 1e-30
+        assert abs(at(FIRST_ORDER_MAXIMUM).log_sensitivity(1)) < 1e-9
+    single = [eo.two_arm_lines(b, 0.0, 0.5, 25.0).powers[0] for b in np.linspace(0, 5, 200)]
+    assert min(single) > 0.05
+
+
 def test_c16_the_three_line_test_knows_its_limits():
     path = phase_lines(1.5).powers
     found = eo.three_line_test(path[0], path[1], path[2])
-    assert found.tangent_squared == pytest.approx(1.0, abs=1e-9)
+    assert found.odd_over_even == pytest.approx(1.0, abs=1e-9) and found.apparent
     single = eo.two_arm_lines(1.5, 0.0, 1.0).powers
     refused = eo.three_line_test(single[0], single[1], single[2], drive="single arm")
     assert not refused.applicable and refused.beta is None

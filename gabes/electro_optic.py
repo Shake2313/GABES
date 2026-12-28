@@ -55,6 +55,7 @@ __all__ = [
     "Lines", "phase_order", "phase_lines", "index_from_carrier_ratio",
     "two_tone_lines", "harmonic_index", "other_polarisation_ratio", "PolarisedLines",
     "split_polarisations", "two_arm_lines", "arm_indices", "ThreeLines", "three_line_test",
+    "bias_from_odd_over_even",
     "MARKERS", "DriveScale", "MarkerCheck", "check_markers", "marker_sigma_db",
     "scale_from_marker", "scale_from_ratio", "scale_from_port",
     "electrode_factor", "estimate_v_pi_at_wavelength", "estimate_v_pi_at_frequency",
@@ -143,8 +144,10 @@ class Lines:
         return math.fsum(self.powers.values())
 
     def log_sensitivity(self, order):
-        """d ln P_n/d ln β. Infinite where the line itself vanishes."""
-        power, slope = self.powers[order], self.power_slopes[order]
+        """d ln P_n/d ln β. Infinite where the line itself vanishes, NaN where the
+        slope does too, as for an order beyond the last one kept."""
+        power = self.powers.get(order, 0.0)
+        slope = self.power_slopes.get(order, 0.0)
         if power == 0.0:
             return math.copysign(math.inf, slope) if slope else math.nan
         return slope / power
@@ -271,6 +274,13 @@ def split_polarisations(aligned, axis_lines, other_lines=None):
 
 # ---- Two arms ----
 
+def _imbalance(extinction_db):
+    """ε, the difference of the arm amplitudes over their sum."""
+    if not extinction_db > 0.0:
+        raise ValueError("the extinction ratio must be a positive number of dB")
+    return 10.0 ** (-extinction_db / 20.0)
+
+
 def two_arm_lines(beta_a, beta_b, phase_difference, extinction_db=math.inf):
     """Lines of a Mach–Zehnder modulator with arm indices ``beta_a`` and ``beta_b``.
 
@@ -279,9 +289,7 @@ def two_arm_lines(beta_a, beta_b, phase_difference, extinction_db=math.inf):
     β_b = −β_a, a single driven arm β_b = 0. The slopes scale both arms together and
     leave the bias alone.
     """
-    if not extinction_db > 0.0:
-        raise ValueError("the extinction ratio must be a positive number of dB")
-    imbalance = 10.0 ** (-extinction_db / 20.0)
+    imbalance = _imbalance(extinction_db)
     turn = complex(math.cos(phase_difference / 2.0), math.sin(phase_difference / 2.0))
     weight_a = 0.5 * (1.0 + imbalance) * turn
     weight_b = 0.5 * (1.0 - imbalance) * turn.conjugate()
@@ -315,20 +323,31 @@ def arm_indices(peak_volts, v_pi_v, *, v_pi_refers_to, drive):
 class ThreeLines:
     """What the powers of orders 0, 1 and 2 say about a modulator.
 
-    ``tangent_squared`` is tan²(θ/2). It is 1 for a phase modulator, and also for
-    opposite arms at half transmission, which three powers cannot tell apart.
+    ``odd_over_even`` compares the odd with the even lines, each against its J_n². It is
+    1 for a phase modulator, and also for opposite arms at half transmission, which
+    three powers cannot tell apart. ``apparent`` marks a ``phase_difference`` that was
+    found without the extinction ratio. It is right near half transmission, and close
+    to either end it stays off by up to 2·10^{−ER/20} rad.
     """
     applicable: bool
     beta: float | None = None
-    tangent_squared: float | None = None
+    odd_over_even: float | None = None
     phase_difference: float | None = None
+    apparent: bool = False
 
 
-def three_line_test(carrier, first, second, *, drive="opposite arms"):
+def three_line_test(carrier, first, second, *, drive="opposite arms",
+                    extinction_db=None):
     """Index and bias from three line powers in any common unit, drive below the null.
 
-    P₂/P₀ does not depend on the bias of opposite arms and gives β. The odd line then
-    gives the bias. For a single driven arm this does not hold: not applicable.
+    P₂/P₀ does not depend on the bias of opposite arms and gives β. With s = sin(θ/2)
+    and c = cos(θ/2) the odd line then gives the bias θ through
+
+        odd/even = (s² + ε²c²) / (c² + ε²s²)
+
+    where ε comes from ``extinction_db``. Three powers cannot give both ε and θ, so
+    without a known extinction ratio the angle is an apparent one. For a single driven
+    arm none of this holds: not applicable.
     """
     if min(carrier, first, second) < 0.0 or carrier + second <= 0.0:
         raise ValueError("line powers must not be negative, nor both even lines zero")
@@ -345,9 +364,20 @@ def three_line_test(carrier, first, second, *, drive="opposite arms"):
                             0.0, CARRIER_NULL, xtol=1e-15, rtol=1e-15))
     ideal = phase_lines(beta, 2).powers
     # Both even lines together, so that the carrier null is no special case.
-    tangent_squared = first / ideal[1] / ((carrier + second) / (ideal[0] + ideal[2]))
-    return ThreeLines(True, beta, tangent_squared,
-                      2.0 * math.atan(math.sqrt(tangent_squared)))
+    ratio = first / ideal[1] / ((carrier + second) / (ideal[0] + ideal[2]))
+    return ThreeLines(True, beta, ratio, bias_from_odd_over_even(ratio, extinction_db),
+                      apparent=extinction_db is None)
+
+
+def bias_from_odd_over_even(ratio, extinction_db=None):
+    """θ in 0 … π of opposite arms from their odd over even lines.
+
+    Without ``extinction_db`` the arms count as equal and θ is an apparent angle. A ratio
+    beyond what the extinction allows gives the nearer end, 0 or π.
+    """
+    leak = 0.0 if extinction_db is None else _imbalance(extinction_db) ** 2
+    sine_squared = (ratio - leak) / ((1.0 + ratio) * (1.0 - leak))
+    return 2.0 * math.asin(math.sqrt(min(max(sine_squared, 0.0), 1.0)))
 
 
 # ---- Drive calibration ----
@@ -464,10 +494,11 @@ class MarkerCheck:
 
 
 def check_markers(maximum_dbm, null_dbm, maximum_sigma_db, null_sigma_db, coverage=2.0):
-    """Are both readings of one phase modulator with a linear, clean drive?
+    """Are both readings those of one modulator with a linear, clean drive?
 
     A distance that is off by more than ``coverage`` standard deviations points to a
-    compressed amplifier, a harmonic or a two-arm device.
+    compressed amplifier, a harmonic or a single driven arm. Opposite arms show the same
+    distance as a phase modulator, so this does not tell the two apart.
     """
     spacing, sigma = null_dbm - maximum_dbm, math.hypot(maximum_sigma_db, null_sigma_db)
     deviation = spacing - MARKER_SPACING_DB
