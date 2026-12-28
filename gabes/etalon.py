@@ -1,7 +1,7 @@
 """
-Fabry–Perot etalon optics: fields, powers, exact widths and tuning.
+Fabry–Perot etalon optics: fields, widths, tuning, real beams and surfaces.
 
-Plane-parallel, plane-wave optics in SI units, with nothing about any apparatus.
+Plane-parallel optics in SI units, with nothing about any apparatus.
 Reflectivities and losses are power fractions. ``phase`` is the single-pass phase
 φ = 2πνnd·cosθ′/c [rad]; the transmission peaks sit at φ = mπ.
 
@@ -17,6 +17,11 @@ unequal mirrors and loss change only the peak.
 
 Thickness and material never place a peak: a 1 % thickness tolerance spans tens of
 orders. They give shifts and spacings, and one measured peak gives the position.
+
+A real beam or surface spreads the phase. With E(m) = ⟨e^{imδφ}⟩ over the spread:
+
+    ⟨|t|²⟩ = T₀/(1 − ρ²)·[1 + 2·Σ_k ρ^k·Re(E(2k)·e^{2ikφ})]        total power
+    |⟨t⟩|² = T₀·|Σ_k ρ^k·E(2k + 1)·e^{i(2k+1)φ}|²                   single-mode fibre
 
 Outside this model: curved mirrors and transverse modes, stress birefringence,
 self-heating by the laser, dispersion of the coatings, and the quantum covariance
@@ -39,6 +44,8 @@ import numpy as np
 from .constants import C_LIGHT
 
 __all__ = [
+    "BeamTransmission", "PhaseSpread", "surface_phase", "walk_off_loss",
+    "quadrature_finesse", "defect_finesses",
     "Material", "FUSED_SILICA", "N_BK7", "air_gap", "TuningRate", "Spacer",
     "FWHM_MIN_REFLECTIVITY", "MirrorPair", "PowerSplit", "airy", "log_slope",
     "coefficient_from_reflectivity", "reflectivity_from_coefficient",
@@ -343,3 +350,159 @@ class Spacer:
         """Peak shift per change of thickness [Hz/m], as for a piezo-driven gap."""
         return (-frequency_hz * self.material.index(frequency_hz)
                 / (self.material.group_index(frequency_hz) * self.thickness_m))
+
+
+# ---- Real surfaces and real beams ----
+
+@dataclass(frozen=True)
+class BeamTransmission:
+    """Two different numbers for one beam. ``fibre`` never exceeds ``total``.
+
+    ``total`` is all the transmitted power, as a photodiode sees it. ``fibre`` is the
+    part left in the mode of the input beam, as a single-mode fibre behind the etalon
+    accepts it. A measured fibre efficiency may already contain ``fibre/total``.
+    """
+    total: np.ndarray
+    fibre: np.ndarray
+
+
+def surface_phase(thickness_change_m, index, frequency_hz):
+    """Single-pass phase [rad] of a change of thickness."""
+    return 2.0 * math.pi * frequency_hz * index * thickness_change_m / C_LIGHT
+
+
+@dataclass(frozen=True)
+class PhaseSpread:
+    """Independent spreads of the single-pass phase, averaged exactly by harmonics.
+
+    ``uniform_widths`` are full widths [rad] of evenly spread phases, such as a
+    spherical figure error. ``sigma`` is the rms [rad] of random figure error. Both
+    assume defects much wider than the walk-off per round trip.
+
+    ``linear`` a and ``quadratic`` (b, c) describe a Gaussian beam: its plane waves
+    carry the phase a·u + b·u² + c·v² with u and v normally distributed, u in the
+    plane of tilt. `gaussian_beam` computes them.
+    """
+    uniform_widths: tuple = ()
+    sigma: float = 0.0
+    linear: float = 0.0
+    quadratic: tuple = (0.0, 0.0)
+
+    @classmethod
+    def gaussian_beam(cls, spacer, frequency_hz, waist_m, angle_rad=0.0,
+                      uniform_widths=(), sigma=0.0):
+        """Angular spectrum of a collimated beam at an external angle.
+
+        ``waist_m`` is the 1/e² intensity radius. The phase of the plane waves is
+        expanded to second order about the central one, which is exact to 1e-6 for
+        the angles and waists where the beam is paraxial.
+        """
+        if waist_m <= 0.0:
+            raise ValueError("waist_m must be positive")
+        n = spacer.material.index(frequency_hz)
+        wavenumber = 2.0 * math.pi * frequency_hz / C_LIGHT
+        path = wavenumber * n * spacer.thickness_m
+        divergence = 1.0 / (wavenumber * waist_m)
+        sine = math.sin(angle_rad)
+        cosine_inside = math.sqrt(1.0 - (sine / n) ** 2)
+        curvature = -path / (2.0 * n * n * cosine_inside) * divergence ** 2
+        return cls(
+            uniform_widths, sigma,
+            linear=-path * sine * math.cos(angle_rad) / (n * n * cosine_inside) * divergence,
+            quadratic=(curvature * (math.cos(angle_rad) / cosine_inside) ** 2, curvature))
+
+    def _defects(self, order):
+        average = np.exp(-(order * self.sigma) ** 2 / 2.0)
+        for width in self.uniform_widths:
+            average = average * np.sinc(order * width / (2.0 * np.pi))
+        return average
+
+    def _beam(self, order):
+        tilted, straight = (1.0 - 2j * order * b for b in self.quadratic)
+        return (np.exp(-(order * self.linear) ** 2 / (2.0 * tilted))
+                / np.sqrt(tilted) / np.sqrt(straight))
+
+    def transmission(self, mirrors, phase):
+        """`BeamTransmission` at the phase of the central ray (scalar or array).
+
+        The fibre is taken as realigned to the transmitted beam: the straight-through
+        displacement and wavefront of the plate are not counted as a loss.
+        """
+        rho = mirrors.rho
+        through = mirrors.peak_transmission * (1.0 - rho) ** 2
+        phase = np.asarray(phase, dtype=float)
+        count = 1
+        if rho > 0.0:
+            count = int(math.ceil(math.log(1e-16 * (1.0 - rho)) / math.log(rho))) + 1
+        if count > 100_000:
+            raise ValueError("reflectivity too close to one for a harmonic sum")
+        k = np.arange(count, dtype=float)
+        weight = rho ** k
+        beam = self._beam(2.0 * k)
+        power = 2.0 * weight * beam * self._defects(2.0 * k)
+        power[0] = 1.0
+        field = weight * beam * self._defects(2.0 * k + 1.0)
+        # Horner's rule in e^{2iφ}, so memory does not grow with the harmonics.
+        step = np.exp(2j * phase)
+        total = np.zeros(phase.shape, dtype=complex)
+        fibre = np.zeros(phase.shape, dtype=complex)
+        for power_k, field_k in zip(power[::-1], field[::-1]):
+            total = total * step + power_k
+            fibre = fibre * step + field_k
+        return BeamTransmission(
+            through / (1.0 - rho * rho) * total.real, through * np.abs(fibre) ** 2)
+
+    def peak(self, mirrors):
+        """(`BeamTransmission` of the best total and best fibre value, their phases)."""
+        half_range = np.pi / 2.0
+        if mirrors.coefficient >= 1.0:
+            half_range = min(half_range, 4.0 * np.pi / mirrors.finesse)
+        phases, values = [], []
+        for name in ("total", "fibre"):
+            low, high = -half_range, half_range
+            for _ in range(8):
+                grid = np.linspace(low, high, 41)
+                curve = getattr(self.transmission(mirrors, grid), name)
+                best = int(np.argmax(curve))
+                low, high = grid[max(best - 1, 0)], grid[min(best + 1, 40)]
+            phases.append(float(grid[best]))
+            values.append(float(curve[best]))
+        return BeamTransmission(*values), tuple(phases)
+
+
+def walk_off_loss(rho, displacement_ratio):
+    """Closed form ρδ²/(1 − ρ)² of the peak power lost by a tilted Gaussian beam.
+
+    δ = 2dθ/(n·w), the displacement per round trip over the beam radius. Refused
+    beyond δ = 0.2(1 − ρ)/√ρ, where it is 12 % too high: use `PhaseSpread` there.
+    """
+    if displacement_ratio > 0.2 * (1.0 - rho) / math.sqrt(rho):
+        raise ValueError("walk-off too large for the closed form; use PhaseSpread")
+    return rho * displacement_ratio ** 2 / (1.0 - rho) ** 2
+
+
+# ---- Vendor finesse budget, a diagnostic ----
+
+def quadrature_finesse(*finesses):
+    """1/√Σ(1/Fᵢ²), as data sheets combine finesses.
+
+    Right within 0.5 % for even spreads and 9 to 16 % too high for random figure
+    error. The model itself uses `PhaseSpread`.
+    """
+    return 1.0 / math.sqrt(sum(1.0 / value ** 2 for value in finesses))
+
+
+def defect_finesses(spacer, frequency_hz, *, aperture_m, sphere_pv_m=0.0,
+                    wedge_rad=0.0, irregularity_rms_m=0.0):
+    """Finesses of the vendor budget: diffraction, sphere, wedge and irregularity.
+
+    Written with the group index, which reproduces the vendor calculator.
+    """
+    scale = C_LIGHT / frequency_hz / spacer.material.group_index(frequency_hz)
+    limit = lambda size: scale / size if size > 0.0 else math.inf
+    return dict(
+        aperture=aperture_m ** 2 * scale
+        / (2.0 * (C_LIGHT / frequency_hz) ** 2 * spacer.thickness_m),
+        sphere=limit(2.0 * sphere_pv_m),
+        wedge=limit(math.sqrt(3.0) * wedge_rad * aperture_m),
+        irregularity=limit(4.7 * irregularity_rms_m))

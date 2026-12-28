@@ -6,6 +6,7 @@ Each test name carries the constraint it checks (C01-C26).
 """
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy as np
@@ -13,8 +14,9 @@ import pytest
 
 from gabes import etalon
 from gabes.constants import C_LIGHT
-from gabes.etalon import FUSED_SILICA, N_BK7, Spacer, air_gap
+from gabes.etalon import FUSED_SILICA, N_BK7, PhaseSpread, Spacer, air_gap
 from sabes import devices
+from sabes.beamline import build_source_chain
 
 READINGS = {
     row["id"]: row for row in json.loads(
@@ -256,3 +258,156 @@ def test_properties_are_refused_outside_the_range_of_their_data():
         FUSED_SILICA.index(C_LIGHT / 1064e-9)
     with pytest.raises(ValueError, match="positive"):
         Spacer(FUSED_SILICA, 0.0)
+
+
+# ---------------------------------------------------------------- real surfaces and beams
+
+SPREADS = [dict(uniform_widths=(0.2,)), dict(sigma=0.05),
+           dict(uniform_widths=(0.03, 0.1), sigma=0.02)]
+
+
+@pytest.mark.parametrize("spread", SPREADS)
+def test_c05_c13_spread_keeps_the_mean_lowers_the_peak_and_raises_the_trough(spread):
+    curve = PhaseSpread(**spread).transmission(_equal(0.9), ONE_FSR)
+    ideal = _equal(0.9).powers(ONE_FSR).transmitted
+    assert curve.total[:-1].mean() == pytest.approx(0.1 / 1.9, rel=1e-6)
+    assert curve.total.max() < ideal.max() and curve.total.min() >= ideal.min()
+    assert np.all(curve.fibre <= curve.total + 1e-14)
+
+
+def test_no_spread_returns_the_plane_wave():
+    for pair in (_equal(0.85), etalon.MirrorPair(0.8, 0.9, 0.003, 0.001, 0.999)):
+        curve = PhaseSpread().transmission(pair, ONE_FSR)
+        plane = pair.powers(ONE_FSR).transmitted
+        np.testing.assert_allclose(curve.total, plane, rtol=1e-11)
+        np.testing.assert_allclose(curve.fibre, plane, rtol=1e-11)
+
+
+def _broadened(width_ratio, uniform):
+    """(exact, quadrature) finesse at R = 0.9, defect finesse = ratio x mirror finesse."""
+    mirror = etalon.finesse(0.9)
+    full_width = math.pi / (width_ratio * mirror)
+    spread = (PhaseSpread(uniform_widths=(full_width,)) if uniform
+              else PhaseSpread(sigma=full_width / math.sqrt(8 * math.log(2))))
+    phase = np.linspace(-np.pi / 2, np.pi / 2, 20001)
+    exact = np.pi / _numeric_width(phase, spread.transmission(_equal(0.9), phase).total)
+    return exact, etalon.quadrature_finesse(mirror, width_ratio * mirror)
+
+
+@pytest.mark.parametrize("ratio", [0.25, 0.5, 1.0, 2.0])
+def test_c12_quadrature_finesse_is_a_diagnostic(ratio):
+    exact, quadrature = _broadened(ratio, uniform=True)
+    assert quadrature == pytest.approx(exact, rel=5e-3)
+    exact, quadrature = _broadened(ratio, uniform=False)
+    assert 0.089 < quadrature / exact - 1.0 < 0.161
+
+
+@pytest.mark.parametrize("reflectivity, reading", [(0.805, "rb_d1_6mm_r80p5"),
+                                                   (0.90, "rb_d1_6mm_r90_tilt1deg")])
+def test_c11_vendor_finesse_budget(reflectivity, reading):
+    shown = READINGS[reading]["outputs"]
+    parts = etalon.defect_finesses(
+        Spacer(FUSED_SILICA, 6e-3), NU_D1, aperture_m=2.5e-3, sphere_pv_m=0.005 * 633e-9,
+        wedge_rad=math.radians(0.05 / 3600), irregularity_rms_m=1.5e-9)
+    if reading == "rb_d1_6mm_r80p5":
+        for ours, theirs in (("aperture", "finesse_aperture"), ("sphere", "finesse_power"),
+                             ("wedge", "finesse_tilt"),
+                             ("irregularity", "finesse_irregularity")):
+            assert parts[ours] == pytest.approx(shown[theirs], rel=1e-3)
+    mirror = math.pi * math.sqrt(reflectivity) / (1 - reflectivity)
+    assert etalon.quadrature_finesse(mirror, *parts.values()) == pytest.approx(
+        shown["net_finesse"], rel=0.01)
+
+
+def test_c14_spread_cannot_make_the_fitted_floor_at_the_same_width():
+    """Carrier over peak with the width held at 0.95 GHz of 17 GHz."""
+    fsr, fwhm, carrier = 17e9, 0.95e9, 3.027732439e9
+    phase = np.linspace(0.0, np.pi / 2, 1001)
+    ratios = []
+    for r in np.linspace(0.84, 0.98, 8):
+        low, high = 0.0, 0.2
+        for _ in range(20):
+            sigma = (low + high) / 2
+            curve = PhaseSpread(sigma=sigma).transmission(_equal(r), phase).total
+            half_width = np.interp(-curve[0] / 2, -curve, phase)
+            low, high = (sigma, high) if half_width < np.pi * fwhm / fsr / 2 else (low, sigma)
+        ratios.append(np.interp(np.pi * carrier / fsr, phase, curve) / curve[0])
+    assert max(ratios) < 0.0272
+    stage = build_source_chain().etalon_filters[0]
+    assert stage.transmission(0.0) / stage.peak_transmission == pytest.approx(0.1196, abs=1e-3)
+
+
+def test_c15_wide_beam_is_a_plane_wave():
+    beam = PhaseSpread.gaussian_beam(Spacer(FUSED_SILICA, 6e-3), NU_D1, 5e-3)
+    peak, _ = beam.peak(_equal(0.85))
+    assert peak.total == pytest.approx(1.0, abs=1e-4)
+    assert peak.fibre == pytest.approx(1.0, abs=1e-4)
+
+
+def _walk_off(waist, angle_deg, r=0.85, thickness=6e-3):
+    spacer, angle = Spacer(FUSED_SILICA, thickness), math.radians(angle_deg)
+    peak, _ = PhaseSpread.gaussian_beam(spacer, NU_D1, waist, angle).peak(_equal(r))
+    ratio = 2 * thickness * angle / (FUSED_SILICA.index(NU_D1) * waist)
+    return 1 - peak.total, 1 - peak.fibre, ratio
+
+
+def test_c16_walk_off_and_the_domain_of_its_closed_form():
+    power, fibre, ratio = _walk_off(2e-3, 0.1)
+    assert etalon.walk_off_loss(0.85, ratio) == pytest.approx(power, rel=0.02)
+    assert fibre / power == pytest.approx(2.0, rel=0.25)
+    limit = 0.2 * 0.15 / math.sqrt(0.85)
+    angle = math.degrees(limit * FUSED_SILICA.index(NU_D1) * 2e-3 / (2 * 6e-3))
+    power, _, ratio = _walk_off(2e-3, angle * 0.9999)
+    assert etalon.walk_off_loss(0.85, ratio) == pytest.approx(power, rel=0.12)
+    with pytest.raises(ValueError, match="too large"):
+        etalon.walk_off_loss(0.85, 1.001 * limit)
+
+
+def test_c16_large_walk_off_loses_twice_in_different_amounts():
+    power, fibre, _ = _walk_off(0.5e-3, 0.25)
+    assert power == pytest.approx(0.133, abs=0.005)
+    assert fibre == pytest.approx(0.231, abs=0.005)
+
+
+@pytest.mark.parametrize("waist, angle_deg", [(0.5e-3, 0.25), (0.3e-3, 1.0), (0.3e-3, 0.0)])
+def test_beam_average_equals_a_sum_over_plane_waves(waist, angle_deg):
+    spacer, pair = Spacer(FUSED_SILICA, 6e-3), _equal(0.85)
+    n, k = FUSED_SILICA.index(NU_D1), 2 * np.pi * NU_D1 / C_LIGHT
+    angle = math.radians(angle_deg)
+    q = np.linspace(-6, 6, 1501) / waist
+    weight = np.exp(-(q * waist) ** 2 / 2)
+    weight /= weight.sum()
+    qy = q[::15]
+    weight_y = np.exp(-(qy * waist) ** 2 / 2)
+    weight_y /= weight_y.sum()
+    square = ((np.sin(angle) + q / k * np.cos(angle))[:, None] ** 2
+              + (qy / k)[None, :] ** 2)
+    extra = k * n * 6e-3 * (np.sqrt(1 - square / n ** 2)
+                            - math.sqrt(1 - (math.sin(angle) / n) ** 2))
+    weights = weight[:, None] * weight_y[None, :]
+    beam = PhaseSpread.gaussian_beam(spacer, NU_D1, waist, angle)
+    for phase in (-0.05, 0.0, 0.01, 0.6):
+        t, _ = pair.fields(phase + extra)
+        ours = beam.transmission(pair, phase)
+        assert ours.total == pytest.approx((weights * abs(t) ** 2).sum(), abs=1e-6)
+        assert ours.fibre == pytest.approx(
+            abs((weights * t * np.exp(-1j * extra)).sum()) ** 2, abs=1e-6)
+
+
+def test_c25_total_and_fibre_peak_for_random_figure_error():
+    peak, _ = PhaseSpread(sigma=0.03).peak(_equal(0.85))
+    assert peak.total == pytest.approx(0.8990, abs=1e-3)
+    assert peak.fibre == pytest.approx(0.8076, abs=1e-3)
+    draws = np.random.default_rng(20261228).normal(0.0, 0.03, 400_000)
+    t, _ = _equal(0.85).fields(draws)
+    assert peak.total == pytest.approx((abs(t) ** 2).mean(), rel=2e-3)
+    assert peak.fibre == pytest.approx(abs(t.mean()) ** 2, rel=2e-3)
+
+
+def test_one_evaluation_is_fast():
+    beam = PhaseSpread.gaussian_beam(Spacer(FUSED_SILICA, 6e-3), NU_D1, 0.5e-3, 4e-3)
+    beam.transmission(_equal(0.85), 0.1)
+    start = time.perf_counter()
+    for _ in range(10):
+        beam.transmission(_equal(0.85), 0.1)
+    assert (time.perf_counter() - start) / 10 < 0.05
