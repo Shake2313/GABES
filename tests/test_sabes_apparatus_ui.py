@@ -339,6 +339,24 @@ def test_reset_and_profile_reach_every_control_on_the_bench(sabes_app, monkeypat
     app.selectbox(key=page._key("profile")).select(PAPER_PROFILE).run()
 
 
+def test_bench_record_stays_off_the_screen(sabes_app):
+    app = sabes_app
+    assert "Apparatus & wiring" not in [tab.label for tab in app.tabs]
+    text = "\n".join(str(item.value) for item in (*app.markdown, *app.caption))
+    assert "2026-10-" not in text and "user_2026" not in text
+
+
+def test_optic_details_show_the_bench_record_for_the_lab_profile_only(state, monkeypatch):
+    lines = []
+    monkeypatch.setattr(page.st, "markdown", lines.append)
+    monkeypatch.setattr(page.st, "caption", lines.append)
+    page._render_hardware_details("bpd")
+    assert not lines
+    state[page._key("profile")] = LAB_PROFILE
+    page._render_hardware_details("bpd")
+    assert any("PDB450A" in line for line in lines)
+
+
 def test_automatic_sweep_time_is_shown_and_the_manual_one_kept(sabes_app):
     app, key = sabes_app, page._widget_key
     app.selectbox(key=key("instrument")).select("Spectrum analyser").run()

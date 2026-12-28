@@ -52,7 +52,7 @@ from sabes.layout.planes import probe_candidates_at
 from sabes.apparatus import default_apparatus
 from sabes.presets import (LAB_PROFILE, PAPER_PROFILE, PROFILES, power_targets,
                            profile_calibration, profile_settings)
-from sabes.session_export import sa_bench_export_json, session_json
+from sabes.session_export import sa_bench_export_json
 
 SESSION_PREFIX = "_sabes_"
 SETTINGS_VERSION = "sabes-apparatus-20261016-v4"
@@ -436,7 +436,6 @@ def _render_sidebar(host):
         st.sidebar.selectbox("Calculation profile", VISIBLE_PROFILES, key=_key("profile"),
                              on_change=_profile_changed,
                              help="Changing profiles resets model controls and transmission edits.")
-    st.sidebar.caption("Apparatus baseline: 2026-10-16 · confirmed 2026-10-21")
     if _selected_profile() == LAB_PROFILE:
         st.sidebar.caption(
             "294.804 mW pump · 113 °C OD reference · 3.039 GHz EOM. "
@@ -701,6 +700,9 @@ def _render_optic_panel(part, node_id, settings, detection):
 
 
 def _render_hardware_details(node_id):
+    # The bench record describes the lab setup, not the one on screen (D40).
+    if _selected_profile() != LAB_PROFILE:
+        return
     apparatus = default_apparatus()
     for item in apparatus.equipment_for_node(node_id):
         st.markdown(f"**{item.label}** · {item.model_label or 'model unknown'}")
@@ -1513,7 +1515,7 @@ def _render_table_tab(result, calibration, host, detection):
             _render_optic_panel(part, selected, settings, detection)
         else:
             st.caption("Click an optic or choose hardware above to inspect its "
-                       "model, source and recorded status.")
+                       "settings.")
     with right:
         st.markdown("###### Instrument")
         choice = _render_mode_choice(
@@ -1682,39 +1684,6 @@ def _provenance_panel(calibration):
     st.markdown(_markdown_table(
         ("Coefficient", "Value", "Unit", "Evidence", "Applicability", "Source", "Scope"),
         rows))
-    st.caption("Exact applicability, uncertainty and fit/holdout metadata are in the session export.")
-
-
-def _render_apparatus_tab(result, detection, calibration):
-    apparatus = default_apparatus()
-    st.markdown(f"**{apparatus.title}**")
-    st.caption(f"Baseline {apparatus.baseline_date} · confirmed {apparatus.confirmed_on}. "
-               f"{apparatus.update_policy}")
-    st.markdown("#### Equipment")
-    st.dataframe(list(apparatus.equipment_rows()), hide_index=True,
-                 use_container_width=True)
-    st.markdown("#### Connections")
-    st.dataframe(list(apparatus.connection_rows()), hide_index=True,
-                 use_container_width=True)
-    st.markdown("#### Recorded quantities and unknowns")
-    st.dataframe(list(apparatus.fact_rows()), hide_index=True,
-                 use_container_width=True)
-    with st.expander("Sources and deferred details"):
-        st.dataframe([{"id": item.id, "source": item.label,
-                       "origin": item.origin, "reference": item.reference,
-                       "date": item.date, "note": item.note}
-                      for item in apparatus.sources], hide_index=True,
-                     use_container_width=True)
-        for question in apparatus.deferred_questions():
-            st.markdown(f"- {question.question}")
-            st.caption("Revisit when needed for: " + ", ".join(question.contexts))
-    st.download_button(
-        "Download current session JSON",
-        session_json(result, detection, calibration, apparatus, _selected_profile()),
-        file_name=f"sabes_session_{apparatus.baseline_date}.json",
-        mime="application/json",
-        help="Includes dated inventory, unknowns, source tags, and actual active "
-             "model inputs/calibration. Unavailable numbers are null.")
 
 
 def _set_browser_title(title):
@@ -1821,9 +1790,8 @@ def render(host=None):
         "<span class='g-chip g-chip--neutral sabes-status' "
         "aria-label='Validation level: {level}' "
         "title='Model status. See Detection for calculation details.'>{level}</span>"
-        "</div><p>The EOM-based ⁸⁵Rb twin-beam apparatus · 2026-10-16 baseline. "
-        "Recorded hardware and wiring accompany the selected calculation "
-        "profile, based on Sim, Kim &amp; Moon (2025).</p></div>".format(
+        "</div><p>The EOM-based ⁸⁵Rb twin-beam apparatus, based on "
+        "Sim, Kim &amp; Moon (2025).</p></div>".format(
             level=escape(validation_level)),
         unsafe_allow_html=True,
     )
@@ -1846,7 +1814,7 @@ def render(host=None):
     _render_warnings((*result.warnings, *([waiting] if waiting else [])))
 
     tabs = st.tabs(["Optical table", "Spectrum", "Derived parameters",
-                    "Power budget", "Detection", "Calibration", "Apparatus & wiring"])
+                    "Power budget", "Detection", "Calibration"])
 
     with tabs[0]:
         _render_table_tab(result, calibration, host, detection)
@@ -2001,9 +1969,6 @@ def render(host=None):
 
     with tabs[5]:
         _provenance_panel(calibration)
-
-    with tabs[6]:
-        _render_apparatus_tab(result, detection, calibration)
 
 
 def _render_metrics(metrics):
