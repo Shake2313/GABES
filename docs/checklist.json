@@ -630,6 +630,77 @@
     ],
     "closure": "⟦AI⟧ G15 closes the non-default product scope (G0-G15) when all four isotope x line cells have independent reference checks, bounded domains and documented limitations. G16-G21 do not block G15. Missing experimental evidence is tracked as unverified, never as a squeezing value."
   },
+  "_sabes_eom_design_2026_12_29": {
+    "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES EOM module by the same steps as the etalon module (research, references and long-term notes, mathematical constraints, audit of the existing EOM code, design DAG reviewed by claude-coord) and register it after two-party agreement. Module code is not part of this request.",
+    "status": "pending",
+    "approval": null,
+    "base": "b71c562",
+    "design_record": "⟦AI⟧ docs/sabes_eom/design.md and dag.json. Evidence in references/eom_modulators/.",
+    "scope": "⟦AI⟧ 10 work nodes EO01-EO09 and EO11, and a dormant switch EO10. The effective route with today's numbers stays the default throughout. The official squeezing law is unchanged. EOM noise can only enter through existing RIN inputs.",
+    "decision_required": [
+      "⟦AI⟧ Start of implementation (EO01 onwards). The 2026-12-29 request covers design only.",
+      "⟦AI⟧ EO08. Source of the RF amplitude-noise density. Laser frequency noise, path delay and leaked pump power for the beat estimate. No defaults are proposed.",
+      "⟦AI⟧ EO10. Device type, drive, insertion loss and etalon floor of the Sim profile, decided together with ET11 after measured line powers or the +1 line behind one etalon.",
+      "⟦AI⟧ Whether measured V_pi, sideband ratios and the test sheet of the installed modulator may be public."
+    ],
+    "answers_proposal": "⟦AI⟧ Proposal in sabes-device-detail-survey-2026-12-23 that eom_v_pi_v belongs to the EOM model in the paper and not to the installed one.",
+    "review": "⟦AI⟧ One review round by claude-coord on 2026-12-29 (hub memos 0131 and the reply), all requests adopted.",
+    "links_only": [
+      "sabes-device-detail-survey-2026-12-23",
+      "sabes-calibration-campaign",
+      "sabes-etalon-physical-module",
+      "sabes-collected-mode-noise-and-filter-transfer",
+      "sabes-calibration-trust-schema"
+    ],
+    "conditional_actions": [
+      {
+        "node_ai": "EO10",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ EO10. Dormant until measured line powers at the EOM output or the +1 line behind one etalon, and a dated user decision. Decided together with ET11 of the etalon design."
+      }
+    ],
+    "amendments_ai": [
+      {
+        "id": "sabes-eom-physical-module",
+        "area": "gabes/electro_optic.py + sabes/devices.py + sabes/beamline.py + sabes/noise.py + gabes_ui/sabes/page.py",
+        "title": "⟦AI⟧ Give the SABES modulator a tested physical model beside the present effective one",
+        "problem": "⟦AI⟧ The EOM is one ideal phase tone. The model has no way to calibrate its drive from a measurement, no harmonic, no second polarisation, no two-arm device and no drive noise. The paper's modulator is an intensity modulator, the installed one a phase modulator, and one nominal V_pi stands for both. SABES assumes a carrier-to-seed ratio of 0.35 at the EOM output, which the paper does not state. Published one-etalon spectra show no visible +1 line, while the assumed ratio together with the fitted etalon floor predicts 28 % and 49 % of the seed there. A larger ratio without a floor fits the published stage ratios, so the floor may stand in for that assumption. The insertion loss of 5.3 dB rests on a 10 % efficiency that the paper quotes from another experiment.",
+        "origin": "ai_proposal",
+        "priority": "P3",
+        "effort": "large",
+        "status": "pending",
+        "depends_on": [
+          "sabes-calibration-trust-schema"
+        ],
+        "source_documents": [
+          "docs/sabes_eom/design.md",
+          "docs/sabes_eom/dag.json",
+          "references/eom_modulators/README.md"
+        ],
+        "nodes_ai": [
+          "EO01",
+          "EO02",
+          "EO03",
+          "EO04",
+          "EO05",
+          "EO06",
+          "EO07",
+          "EO08",
+          "EO09",
+          "EO11"
+        ],
+        "acceptance_criteria": [
+          "⟦AI⟧ The default chain returns carrier ratio 0.0005986926253098959 and seed purity 0.9974382099643385 exactly, before and after every node except EO10.",
+          "⟦AI⟧ Constraints C01-C29 of design.md each map to a named test.",
+          "⟦AI⟧ The physical route refuses a generator display without a drive calibration.",
+          "⟦AI⟧ Device type and the meaning of V_pi (single path or phase difference) are always stated beside the number.",
+          "⟦AI⟧ Drive noise is off by default and adds the lines with sign. The beat estimate stays a labelled backend estimate, is not shown on the page and never enters a squeezing result.",
+          "⟦AI⟧ Exclusions (photorefractive drift as a number, DC drift in time, residual amplitude modulation, serrodyne and IQ devices, quantum covariance between lines) are named and have no placeholder parameters."
+        ],
+        "decision_required": []
+      }
+    ]
+  },
   "_sabes_etalon_design_2026_12_28": {
     "request": "User request in the Claude Duet chat, 2026-12-28 KST: research etalon filters, record references and long-term notes, fix mathematical constraints, audit the existing SABES etalon model, and register a design DAG after two-party agreement with claude-coord. Module code is not part of this request.",
     "status": "approved 2026-12-28 for ET03-ET07, ET09, ET10 and ET12",
@@ -653,6 +724,7 @@
       "sabes-device-detail-survey-2026-12-23",
       "sabes-calibration-campaign",
       "sabes-collected-mode-noise-and-filter-transfer",
+      "sabes-eom-physical-module",
       "sabes-calibration-trust-schema"
     ],
     "conditional_actions": [
