@@ -1,0 +1,200 @@
+{
+ "_proposal": "⟦AI⟧ 2026-12-29 KST · design only, version 2 after one review round · origin/main b71c562. No values, calibrations or default switches approved.",
+ "_rules": "needs lists local predecessors. external_requires adds outside gates. Constraint IDs C01-C29 are in design.md section 4. Any number from a source marked online_extraction is checked against the original document before a node relies on it. Announce EO06 and EO07 in the hub before starting. New files and tolerances are proposals. sabes/devices.py, sabes/beamline.py and gabes_ui/sabes/page.py are shared with other SABES work: serialise with their owner. EO10 is a dormant switch outside the 10 work nodes and is decided together with ET11 of docs/sabes_etalon/dag.json. Where an original cannot be opened, the online_extraction mark stays and no exit check rests on that number.",
+ "_legend": {
+  "impact": "P preserves results, M changes API, display or support, V adds calculation, D changes default, R requires shared FWM regression",
+  "size": "S 1 commit, M 2, L 3"
+ },
+ "conditional_switch": {
+  "id": "EO10",
+  "needs": [
+   "EO06",
+   "EO09"
+  ],
+  "type": "switch",
+  "files": [
+   "sabes/calibration_sim2025.json",
+   "sabes/beamline.py",
+   "tests/test_sabes_optics.py"
+  ],
+  "work": "⟦AI⟧ After measured line powers at the EOM output or behind one etalon, replace the drive, V_pi, insertion loss and etalon floor of the default chain together, or keep them. The four numbers are tied by the same published ratios, so none changes alone. Correct the note of eom_insertion_loss_db: the paper gives no efficiency of its own.",
+  "exit_check": "Before and after table for carrier ratio, seed purity, seed power and squeezing at the default point and 2 more. The new set reproduces the measured line powers within their uncertainty and the published one-, two- and three-stage ratios without a per-stage refit. C28: the +1 line behind one stage is predicted before it is measured (0.94 % without a floor, 10.4 % with the fitted one) and agrees within its uncertainty. Rollback restores 0.0005986926253098959 exactly.",
+  "impact": "D V R",
+  "size": "S",
+  "decision_required": [
+   "Which device type, drive, loss and floor the Sim profile uses."
+  ],
+  "external_requires": [
+   "Line powers at the EOM output at 2 or more drive settings and loss with RF off (sabes-calibration-campaign). The +1 line behind one stage, or line powers at the EOM output. Decided together with ET11, which owns etalon_leak and the cascade rule."
+  ]
+ },
+ "nodes": [
+  {
+   "id": "EO01",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "references/eom_modulators/",
+    "README.md"
+   ],
+   "work": "⟦AI⟧ Add the EOM evidence database: 29 records, high-precision Bessel values, long-term notes. Link it from the root README.",
+   "exit_check": "build_db.py --check PASS, verify_db.py 35 of 35, no repository-size or reference-generator test regresses. No unpublished laboratory number present.",
+   "impact": "P",
+   "size": "S"
+  },
+  {
+   "id": "EO02",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "tests/test_sabes_optics.py",
+    "gabes/electro_optic.py",
+    "sabes/devices.py",
+    "tests/test_electro_optic.py"
+   ],
+   "work": "⟦AI⟧ First commit: freeze today's EOM lines at the default and at 3 more drives (0.5, 1.841 and 7.1 in beta) as exact floats. Second commit, shared core: complex line amplitudes of one phase tone, drive conversions, first-order maximum and carrier null, inversion of the carrier ratio, log sensitivities. PhaseModulator calls the core. bessel_j, rf_peak_volts and max_order keep their behaviour.",
+   "exit_check": "C01-C06, C17, C18, C21, C23, C24. Line powers agree with reference_values.json within 1e-13 absolute. The snapshot is unchanged bit for bit after the second commit on the same machine and within 1e-15 relative elsewhere. An inversion request beyond the null without a stated side is refused.",
+   "impact": "P M V",
+   "size": "M"
+  },
+  {
+   "id": "EO03",
+   "needs": [
+    "EO01",
+    "EO02"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/electro_optic.py",
+    "tests/test_electro_optic.py"
+   ],
+   "work": "⟦AI⟧ Drive calibration. V_pi referred to the generator from a marker, a ratio or a port power. The result carries frequency, source and uncertainty. Wavelength scaling and the electrode factor as planning helpers, labelled estimates.",
+   "exit_check": "C04, C06-C08. Two markers of the same device agree when 2.3197 dB apart and are reported as inconsistent beyond the stated reading error. Moving 0-6 dB of loss between display and V_pi changes no line power beyond 1e-12. A maximum read within 2 % of its top returns an uncertainty of about 0.8 dB, a carrier null read to 0.1 % of the input about 0.2 dB.",
+   "impact": "V",
+   "size": "M"
+  },
+  {
+   "id": "EO04",
+   "needs": [
+    "EO02"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/electro_optic.py",
+    "tests/test_electro_optic.py"
+   ],
+   "work": "⟦AI⟧ Real drive and real guide: second harmonic with amplitude and phase, and the second polarisation as its own set of lines with index ratio and guided or rejected handling.",
+   "exit_check": "C09-C11. The two-tone sum equals a 4096-point Fourier transform within 1e-12. At -25 dBc the -1 line spans 0.876-1.120 over the harmonic phase and the carrier at the null reaches 1.26 % of the seed. Swapping the sign of the phase swaps +1 and -1. Total power of both polarisations equals the input times the loss within 1e-12.",
+   "impact": "V",
+   "size": "M"
+  },
+  {
+   "id": "EO05",
+   "needs": [
+    "EO02"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/electro_optic.py",
+    "tests/test_electro_optic.py"
+   ],
+   "work": "⟦AI⟧ Two-arm intensity modulator with independent arm indices, bias and extinction, normalised at maximum transmission. Test that tells a phase modulator from a two-arm device from three line powers.",
+   "exit_check": "C12-C16, C29. Carrier over seed 0.295 % at minimum transmission and 20 dB. Opposite arms at half transmission return the phase-modulator ratio within 1e-12. At a carrier-to-seed ratio of 4.7 the largest first order is 0.147 (phase), 0.076 (opposite arms) and 0.085 (single arm) within 1e-3. The three-line test returns bias within 1e-9 for opposite arms and is marked not applicable for single-arm drive. A V_pi is never accepted without stating phase difference or single path.",
+   "impact": "V",
+   "size": "S"
+  },
+  {
+   "id": "EO06",
+   "needs": [
+    "EO03",
+    "EO04",
+    "EO05"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/eom_stage.py",
+    "sabes/devices.py",
+    "sabes/beamline.py",
+    "sabes/session_export.py",
+    "tests/test_sabes_eom.py"
+   ],
+   "work": "⟦AI⟧ SABES adapter. New setting eom_model = effective (default) or physical. Physical inputs: device type, drive calibration, harmonic, bias, extinction, polarisation, loss with RF off, limits with their source. The other polarisation is cut by the seed polariser and recorded as its own row. Export record. Correct the PhaseModulator docstring on misaligned light.",
+   "exit_check": "Default chain equals the EO02 snapshot and the etalon chain record bit for bit. Physical with one tone, the same beta and the same loss equals effective within 1e-12. A generator display without a calibration returns no line powers and says why. A scale stored at one frequency warns when used more than 1 % away. All old export fields unchanged for 3 settings. C20 holds for both etalon routes with equal stages.",
+   "impact": "P M V",
+   "size": "L"
+  },
+  {
+   "id": "EO07",
+   "needs": [
+    "EO06"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes_ui/sabes/eom.py",
+    "gabes_ui/sabes/page.py",
+    "sabes/layout/parts.py",
+    "tests/test_sabes_eom_ui.py"
+   ],
+   "work": "⟦AI⟧ Interface in the Power budget tab. Default view: beta, distance in dB to the first-order maximum and to the carrier null, read only. One closed group after the pattern of gabes_ui/sabes/etalons.py offers an assumed beta or a line ratio. Stored controls go through page._bind, messages through _render_warnings. No hypothesis, development note, marker calibration or installed device on the screen.",
+   "exit_check": "Opening the page without interaction changes 0 stored settings and 0 results. At the default the distances read +0.23 and +2.55 dB. Every new number carries calculated or assumed. No physics expression in gabes_ui/. Screenshots at 2 widths attached to the hub memo.",
+   "impact": "M",
+   "size": "S"
+  },
+  {
+   "id": "EO08",
+   "needs": [
+    "EO06"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/electro_optic.py",
+    "sabes/noise.py",
+    "tests/test_sabes_eom.py"
+   ],
+   "work": "⟦AI⟧ Drive noise, backend. RF amplitude noise to one seed RIN and one RIN of the unwanted light, the second from signed line sensitivities at the detector powers. Both off by default, both before the noise eater, no list of RINs in sabes/detection.py. The table per line stays in the export and the omitted cross term is printed. RF phase noise as a bound. Beat of residual carrier with leaked pump as a labelled estimate in the backend and notes, not on the page and never added to a squeezing result.",
+   "exit_check": "C17, C19, C26, C27. Seed RIN is 0 at the first-order maximum within 1e-12 of S_alpha and 0.0146 S_alpha at the default drive. The unwanted amplitude factor is 0.460 at the maximum and 0.525 at the default behind three default stages (lines to +-2), and equals a modulated-drive record within 1e-5. A power-weighted mean of per-line RINs fails this test. A RIN declared as measured after the EOM is not added twice. Beat estimate is 0 when either power, the overlap or the delay is 0, and agrees with a simulated frequency-noise record within 5 %. Squeezing outputs of 3 settings unchanged with the estimate computed.",
+   "impact": "V",
+   "size": "M",
+   "decision_required": [
+    "Source of the RF amplitude-noise density and its analysis frequency. Laser frequency-noise density, path delay and leaked pump power for the beat estimate. No default values are proposed."
+   ]
+  },
+  {
+   "id": "EO09",
+   "needs": [
+    "EO03",
+    "EO05"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/eom_scan.py",
+    "tests/test_sabes_eom.py"
+   ],
+   "work": "⟦AI⟧ Fits of bench data: seed power against generator setting, and line powers from a scanning cavity. Returns V_pi referred to the generator, loss with J_1^2 separated, bias if two-arm, with uncertainties. Results are proposals and change no calibration.",
+   "exit_check": "For 100 fixed seeds with 2 % noise the pulls of both parameters have mean within 0.3 and standard deviation 0.8-1.2. C25: a scan that never reaches the turn is returned with its uncertainty and marked as not turned. C16 separates a phase modulator from a two-arm device at 60 and 120 degrees of bias in synthetic data. A set of line powers that fits neither is reported as such.",
+   "impact": "V",
+   "size": "M",
+   "external_requires": [
+    "Real data for acceptance: a drive scan and line powers of the installed EOM (sabes-calibration-campaign). Synthetic tests do not wait."
+   ]
+  },
+  {
+   "id": "EO11",
+   "needs": [
+    "EO07",
+    "EO09"
+   ],
+   "type": "plan",
+   "files": [
+    "docs/sabes_eom/design.md",
+    "docs/Userguide/",
+    "README.md",
+    "docs/checklist.json"
+   ],
+   "work": "⟦AI⟧ Documentation: user guide section, physics atlas entry, list of exclusions, bench procedure for the two markers, record of what was built. Update sabes-device-detail-survey-2026-12-23 (eom_v_pi_v) and sabes-calibration-campaign with links. Add the carrier-ratio hypothesis and the +1 line test to the etalon design as a dated note.",
+   "exit_check": "Atlas entry names the lab question, observable, control keys and source files. Every constraint in design.md section 4 maps to at least 1 named test. Full test suite passes with 0 changes to frozen FWM values.",
+   "impact": "P",
+   "size": "S"
+  }
+ ]
+}

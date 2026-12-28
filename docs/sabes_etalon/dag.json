@@ -26,7 +26,8 @@
    "Which measured values replace etalon_leak = 0.0765 and peak transmission 0.80, and which cascade rule the default uses."
   ],
   "external_requires": [
-   "Per-stage etalon scans from sabes-calibration-campaign. For the cascade rule also a two-stage test (gap, relative tilt or isolator) with the instrument noise floor."
+   "Per-stage etalon scans from sabes-calibration-campaign. For the cascade rule also a two-stage test (gap, relative tilt or isolator) with the instrument noise floor.",
+   "⟦AI⟧ 2026-12-29: decided together with EO10 of docs/sabes_eom/dag.json, because the fitted floor depends on the assumed carrier-to-seed ratio at the EOM output. The +1 line behind one stage separates the two (0.94 % of the seed without a floor, 10.4 % with it)."
   ]
  },
  "nodes": [
