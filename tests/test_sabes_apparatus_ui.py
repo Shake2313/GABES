@@ -299,7 +299,9 @@ def _assert_shown(app, names):
         assert items[name].proto.set_value, name
 
 
-def test_reset_and_profile_reach_every_control_on_the_bench(sabes_app):
+def test_reset_and_profile_reach_every_control_on_the_bench(sabes_app, monkeypatch):
+    # The screen offers one profile; switching must still reach every control.
+    monkeypatch.setattr(page, "VISIBLE_PROFILES", page.PROFILES)
     app, key = sabes_app, page._widget_key
     app.selectbox(key=key("instrument")).select("Spectrum analyser").run()
     app.radio(key=key("sa_mode")).set_value("Bench").run()
