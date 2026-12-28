@@ -23,6 +23,7 @@
     }
   ],
   "temperature_tuning_table_794p979nm_MHz_per_degC": {"fused silica": -2390.63, "N-BK7": -2919.91, "Zerodur": -3405.451, "sapphire": -4748.259, "YAG": -4751.133, "CaF2": -4535.744},
-  "temperature_tuning_table_633nm": {"fused silica": {"shift_pm_per_degC": 4.017, "dndT_1e-6_per_K": 8.62, "cte_1e-6_per_K": 0.51}},
+  "temperature_tuning_table_633nm": {"fused silica": {"shift_pm_per_degC": 4.017, "dndT_1e-6_per_K": 8.62, "cte_1e-6_per_K": 0.51}, "N-BK7": {"shift_pm_per_degC": 4.964, "dndT_1e-6_per_K": 1.294, "cte_1e-6_per_K": 7.1}},
+  "tuning_table_materials_951nm": {"read_at": "2026-12-28T18:40:00+09:00", "fused silica": {"rate_MHz_per_degC": -1994.726, "dndT_1e-6_per_K": 8.522, "cte_1e-6_per_K": 0.51}, "N-BK7": {"rate_MHz_per_degC": -2423.536, "dndT_1e-6_per_K": 0.995, "cte_1e-6_per_K": 7.1}},
   "tuning_table_materials_794p979nm": {"fused silica": {"dndT_1e-6_per_K": 8.561, "cte_1e-6_per_K": 0.51}, "N-BK7": {"dndT_1e-6_per_K": 1.095, "cte_1e-6_per_K": 7.1}, "Zerodur": {"dndT_1e-6_per_K": 14.0, "cte_1e-6_per_K": 0.02}}
 }

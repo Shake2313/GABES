@@ -70,7 +70,7 @@
     "tests/test_etalon.py"
    ],
    "work": "⟦AI⟧ Materials (fused silica, N-BK7, air gap) with sourced Sellmeier, CTE and vacuum-referenced dn/dT. FSR to thickness, temperature, tilt and gap tuning. Each coefficient carries calculated or measured.",
-   "exit_check": "C07-C10 at 951 and 794.979 nm. Implementation check with the vendor's own material constants: FSR within 5e-4, temperature within 1e-3, tilt within 2e-3 of calculator_readings.json. Independent check: a published measured -2.4 GHz/K at 795 nm within 5 %, material not stated there. Numerical peak tracking agrees within 1e-3. Heating lowers and tilting raises the peak frequency. For N-BK7 the calculation gives about -2.92 GHz/K at 795 nm, against published -2.88 (795 nm) and -3.36 (780 nm): the spread is shown as an uncertainty and nothing is tuned to either.",
+   "exit_check": "C07-C10 at 951 and 794.979 nm. Implementation check with the vendor's own material constants: FSR within 5e-4, temperature within 1e-3, tilt within 2e-3 of calculator_readings.json. Independent check: a published measured -2.4 GHz/K at 795 nm within 5 %, material not stated there. Numerical peak tracking agrees within 1e-3. Heating lowers and tilting raises the peak frequency. For N-BK7 the calculation gives about -2.92 GHz/K at 795 nm, against published -2.88 (wavelength not stated in the text) and -3.36 (780 nm): the spread is shown as an uncertainty and nothing is tuned to either.",
    "impact": "V",
    "size": "M"
   },

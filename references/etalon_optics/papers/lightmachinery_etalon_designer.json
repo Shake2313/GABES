@@ -32,7 +32,7 @@
       "access": "full_text",
       "version": "화면 판독값 2026-12-28 KST",
       "path": "calculator_readings.json",
-      "sha256": "a501755930d557572c3fa58266ea15fabb7bd0139598da907991e303800391db",
+      "sha256": "a9461bca7a9b540842f39eb0495630debe2cfdaf2756a84c3a89f905ad992c7a",
       "access_method": "browser_reading",
       "access_note": "표시값을 옮긴 자체 기록. 웹 도구의 저작 내용 사본이 아님."
     }

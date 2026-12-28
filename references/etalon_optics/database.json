@@ -1213,7 +1213,7 @@
           "access": "full_text",
           "version": "화면 판독값 2026-12-28 KST",
           "path": "calculator_readings.json",
-          "sha256": "a501755930d557572c3fa58266ea15fabb7bd0139598da907991e303800391db",
+          "sha256": "a9461bca7a9b540842f39eb0495630debe2cfdaf2756a84c3a89f905ad992c7a",
           "access_method": "browser_reading",
           "access_note": "표시값을 옮긴 자체 기록. 웹 도구의 저작 내용 사본이 아님."
         }
@@ -2575,7 +2575,7 @@
           "path": null,
           "sha256": null,
           "access_method": "online_text_extraction_2026-12-28",
-          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+          "access_note": "온라인 원문을 추출 도구로 읽음. 온도 계수를 잰 파장은 본문에 없음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
         }
       ],
       "experiments": [
