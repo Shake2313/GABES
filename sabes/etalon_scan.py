@@ -97,8 +97,8 @@ class ScanFit:
 
 # ---- Reading ----
 
-def read_scan(data, temperature_c, *, frequency_unit_hz=1e9, percent=False):
-    """`StageScan` from CSV bytes or text: frequency, transmission, optional sigma.
+def read_columns(data):
+    """Numeric array of the first two or three columns of CSV bytes or text.
 
     Lines that do not start with two numbers are skipped as headers.
     """
@@ -113,10 +113,15 @@ def read_scan(data, temperature_c, *, frequency_unit_hz=1e9, percent=False):
     if not rows:
         raise ScanRefused("no numeric rows in the scan")
     width = min(len(row) for row in rows)
-    table = np.array([row[:width] for row in rows])
+    return np.array([row[:width] for row in rows])
+
+
+def read_scan(data, temperature_c, *, frequency_unit_hz=1e9, percent=False):
+    """`StageScan` from CSV bytes or text: frequency, transmission, optional sigma."""
+    table = read_columns(data)
     scale = 0.01 if percent else 1.0
     return StageScan(table[:, 0] * frequency_unit_hz, table[:, 1] * scale, temperature_c,
-                     table[:, 2] * scale if width == 3 else None)
+                     table[:, 2] * scale if table.shape[1] == 3 else None)
 
 
 # ---- One stage ----
