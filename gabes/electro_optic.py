@@ -14,6 +14,18 @@ drives are therefore 2.3197 dB apart on any generator, which makes them markers.
 The carrier-to-first-order ratio J₀²/J₁² takes every value once below the carrier null
 and once more above it, so it gives β only together with the side.
 
+Beyond one clean tone the module covers three things, x = −Ωt throughout:
+
+  - A second tone at 2Ω, field factor exp{i[β·sin x + β₂·sin(2x + φ)]}:
+        c_n = Σ_m J_{n−2m}(β)·J_m(β₂)·e^{imφ}
+    It breaks the equality of +n and −n. Reversing it (φ + π) mirrors the lines, and at
+    the carrier null it leaves a carrier 4·J₂(β)²·J₁(β₂)²·sin²φ.
+  - The other polarisation of the crystal, driven κ times as deeply where the guide
+    carries it at all. It stays in its own polarisation, as separate lines.
+  - Two arms with a static phase difference θ and an amplitude imbalance
+    ε = 10^{−ER/20}, normalised to 1 at maximum transmission:
+        c_n = ½(1 + ε)·e^{iθ/2}·J_n(β_a) + ½(1 − ε)·e^{−iθ/2}·J_n(β_b)
+
 Drive calibration. A generator display says little about the voltage at the electrode.
 `DriveScale` therefore holds V_π **referred to the reading**: cable, connector and
 mismatch loss are inside it, so it needs no separate knowledge of them. It belongs to
@@ -41,6 +53,8 @@ __all__ = [
     "bessel_j", "dbm_to_watt", "rf_peak_volts", "modulation_index",
     "FIRST_ORDER_MAXIMUM", "CARRIER_NULL", "MARKER_SPACING_DB", "drive_distance_db",
     "Lines", "phase_order", "phase_lines", "index_from_carrier_ratio",
+    "two_tone_lines", "harmonic_index", "other_polarisation_ratio", "PolarisedLines",
+    "split_polarisations", "two_arm_lines", "arm_indices", "ThreeLines", "three_line_test",
     "MARKERS", "DriveScale", "MarkerCheck", "check_markers", "marker_sigma_db",
     "scale_from_marker", "scale_from_ratio", "scale_from_port",
     "electrode_factor", "estimate_v_pi_at_wavelength", "estimate_v_pi_at_frequency",
@@ -54,6 +68,7 @@ MARKER_SPACING_DB = 20.0 * math.log10(CARRIER_NULL / FIRST_ORDER_MAXIMUM)
 MARKERS = {"first_order_maximum": FIRST_ORDER_MAXIMUM, "carrier_null": CARRIER_NULL}
 
 _LARGEST_ORDER = 64
+_TAIL = 1.0e-12  # power beyond the last order kept
 
 
 # ---- Drive ----
@@ -140,7 +155,7 @@ class Lines:
                    for n in self.orders)
 
 
-def phase_order(beta, tail_tolerance=1.0e-12):
+def phase_order(beta, tail_tolerance=_TAIL):
     """Smallest order N for which Σ_{|n| ≤ N} J_n(β)² misses at most the tolerance."""
     represented = bessel_j(0, beta) ** 2
     for order in range(1, _LARGEST_ORDER + 1):
@@ -180,6 +195,159 @@ def index_from_carrier_ratio(ratio, *, side=None):
         return CARRIER_NULL
     return float(brentq(lambda beta: sign * bessel_j(0, beta) - root * bessel_j(1, beta),
                         *span, xtol=1e-15, rtol=1e-15))
+
+
+# ---- Second harmonic of the drive ----
+
+def harmonic_index(beta, level_dbc):
+    """β₂ of a second harmonic ``level_dbc`` below the tone, for equal V_π at both."""
+    return beta * 10.0 ** (level_dbc / 20.0)
+
+
+def two_tone_lines(beta, harmonic_beta, harmonic_phase, max_order=None):
+    """Lines of one path driven by a tone and its second harmonic.
+
+    The slopes let both indices move in proportion, as amplitude noise of the
+    amplifier or generator would.
+    """
+    # Eight orders beyond the power tail, so that amplitudes are exact as well.
+    reach = phase_order(harmonic_beta) + 8
+    top = max(phase_order(beta) + 2 * reach, max_order or 0)
+    orders = np.arange(-top, top + 1)
+    amplitudes = np.zeros(orders.size, dtype=complex)
+    for m in range(-reach, reach + 1):
+        amplitudes += (jv(orders - 2 * m, beta) * bessel_j(m, harmonic_beta)
+                       * np.exp(1j * m * harmonic_phase))
+    padded = np.pad(amplitudes, 2)
+    turn = np.exp(1j * harmonic_phase)
+    slopes = (0.5 * beta * (padded[1:-3] - padded[3:-1])
+              + 0.5 * harmonic_beta * (turn * padded[:-4] - padded[4:] / turn))
+    keep = max_order
+    if keep is None:
+        powers = np.abs(amplitudes) ** 2
+        keep = next(n for n in range(1, top + 1)
+                    if 1.0 - powers[top - n:top + n + 1].sum() <= _TAIL)
+    window = slice(top - keep, top + keep + 1)
+    return Lines(tuple(amplitudes[window].tolist()), tuple(slopes[window].tolist()))
+
+
+# ---- Second polarisation ----
+
+def other_polarisation_ratio(n_ordinary, n_extraordinary, r13_over_r33):
+    """κ = (n_o/n_e)³·r₁₃/r₃₃, for equal overlap of both polarisations with the drive.
+
+    About 0.35 for bulk lithium niobate at 795 nm. Published devices give 0.31 to 0.36.
+    """
+    return (n_ordinary / n_extraordinary) ** 3 * r13_over_r33
+
+
+@dataclass(frozen=True)
+class PolarisedLines:
+    """Line powers of both polarisations as fractions of the total input power."""
+    axis: dict
+    other: dict
+    rejected: float
+
+    @property
+    def total(self):
+        return math.fsum((*self.axis.values(), *self.other.values(), self.rejected))
+
+
+def split_polarisations(aligned, axis_lines, other_lines=None):
+    """Power of an input of which the fraction ``aligned`` is on the modulator axis.
+
+    ``other_lines`` are the lines of the other polarisation, None for a guide that does
+    not carry it. Its light is then rejected.
+    """
+    if not 0.0 <= aligned <= 1.0:
+        raise ValueError("the aligned fraction lies between 0 and 1")
+    rest = 1.0 - aligned
+    scaled = lambda lines, part: {n: part * power for n, power in lines.powers.items()}
+    return PolarisedLines(
+        scaled(axis_lines, aligned),
+        {} if other_lines is None else scaled(other_lines, rest),
+        rest if other_lines is None else 0.0)
+
+
+# ---- Two arms ----
+
+def two_arm_lines(beta_a, beta_b, phase_difference, extinction_db=math.inf):
+    """Lines of a Mach–Zehnder modulator with arm indices ``beta_a`` and ``beta_b``.
+
+    ``phase_difference`` θ is 0 at maximum transmission of the undriven modulator and π
+    at its minimum. ``extinction_db`` is the ratio of the two. Opposite arms have
+    β_b = −β_a, a single driven arm β_b = 0. The slopes scale both arms together and
+    leave the bias alone.
+    """
+    if not extinction_db > 0.0:
+        raise ValueError("the extinction ratio must be a positive number of dB")
+    imbalance = 10.0 ** (-extinction_db / 20.0)
+    turn = complex(math.cos(phase_difference / 2.0), math.sin(phase_difference / 2.0))
+    weight_a = 0.5 * (1.0 + imbalance) * turn
+    weight_b = 0.5 * (1.0 - imbalance) * turn.conjugate()
+    top = max(phase_order(beta_a), phase_order(beta_b))
+    arm_a, arm_b = phase_lines(beta_a, top), phase_lines(beta_b, top)
+    mix = lambda a, b: tuple(weight_a * x + weight_b * y for x, y in zip(a, b))
+    return Lines(mix(arm_a.amplitudes, arm_b.amplitudes), mix(arm_a.slopes, arm_b.slopes))
+
+
+def arm_indices(peak_volts, v_pi_v, *, v_pi_refers_to, drive):
+    """(β_a, β_b) of a two-arm modulator.
+
+    ``v_pi_refers_to`` is "phase difference", as data sheets of intensity modulators
+    mean it, or "single path". It has no default: for opposite arms the two differ by
+    a factor of two. ``drive`` is "opposite arms" or "single arm".
+    """
+    if v_pi_refers_to not in ("phase difference", "single path"):
+        raise ValueError(
+            "say what V_pi refers to: 'phase difference' or 'single path'")
+    if drive not in ("opposite arms", "single arm"):
+        raise ValueError(f"unknown two-arm drive: {drive!r}")
+    beta = modulation_index(peak_volts, v_pi_v)
+    if drive == "single arm":
+        return beta, 0.0
+    if v_pi_refers_to == "phase difference":
+        beta *= 0.5
+    return beta, -beta
+
+
+@dataclass(frozen=True)
+class ThreeLines:
+    """What the powers of orders 0, 1 and 2 say about a modulator.
+
+    ``tangent_squared`` is tan²(θ/2). It is 1 for a phase modulator, and also for
+    opposite arms at half transmission, which three powers cannot tell apart.
+    """
+    applicable: bool
+    beta: float | None = None
+    tangent_squared: float | None = None
+    phase_difference: float | None = None
+
+
+def three_line_test(carrier, first, second, *, drive="opposite arms"):
+    """Index and bias from three line powers in any common unit, drive below the null.
+
+    P₂/P₀ does not depend on the bias of opposite arms and gives β. The odd line then
+    gives the bias. For a single driven arm this does not hold: not applicable.
+    """
+    if min(carrier, first, second) < 0.0 or carrier + second <= 0.0:
+        raise ValueError("line powers must not be negative, nor both even lines zero")
+    if drive == "single arm":
+        return ThreeLines(applicable=False)
+    if drive != "opposite arms":
+        raise ValueError(f"unknown two-arm drive: {drive!r}")
+    if second == 0.0:
+        raise ValueError("the second order is needed to find the index")
+    beta = CARRIER_NULL
+    if carrier > 0.0:
+        root = math.sqrt(second / carrier)
+        beta = float(brentq(lambda b: bessel_j(2, b) - root * bessel_j(0, b),
+                            0.0, CARRIER_NULL, xtol=1e-15, rtol=1e-15))
+    ideal = phase_lines(beta, 2).powers
+    # Both even lines together, so that the carrier null is no special case.
+    tangent_squared = first / ideal[1] / ((carrier + second) / (ideal[0] + ideal[2]))
+    return ThreeLines(True, beta, tangent_squared,
+                      2.0 * math.atan(math.sqrt(tangent_squared)))
 
 
 # ---- Drive calibration ----

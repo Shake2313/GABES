@@ -212,9 +212,9 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   - `etalon.py` — Fabry–Perot etalons: fields and powers (unequal mirrors, loss),
     exact widths, materials with temperature and tilt tuning, figure error and
     tilted beams by exact averages, and four named rules for stages in a row.
-  - `electro_optic.py` — electro-optic modulators: complex line amplitudes, RF drive
-    to modulation index, first-order maximum and carrier null, and the index from a
-    carrier ratio.
+  - `electro_optic.py` — electro-optic modulators: complex line amplitudes of one or
+    two tones, of two arms and of a second polarisation, and the RF drive calibrated
+    by the first-order maximum, the carrier null or a carrier ratio.
   - `rydberg_electrometry.py` — finite-IF Liouvillian response, explicit RF
     dipole/peak-RMS conventions, and absolute field ASD; re-exports the
     `detection` detector model.

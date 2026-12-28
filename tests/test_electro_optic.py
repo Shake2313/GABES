@@ -257,3 +257,207 @@ def test_impossible_drive_scales_are_refused(change):
     with pytest.raises(ValueError):
         eo.DriveScale(**(dict(v_pi_v=3.0, frequency_hz=F_EOM, source="port",
                               sigma_db=0.1) | change))
+
+
+# ---------------------------------------------------------------- second harmonic
+
+@pytest.mark.parametrize("beta, harmonic, phase", [
+    (1.84, 0.1, 0.0), (1.84, 0.1, 1.1), (0.5, 0.8, -2.0), (7.1, 0.4, 0.7), (0.0, 0.3, 0.2)])
+def test_c09_two_tones_equal_the_transform_of_their_phase(beta, harmonic, phase):
+    lines = eo.two_tone_lines(beta, harmonic, phase)
+    expected = _transform(
+        lambda x: np.exp(1j * (beta * np.sin(x) + harmonic * np.sin(2 * x + phase))),
+        lines.max_order)
+    np.testing.assert_allclose(lines.amplitudes, expected, atol=1e-12)
+    # C01 for two tones: still pure phase modulation.
+    assert lines.total == pytest.approx(1.0, abs=2e-12)
+    wide = eo.two_tone_lines(beta, harmonic, phase, max_order=30)
+    assert max(abs(wide.intensity_harmonic(k)) for k in range(1, 8)) < 1e-12
+    step = 1e-5
+    low, high = (eo.two_tone_lines(beta * g, harmonic * g, phase).powers
+                 for g in (1 - step, 1 + step))
+    for n in range(-3, 4):
+        assert lines.power_slopes[n] == pytest.approx(
+            (high.get(n, 0.0) - low.get(n, 0.0)) / (2 * step), abs=1e-8)
+
+
+def test_without_a_harmonic_the_lines_are_those_of_one_tone():
+    pure, two = phase_lines(1.79), eo.two_tone_lines(1.79, 0.0, 0.4)
+    assert two.max_order == pure.max_order
+    np.testing.assert_allclose(two.amplitudes, pure.amplitudes, atol=1e-16)
+
+
+@pytest.mark.parametrize("level, low, high, left", [
+    (-25.0, 0.876, 1.120, 1.26e-2), (-55.0, 0.996, 1.004, 1.265e-5)])
+def test_c10_harmonic_moves_the_seed_and_fills_the_carrier_null(level, low, high, left):
+    phases = np.linspace(0.0, 2.0 * np.pi, 241)
+    seed = phase_lines(FIRST_ORDER_MAXIMUM).powers[-1]
+    harmonic = eo.harmonic_index(FIRST_ORDER_MAXIMUM, level)
+    ratio = [eo.two_tone_lines(FIRST_ORDER_MAXIMUM, harmonic, p).powers[-1] / seed
+             for p in phases]
+    assert min(ratio) == pytest.approx(low, rel=1e-3)
+    assert max(ratio) == pytest.approx(high, rel=1e-3)
+
+    harmonic = eo.harmonic_index(CARRIER_NULL, level)
+    at_null = phase_lines(CARRIER_NULL).powers
+    filled = []
+    for phase in phases:
+        carrier = eo.two_tone_lines(CARRIER_NULL, harmonic, phase).powers[0]
+        assert carrier == pytest.approx(
+            4 * at_null[2] * phase_lines(harmonic).powers[1] * math.sin(phase) ** 2,
+            rel=2e-2, abs=2e-7)
+        filled.append(carrier / at_null[-1])
+    assert max(filled) == pytest.approx(left, rel=2e-2)
+
+
+def test_reversing_the_harmonic_mirrors_the_lines():
+    forward = eo.two_tone_lines(1.84, 0.1, 0.4)
+    reversed_ = eo.two_tone_lines(1.84, 0.1, 0.4 + math.pi)
+    assert abs(forward.powers[1] - forward.powers[-1]) > 1e-3
+    for n in range(-5, 6):
+        assert reversed_.powers[n] == pytest.approx(forward.powers[-n], abs=1e-14)
+    # The same mirror image comes from reversing the whole phase.
+    whole = eo.two_tone_lines(-1.84, -0.1, 0.4)
+    assert whole.powers[1] == pytest.approx(forward.powers[-1], abs=1e-14)
+
+
+# ---------------------------------------------------------------- polarisation
+
+def test_c11_index_ratio_of_the_other_polarisation():
+    # Rounded bulk constants of lithium niobate at 795 nm.
+    bulk = eo.other_polarisation_ratio(2.26, 2.176, 0.31)
+    assert bulk == pytest.approx(0.35, abs=0.005)
+    assert 0.31 - 0.05 < bulk < 0.36 + 0.05
+
+
+@pytest.mark.parametrize("aligned", (0.0, 0.9, 0.99, 1.0))
+def test_both_polarisations_add_up_to_the_input(aligned):
+    axis, other = phase_lines(1.84), phase_lines(0.35 * 1.84)
+    guided = eo.split_polarisations(aligned, axis, other)
+    assert guided.total == pytest.approx(1.0, abs=1e-12) and guided.rejected == 0.0
+    # Weakly driven, the other polarisation is mostly carrier but not only.
+    assert guided.other[0] == pytest.approx((1 - aligned) * other.powers[0], abs=1e-15)
+    assert guided.other[-1] == pytest.approx((1 - aligned) * other.powers[1], abs=1e-15)
+    rejected = eo.split_polarisations(aligned, axis)
+    assert rejected.total == pytest.approx(1.0, abs=1e-12) and rejected.other == {}
+    assert rejected.axis == guided.axis
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        eo.split_polarisations(1.1, axis)
+
+
+# ---------------------------------------------------------------- two arms
+
+@pytest.mark.parametrize("a, b, theta, extinction", [
+    (1.2, -1.2, 1.0, math.inf), (1.84, 0.0, 2.5, 20.0), (0.9, -0.7, -0.4, 25.0),
+    (3.0, 1.0, math.pi, 30.0)])
+def test_c12_two_arms_equal_the_transform_of_their_field(a, b, theta, extinction):
+    e = 10 ** (-extinction / 20)
+    lines = eo.two_arm_lines(a, b, theta, extinction)
+    expected = _transform(lambda x: (
+        0.5 * (1 + e) * np.exp(1j * (theta / 2 + a * np.sin(x)))
+        + 0.5 * (1 - e) * np.exp(1j * (-theta / 2 + b * np.sin(x)))), lines.max_order)
+    np.testing.assert_allclose(lines.amplitudes, expected, atol=1e-12)
+    step = 1e-5
+    low, high = (eo.two_arm_lines(a * g, b * g, theta, extinction).powers
+                 for g in (1 - step, 1 + step))
+    for n in range(-3, 4):
+        assert lines.power_slopes[n] == pytest.approx(
+            (high[n] - low[n]) / (2 * step), abs=1e-8)
+
+
+def test_undriven_two_arm_modulator_spans_its_extinction():
+    assert eo.two_arm_lines(0.0, 0.0, 0.0, 20.0).powers[0] == pytest.approx(1.0, rel=1e-12)
+    assert eo.two_arm_lines(0.0, 0.0, math.pi, 20.0).powers[0] == pytest.approx(
+        0.01, rel=1e-12)
+    with pytest.raises(ValueError, match="extinction"):
+        eo.two_arm_lines(1.0, -1.0, 0.0, 0.0)
+
+
+@pytest.mark.parametrize("beta", (0.4, 1.3, FIRST_ORDER_MAXIMUM))
+def test_c13_half_transmission_has_the_ratio_of_a_phase_modulator(beta):
+    arms, path = eo.two_arm_lines(beta, -beta, math.pi / 2).powers, phase_lines(beta).powers
+    assert arms[0] / arms[1] == pytest.approx(path[0] / path[1], rel=1e-12)
+    assert arms[1] == pytest.approx(path[1] / 2, rel=1e-12)
+
+
+def test_c14_minimum_transmission_leaves_the_extinction():
+    def left(extinction, bias=0.0):
+        lines = eo.two_arm_lines(FIRST_ORDER_MAXIMUM, -FIRST_ORDER_MAXIMUM,
+                                 math.pi * (1 + bias), extinction)
+        return lines.powers[0] / lines.powers[1]
+
+    path = phase_lines(FIRST_ORDER_MAXIMUM).powers
+    for extinction, expected in ((20.0, 0.00295), (30.0, 0.000295)):
+        assert left(extinction) == pytest.approx(
+            10 ** (-extinction / 10) * path[0] / path[1], rel=1e-12)
+        assert left(extinction) == pytest.approx(expected, abs=1e-5)
+    assert left(30.0, 0.05) == pytest.approx(0.0021, abs=1e-4)
+
+
+def test_c15_best_first_order_of_opposite_arms():
+    best = lambda theta: max(eo.two_arm_lines(b, -b, theta).powers[1]
+                             for b in (FIRST_ORDER_MAXIMUM - 1e-3, FIRST_ORDER_MAXIMUM,
+                                       FIRST_ORDER_MAXIMUM + 1e-3))
+    assert best(math.pi) == pytest.approx(0.338567, abs=1e-6)
+    assert best(math.pi / 2) == pytest.approx(0.338567 / 2, abs=1e-6)
+
+
+@pytest.mark.parametrize("beta", (0.3, 1.2, 1.84, 2.39, CARRIER_NULL))
+@pytest.mark.parametrize("degrees", (30.0, 60.0, 90.0, 120.0, 175.0))
+def test_c16_three_lines_give_index_and_bias(beta, degrees):
+    powers = eo.two_arm_lines(beta, -beta, math.radians(degrees)).powers
+    found = eo.three_line_test(*(7.3 * powers[n] for n in (0, 1, 2)))
+    assert found.applicable and found.beta == pytest.approx(beta, abs=1e-9)
+    assert found.phase_difference == pytest.approx(math.radians(degrees), abs=1e-9)
+
+
+def test_c16_the_three_line_test_knows_its_limits():
+    path = phase_lines(1.5).powers
+    found = eo.three_line_test(path[0], path[1], path[2])
+    assert found.tangent_squared == pytest.approx(1.0, abs=1e-9)
+    single = eo.two_arm_lines(1.5, 0.0, 1.0).powers
+    refused = eo.three_line_test(single[0], single[1], single[2], drive="single arm")
+    assert not refused.applicable and refused.beta is None
+    for powers in ((0.0, 1.0, 0.0), (1.0, -0.1, 0.1), (1.0, 0.1, 0.0)):
+        with pytest.raises(ValueError):
+            eo.three_line_test(*powers)
+
+
+def test_a_half_wave_voltage_must_say_what_it_refers_to():
+    volts, v_pi = 2.0, 4.0
+    path = eo.modulation_index(volts, v_pi)
+    get = lambda refers, drive: eo.arm_indices(volts, v_pi, v_pi_refers_to=refers, drive=drive)
+    assert get("phase difference", "opposite arms") == (path / 2, -path / 2)
+    assert get("single path", "opposite arms") == (path, -path)
+    assert get("phase difference", "single arm") == get("single path", "single arm") == (path, 0.0)
+    with pytest.raises(TypeError):
+        eo.arm_indices(volts, v_pi, drive="opposite arms")
+    for refers, drive in ((None, "single arm"), ("single path", "push")):
+        with pytest.raises(ValueError):
+            get(refers, drive)
+
+
+@pytest.mark.parametrize("ratio, phase, opposite, single", [
+    (4.7, 0.147, 0.076, 0.085), (7.1, 0.109, 0.059, 0.079)])
+def test_c29_largest_first_order_at_a_fixed_carrier_ratio(ratio, phase, opposite, single):
+    """What each device can give at most when the carrier is ``ratio`` times the seed."""
+    beta = eo.index_from_carrier_ratio(ratio, side="below")
+    assert phase_lines(beta).powers[1] == pytest.approx(phase, abs=1e-3)
+
+    betas = np.linspace(0.05, FIRST_ORDER_MAXIMUM, 1500)
+    best_opposite = best_single = 0.0
+    for b in betas:
+        # Even and odd powers follow cos² and sin² of the half bias: solve for the bias.
+        even = eo.two_arm_lines(b, -b, 0.0).powers[0]
+        odd = eo.two_arm_lines(b, -b, math.pi).powers[1]
+        bias = 2 * math.atan(math.sqrt(even / (ratio * odd)))
+        lines = eo.two_arm_lines(b, -b, bias).powers
+        assert lines[0] / lines[1] == pytest.approx(ratio, rel=1e-9)
+        best_opposite = max(best_opposite, lines[1])
+        # The first order of one driven arm does not depend on the bias.
+        top, bottom = (eo.two_arm_lines(b, 0.0, t).powers for t in (0.0, math.pi))
+        if bottom[0] <= ratio * top[1] <= top[0]:
+            best_single = max(best_single, top[1])
+    assert best_opposite == pytest.approx(opposite, abs=1e-3)
+    assert best_single == pytest.approx(single, abs=1e-3)
+    assert best_single <= 0.0847
