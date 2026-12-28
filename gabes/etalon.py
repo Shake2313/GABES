@@ -198,11 +198,14 @@ class MirrorPair:
         """The power split that belongs to a transmitted fraction, averaged or not.
 
         Reflected power is linear in transmitted power as the phase varies, so this
-        also holds for an average over a `PhaseSpread`.
+        also holds for an average over a `PhaseSpread`. With a mirror of zero
+        reflectivity neither varies.
         """
         ends = self.powers(np.array([0.0, np.pi / 2.0]))
-        slope = ((ends.reflected[0] - ends.reflected[1])
-                 / (ends.transmitted[0] - ends.transmitted[1]))
+        slope = 0.0
+        if self.rho > 0.0:
+            slope = ((ends.reflected[0] - ends.reflected[1])
+                     / (ends.transmitted[0] - ends.transmitted[1]))
         reflected = ends.reflected[0] + slope * (transmitted - ends.transmitted[0])
         return PowerSplit(transmitted, reflected, 1.0 - transmitted - reflected)
 

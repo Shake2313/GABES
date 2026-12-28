@@ -531,3 +531,10 @@ def test_power_split_of_an_average():
     split = pair.split(each.transmitted.mean())
     assert split.reflected == pytest.approx(each.reflected.mean(), rel=1e-10)
     assert split.absorbed == pytest.approx(each.absorbed.mean(), rel=1e-8)
+
+
+def test_power_split_with_one_bare_surface():
+    for pair in (MirrorPair(0.0, 0.85, 0.0, 0.01), MirrorPair(0.85, 0.0), MirrorPair(0.0, 0.0)):
+        direct = pair.powers(0.3)
+        split = pair.split(float(direct.transmitted))
+        assert split.reflected == pytest.approx(float(direct.reflected), abs=1e-12)

@@ -16,6 +16,8 @@ import math
 
 from gabes import etalon
 
+from .devices import EtalonFilter
+
 MATERIALS = {"fused silica": etalon.FUSED_SILICA, "N-BK7": etalon.N_BK7}
 AIR_GAP = "air gap"
 
@@ -29,6 +31,8 @@ class ReferencePeak:
     """A transmission maximum that was seen on the instrument.
 
     ``detuning_ghz`` is optical, from Rb85 D1 F=2 to F'=3 like the pump detuning.
+    It is taken as the peak of the central ray. A real beam of 0.3 to 0.5 mm radius
+    passes most power 6 to 23 MHz above it.
     """
     detuning_ghz: float
     temperature_c: float
@@ -78,6 +82,7 @@ class PhysicalEtalons:
     stages: tuple = ()
 
     def __post_init__(self):
+        object.__setattr__(self, "stages", tuple(self.stages))
         if self.material not in (*MATERIALS, AIR_GAP):
             raise ValueError(f"unknown etalon material: {self.material!r}")
         if self.material == AIR_GAP and self.gap_expansion_per_k is None:
@@ -86,6 +91,11 @@ class PhysicalEtalons:
             raise ValueError(f"unknown cascade rule: {self.cascade!r}")
         if self.figure_rms_rad < 0.0:
             raise ValueError("figure_rms_rad must not be negative")
+        if self.cascade == "phase_averaged" and (
+                self.beam_radius_mm is not None or self.figure_rms_rad > 0.0):
+            raise ValueError(
+                "phase_averaged needs plane waves and perfect surfaces: with a beam "
+                "radius or figure error use isolated or incoherent_power")
         self.mirrors  # refuses impossible mirrors here rather than in the chain
         etalon.Spacer(self.etalon_material, self.thickness_mm * 1e-3)
 
@@ -118,7 +128,7 @@ class PhysicalEtalons:
         ``carrier_hz`` is the pump frequency, from which offsets are counted, and
         ``reference_hz`` the frequency from which reference peaks are counted.
         """
-        settings = tuple(self.stages) + (StageSetting(),) * (count - len(self.stages))
+        settings = self.stages + (StageSetting(),) * (count - len(self.stages))
         spacer = etalon.Spacer(self.etalon_material, self.thickness_mm * 1e-3)
         measured = (None if self.measured_rate_ghz_per_k is None
                     else self.measured_rate_ghz_per_k * 1e9)
@@ -170,7 +180,12 @@ class PhysicalStage:
 
     @property
     def fwhm_hz(self):
-        """Width of the bare mirrors. Phase spread makes the line wider."""
+        """Width of the bare mirrors, None where no half maximum exists.
+
+        Phase spread makes the line wider.
+        """
+        if self.mirrors.rho < etalon.FWHM_MIN_REFLECTIVITY:
+            return None
         return self.fsr_hz / self.mirrors.finesse
 
     @property
@@ -218,6 +233,13 @@ class PhysicalStage:
             float(self.mirrors.reversed().split(total).reflected))
 
 
+def calibrated_stage(calibration):
+    """The calibrated spacing, width and peak as a filter centred on the pump."""
+    return EtalonFilter(calibration.value("etalon_fsr_hz"),
+                        calibration.value("etalon_fwhm_hz"),
+                        calibration.value("etalon_peak_transmission"))
+
+
 def row_transmission(stages, offset_hz, rule):
     """Transmission of stages in a row at one frequency."""
     members = [stage.cascade_stage(offset_hz) for stage in stages]
@@ -239,6 +261,47 @@ def temperature_equivalent_k(detuning_hz, material, frequency_hz):
     # The rate does not depend on the thickness.
     rate = etalon.Spacer(MATERIALS[material], 1e-3).temperature_rate(frequency_hz)
     return detuning_hz / rate.value
+
+
+def stage_rows(chain, material=None):
+    """What each stage does at the seed, for either route.
+
+    ``temperature_equivalent_k`` is the temperature change that would move the peak by
+    the detuning. The physical route uses its own rate, the default route that of
+    ``material``, and None without one. ``rate_origin`` says which kind it is.
+    """
+    seed, rows = chain.seed_offset_hz, []
+    for stage in chain.etalon_filters:
+        detuning = stage.center_offset_hz - seed
+        row = dict(
+            detuning_ghz=detuning / 1e9, transmission=stage.transmission(seed),
+            log_slope_percent_per_mhz=stage.log_slope(seed) * 1e8)
+        if isinstance(stage, PhysicalStage):
+            split = stage.power_split(seed)
+            row.update(
+                temperature_equivalent_k=detuning / stage.temperature_rate.value,
+                rate_origin=stage.temperature_rate.origin,
+                reflected=float(split.reflected), absorbed=float(split.absorbed),
+                fibre=float(stage.beam_transmission(seed).fibre))
+        else:
+            row.update(
+                temperature_equivalent_k=None if material is None
+                else temperature_equivalent_k(detuning, material, chain.pump.carrier_hz),
+                rate_origin="calculated")
+        rows.append(row)
+    return rows
+
+
+def median_carrier_ratio(chain):
+    """Carrier over seed with the carrier at its median over the gap phases.
+
+    None for every rule but phase_averaged, whose mean is carried by rare resonances.
+    """
+    if chain.etalon_cascade != "phase_averaged":
+        return None
+    members = [stage.cascade_stage(0.0) for stage in chain.etalon_filters]
+    carrier = etalon.cascade(members, "phase_averaged", with_median=True)
+    return chain.carrier_ratio * carrier.median / carrier.transmission
 
 
 def etalon_record(settings, chain):
@@ -278,6 +341,8 @@ def stage_warnings(inputs, stages, lines, wanted_offset_hz, *, fwhm_hz, fsr_hz,
         found.append(
             f"mirror reflectivity {reflectivity:.3f} does not fit the calibrated etalon "
             f"width and peak, which need {low:.3f} to {high:.3f}")
+    if stages[0].fwhm_hz is None:
+        return tuple(found)
     for line in lines:
         if abs(line.offset_hz - wanted_offset_hz) < 1.0 or line.power_w <= 0.0:
             continue

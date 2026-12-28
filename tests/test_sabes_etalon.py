@@ -158,7 +158,7 @@ def test_beam_and_figure_error_lose_power_and_more_into_a_fibre():
     assert stage.peak_transmission < 0.80
     # The power rule needs no fields. The coherent rule has none to use here.
     assert _physical(*tilted, beam_radius_mm=0.5, cascade="incoherent_power")
-    with pytest.raises(ValueError, match="complex fields"):
+    with pytest.raises(ValueError, match="perfect surfaces"):
         _physical(*tilted, beam_radius_mm=0.5, cascade="phase_averaged")
 
 
@@ -237,3 +237,25 @@ def test_session_export_records_the_route():
     assert first["reference_peak"]["temperature_c"] == 40.0
     assert first["temperature_rate_ghz_per_k"]["origin"] == "calculated"
     assert json_value(settings)["etalon_physical"]["material"] == "fused silica"
+
+
+@pytest.mark.parametrize("r1, r2", [(0.10, 0.10), (0.04, 0.04), (0.0, 0.85), (0.0, 0.0)])
+def test_weak_mirrors_have_a_transmission_and_no_width(r1, r2):
+    chain = _physical(reflectivity_1=r1, reflectivity_2=r2, loss_1=0.0, loss_2=0.0)
+    stage = chain.etalon_filters[0]
+    assert stage.fwhm_hz is None
+    assert stage.peak_transmission == pytest.approx(
+        (1 - r1) * (1 - r2) / (1 - math.sqrt(r1 * r2)) ** 2)
+    settings = replace(DEFAULT, etalon_model="physical", etalon_physical=_inputs())
+    assert etalon_stage.etalon_record(settings, chain)["stages"][0]["fwhm_hz"] is None
+    for row in chain.etalon_mode_transfers:
+        for t, r in zip(row.stage_power_transmissions, row.stage_power_reflections):
+            assert t + r == pytest.approx(1.0, abs=1e-12)
+    assert any("does not fit" in text for text in chain.warnings)
+
+
+def test_stages_given_as_a_list_keep_the_settings_hashable():
+    inputs = _inputs()
+    listed = replace(inputs, stages=list(inputs.stages))
+    assert listed == inputs and hash(listed) == hash(inputs)
+    assert hash(replace(DEFAULT, etalon_physical=listed))
