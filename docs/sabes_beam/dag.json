@@ -1,0 +1,256 @@
+{
+ "_proposal": "⟦AI⟧ 2026-12-29 KST · design only, version 2 after one review round · origin/main 0bb69be. No values, calibrations or default switches approved.",
+ "_rules": "needs lists local predecessors. external_requires adds outside gates. Constraint IDs C01-C29 are in design.md section 6. Any number from a source marked online_extraction or metadata_only is checked against the original before a node relies on it. Where an original cannot be opened, the mark stays and no exit check rests on that number. New files and tolerances are proposals. Announce RT06, RT08 and RT09 in the hub before starting. RT07 is a dormant node and RT12, RT13 and RT14 are dormant switches, all outside the 10 work nodes. RT06 does not start before the user has said who writes it.",
+ "_legend": {
+  "impact": "P preserves results, M changes API, display or support, V adds calculation, D changes default, R requires shared FWM regression",
+  "size": "S 1 commit, M 2, L 3"
+ },
+ "conditional_switches": [
+  {
+   "id": "RT12",
+   "needs": [
+    "RT03",
+    "RT11"
+   ],
+   "type": "switch",
+   "files": [
+    "sabes/sim_gold_gaussian.py",
+    "gabes_ui/sabes/"
+   ],
+   "work": "⟦AI⟧ This is R18d of review-20261219-b7: the live Gaussian becomes the only display before the cell, or today's fixed one stays.",
+   "exit_check": "Before and after radii of both beams at 6 planes for the Sim profile and 2 more settings. The fixed route is removed by the criteria of XG. FWM results unchanged.",
+   "impact": "D M",
+   "size": "S",
+   "decision_required": [
+    "Default display before the cell (R18d)."
+   ]
+  },
+  {
+   "id": "RT14",
+   "needs": [
+    "RT08",
+    "RT11"
+   ],
+   "type": "switch",
+   "files": [
+    "sabes/layout/probe.py",
+    "gabes_ui/sabes/"
+   ],
+   "work": "⟦AI⟧ The calculated picture after the cell becomes the default, or stays beside the nominal one. Recorded apart from RT12, because it depends on an atomic model whose error is not assessed.",
+   "exit_check": "Before and after pictures of the three beams at 6 planes for the Sim profile and 2 more settings, each with its atomic model and the status of the model error. FWM results unchanged.",
+   "impact": "D M",
+   "size": "S",
+   "decision_required": [
+    "Default picture after the cell."
+   ]
+  },
+  {
+   "id": "RT07",
+   "needs": [
+    "RT03"
+   ],
+   "type": "dormant node",
+   "files": [
+    "gabes/beam_transport.py",
+    "sabes/beam_route.py",
+    "tests/test_beam_mixture.py"
+   ],
+   "work": "⟦AI⟧ Beam quality: M2 above 1 as modes that do not interfere, each through the same route, intensities added. A measured picture without phase is a comparison target and never an input field.",
+   "exit_check": "C24. M2 and radius of the mixture agree with the embedded Gaussian at 10 planes within 1e-6. A thin nonlinear medium with a mixture conserves power. M2 equal to 1 returns the single-beam bits.",
+   "impact": "V",
+   "size": "M",
+   "external_requires": [
+    "A beam with M2 above 1 that reaches the cell, measured or entered by the user."
+   ]
+  },
+  {
+   "id": "RT13",
+   "needs": [
+    "RT09",
+    "RT10"
+   ],
+   "type": "switch",
+   "files": [
+    "sabes/bridge.py"
+   ],
+   "work": "⟦AI⟧ Let curvature or the whole-beam gain enter the default FWM result, or keep the plane-wave number.",
+   "exit_check": "Regression table for gains, squeezing and calibration residuals of every published reference case. A change of default is accepted only with a recalibration plan.",
+   "impact": "D V R",
+   "size": "L",
+   "decision_required": [
+    "Default input and default gain of the FWM result."
+   ],
+   "external_requires": [
+    "One data set with beam radii in front of and behind the cell, camera pictures of the three beams and the gain, all at one condition (sabes-calibration-campaign)."
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "RT01",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "references/beam_transport/",
+    "README.md"
+   ],
+   "work": "⟦AI⟧ Add the beam-transport evidence database: 23 records, reference values from 40-digit arithmetic, long-term notes. Link it from the root README.",
+   "exit_check": "build_db.py --check PASS, verify_db.py 35 of 35, no repository-size or reference-generator test regresses. No unpublished laboratory number present.",
+   "impact": "P",
+   "size": "S"
+  },
+  {
+   "id": "RT02",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "tests/test_sabes_beam_snapshot.py",
+    "gabes/beam_transport.py",
+    "tests/test_beam_transport.py"
+   ],
+   "work": "⟦AI⟧ First commit: freeze today's ray hits, q at 10 planes of both inputs, nominal modes after the cell, bridge parameters and the single-beam benchmark. Second commit: the light core. Frame with two axes (q_x, q_y), optional field, one ABCD step for ray, frame and field, image and focus planes, moments, apertures as masks. gabes/paraxial.py stays the numerical core and is called, not copied.",
+   "exit_check": "C02, C05-C07, C09-C11, C27. Different q_x and q_y agree with two independent one-axis solutions within 1e-12. Agreement with reference_values.json within 1e-12. Pump radius at 304.8 mm by one scaled step and by a wide fixed grid within 1e-5 relative. A negative magnification turns an off-axis test field over. Snapshot unchanged.",
+   "impact": "P V",
+   "size": "L"
+  },
+  {
+   "id": "RT03",
+   "needs": [
+    "RT02"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/beam_route.py",
+    "sabes/layout/trace.py",
+    "gabes_ui/sabes/",
+    "tests/test_sabes_beam_route.py"
+   ],
+   "work": "⟦AI⟧ One route per beam: ordered optics with physical distances, the chief ray for the drawing and the frame along it. Focus markers from -Re q, placed on the drawing by the physical fraction of the link. A link without a physical length shows no marker and says why. The entrance q comes from review-20261219-b7 (R18a, R18b), with its origin.",
+   "exit_check": "C01, C03, C04. Every value of the snapshot is identical. Markers agree with an independent ABCD solution within 0.1 mm for 3 lens settings of both arms. Changing a drawing coordinate without changing a physical length moves no focus distance.",
+   "impact": "P M",
+   "size": "M"
+  },
+  {
+   "id": "RT04",
+   "needs": [
+    "RT02"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/beam_accuracy.py",
+    "tests/test_beam_accuracy.py"
+   ],
+   "work": "⟦AI⟧ Estimate and record. Request with observable, plane and tolerance. Projection test for dropping the field, never used for light outside the beam. Three levels each for steps, grid and table knots, weight from the measured ratio, one returned run with all three at the estimated level, status met or not met, no clock. Leakage has its own relative estimate with the outer grid. A result cannot be created without its record.",
+   "exit_check": "C12, C15, C16, C18-C20, C28. On 9 densities and 2 tolerances the reported bound, table part included, is at or above the error against a finer reference in 18 of 18 cases. Synthetic ratios of 4, 2 and 1.05 give the weights 1/3, 1 and no estimate. A test medium with a step in its index makes the status 'not met' instead of passing. A leakage request never drops the field. No function takes a method name.",
+   "impact": "V",
+   "size": "M"
+  },
+  {
+   "id": "RT05",
+   "needs": [
+    "RT03",
+    "RT04"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/beam_medium.py",
+    "gabes/single_beam_profile.py",
+    "tests/test_beam_medium.py"
+   ],
+   "work": "⟦AI⟧ Medium interface with two rungs: none, and one beam's own index from the existing table builder. The single-beam profiler result continues through the supported route behind the cell, with checkpoints inside the cell.",
+   "exit_check": "C08, C14, C21. The Rb87 blue benchmark radius at 500 mm stays 0.431914404 mm within its stated convergence. Fields at 10 planes inside the cell agree with a full run. Acceptance criteria of sabes-profiler-field-route-transport, sabes-profiler-in-cell-planes and single-beam-camera-plane-refinement are each named by a test.",
+   "impact": "P V",
+   "size": "L"
+  },
+  {
+   "id": "RT06",
+   "needs": [
+    "RT04"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/fwm_local_response.py",
+    "gabes/beam_medium.py",
+    "tests/test_fwm_local_response.py"
+   ],
+   "work": "⟦AI⟧ Third rung: the 2x2 response of probe and conjugate and the pump index against pump intensity from the present 24-level engine on nested knots. The cache key holds pump radius, temperature, both detunings, branch, line strength, emission form, velocity grid and code version. The crossing angle and the other mismatch terms are added outside the table and recorded. Transport of the three fields with walk-off. Pump phase exact inside a step. Opt-in and backend. Reproduces the tests of gabes/fwm_pump_propagation.py, which then retires.",
+   "exit_check": "C13, C15, C17, C22, C23, C25, C29. Wide beams reach the engine gains with the reset rate held, the gap falls at least threefold when the seed-to-pump ratio is halved. Negative controls: pump index applied twice, left out or with the wrong sign each miss the engine gain by more than a factor of 10. A changed pump radius makes a new table, a changed camera or lens behind the cell runs no atomic solve. A strong seed, and the known off-axis ring at negative detuning, are refused with the local share that broke the limit. Every result carries the atomic model and 'model error not assessed'.",
+   "impact": "V R",
+   "size": "L",
+   "decision_required": [
+    "Who writes this file, Codex or claude-duet. Asked together with the start of the implementation."
+   ]
+  },
+  {
+   "id": "RT08",
+   "needs": [
+    "RT05",
+    "RT06"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes_ui/sabes/beam_profiler.py",
+    "sabes/layout/probe.py",
+    "tests/test_sabes_beam_profiler_ui.py"
+   ],
+   "work": "⟦AI⟧ Profiler: click any point of a beam. Before the cell the Gaussian, after the cell the calculated pump, probe and conjugate beside the present picture. First commit: pump alone (RT05). Second commit: the three beams (RT06). Provisional picture first, checked picture after it, one sentence that names atomic model, calculation and bound. Whole-beam gain only as a ratio to the plane wave of the same atomic model, never beside the gain of another model. No selector for a method, no solver name.",
+   "exit_check": "Default pictures and numbers unchanged until RT12. A moved camera or a lens behind the cell refreshes in below 0.5 s without an atomic solve. A lens in front of the cell shows that a new table is being made. A provisional picture is always marked. The sentence, the picture, the cut and the export name the same plane. Screenshots at 2 widths in the hub memo.",
+   "impact": "M V",
+   "size": "L"
+  },
+  {
+   "id": "RT09",
+   "needs": [
+    "RT06"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/bridge.py",
+    "sabes/session_export.py",
+    "tests/test_sabes_beam_export.py"
+   ],
+   "work": "⟦AI⟧ Output: whole-beam gains, radii, centres and collected shares beside the present values, with their record. Every gain carries its atomic model. The bridge states that it drops curvature and M2, and offers the size of the effect for the present route. The record says that ta_m2_out ends at the fibre and reaches no radius at the cell. Parameters sent to the solver stay as they are.",
+   "exit_check": "C23, C26. A change of ta_m2_out changes the coupled power and no radius at the cell. All old export fields, amplifier and amplifier_noise included, and every FWM number unchanged for 3 settings. The offered effect of curvature is 0 for a waist at the cell centre within 0.1 % and has the sign of C23 for R = -0.5 and +0.5 m.",
+   "impact": "P M V",
+   "size": "M"
+  },
+  {
+   "id": "RT10",
+   "needs": [
+    "RT06"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes_lab/pipelines/beam_model_check.py",
+    "tests/test_beam_model_check.py"
+   ],
+   "work": "⟦AI⟧ Judge of the third rung: compares its gains and profiles with finished Spatial results at the same inputs and the same emission form (the two solvers have different defaults) and writes a table of conditions with the difference. Only entries whose Spatial result has passed its own refinement change 'not assessed' into a number, and only inside the compared range.",
+   "exit_check": "With today's Spatial results, which are REFINEMENT_REQUIRED, the harness reports 'not assessed' for every case. With a synthetic converged pair it returns their difference. A pair with different emission forms is refused. Nothing in gabes_ui imports it.",
+   "impact": "V",
+   "size": "M",
+   "external_requires": [
+    "A converged Spatial result with a centred Gaussian pump. Synthetic tests do not wait."
+   ]
+  },
+  {
+   "id": "RT11",
+   "needs": [
+    "RT08",
+    "RT09",
+    "RT10"
+   ],
+   "type": "plan",
+   "files": [
+    "docs/sabes_beam/design.md",
+    "docs/beam_self_action.md",
+    "docs/Userguide/",
+    "README.md",
+    "docs/checklist.json"
+   ],
+   "work": "⟦AI⟧ Documentation: user guide, atlas entries for the lens of the pump on itself and on the twins, bench procedure for the camera and gain data set, list of exclusions, record of what was built. Close or link the overlapping checklist items by their own criteria. State the retirement condition of every replaced route.",
+   "exit_check": "Every constraint of design.md section 6 maps to at least 1 named test, except C24, which waits with RT07. Each overlapping item is closed, linked or left with a reason. Full test suite passes with 0 changes to frozen FWM values.",
+   "impact": "P",
+   "size": "S"
+  }
+ ]
+}
