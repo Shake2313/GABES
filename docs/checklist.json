@@ -630,6 +630,80 @@
     ],
     "closure": "⟦AI⟧ G15 closes the non-default product scope (G0-G15) when all four isotope x line cells have independent reference checks, bounded domains and documented limitations. G16-G21 do not block G15. Missing experimental evidence is tracked as unverified, never as a squeezing value."
   },
+  "_sabes_ta_design_2026_12_29": {
+    "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES tapered-amplifier module by the same steps as the etalon and EOM modules (research, references and long-term notes, mathematical constraints, audit of the existing TA code, design DAG reviewed by claude-coord) and register it after two-party agreement. Module code is not part of this request.",
+    "status": "pending",
+    "approval": null,
+    "base": "5da9e6d",
+    "design_record": "⟦AI⟧ docs/sabes_ta/design.md and dag.json. Evidence in references/tapered_amplifiers/.",
+    "scope": "⟦AI⟧ 9 work nodes TA01-TA06, TA08, TA09 and TA11, and a dormant switch TA10. TA07 was merged into TA06 in review. The effective route with today's numbers stays the default throughout. The official squeezing law is unchanged. Amplifier noise can only enter through the existing seed RIN input.",
+    "decision_required": [
+      "⟦AI⟧ Start of implementation (TA01 onwards). The 2026-12-29 request covers design only.",
+      "⟦AI⟧ TA06. Sources of the TA current-noise density and the laser RIN. No defaults are proposed.",
+      "⟦AI⟧ TA10. Threshold, slope, P_sat, ASE fraction and M2 of the Sim profile, after P-I curves at 3 or more seed powers.",
+      "⟦AI⟧ Which source supplies the TA current. The apparatus record names an LDC501, which ends at 500 mA.",
+      "⟦AI⟧ Whether measured P-I curves and ASE fractions of the installed chip may be public."
+    ],
+    "review": "⟦AI⟧ One review round by claude-coord on 2026-12-29 (hub memos 1301 and the reply), all requests adopted.",
+    "links_only": [
+      "sabes-calibration-campaign",
+      "sabes-device-detail-survey-2026-12-23",
+      "sabes-eom-physical-module",
+      "sabes-etalon-physical-module",
+      "sabes-optical-table-open-questions-and-pump-noise",
+      "sabes-collected-mode-noise-and-filter-transfer",
+      "sabes-calibration-trust-schema"
+    ],
+    "conditional_actions": [
+      {
+        "node_ai": "TA10",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ TA10. Dormant until measured P-I curves at 3 or more seed powers and a dated user decision."
+      }
+    ],
+    "amendments_ai": [
+      {
+        "id": "sabes-ta-physical-module",
+        "area": "gabes/optical_amplifier.py + sabes/devices.py + sabes/beamline.py + sabes/noise.py + gabes_ui/sabes/page.py",
+        "title": "⟦AI⟧ Give the SABES tapered amplifier a tested physical model beside the present effective one",
+        "problem": "⟦AI⟧ The amplifier is one saturation formula with five placeholder values. Its ASE is a constant fraction that is removed and then dropped, with a note saying that ASE is at no relevant frequency and that the etalons erase it. ASE is a continuum under the pump, the seed and the conjugate. Three equal ideal etalon stages pass up to 3.3 % of its broad power and leave its density next to the seed line unchanged, and the phase modulator triples that density relative to the seed. The model has no noise of the amplifier, no unseeded output and no way to use a measured P-I set. Published chips saturate at a third of the assumed seed power.",
+        "origin": "ai_proposal",
+        "priority": "P3",
+        "effort": "large",
+        "status": "pending",
+        "depends_on": [
+          "sabes-calibration-trust-schema"
+        ],
+        "source_documents": [
+          "docs/sabes_ta/design.md",
+          "docs/sabes_ta/dag.json",
+          "references/tapered_amplifiers/README.md"
+        ],
+        "nodes_ai": [
+          "TA01",
+          "TA02",
+          "TA03",
+          "TA04",
+          "TA05",
+          "TA06",
+          "TA08",
+          "TA09",
+          "TA11"
+        ],
+        "acceptance_criteria": [
+          "⟦AI⟧ The default chain returns a TA output of 1.3345862068965517 W and a carrier ratio of 0.0005986926253098959 exactly, before and after every node except TA10.",
+          "⟦AI⟧ Constraints C01-C27 of design.md each map to a named test.",
+          "⟦AI⟧ An ASE density is never derived from a fraction and a width without saying so. Bounds stay marked as bounds.",
+          "⟦AI⟧ ASE stays in its own ledger and is never added to the spectral lines or to the power that drives the atoms.",
+          "⟦AI⟧ One setting states the plane of a measured RIN for the amplifier and the modulator. No noise source is counted twice.",
+          "⟦AI⟧ Amplifier noise is off by default. The pump-noise estimate stays a labelled backend number and never enters a squeezing result.",
+          "⟦AI⟧ The ASE sentence in the TaperedAmplifier docstring and in the note of ta_ase_fraction is corrected, the value unchanged.",
+          "⟦AI⟧ Exclusions (beam shape and astigmatism, temperature and time drift, self-oscillation, damage as a number, gain dynamics above 100 MHz, laser frequency noise, quantum covariance) are named and have no placeholder parameters."
+        ],
+        "decision_required": []
+      }
+    ]
+  },
   "_sabes_eom_design_2026_12_29": {
     "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES EOM module by the same steps as the etalon module (research, references and long-term notes, mathematical constraints, audit of the existing EOM code, design DAG reviewed by claude-coord) and register it after two-party agreement. Module code is not part of this request.",
     "status": "approved 2026-12-29 for EO01-EO09 and EO11",
@@ -654,6 +728,7 @@
       "sabes-calibration-campaign",
       "sabes-etalon-physical-module",
       "sabes-collected-mode-noise-and-filter-transfer",
+      "sabes-ta-physical-module",
       "sabes-calibration-trust-schema"
     ],
     "conditional_actions": [
