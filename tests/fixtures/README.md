@@ -95,3 +95,12 @@ change that the user decided (node EO10 of `docs/sabes_eom/dag.json`).
 light, as exact floats. The last column of powers has an input beam turned by 30° from the gain axis.
 It is generated, not copied: `python -m tests.fixtures.sabes_ta_output.capture`. Rewrite it only for a
 value change that the user decided (node TA10 of `docs/sabes_ta/dag.json`).
+
+## SABES beam values before the beam module (RT02)
+
+⟦AI⟧ `sabes_beam_snapshot/main_0bb69be.json` holds, for the default settings and two other telescopes,
+the ray hits on the physical table, q at ten planes of both arms (fixed display and live propagation),
+the nominal modes behind the cell on both layouts and the parameters that the bridge derives. It is
+generated on public main `0bb69be`, not copied: `PYTHONPATH=. python tests/test_sabes_beam_snapshot.py
+--write`. Rewrite it only for a value change that the user decided (switches RT12 to RT14 of
+`docs/sabes_beam/dag.json`).
