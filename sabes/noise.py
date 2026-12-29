@@ -316,8 +316,9 @@ class DriveNoiseResult:
     def detection_settings(self, detection, *, measured_behind_eom):
         """``detection`` with the unwanted-mode RIN raised by the drive part.
 
-        ``measured_behind_eom`` says whether the RIN that is there was measured behind
-        the modulator. It then holds the drive noise already and stays as it is.
+        ``measured_behind_eom`` says whether the RIN that is there was measured on the
+        lines behind the modulator. It then holds the drive noise already and stays as it
+        is. All light together, in front of the etalons, does not show the drive noise.
         """
         if measured_behind_eom:
             return detection
@@ -390,12 +391,21 @@ def drive_noise(chain, noise, *, probe_transmission=1.0):
 
 #: Planes where a RIN can be measured, along the seed path. Noise that arises at or
 #: before a plane is inside a RIN measured there.
-RIN_PLANES = ("laser", "after TA", "after EOM", "at the cell")
+#:
+#: The third one is the seed line alone, behind the etalons. A phase modulator leaves the
+#: total power as it was, so a photodiode between it and the etalons sees neither its
+#: drive noise nor the ASE of the other lines. Such a reading belongs to "after TA".
+RIN_PLANES = ("laser", "after TA", "seed line behind EOM", "at the cell")
+_SEED_LINE = RIN_PLANES[2]
 
 
 @dataclass(frozen=True)
 class MeasuredRin:
-    """A relative intensity noise [dB/Hz], one-sided, that was measured at a plane."""
+    """A relative intensity noise [dB/Hz], one-sided, that was measured at a plane.
+
+    ``plane`` is one of `RIN_PLANES`. All light behind the modulator, in front of the
+    etalons, counts as "after TA".
+    """
     db_per_hz: float
     plane: str
     source: str
@@ -492,6 +502,22 @@ class AmplifierNoiseResult:
         return self._sum(self.pump_parts)
 
     @property
+    def common_rin_per_hz(self):
+        """The part that pump and seed share, with the same sign.
+
+        It arises before the splitter: laser, amplifier current and the ASE beat of the
+        amplifier. None if the seed RIN was measured later, because that holds both parts.
+        """
+        return None if self.measured_behind_eom else self.pump_rin_per_hz
+
+    @property
+    def seed_only_rin_per_hz(self):
+        """The part that the modulator creates on the seed line, None as above."""
+        if self.measured_behind_eom:
+            return None
+        return self._sum([p for p in self.seed_parts if p.arises == _SEED_LINE])
+
+    @property
     def seed_is_bound(self):
         """Whether the sum is an upper bound. One part that may be too small undoes it."""
         parts = [p for p in self.seed_parts if p.counted and p.rin_per_hz]
@@ -502,7 +528,7 @@ class AmplifierNoiseResult:
     def measured_behind_eom(self):
         """The argument of this name that the functions of `DriveNoiseResult` take."""
         last = self.noise.last_measured
-        return last is not None and RIN_PLANES.index(last.plane) >= RIN_PLANES.index("after EOM")
+        return last is not None and RIN_PLANES.index(last.plane) >= RIN_PLANES.index(_SEED_LINE)
 
     def solver_parameters(self, *, seed_rin_scaled=0.0):
         """The seed noise as the solver input ``seed_classical_rin_scaled`` [1e-14 / Hz].
@@ -521,6 +547,8 @@ class AmplifierNoiseResult:
             seed_parts=self.seed_parts, seed_rin_per_hz=self.seed_rin_per_hz,
             seed_is_upper_bound=self.seed_is_bound,
             pump_parts=self.pump_parts, pump_rin_per_hz=self.pump_rin_per_hz,
+            common_rin_per_hz=self.common_rin_per_hz,
+            seed_only_rin_per_hz=self.seed_only_rin_per_hz,
             self_beat_over_beat=self.self_beat_over_beat)
 
 
@@ -577,8 +605,8 @@ def amplifier_noise(chain, noise, *, drive=None):
         ase_origin = "not given" if ase.density is None else ase.density.origin
         add("ASE beat", "after TA", beat, ase_origin)
         if behind_modulator:
-            add("ASE of the other lines", "after EOM", extra, ase_origin)
-            add("modulator drive", "after EOM",
+            add("ASE of the other lines", _SEED_LINE, extra, ase_origin)
+            add("modulator drive", _SEED_LINE,
                 None if drive is None else drive.seed_rin_per_hz,
                 "not given" if drive is None else drive.noise.source)
         return tuple(rows)
@@ -597,23 +625,34 @@ class PumpNoiseEstimate:
     result: no solver input exists for it. It takes the gains as following the pump at
     the analysis frequency, which the atoms do only far below their response rate, and
     the efficiencies as fixed.
+
+    Noise from before the splitter is on pump and seed with the same sign. Its two
+    effects then add before the square, which can give up to twice their separate sum or
+    far less. With ``on_seed`` the estimate holds both, and that noise must not be in the
+    seed RIN as well. Only `AmplifierNoiseResult.seed_only_rin_per_hz` is independent.
+    A delay between the two paths and the noise eater, which acts on the seed alone, are
+    left out.
     """
     added: float
     pump_rin_per_hz: float
     slopes: Tuple[float, float]
+    on_seed: bool = False
 
 
 def pump_noise_estimate(pump_rin_per_hz, seed_power_w, frequency_hz, gains, efficiencies,
-                        slopes):
+                        slopes, *, on_seed=False):
     """`PumpNoiseEstimate` for a pump RIN at the cell.
 
     ``slopes`` are d ln G/d ln P of probe and conjugate, see `pump_gain_slopes`. The
     noise cancels where η·G·slope is equal in both arms, not where the slopes are.
+    ``on_seed`` says that the same noise is on the seed, see `PumpNoiseEstimate`. An arm
+    then follows it with 1 + slope.
     """
     excess = optical_amplifier.excess_over_shot(pump_rin_per_hz, seed_power_w, frequency_hz)
+    follows = [slope + 1.0 if on_seed else slope for slope in slopes]
     return PumpNoiseEstimate(
-        optical_amplifier.excess_in_difference(excess, gains, efficiencies, slopes),
-        pump_rin_per_hz, tuple(slopes))
+        optical_amplifier.excess_in_difference(excess, gains, efficiencies, follows),
+        pump_rin_per_hz, tuple(slopes), on_seed)
 
 
 def pump_gain_slopes(gains_at, pump_power_w, step=0.02):

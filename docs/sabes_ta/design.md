@@ -89,9 +89,15 @@ This is what `jasperse_distributed_noise` already returns (C21). The seed part t
 
     ΔS = S_p P_seed/(2hν) · (η_s G_s g_s − η_c G_c g_c)²/(η_s G_s + η_c G_c)
 
+Laser RIN, current noise and 4rκ arise before the splitter and sit on pump and seed with the same sign. Their two effects add before the square, so g becomes 1 + g:
+
+    ΔS = (𝓕 − 1) · [η_s G_s (1 + g_s) − η_c G_c (1 + g_c)]²/(η_s G_s + η_c G_c)
+
+This is at most twice the sum of the two separate terms and can be far below it. Only 4r(1 − P₁)/P₁ and the drive noise belong to the seed alone. Delays between the two paths and the noise eater, which acts on the seed only, are left out.
+
 No solver input exists for the pump noise. It stays a labelled backend estimate with the two slopes taken from two solves, and never enters a squeezing result.
 
-**One plane for a measured RIN.** A RIN measured at some plane already holds everything that arose before it. One setting states that plane for all modules: laser, after TA, after EOM or at the cell. Contributions that arise at or before it are replaced by the measured value, later ones are added. The part of 4r(1 − P₁)/P₁ that the modulator creates counts as arising at the EOM. With several measured values the last plane wins. The existing `measured_behind_eom` becomes the case "after EOM" and keeps its meaning.
+**One plane for a measured RIN.** A RIN measured at some plane already holds everything that arose before it. One setting states that plane for all modules: laser, after TA, seed line behind EOM or at the cell. Contributions that arise at or before it are replaced by the measured value, later ones are added. The part of 4r(1 − P₁)/P₁ that the modulator creates counts as arising at the EOM. With several measured values the last plane wins. The existing `measured_behind_eom` becomes the case "seed line behind EOM" and keeps its meaning. That plane means the seed line alone, behind the etalons. A pure phase modulator does not change the total power, so a photodiode between it and the etalons sees neither 4r(1 − P₁)/P₁ nor the drive noise. Such a reading belongs to "after TA".
 
 ### 4. Constraints the module must satisfy
 

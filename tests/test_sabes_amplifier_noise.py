@@ -103,7 +103,7 @@ def test_self_beat_is_reported_and_not_added():
 NAMES = ("laser", "amplifier current", "ASE beat", "ASE of the other lines", "modulator drive")
 COUNTED = {None: (True, True, True, True, True), "laser": (False, True, True, True, True),
            "after TA": (False, False, False, True, True),
-           "after EOM": (False,) * 5, "at the cell": (False,) * 5}
+           "seed line behind EOM": (False,) * 5, "at the cell": (False,) * 5}
 
 
 @pytest.mark.parametrize("plane", (None, *RIN_PLANES))
@@ -122,11 +122,11 @@ def test_a_measured_rin_replaces_what_arose_before_it(plane):
     if measured:
         expected += 1e-13 * (0.34482758620689 ** 2 if plane == "laser" else 1.0)
     assert result.seed_rin_per_hz == pytest.approx(expected, rel=1e-9)
-    assert result.measured_behind_eom == (plane in ("after EOM", "at the cell"))
+    assert result.measured_behind_eom == (plane in ("seed line behind EOM", "at the cell"))
 
 
 def test_the_last_plane_wins_and_the_pump_never_sees_the_modulator():
-    noise = _noise(measured=[_rin("after EOM", -120.0), _rin("laser"), _rin("after TA", -140.0)])
+    noise = _noise(measured=[_rin("seed line behind EOM", -120.0), _rin("laser"), _rin("after TA", -140.0)])
     result = amplifier_noise(GUIDED, noise, drive=DRIVE)
     assert result.seed_rin_per_hz == pytest.approx(1e-12, rel=1e-12)
     assert result.pump_rin_per_hz == pytest.approx(1e-14, rel=1e-12)
@@ -261,6 +261,44 @@ def test_c24_pump_noise_cancels_for_equal_slopes_of_the_detected_light():
     assert added(lossy, (3.0, 45.0 / 14.0)) == pytest.approx(0.24, abs=0.01)
     assert added(lossy, (3.0, 3.0)) == pytest.approx(1.25, abs=0.01)
     assert added(lossy[::-1], (3.0, 3.0)) == pytest.approx(0.03, abs=0.01)
+
+
+def test_noise_from_before_the_splitter_adds_before_the_square():
+    """Against the arms themselves, with one relative change on pump and seed."""
+    gains, efficiencies, slopes = (15.0, 14.0), (0.85, 0.80), (3.0, 3.4)
+    arms = lambda pump, seed: [eta * gain * (1.0 + seed) * (1.0 + pump) ** slope
+                               for eta, gain, slope in zip(efficiencies, gains, slopes)]
+    step = 1e-6
+    difference = lambda pump, seed: (arms(pump, seed)[0] - arms(pump, seed)[1])
+    change = (difference(step, step) - difference(-step, -step)) / (2.0 * step)
+    excess = oa.excess_over_shot(1e-13, 8e-6, NU)
+    given = dict(PUMP, pump_rin_per_hz=1e-13, seed_power_w=8e-6, frequency_hz=NU, gains=gains,
+                 efficiencies=efficiencies, slopes=slopes)
+    common = pump_noise_estimate(**given, on_seed=True)
+    assert common.on_seed and common.slopes == slopes
+    assert common.added == pytest.approx(excess * change ** 2 / sum(arms(0.0, 0.0)), rel=1e-6)
+    seed = oa.excess_in_difference(excess, gains, efficiencies)
+    assert common.added <= 2.0 * (pump_noise_estimate(**given).added + seed)
+    # Slopes of -1 undo the change of the seed.
+    assert pump_noise_estimate(**given | {"slopes": (-1.0, -1.0)}, on_seed=True).added == 0.0
+
+
+def test_common_and_own_noise_of_the_seed():
+    result = amplifier_noise(GUIDED, _noise(measured=[_rin("after TA", -140.0)]), drive=DRIVE)
+    assert result.common_rin_per_hz == pytest.approx(1e-14, rel=1e-12)
+    assert result.common_rin_per_hz + result.seed_only_rin_per_hz == pytest.approx(
+        result.seed_rin_per_hz, rel=1e-12)
+    own = {part.name for part in result.seed_parts if part.arises == "seed line behind EOM"}
+    assert own == {"ASE of the other lines", "modulator drive"}
+    later = amplifier_noise(GUIDED, _noise(measured=[_rin("seed line behind EOM")]))
+    assert later.common_rin_per_hz is None and later.seed_only_rin_per_hz is None
+
+
+def test_a_photodiode_behind_the_modulator_sees_no_noise_of_the_lines():
+    """All light in front of the etalons keeps its power, only the lines change."""
+    lines = GUIDED.modulator.lines
+    assert math.fsum(lines.power_slopes.values()) == pytest.approx(0.0, abs=1e-12)
+    assert abs(lines.log_sensitivity(-1)) > 1e-3
 
 
 def test_pump_slopes_from_two_solves():
