@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "paper_id": "cohen_2018_ao",
+  "title": "Polarization Independent Atomic Prism filter for removing Amplified Spontaneous Emission",
+  "authors": [
+    "Raphael David Cohen",
+    "Christopher A. Mullarkey",
+    "John C. Howell",
+    "Nadav Katz"
+  ],
+  "year": 2018,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Optics",
+    "volume": "57",
+    "pages": "4472",
+    "doi": "10.1364/AO.57.004472",
+    "arxiv_id": "1805.12447"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "ase",
+    "optical_filtering"
+  ],
+  "scope": {
+    "species": "Rb",
+    "line": "not_applicable",
+    "configuration": "atomic_prism_filter",
+    "measurement": "ase_suppression",
+    "inclusion": "context_only",
+    "reason": "에탈론과 원자 필터의 ASE 제거 비교, 상용 ECDL의 ASE."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1805.12447",
+      "access": "full_text",
+      "version": "arXiv:1805.12447",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "lasers",
+      "label": "레이저의 ASE 비",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "ase_to_line_db",
+          "value": -60,
+          "unit": "dB",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Sec. 3",
+          "verification": "online_extraction",
+          "basis": "상용 ECDL"
+        },
+        {
+          "quantity": "ase_to_line_db",
+          "value": -30,
+          "unit": "dB",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Sec. 3",
+          "verification": "online_extraction",
+          "basis": "DFB"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "etalon_limit",
+      "claim": "에탈론은 억제 비에서 원자 프리즘에 못 미침.",
+      "source_id": "main",
+      "locator": "Sec. 5",
+      "category": "optical_filtering",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

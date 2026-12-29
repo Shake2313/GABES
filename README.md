@@ -273,6 +273,7 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
 - `references/rydberg_experiments/` — [Rydberg-EIT electrometry literature database](references/rydberg_experiments/README.md), using the FWM/PSR evidence structure. Ju et al. (2026) is the temporary Gold reference for experimental geometry and conditions, designated by the user on 2026-11-03.
 - `references/etalon_optics/` — [etalon optics evidence database](references/etalon_optics/README.md): vendor documents and calculator readings, papers and material data behind the SABES seed filter, with [long-term notes](references/etalon_optics/NOTES.md).
 - `references/eom_modulators/` — [electro-optic modulator evidence database](references/eom_modulators/README.md): vendor documents, papers, RF sources and material data behind the SABES seed modulator, with [long-term notes](references/eom_modulators/NOTES.md).
+- `references/tapered_amplifiers/` — [tapered-amplifier evidence database](references/tapered_amplifiers/README.md): measured devices, vendor documents, amplifier noise and four-wave-mixing setups pumped by a tapered amplifier, with [long-term notes](references/tapered_amplifiers/NOTES.md).
 
 ## Run
 

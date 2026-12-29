@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "paper_id": "popp_2019_arxiv",
+  "title": "Quantum-limited measurements of intensity noise levels in Yb-doped fiber amplifiers",
+  "authors": [
+    "Alexandra Popp",
+    "Victor Distler",
+    "Kevin Jaksch",
+    "Florian Sedlmeir",
+    "Christian R. Müller",
+    "Nicoletta Haarlammert",
+    "Thomas Schreiber",
+    "Christoph Marquardt",
+    "Andreas Tünnermann",
+    "Gerd Leuchs"
+  ],
+  "year": 2019,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "1908.00756"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "beat_noise",
+    "measurement_method"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "fiber_amplifier",
+    "measurement": "intensity_noise",
+    "inclusion": "primary",
+    "reason": "증폭기 잡음을 산탄 잡음 기준으로 잰 방법과 이상적 한계."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1908.00756",
+      "access": "full_text",
+      "version": "arXiv:1908.00756",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "yb",
+      "label": "Yb 파이버 증폭기, 출력 1.89 W",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "gain_db",
+          "value": 26,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II, III",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "excess_over_shot",
+          "value": 29,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction",
+          "basis": "이상적 선형 증폭기의 이론값"
+        },
+        {
+          "quantity": "excess_over_shot",
+          "value": 42.1,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Table I",
+          "verification": "online_extraction",
+          "basis": "1 MHz 실측"
+        },
+        {
+          "quantity": "excess_over_shot",
+          "value": 4.5,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Table I",
+          "verification": "online_extraction",
+          "basis": "시드, 1 MHz"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "attenuation_method",
+      "claim": "두 검출기의 합과 차로 전체 잡음과 산탄 잡음을 나누고, 광 파워를 바꿔 직선으로 외삽.",
+      "source_id": "main",
+      "locator": "Sec. II",
+      "category": "measurement_method",
+      "model_implication": "⟦AI⟧ 한쪽 눈과 양쪽 눈 비교와 같은 원리.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "check",
+      "claim": "이득 400, 잡음 지수 2에서 (F−1) = 2 r P/hν = NF·G = 800, 29.0 dB.",
+      "source_id": "main",
+      "locator": "⟦AI⟧ 식의 대조",
+      "category": "identity",
+      "model_implication": "⟦AI⟧ 설계의 C20 식이 원문의 이론값과 맞음. 자체 식에 대한 공개된 대조값.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

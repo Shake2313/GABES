@@ -1,0 +1,98 @@
+{
+  "_note": "⟦AI⟧ Own calculation with mpmath, 30 digits, SciPy not used. Etalon stages: FSR 17 GHz, FWHM 0.95 GHz, no floor, common centre.",
+  "photon_energy_j": 2.4987400386034457e-19,
+  "power_per_current_limit_w_per_a": 1.5595908625661843,
+  "airy": [
+    {
+      "id": "airy_mean_1",
+      "stages": 1,
+      "coefficient_of_finesse": 130.11477650222614,
+      "numerical": 0.0873321557243128,
+      "closed_form": 0.0873321557243128
+    },
+    {
+      "id": "airy_mean_2",
+      "stages": 2,
+      "coefficient_of_finesse": 130.11477650222614,
+      "numerical": 0.043999114908224314,
+      "closed_form": 0.043999114908224314
+    },
+    {
+      "id": "airy_mean_3",
+      "stages": 3,
+      "coefficient_of_finesse": 130.11477650222614,
+      "numerical": 0.03291798195119091,
+      "closed_form": 0.03291798195119091
+    }
+  ],
+  "saturation": [
+    {
+      "id": "distributed_1mW",
+      "input_mw": 1,
+      "small_signal_gain": 100.0,
+      "saturation_output_mw": 349.156322727312,
+      "output_mw": 79.79738916671927
+    },
+    {
+      "id": "distributed_2mW",
+      "input_mw": 2,
+      "small_signal_gain": 100.0,
+      "saturation_output_mw": 349.156322727312,
+      "output_mw": 136.18411922950543
+    },
+    {
+      "id": "distributed_5mW",
+      "input_mw": 5,
+      "small_signal_gain": 100.0,
+      "saturation_output_mw": 349.156322727312,
+      "output_mw": 248.75702328895613
+    },
+    {
+      "id": "distributed_10mW",
+      "input_mw": 10,
+      "small_signal_gain": 100.0,
+      "saturation_output_mw": 349.156322727312,
+      "output_mw": 363.41727871722685
+    },
+    {
+      "id": "distributed_20mW",
+      "input_mw": 20,
+      "small_signal_gain": 100.0,
+      "saturation_output_mw": 349.156322727312,
+      "output_mw": 502.377286301916
+    },
+    {
+      "id": "distributed_40mW",
+      "input_mw": 40,
+      "small_signal_gain": 100.0,
+      "saturation_output_mw": 349.156322727312,
+      "output_mw": 665.9694795068679
+    }
+  ],
+  "ase_density": [
+    {
+      "id": "nf_3dB",
+      "noise_figure_db": 3,
+      "input_mw": 38,
+      "density_per_line_power_per_hz": 6.5600550446438664e-18
+    },
+    {
+      "id": "nf_6dB",
+      "noise_figure_db": 6,
+      "input_mw": 38,
+      "density_per_line_power_per_hz": 1.3089030614699399e-17
+    },
+    {
+      "id": "nf_10dB",
+      "noise_figure_db": 10,
+      "input_mw": 38,
+      "density_per_line_power_per_hz": 3.2878158402676915e-17
+    }
+  ],
+  "modulator": {
+    "index": 1.7934827181550856,
+    "first_order_share": 0.3380235542177352,
+    "line_to_ase_penalty": 2.9583737213645707,
+    "largest_first_order_share": 0.3385671392282725
+  }
+}

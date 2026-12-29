@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "paper_id": "cruz_2006_ol",
+  "title": "Tapered semiconductor amplifiers for optical frequency combs in the near infrared",
+  "authors": [
+    "Flavio C. Cruz",
+    "Matthew C. Stowe",
+    "Jun Ye"
+  ],
+  "year": 2006,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Letters",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "saturation",
+    "ase",
+    "phase_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "tapered_amplifier",
+    "measurement": "amplifier_output",
+    "inclusion": "primary",
+    "reason": "작은 신호 이득, 포화 이득, 무시드 ASE, 캐리어 수명을 한 장치에서 적음."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://jila.colorado.edu/~junye/yelabsOLD/pubs/scienceArticles/2006/sArticle_2006_05_Combamplifier.pdf",
+      "access": "full_text",
+      "version": "JILA 보관본",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "cw",
+      "label": "연속광, 2.0 A",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "drive_current",
+          "value": 2.0,
+          "unit": "A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "gain_db",
+          "value": 20,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction",
+          "basis": "작은 신호"
+        },
+        {
+          "quantity": "gain_db",
+          "value": 14,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction",
+          "basis": "시드 20 mW"
+        },
+        {
+          "quantity": "unseeded_ase_power",
+          "value": 19,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction",
+          "uncertainty": {
+            "value": 1,
+            "unit": "mW"
+          }
+        },
+        {
+          "quantity": "carrier_lifetime",
+          "value": null,
+          "unit": "ns",
+          "value_type": "range",
+          "source_id": "main",
+          "locator": "모형 절",
+          "verification": "online_extraction",
+          "lower": 0.2,
+          "upper": 1
+        },
+        {
+          "quantity": "gain_bandwidth",
+          "value": 14,
+          "unit": "nm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "coherence",
+      "claim": "증폭 전후의 비트 폭이 1 Hz 아래. \"the TSA adds negligible phase noise during amplification\".",
+      "source_id": "main",
+      "locator": "본문",
+      "category": "phase_noise",
+      "model_implication": "⟦AI⟧ 선 자체의 위상은 그대로 옮김. 시드의 주파수 잡음도 그대로 남음.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "lifetime",
+      "claim": "캐리어 수명 0.2~1 ns.",
+      "source_id": "main",
+      "locator": "모형 절",
+      "category": "dynamics",
+      "model_implication": "⟦AI⟧ MHz 대역에서는 이득이 파워를 즉시 따라감. 포화에 의한 잡음 억제가 분석 대역 전체에 걸침.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 제목은 서지 지식으로 적음. 링크한 문서로 확인한 것은 저자, 연도, 수치."
+  ]
+}

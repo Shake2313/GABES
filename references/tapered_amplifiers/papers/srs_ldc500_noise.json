@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "paper_id": "srs_ldc500_noise",
+  "title": "LDC500 series laser diode controllers: ranges and current noise",
+  "authors": [
+    "Stanford Research Systems"
+  ],
+  "year": 2024,
+  "publication": {
+    "status": "datasheet",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "current_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "current_source",
+    "measurement": "current_noise",
+    "inclusion": "primary",
+    "reason": "전류 잡음이 세기 잡음이 되는 크기와 전류 범위."
+  },
+  "sources": [
+    {
+      "source_id": "page",
+      "url": "https://www.thinksrs.com/products/LDC501.htm",
+      "access": "full_text",
+      "version": "제품 쪽 2026-12-29",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    },
+    {
+      "source_id": "note",
+      "url": "https://xdevs.com/doc/Stanford_Research_Systems/www.thinksrs.com-LDC%20Note%205%20Current%20Noise.pdf",
+      "access": "full_text",
+      "version": "응용 노트 5",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "ranges",
+      "label": "전류 범위와 잡음",
+      "kind": "instrument_specification",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "drive_current",
+          "value": 0.5,
+          "unit": "A",
+          "value_type": "upper_bound",
+          "source_id": "page",
+          "locator": "규격 표",
+          "verification": "online_extraction",
+          "basis": "LDC501"
+        },
+        {
+          "quantity": "drive_current",
+          "value": 2,
+          "unit": "A",
+          "value_type": "upper_bound",
+          "source_id": "page",
+          "locator": "규격 표",
+          "verification": "online_extraction",
+          "basis": "LDC502"
+        },
+        {
+          "quantity": "current_noise_rms",
+          "value": 4.5,
+          "unit": "uA",
+          "value_type": "reported",
+          "source_id": "page",
+          "locator": "규격 표",
+          "verification": "online_extraction",
+          "basis": "LDC501, 10 Hz~1 MHz"
+        },
+        {
+          "quantity": "current_noise_rms",
+          "value": 25,
+          "unit": "uA",
+          "value_type": "reported",
+          "source_id": "page",
+          "locator": "규격 표",
+          "verification": "online_extraction",
+          "basis": "LDC502, 10 Hz~1 MHz"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "density",
+      "label": "밀도",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "current_noise_density",
+          "value": 3.43,
+          "unit": "nA/rtHz",
+          "value_type": "reported",
+          "source_id": "note",
+          "locator": "측정 표",
+          "verification": "online_extraction",
+          "basis": "LDC501, 500 mA 범위, 2 kHz"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "ta_needs_more",
+      "claim": "LDC501은 500 mA까지.",
+      "source_id": "page",
+      "locator": "규격 표",
+      "category": "current_noise",
+      "model_implication": "⟦AI⟧ 1~3 A로 구동하는 TA를 이 장치 하나로 구동할 수 없음. 공개 장치 기록의 \"ECDL / TA controller\"는 확인할 항목.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ year 칸은 확인 시점의 추정."
+  ]
+}

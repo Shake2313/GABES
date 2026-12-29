@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "paper_id": "amplifier_reference_values",
+  "title": "High-precision amplifier and filter values (own calculation)",
+  "authors": [
+    "GABES"
+  ],
+  "year": 2026,
+  "publication": {
+    "status": "own_calculation",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "reference_values"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "tapered_amplifier",
+    "measurement": "reference_value",
+    "inclusion": "primary",
+    "reason": "구현 시험의 독립 대조값. SciPy를 쓰지 않은 30자리 계산."
+  },
+  "sources": [
+    {
+      "source_id": "calc",
+      "url": "https://dlmf.nist.gov/10",
+      "access": "full_text",
+      "version": "2026-12-29 계산",
+      "path": "reference_values.json",
+      "sha256": "3882d29bc7caaa35ef29fbf3e98ca20961d2bc8e301062c2dcea7926005a5bd2",
+      "access_method": "own_calculation",
+      "access_note": "mpmath로 계산한 자체 기록. 주소는 Bessel 함수의 정의 위치."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "airy",
+      "label": "에탈론 투과의 자유 스펙트럼 범위 평균",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "etalon_count",
+          "value": 1,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json airy[0].stages",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "etalon_count",
+          "value": 2,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json airy[1].stages",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "etalon_count",
+          "value": 3,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json airy[2].stages",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "mean_over_peak",
+          "value": 8.73321557243128,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json airy[0].numerical",
+          "verification": "full_text_checked",
+          "basis": "1단"
+        },
+        {
+          "quantity": "mean_over_peak",
+          "value": 4.399911490822431,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json airy[1].numerical",
+          "verification": "full_text_checked",
+          "basis": "2단"
+        },
+        {
+          "quantity": "mean_over_peak",
+          "value": 3.291798195119091,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json airy[2].numerical",
+          "verification": "full_text_checked",
+          "basis": "3단"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "saturation",
+      "label": "분포 포화 이득",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "gain_db",
+          "value": 20,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json saturation",
+          "verification": "full_text_checked",
+          "basis": "작은 신호"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "output_power",
+          "value": 79.79738916671927,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json saturation[0].output_mw",
+          "verification": "full_text_checked",
+          "basis": "시드 1 mW"
+        },
+        {
+          "quantity": "output_power",
+          "value": 136.18411922950543,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json saturation[1].output_mw",
+          "verification": "full_text_checked",
+          "basis": "시드 2 mW"
+        },
+        {
+          "quantity": "output_power",
+          "value": 248.75702328895613,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json saturation[2].output_mw",
+          "verification": "full_text_checked",
+          "basis": "시드 5 mW"
+        },
+        {
+          "quantity": "output_power",
+          "value": 363.41727871722685,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json saturation[3].output_mw",
+          "verification": "full_text_checked",
+          "basis": "시드 10 mW"
+        },
+        {
+          "quantity": "output_power",
+          "value": 502.377286301916,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json saturation[4].output_mw",
+          "verification": "full_text_checked",
+          "basis": "시드 20 mW"
+        },
+        {
+          "quantity": "output_power",
+          "value": 665.9694795068679,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json saturation[5].output_mw",
+          "verification": "full_text_checked",
+          "basis": "시드 40 mW"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "three_stage_mean",
+      "claim": "세 단의 평균 투과는 봉우리의 (8+8F+3F²)/[8(1+F)^{5/2}].",
+      "source_id": "calc",
+      "locator": "reference_values.json airy[2]",
+      "category": "identity",
+      "model_implication": "⟦AI⟧ 피네스 17.9에서 3.29 %. 직접 적분과 맞음.",
+      "verification": "full_text_checked"
+    }
+  ],
+  "ai_notes": []
+}

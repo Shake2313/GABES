@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "paper_id": "wu_2020_thesis",
+  "title": "Towards Low-Frequency Squeezed Light and Its Applications with Four-Wave Mixing in Rubidium Vapor",
+  "authors": [
+    "Meng-Chang Wu"
+  ],
+  "year": 2020,
+  "publication": {
+    "status": "thesis",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "technical_noise",
+    "phase_noise",
+    "twin_beam"
+  ],
+  "scope": {
+    "species": "85Rb",
+    "line": "D1",
+    "configuration": "fwm_with_tapered_amplifier_pump",
+    "measurement": "twin_beam_squeezing",
+    "inclusion": "primary",
+    "reason": "다이오드+TA 펌프와 Ti:sapphire 펌프의 잡음을 같은 자리에서 비교."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://api.drum.lib.umd.edu/server/api/core/bitstreams/6227efc3-8096-4f09-b729-205e8013ac96/content",
+      "access": "full_text",
+      "version": "Univ. of Maryland 저장소. 제5장 앞부분까지 읽음",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "single_seed",
+      "label": "한쪽 시드, TA 펌프",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "analysis_frequency",
+          "value": 5,
+          "unit": "MHz",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "pp. 101-102, Fig. 5.3",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "excess_over_dual_seed",
+          "value": 10,
+          "unit": "dB",
+          "value_type": "lower_bound",
+          "source_id": "main",
+          "locator": "pp. 101-102, Fig. 5.3",
+          "verification": "online_extraction",
+          "basis": "양쪽 시드 대비"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "delay",
+      "label": "컨쥬게이트 경로 지연",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "delay",
+          "value": 10,
+          "unit": "ns",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "p. 97",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "squeezing_upper_frequency",
+          "value": 12,
+          "unit": "MHz",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "p. 98, Fig. 5.2",
+          "verification": "online_extraction",
+          "basis": "다이오드 펌프"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "intrinsic_to_diode_ta",
+      "claim": "다이오드로 시드한 TA 펌프에서는 높은 주파수의 초과 잡음이 지연을 맞춰도 남음.",
+      "source_id": "main",
+      "locator": "pp. 96-98",
+      "category": "technical_noise",
+      "model_implication": "⟦AI⟧ ASE가 아니라 위상 잡음 쪽을 가리킴. 이 모듈의 ASE 계산이 작게 나온 것과 어긋나지 않음.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "believed_phase_noise",
+      "claim": "원인은 초과 위상 잡음으로 추정했고, 다이오드 레이저와 TA 중 어느 쪽인지는 확정하지 않음.",
+      "source_id": "main",
+      "locator": "pp. 96-97",
+      "category": "phase_noise",
+      "model_implication": "⟦AI⟧ 원문도 추정으로 적음.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 쪽 번호는 추출본의 쪽 표시에서 옮김. 제5장 뒷부분은 읽지 못함."
+  ]
+}

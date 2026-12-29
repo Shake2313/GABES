@@ -1,0 +1,2962 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-29",
+  "purpose": "Tapered-amplifier evidence for the SABES pump and seed",
+  "unit_aliases": {
+    "µW": "uW",
+    "μW": "uW",
+    "µm": "um",
+    "μm": "um",
+    "°C": "degC",
+    "%": "percent"
+  },
+  "papers": [
+    {
+      "schema_version": 1,
+      "paper_id": "agrawal_olsson_1989",
+      "title": "Amplification and compression of weak picosecond optical pulses by using semiconductor-laser amplifiers",
+      "authors": [
+        "Govind P. Agrawal",
+        "N. A. Olsson"
+      ],
+      "year": 1989,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Letters",
+        "volume": "14",
+        "pages": "500-502",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "theory",
+      "topics": [
+        "saturation",
+        "dynamics"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "semiconductor_optical_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "context_only",
+        "reason": "이득 포화의 표준 식과 변수."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://labsites.rochester.edu/agrawal/wp-content/uploads/2019/08/paper_1989_05.pdf",
+          "access": "full_text",
+          "version": "저자 보관본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "gain_equation",
+          "claim": "dg/dt = (g₀−g)/τ_c − g|A|²/E_sat.",
+          "source_id": "main",
+          "locator": "Eq. (4)",
+          "category": "formula",
+          "model_implication": "",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "alpha",
+          "claim": "선폭 증대 계수 4~6, τ_c 0.2~0.3 ns.",
+          "source_id": "main",
+          "locator": "본문",
+          "category": "dynamics",
+          "model_implication": "⟦AI⟧ InGaAsP 값. 780~795 nm GaAs 칩의 값이 아님.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "amplifier_reference_values",
+      "title": "High-precision amplifier and filter values (own calculation)",
+      "authors": [
+        "GABES"
+      ],
+      "year": 2026,
+      "publication": {
+        "status": "own_calculation",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "theory",
+      "topics": [
+        "reference_values"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "tapered_amplifier",
+        "measurement": "reference_value",
+        "inclusion": "primary",
+        "reason": "구현 시험의 독립 대조값. SciPy를 쓰지 않은 30자리 계산."
+      },
+      "sources": [
+        {
+          "source_id": "calc",
+          "url": "https://dlmf.nist.gov/10",
+          "access": "full_text",
+          "version": "2026-12-29 계산",
+          "path": "reference_values.json",
+          "sha256": "3882d29bc7caaa35ef29fbf3e98ca20961d2bc8e301062c2dcea7926005a5bd2",
+          "access_method": "own_calculation",
+          "access_note": "mpmath로 계산한 자체 기록. 주소는 Bessel 함수의 정의 위치."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "airy",
+          "label": "에탈론 투과의 자유 스펙트럼 범위 평균",
+          "kind": "theory_prediction",
+          "conditions": [
+            {
+              "quantity": "etalon_count",
+              "value": 1,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json airy[0].stages",
+              "verification": "full_text_checked"
+            },
+            {
+              "quantity": "etalon_count",
+              "value": 2,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json airy[1].stages",
+              "verification": "full_text_checked"
+            },
+            {
+              "quantity": "etalon_count",
+              "value": 3,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json airy[2].stages",
+              "verification": "full_text_checked"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "mean_over_peak",
+              "value": 8.73321557243128,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json airy[0].numerical",
+              "verification": "full_text_checked",
+              "basis": "1단"
+            },
+            {
+              "quantity": "mean_over_peak",
+              "value": 4.399911490822431,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json airy[1].numerical",
+              "verification": "full_text_checked",
+              "basis": "2단"
+            },
+            {
+              "quantity": "mean_over_peak",
+              "value": 3.291798195119091,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json airy[2].numerical",
+              "verification": "full_text_checked",
+              "basis": "3단"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "saturation",
+          "label": "분포 포화 이득",
+          "kind": "theory_prediction",
+          "conditions": [
+            {
+              "quantity": "gain_db",
+              "value": 20,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json saturation",
+              "verification": "full_text_checked",
+              "basis": "작은 신호"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 79.79738916671927,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json saturation[0].output_mw",
+              "verification": "full_text_checked",
+              "basis": "시드 1 mW"
+            },
+            {
+              "quantity": "output_power",
+              "value": 136.18411922950543,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json saturation[1].output_mw",
+              "verification": "full_text_checked",
+              "basis": "시드 2 mW"
+            },
+            {
+              "quantity": "output_power",
+              "value": 248.75702328895613,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json saturation[2].output_mw",
+              "verification": "full_text_checked",
+              "basis": "시드 5 mW"
+            },
+            {
+              "quantity": "output_power",
+              "value": 363.41727871722685,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json saturation[3].output_mw",
+              "verification": "full_text_checked",
+              "basis": "시드 10 mW"
+            },
+            {
+              "quantity": "output_power",
+              "value": 502.377286301916,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json saturation[4].output_mw",
+              "verification": "full_text_checked",
+              "basis": "시드 20 mW"
+            },
+            {
+              "quantity": "output_power",
+              "value": 665.9694795068679,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "calc",
+              "locator": "reference_values.json saturation[5].output_mw",
+              "verification": "full_text_checked",
+              "basis": "시드 40 mW"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "three_stage_mean",
+          "claim": "세 단의 평균 투과는 봉우리의 (8+8F+3F²)/[8(1+F)^{5/2}].",
+          "source_id": "calc",
+          "locator": "reference_values.json airy[2]",
+          "category": "identity",
+          "model_implication": "⟦AI⟧ 피네스 17.9에서 3.29 %. 직접 적분과 맞음.",
+          "verification": "full_text_checked"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "cohen_2018_ao",
+      "title": "Polarization Independent Atomic Prism filter for removing Amplified Spontaneous Emission",
+      "authors": [
+        "Raphael David Cohen",
+        "Christopher A. Mullarkey",
+        "John C. Howell",
+        "Nadav Katz"
+      ],
+      "year": 2018,
+      "publication": {
+        "status": "published",
+        "journal": "Applied Optics",
+        "volume": "57",
+        "pages": "4472",
+        "doi": "10.1364/AO.57.004472",
+        "arxiv_id": "1805.12447"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ase",
+        "optical_filtering"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "not_applicable",
+        "configuration": "atomic_prism_filter",
+        "measurement": "ase_suppression",
+        "inclusion": "context_only",
+        "reason": "에탈론과 원자 필터의 ASE 제거 비교, 상용 ECDL의 ASE."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1805.12447",
+          "access": "full_text",
+          "version": "arXiv:1805.12447",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "lasers",
+          "label": "레이저의 ASE 비",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "ase_to_line_db",
+              "value": -60,
+              "unit": "dB",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. 3",
+              "verification": "online_extraction",
+              "basis": "상용 ECDL"
+            },
+            {
+              "quantity": "ase_to_line_db",
+              "value": -30,
+              "unit": "dB",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. 3",
+              "verification": "online_extraction",
+              "basis": "DFB"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "etalon_limit",
+          "claim": "에탈론은 억제 비에서 원자 프리즘에 못 미침.",
+          "source_id": "main",
+          "locator": "Sec. 5",
+          "category": "optical_filtering",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "cruz_2006_ol",
+      "title": "Tapered semiconductor amplifiers for optical frequency combs in the near infrared",
+      "authors": [
+        "Flavio C. Cruz",
+        "Matthew C. Stowe",
+        "Jun Ye"
+      ],
+      "year": 2006,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Letters",
+        "volume": null,
+        "pages": null,
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "experiment",
+      "topics": [
+        "saturation",
+        "ase",
+        "phase_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "tapered_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "primary",
+        "reason": "작은 신호 이득, 포화 이득, 무시드 ASE, 캐리어 수명을 한 장치에서 적음."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://jila.colorado.edu/~junye/yelabsOLD/pubs/scienceArticles/2006/sArticle_2006_05_Combamplifier.pdf",
+          "access": "full_text",
+          "version": "JILA 보관본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "cw",
+          "label": "연속광, 2.0 A",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "drive_current",
+              "value": 2.0,
+              "unit": "A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "gain_db",
+              "value": 20,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction",
+              "basis": "작은 신호"
+            },
+            {
+              "quantity": "gain_db",
+              "value": 14,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction",
+              "basis": "시드 20 mW"
+            },
+            {
+              "quantity": "unseeded_ase_power",
+              "value": 19,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction",
+              "uncertainty": {
+                "value": 1,
+                "unit": "mW"
+              }
+            },
+            {
+              "quantity": "carrier_lifetime",
+              "value": null,
+              "unit": "ns",
+              "value_type": "range",
+              "source_id": "main",
+              "locator": "모형 절",
+              "verification": "online_extraction",
+              "lower": 0.2,
+              "upper": 1
+            },
+            {
+              "quantity": "gain_bandwidth",
+              "value": 14,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "본문",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "coherence",
+          "claim": "증폭 전후의 비트 폭이 1 Hz 아래. \"the TSA adds negligible phase noise during amplification\".",
+          "source_id": "main",
+          "locator": "본문",
+          "category": "phase_noise",
+          "model_implication": "⟦AI⟧ 선 자체의 위상은 그대로 옮김. 시드의 주파수 잡음도 그대로 남음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "lifetime",
+          "claim": "캐리어 수명 0.2~1 ns.",
+          "source_id": "main",
+          "locator": "모형 절",
+          "category": "dynamics",
+          "model_implication": "⟦AI⟧ MHz 대역에서는 이득이 파워를 즉시 따라감. 포화에 의한 잡음 억제가 분석 대역 전체에 걸침.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 제목은 서지 지식으로 적음. 링크한 문서로 확인한 것은 저자, 연도, 수치."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "daffurn_2021_ao",
+      "title": "A simple, powerful diode laser system for atomic physics",
+      "authors": [
+        "Andrew Daffurn",
+        "Rachel F. Offer",
+        "Aidan S. Arnold"
+      ],
+      "year": 2021,
+      "publication": {
+        "status": "published",
+        "journal": "Applied Optics",
+        "volume": null,
+        "pages": null,
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ase",
+        "measurement_method"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D2",
+        "configuration": "external_cavity_diode_laser",
+        "measurement": "ase_fraction",
+        "inclusion": "primary",
+        "reason": "가열한 Rb 셀로 ASE 비율을 재는 방법과 증폭기 앞 레이저의 ASE."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://strathprints.strath.ac.uk/77041/1/Daffurn_etal_AO_2021_A_simple_powerful_diode_laser_system_for_atomic_physics.pdf",
+          "access": "full_text",
+          "version": "Strathprints 저장본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "ase",
+          "label": "가열한 Rb 셀",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "ase_fraction",
+              "value": 1,
+              "unit": "percent",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. 4, Fig. 2",
+              "verification": "online_extraction",
+              "basis": "TA가 아니라 외부 공진기 레이저"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "cell_method",
+          "claim": "공명에서 셀을 지나고 남은 빛이 넓은 대역의 몫.",
+          "source_id": "main",
+          "locator": "Sec. 4",
+          "category": "measurement_method",
+          "model_implication": "⟦AI⟧ 있는 셀로 할 수 있음. 광학 깊이가 ln(1/x)보다 충분히 커야 함. 다른 종모드도 같은 자리에 남으므로 ASE만의 값은 아님.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "master_has_ase",
+          "claim": "증폭기 앞의 레이저도 ASE를 가짐.",
+          "source_id": "main",
+          "locator": "Sec. 4",
+          "category": "ase",
+          "model_implication": "⟦AI⟧ 앞 레이저의 r은 TA가 그대로 옮김. 합은 r = r_laser + NF hν/(2P_in).",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "eagleyard_tpa_datasheets",
+      "title": "Tapered amplifier data: EYP-TPA-0780-01000, EYP-TPA-0795-02000, Coherent TA-0795-3000",
+      "authors": [
+        "eagleyard Photonics",
+        "Coherent"
+      ],
+      "year": 2024,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "vendor_specification",
+        "polarization"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "tapered_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "primary",
+        "reason": "795 nm급 칩의 규격 범위. 설치된 칩의 품번은 공개 기록에 없음."
+      },
+      "sources": [
+        {
+          "source_id": "e780",
+          "url": "https://wiki.physics.wisc.edu/yavuz/images/1/1f/EYP-TPA-0780-01000-3006-CMT03-0000.pdf",
+          "access": "full_text",
+          "version": "v0.90, Univ. of Wisconsin 보관본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "e795",
+          "url": "https://www.gophotonics.com/products/fiber-optic-amplifiers/toptica-eagleyard/13-174-eyp-tpa-0795-02000-4006-btu02-0000",
+          "access": "full_text",
+          "version": "유통사 규격 쪽 2026-12-29",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "c795",
+          "url": "https://www.coherent.com/components-accessories/diode-lasers/single-emitters/TA-0795-3000",
+          "access": "full_text",
+          "version": "제품 쪽 2026-12-29",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "e780",
+          "label": "EYP-TPA-0780-01000",
+          "kind": "vendor_specification",
+          "conditions": [
+            {
+              "quantity": "drive_current",
+              "value": 3.0,
+              "unit": "A",
+              "value_type": "reported",
+              "source_id": "e780",
+              "locator": "p. 1",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 1,
+              "unit": "W",
+              "value_type": "reported",
+              "source_id": "e780",
+              "locator": "p. 1",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "gain_db",
+              "value": 13,
+              "unit": "dB",
+              "value_type": "approximate",
+              "source_id": "e780",
+              "locator": "p. 1",
+              "verification": "online_extraction",
+              "notes": "원문 표에서 최소·대표 칸이 분명하지 않음"
+            },
+            {
+              "quantity": "seed_power",
+              "value": null,
+              "unit": "mW",
+              "value_type": "range",
+              "source_id": "e780",
+              "locator": "p. 1",
+              "verification": "online_extraction",
+              "lower": 10,
+              "upper": 50
+            },
+            {
+              "quantity": "wavelength_shift",
+              "value": 0.25,
+              "unit": "nm/K",
+              "value_type": "reported",
+              "source_id": "e780",
+              "locator": "p. 1",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "astigmatism",
+              "value": 375,
+              "unit": "um",
+              "value_type": "reported",
+              "source_id": "e780",
+              "locator": "p. 2",
+              "verification": "online_extraction",
+              "basis": "325~425"
+            },
+            {
+              "quantity": "polarization",
+              "value": "TM",
+              "unit": "",
+              "value_type": "reported",
+              "source_id": "e780",
+              "locator": "p. 2",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "e795",
+          "label": "EYP-TPA-0795-02000",
+          "kind": "vendor_specification",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 2,
+              "unit": "W",
+              "value_type": "reported",
+              "source_id": "e795",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "gain_db",
+              "value": 20,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "e795",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "gain_bandwidth",
+              "value": 20,
+              "unit": "nm",
+              "value_type": "reported",
+              "source_id": "e795",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "seed_power",
+              "value": null,
+              "unit": "mW",
+              "value_type": "range",
+              "source_id": "e795",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "lower": 10,
+              "upper": 50
+            },
+            {
+              "quantity": "polarization",
+              "value": "TM",
+              "unit": "",
+              "value_type": "reported",
+              "source_id": "e795",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "drive_current",
+              "value": 4,
+              "unit": "A",
+              "value_type": "upper_bound",
+              "source_id": "e795",
+              "locator": "규격 표",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "c795",
+          "label": "TA-0795-3000",
+          "kind": "vendor_specification",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 3,
+              "unit": "W",
+              "value_type": "reported",
+              "source_id": "c795",
+              "locator": "제품 쪽",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "beam_quality_m2",
+              "value": 1.7,
+              "unit": "1",
+              "value_type": "upper_bound",
+              "source_id": "c795",
+              "locator": "제품 쪽",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "no_noise_specification",
+          "claim": "ASE 비율, 잡음 지수, 세기 잡음 규격이 없음.",
+          "source_id": "e780",
+          "locator": "규격 표들",
+          "category": "vendor_specification",
+          "model_implication": "⟦AI⟧ 셋 다 측정해야 하는 값.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "sensitive_without_seed",
+          "claim": "시드 없이 운전하지 말 것.",
+          "source_id": "e780",
+          "locator": "p. 4",
+          "category": "protection",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ year 칸은 확인 시점의 추정."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "gilowski_2007_arxiv",
+      "title": "Narrow bandwidth interference filter-stabilized diode laser systems for the manipulation of neutral atoms",
+      "authors": [
+        "M. Gilowski",
+        "Ch. Schubert",
+        "M. Zaiser",
+        "W. Herr",
+        "T. Wübbena",
+        "T. Wendrich",
+        "T. Müller",
+        "E. M. Rasel",
+        "W. Ertmer"
+      ],
+      "year": 2007,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "0706.2277"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ase",
+        "self_oscillation"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D2",
+        "configuration": "self_seeded_tapered_laser",
+        "measurement": "amplifier_output",
+        "inclusion": "context_only",
+        "reason": "되먹임이 있는 테이퍼 칩의 바탕."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/0706.2277",
+          "access": "full_text",
+          "version": "arXiv:0706.2277",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "tl",
+          "label": "자체 시드 테이퍼 레이저",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "drive_current",
+              "value": 2,
+              "unit": "A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 1.24,
+              "unit": "W",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "slope",
+              "value": 1.081,
+              "unit": "W/A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "threshold_current",
+              "value": 0.9,
+              "unit": "A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "feedback_oscillates",
+          "claim": "뒷면으로 되돌린 빛만으로 발진.",
+          "source_id": "main",
+          "locator": "장치 절",
+          "category": "self_oscillation",
+          "model_implication": "⟦AI⟧ 시드 경로의 되반사와 역방향 ASE가 문제를 만들 수 있다는 사례.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "kangara_2014_ajp",
+      "title": "Design and construction of cost-effective tapered amplifier systems for laser cooling and trapping experiments",
+      "authors": [
+        "Jayampathi C. B. Kangara",
+        "Andrew J. Hachtel",
+        "Matthew C. Gillette",
+        "Jason T. Barkeloo",
+        "Ethan R. Clements",
+        "Samir Bali",
+        "Brett E. Unks",
+        "Nicholas A. Proite",
+        "Deniz D. Yavuz",
+        "Paul J. Martin",
+        "Jeremy J. Thorn",
+        "Daniel A. Steck"
+      ],
+      "year": 2014,
+      "publication": {
+        "status": "published",
+        "journal": "American Journal of Physics",
+        "volume": "82",
+        "pages": "805-817",
+        "doi": "10.1119/1.4867376",
+        "arxiv_id": null
+      },
+      "study_type": "experiment",
+      "topics": [
+        "saturation",
+        "ase",
+        "protection",
+        "fiber_filtering"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D2",
+        "configuration": "tapered_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "primary",
+        "reason": "운전 순서, 시드 한계, 편광, 전류에 따른 빔 모양 변화."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://steck.us/papers/ta.pdf",
+          "access": "full_text",
+          "version": "출판본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "limits",
+          "label": "운전 범위",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "seed_power",
+              "value": 20,
+              "unit": "mW",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 806",
+              "verification": "online_extraction",
+              "basis": "권장"
+            },
+            {
+              "quantity": "drive_current",
+              "value": null,
+              "unit": "A",
+              "value_type": "range",
+              "source_id": "main",
+              "locator": "p. 808",
+              "verification": "online_extraction",
+              "lower": 1.5,
+              "upper": 2.5
+            },
+            {
+              "quantity": "output_power",
+              "value": 1,
+              "unit": "W",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "p. 808, 815",
+              "verification": "online_extraction",
+              "basis": "한 연구실은 시드 1~3 mW"
+            },
+            {
+              "quantity": "fibre_efficiency",
+              "value": 40,
+              "unit": "percent",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 812",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "unseeded_current",
+              "value": 1,
+              "unit": "A",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "p. 812",
+              "verification": "online_extraction",
+              "basis": "무시드 정렬"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "unseeded_is_risky",
+          "claim": "시드가 없는 상태로 높은 전류를 오래 흘리지 말고, 꺼진 칩에 15~20 mW 시드를 넣지 말 것.",
+          "source_id": "main",
+          "locator": "p. 813",
+          "category": "protection",
+          "model_implication": "⟦AI⟧ 무시드 ASE 측정은 1 A 아래에서 짧게. 모듈의 경고 두 개.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "ase_survives_filters",
+          "claim": "ASE 바탕은 봉우리에서 10 nm 넘게 퍼지고, 공간 필터와 가열한 Rb 셀로도 포획 원자의 가열이 다 없어지지 않음.",
+          "source_id": "main",
+          "locator": "p. 812",
+          "category": "ase",
+          "model_implication": "",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "astigmatism_moves",
+          "claim": "비점수차가 전류에 따라 움직임.",
+          "source_id": "main",
+          "locator": "pp. 811, 816",
+          "category": "beam_quality",
+          "model_implication": "⟦AI⟧ 전류를 바꾸면 파이버 결합이 바뀌므로 출력 곡선을 파이버 뒤에서 재면 증폭기 곡선이 아님.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "kiethe_2017_arxiv",
+      "title": "Second-order coherence properties of amplified spontaneous emission from a high-power tapered superluminescent diode",
+      "authors": [
+        "Jan Kiethe",
+        "Axel Heuer",
+        "Andreas Jechow"
+      ],
+      "year": 2017,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "1709.05798"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ase",
+        "photon_statistics"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "tapered_superluminescent_diode",
+        "measurement": "second_order_coherence",
+        "inclusion": "primary",
+        "reason": "시드 없는 테이퍼 칩의 ASE가 열적 빛에 가까움."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1709.05798",
+          "access": "full_text",
+          "version": "arXiv:1709.05798",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "free",
+          "label": "자유 발진 없이 ASE",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "g2_zero",
+              "value": 1.96,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction",
+              "basis": "낮은 출력"
+            },
+            {
+              "quantity": "g2_zero",
+              "value": 1.67,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction",
+              "basis": "최대 출력"
+            },
+            {
+              "quantity": "ase_width",
+              "value": null,
+              "unit": "nm",
+              "value_type": "range",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction",
+              "basis": "전류가 크면 좁아짐",
+              "lower": 3,
+              "upper": 15
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "thermal",
+          "claim": "낮은 출력의 g²(0)는 1.96.",
+          "source_id": "main",
+          "locator": "결과 절",
+          "category": "photon_statistics",
+          "model_implication": "⟦AI⟧ ASE를 가우스 잡음으로 두는 가정의 근거. 시드를 넣은 상태는 측정하지 않음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "leveque_2010_arxiv",
+      "title": "Low noise amplification of an optically carried microwave signal: application to atom interferometry",
+      "authors": [
+        "T. Lévèque",
+        "A. Gauguet",
+        "W. Chaibi",
+        "A. Landragin"
+      ],
+      "year": 2010,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "1003.0266"
+      },
+      "study_type": "mixed",
+      "topics": [
+        "saturation",
+        "phase_noise",
+        "dynamics"
+      ],
+      "scope": {
+        "species": "Cs",
+        "line": "D2",
+        "configuration": "tapered_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "primary",
+        "reason": "테이퍼 폭을 넣은 포화 이득 식과 두 주파수를 함께 증폭할 때의 측대역."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1003.0266",
+          "access": "full_text",
+          "version": "arXiv:1003.0266",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "ta",
+          "label": "EYP-TPA-0850-01000, 2 A",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "seed_power",
+              "value": 11.2,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction",
+              "basis": "L1"
+            },
+            {
+              "quantity": "seed_power",
+              "value": 16.2,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction",
+              "basis": "L2"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 770,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "taper_law",
+          "claim": "∂g/∂t = (g₀−g)/τ − gP/[E_sat(1+μz)]. 전력은 dP/dz = gP.",
+          "source_id": "main",
+          "locator": "Eqs. (A1), (A8)",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 정상 상태에서 테이퍼가 없으면 ln(G₀/G) = (P_out−P_in)/P_s. 물리 경로의 두 번째 출력 곡선.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "one_carrier",
+          "claim": "두 주파수를 함께 넣으면 캐리어 밀도가 비트 주파수로 흔들려 측대역이 생김.",
+          "source_id": "main",
+          "locator": "본문",
+          "category": "dynamics",
+          "model_implication": "⟦AI⟧ SABES에서는 EOM이 TA 뒤에 있어 TA는 선 하나만 봄. EOM을 TA 앞으로 옮기는 배치는 모듈 밖.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "loh_2011_jqe",
+      "title": "Noise Figure of Watt-Class Ultralow-Confinement Semiconductor Optical Amplifiers",
+      "authors": [
+        "William Loh",
+        "Jason J. Plant",
+        "Jonathan Klamkin",
+        "Joseph P. Donnelly",
+        "Frederick J. O'Donnell",
+        "Rajeev J. Ram",
+        "Paul W. Juodawlkis"
+      ],
+      "year": 2011,
+      "publication": {
+        "status": "published",
+        "journal": "IEEE Journal of Quantum Electronics",
+        "volume": "47",
+        "pages": "66-75",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "mixed",
+      "topics": [
+        "noise_figure",
+        "ase"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "semiconductor_optical_amplifier",
+        "measurement": "noise_figure",
+        "inclusion": "primary",
+        "reason": "와트급 반도체 증폭기의 ASE 밀도와 잡음 지수 식."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://sclaser.mit.edu/documents/loh_NF_low_confinement_SOA_JQE2011.pdf",
+          "access": "full_text",
+          "version": "저자 보관본",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "ase_formula",
+          "claim": "P_ASE = g/(g−α) · n_sp hν (G−1) B.",
+          "source_id": "main",
+          "locator": "Eq. (7)",
+          "category": "formula",
+          "model_implication": "⟦AI⟧ 도파 모드 하나, 편광 하나의 밀도. 선 파워로 나누면 r = n_sp′ hν/P_in. 이득이 크면 이득과 전류가 빠짐.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "nf_formula",
+          "claim": "NF는 입력 결합이 나쁘고, 반전이 불완전하고, 내부 손실이 클수록 커짐.",
+          "source_id": "main",
+          "locator": "Eq. (12)",
+          "category": "formula",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "mccoy_2005_jlt",
+      "title": "Noise Suppression of Incoherent Light Using a Gain-Saturated SOA: Implications for Spectrum-Sliced WDM Systems",
+      "authors": [
+        "Anoma D. McCoy",
+        "Peter Horak",
+        "Benn C. Thomsen",
+        "Morten Ibsen",
+        "David J. Richardson"
+      ],
+      "year": 2005,
+      "publication": {
+        "status": "published",
+        "journal": "Journal of Lightwave Technology",
+        "volume": "23",
+        "pages": "2399-2409",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "mixed",
+      "topics": [
+        "saturation_noise",
+        "optical_filtering"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "semiconductor_optical_amplifier",
+        "measurement": "intensity_noise",
+        "inclusion": "primary",
+        "reason": "포화가 줄인 잡음이 뒤의 광 필터에서 되돌아옴."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://discovery-pp.ucl.ac.uk/id/eprint/13225/1/13255.pdf",
+          "access": "full_text",
+          "version": "UCL 저장소",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "bandwidth",
+          "label": "억제 대역",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "suppression_bandwidth",
+              "value": null,
+              "unit": "GHz",
+              "value_type": "range",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction",
+              "lower": 1,
+              "upper": 4
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "filter_undoes_suppression",
+          "claim": "포화된 증폭기 출력을 좁게 거르면 세기 잡음이 다시 커짐. 스펙트럼 성분 사이의 반상관이 깨지기 때문.",
+          "source_id": "main",
+          "locator": "결과 절",
+          "category": "optical_filtering",
+          "model_implication": "⟦AI⟧ EOM이 만든 −1차만 고르는 것도 같은 일. 선 옆의 몫은 함께 옮겨지지만 다른 주파수에서 온 ASE는 상관이 없음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "monsa_2026_arxiv",
+      "title": "Ultra Compact low cost two mode squeezed light source",
+      "authors": [
+        "Shahar Monsa",
+        "Shmuel Sternklar",
+        "Eliran Talker"
+      ],
+      "year": 2026,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "2601.13939"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "twin_beam",
+        "seed_generation"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D1",
+        "configuration": "fwm_with_tapered_amplifier_pump",
+        "measurement": "twin_beam_squeezing",
+        "inclusion": "primary",
+        "reason": "ECDL, TA, 도파로 위상 변조기, 에탈론 한 장으로 만든 가장 닮은 장치."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2601.13939",
+          "access": "full_text",
+          "version": "arXiv:2601.13939",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "source",
+          "label": "광원과 결과",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "pump_power",
+              "value": 300,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "초록",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "probe_power",
+              "value": 10,
+              "unit": "uW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "etalon_fsr",
+              "value": 15,
+              "unit": "GHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "etalon_finesse",
+              "value": 30,
+              "unit": "1",
+              "value_type": "lower_bound",
+              "source_id": "main",
+              "locator": "실험 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "squeezing_magnitude",
+              "value": 8,
+              "unit": "dB",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "결과 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "noise_slope_ratio",
+              "value": 0.135,
+              "unit": "1",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 6",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "one_etalon_enough",
+          "claim": "에탈론 한 장으로 −8 dB.",
+          "source_id": "main",
+          "locator": "결과 절",
+          "category": "twin_beam",
+          "model_implication": "⟦AI⟧ TA와 EOM으로 만든 시드가 그 자체로 큰 초과 잡음을 뜻하지 않는다는 반례. ASE 언급은 없음. 펌프 빛의 작은 일부를 이동시킨다고 적어 TA 뒤에서 갈라 낸 것으로 보이지만 확정은 못 함.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "nyman_2006_rsi",
+      "title": "Tapered-amplified AR-coated laser diodes for Potassium and Rubidium atomic-physics experiments",
+      "authors": [
+        "R. A. Nyman",
+        "G. Varoquaux",
+        "B. Villier",
+        "D. Sacchet",
+        "F. Moron",
+        "Y. Le Coq",
+        "A. Aspect",
+        "P. Bouyer"
+      ],
+      "year": 2006,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "cond-mat/0511737"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ase",
+        "saturation",
+        "fiber_filtering"
+      ],
+      "scope": {
+        "species": "K; Rb",
+        "line": "D2",
+        "configuration": "tapered_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "primary",
+        "reason": "같은 제조사 계열 칩의 이득과 ASE 밀도."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/cond-mat/0511737",
+          "access": "full_text",
+          "version": "arXiv:cond-mat/0511737",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "opa",
+          "label": "EYP-TPA-0780-00500",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "seed_power",
+              "value": 5,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Performance 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 400,
+              "unit": "mW",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Performance 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "gain_db",
+              "value": 19,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Performance 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "ase_density",
+              "value": 2,
+              "unit": "mW/nm",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Performance 절",
+              "verification": "online_extraction",
+              "basis": "파이버를 지난 바탕"
+            },
+            {
+              "quantity": "fibre_efficiency",
+              "value": 60,
+              "unit": "percent",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Construction, Performance 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "footnote",
+          "label": "780 nm, 다른 칩",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "seed_power",
+              "value": 3,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "주석 31",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 600,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "주석 31",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "gain_db",
+              "value": 23,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "주석 31",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "fibre_is_the_filter",
+          "claim": "ASE 억제의 대부분을 파이버 입구의 공간 필터 덕으로 돌림.",
+          "source_id": "main",
+          "locator": "Performance 절",
+          "category": "fiber_filtering",
+          "model_implication": "⟦AI⟧ Voigt 2001과 같은 방향. 2 mW/nm는 상한이고 분해능 0.1 nm의 측정.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 연도는 arXiv 번호와 저널 게재 관행으로 적음. 원문 쪽에 저널 정보 없음."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "ohman_2003_cleo",
+      "title": "Noise properties of semiconductor waveguides with alternating sections of saturable gain and absorption",
+      "authors": [
+        "Filip Öhman",
+        "Svend Bischoff",
+        "Bjarne Tromborg",
+        "Jesper Mørk"
+      ],
+      "year": 2003,
+      "publication": {
+        "status": "published",
+        "journal": "CLEO/Europe",
+        "doi": "10.1109/CLEOE.2003.1312253",
+        "arxiv_id": null
+      },
+      "study_type": "theory",
+      "topics": [
+        "saturation_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "semiconductor_optical_amplifier",
+        "measurement": "intensity_noise",
+        "inclusion": "context_only",
+        "reason": "낮은 주파수 억제와 그 대역의 정의."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://core.ac.uk/download/13784778.pdf",
+          "access": "full_text",
+          "version": "DTU 저장소",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "low_frequency",
+          "claim": "이득 포화가 낮은 주파수 잡음을 크게 줄이고, 유효 캐리어 수명이 정하는 대역 안에서만 작동.",
+          "source_id": "main",
+          "locator": "본문",
+          "category": "saturation_noise",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "popp_2019_arxiv",
+      "title": "Quantum-limited measurements of intensity noise levels in Yb-doped fiber amplifiers",
+      "authors": [
+        "Alexandra Popp",
+        "Victor Distler",
+        "Kevin Jaksch",
+        "Florian Sedlmeir",
+        "Christian R. Müller",
+        "Nicoletta Haarlammert",
+        "Thomas Schreiber",
+        "Christoph Marquardt",
+        "Andreas Tünnermann",
+        "Gerd Leuchs"
+      ],
+      "year": 2019,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "1908.00756"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "beat_noise",
+        "measurement_method"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "fiber_amplifier",
+        "measurement": "intensity_noise",
+        "inclusion": "primary",
+        "reason": "증폭기 잡음을 산탄 잡음 기준으로 잰 방법과 이상적 한계."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1908.00756",
+          "access": "full_text",
+          "version": "arXiv:1908.00756",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "yb",
+          "label": "Yb 파이버 증폭기, 출력 1.89 W",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "gain_db",
+              "value": 26,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. II, III",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "excess_over_shot",
+              "value": 29,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. III",
+              "verification": "online_extraction",
+              "basis": "이상적 선형 증폭기의 이론값"
+            },
+            {
+              "quantity": "excess_over_shot",
+              "value": 42.1,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Table I",
+              "verification": "online_extraction",
+              "basis": "1 MHz 실측"
+            },
+            {
+              "quantity": "excess_over_shot",
+              "value": 4.5,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Table I",
+              "verification": "online_extraction",
+              "basis": "시드, 1 MHz"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "attenuation_method",
+          "claim": "두 검출기의 합과 차로 전체 잡음과 산탄 잡음을 나누고, 광 파워를 바꿔 직선으로 외삽.",
+          "source_id": "main",
+          "locator": "Sec. II",
+          "category": "measurement_method",
+          "model_implication": "⟦AI⟧ 한쪽 눈과 양쪽 눈 비교와 같은 원리.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "check",
+          "claim": "이득 400, 잡음 지수 2에서 (F−1) = 2 r P/hν = NF·G = 800, 29.0 dB.",
+          "source_id": "main",
+          "locator": "⟦AI⟧ 식의 대조",
+          "category": "identity",
+          "model_implication": "⟦AI⟧ 설계의 C20 식이 원문의 이론값과 맞음. 자체 식에 대한 공개된 대조값.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "shtaif_1996_jqe",
+      "title": "Noise characteristics of nonlinear semiconductor optical amplifiers in the Gaussian limit",
+      "authors": [
+        "M. Shtaif",
+        "G. Eisenstein"
+      ],
+      "year": 1996,
+      "publication": {
+        "status": "published",
+        "journal": "IEEE Journal of Quantum Electronics",
+        "volume": null,
+        "pages": null,
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "theory",
+      "topics": [
+        "saturation_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "semiconductor_optical_amplifier",
+        "measurement": "output_noise_spectrum",
+        "inclusion": "primary",
+        "reason": "포화된 증폭기의 좁은 대역 잡음."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/20941555",
+          "access": "abstract_only",
+          "version": "서지 자료의 초록",
+          "path": null,
+          "sha256": null,
+          "access_note": "서지 또는 초록만 확인. 본문 미확보."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "saturation_reduces_noise",
+          "claim": "포화는 단일 입력에서 신호 가까이의 좁은 대역 전기 잡음을 줄임.",
+          "source_id": "main",
+          "locator": "초록",
+          "category": "saturation_noise",
+          "model_implication": "⟦AI⟧ 선 바로 옆의 ASE 몫에 0과 1 사이의 계수 κ를 두는 근거. κ = 1은 보수적 상한.",
+          "verification": "metadata_only"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "shtaif_1998_jqe",
+      "title": "Noise spectra of semiconductor optical amplifiers: relation between semiclassical and quantum descriptions",
+      "authors": [
+        "Mark Shtaif",
+        "Bjarne Tromborg",
+        "Gadi Eisenstein"
+      ],
+      "year": 1998,
+      "publication": {
+        "status": "published",
+        "journal": "IEEE Journal of Quantum Electronics",
+        "volume": "34",
+        "pages": "869-878",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "theory",
+      "topics": [
+        "saturation_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "semiconductor_optical_amplifier",
+        "measurement": "output_noise_spectrum",
+        "inclusion": "context_only",
+        "reason": "반고전 식과 양자 식의 차이."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://search.isc.ac/inventory/49/1364991.htm",
+          "access": "abstract_only",
+          "version": "서지 자료의 초록",
+          "path": null,
+          "sha256": null,
+          "access_note": "서지 또는 초록만 확인. 본문 미확보."
+        }
+      ],
+      "experiments": [],
+      "findings": [
+        {
+          "finding_id": "difference_is_shot_noise",
+          "claim": "두 식의 차이는 산탄 잡음 항과 캐리어 잡음 상관의 보정.",
+          "source_id": "main",
+          "locator": "초록",
+          "category": "convention",
+          "model_implication": "⟦AI⟧ 산탄 잡음은 GABES 검출 쪽에서 한 번만 더함.",
+          "verification": "metadata_only"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "srs_ldc500_noise",
+      "title": "LDC500 series laser diode controllers: ranges and current noise",
+      "authors": [
+        "Stanford Research Systems"
+      ],
+      "year": 2024,
+      "publication": {
+        "status": "datasheet",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "vendor_document",
+      "topics": [
+        "current_noise"
+      ],
+      "scope": {
+        "species": "not_applicable",
+        "line": "not_applicable",
+        "configuration": "current_source",
+        "measurement": "current_noise",
+        "inclusion": "primary",
+        "reason": "전류 잡음이 세기 잡음이 되는 크기와 전류 범위."
+      },
+      "sources": [
+        {
+          "source_id": "page",
+          "url": "https://www.thinksrs.com/products/LDC501.htm",
+          "access": "full_text",
+          "version": "제품 쪽 2026-12-29",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "note",
+          "url": "https://xdevs.com/doc/Stanford_Research_Systems/www.thinksrs.com-LDC%20Note%205%20Current%20Noise.pdf",
+          "access": "full_text",
+          "version": "응용 노트 5",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "ranges",
+          "label": "전류 범위와 잡음",
+          "kind": "instrument_specification",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "drive_current",
+              "value": 0.5,
+              "unit": "A",
+              "value_type": "upper_bound",
+              "source_id": "page",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "basis": "LDC501"
+            },
+            {
+              "quantity": "drive_current",
+              "value": 2,
+              "unit": "A",
+              "value_type": "upper_bound",
+              "source_id": "page",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "basis": "LDC502"
+            },
+            {
+              "quantity": "current_noise_rms",
+              "value": 4.5,
+              "unit": "uA",
+              "value_type": "reported",
+              "source_id": "page",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "basis": "LDC501, 10 Hz~1 MHz"
+            },
+            {
+              "quantity": "current_noise_rms",
+              "value": 25,
+              "unit": "uA",
+              "value_type": "reported",
+              "source_id": "page",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "basis": "LDC502, 10 Hz~1 MHz"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "density",
+          "label": "밀도",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "current_noise_density",
+              "value": 3.43,
+              "unit": "nA/rtHz",
+              "value_type": "reported",
+              "source_id": "note",
+              "locator": "측정 표",
+              "verification": "online_extraction",
+              "basis": "LDC501, 500 mA 범위, 2 kHz"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "ta_needs_more",
+          "claim": "LDC501은 500 mA까지.",
+          "source_id": "page",
+          "locator": "규격 표",
+          "category": "current_noise",
+          "model_implication": "⟦AI⟧ 1~3 A로 구동하는 TA를 이 장치 하나로 구동할 수 없음. 공개 장치 기록의 \"ECDL / TA controller\"는 확인할 항목.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ year 칸은 확인 시점의 추정."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "szonert_2022_oer",
+      "title": "Simple three-stage frequency-stabilized diode laser system using injection-locking and tapered amplifier",
+      "authors": [
+        "J. Szonert",
+        "M. Głódź",
+        "K. Kowalski"
+      ],
+      "year": 2022,
+      "publication": {
+        "status": "published",
+        "journal": "Opto-Electronics Review",
+        "volume": "30",
+        "pages": "e140146",
+        "doi": null,
+        "arxiv_id": "2012.13737"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "saturation",
+        "ase"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D2",
+        "configuration": "tapered_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "primary",
+        "reason": "시드 파워 두 점과 무시드 ASE 두 점을 함께 준 자료."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/2012.13737",
+          "access": "full_text",
+          "version": "arXiv:2012.13737",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "two_seeds",
+          "label": "m2k TA-0780-1000, 1.9 A",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "drive_current",
+              "value": 1.9,
+              "unit": "A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "seed_power",
+              "value": 12,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "seed_power",
+              "value": 20,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 404,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction",
+              "basis": "시드 12 mW"
+            },
+            {
+              "quantity": "output_power",
+              "value": 467,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction",
+              "basis": "시드 20 mW"
+            },
+            {
+              "quantity": "slope",
+              "value": 0.45,
+              "unit": "W/A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction",
+              "basis": "1.6~2.2 A, 12 mW"
+            },
+            {
+              "quantity": "slope",
+              "value": 0.46,
+              "unit": "W/A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction",
+              "basis": "1.6~2.2 A, 20 mW"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "unseeded",
+          "label": "무시드",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "unseeded_ase_power",
+              "value": 5.6,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction",
+              "basis": "0.5 A"
+            },
+            {
+              "quantity": "unseeded_ase_power",
+              "value": 35.8,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "TA 절",
+              "verification": "online_extraction",
+              "basis": "1.5 A"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "psat",
+          "claim": "두 점에 P_max P/(P+P_sat)을 맞추면 P_sat 6.1 mW, P_max 610 mW.",
+          "source_id": "main",
+          "locator": "⟦AI⟧ 보고값의 계산",
+          "category": "derived_bound",
+          "model_implication": "⟦AI⟧ SABES의 임시값 20 mW보다 3배 작음. 다른 칩.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "no_line_broadening",
+          "claim": "TA가 선폭을 넓히지 않음.",
+          "source_id": "main",
+          "locator": "TA 절",
+          "category": "phase_noise",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "vogl_2012_compact",
+      "title": "A Compact Source for Quantum Image Processing with Four-wave Mixing in Rubidium-85",
+      "authors": [
+        "Ulrich Vogl",
+        "Ryan Glasser",
+        "Paul D. Lett"
+      ],
+      "year": 2012,
+      "publication": {
+        "status": "preprint",
+        "doi": null,
+        "arxiv_id": "1209.2464"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "technical_noise",
+        "seed_before_amplifier"
+      ],
+      "scope": {
+        "species": "85Rb",
+        "line": "D1",
+        "configuration": "fwm_with_tapered_amplifier_pump",
+        "measurement": "twin_beam_squeezing",
+        "inclusion": "context_only",
+        "reason": "TA 펌프로 스퀴징을 얻은 다른 장치."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1209.2464",
+          "access": "full_text",
+          "version": "arXiv:1209.2464",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "source",
+          "label": "광원",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "pump_power",
+              "value": 400,
+              "unit": "mW",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. 2",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "probe_power",
+              "value": 5,
+              "unit": "uW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. 3",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "squeezing_magnitude",
+              "value": 2.1,
+              "unit": "dB",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "초록",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "small_extra_noise",
+          "claim": "TA는 \"introduces only a small amount of extra noise\".",
+          "source_id": "main",
+          "locator": "Sec. 3",
+          "category": "technical_noise",
+          "model_implication": "",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "voigt_2001_apb",
+      "title": "Characterization of a high-power tapered semiconductor amplifier system",
+      "authors": [
+        "D. Voigt",
+        "E. C. Schilder",
+        "R. J. C. Spreeuw",
+        "H. B. van Linden van den Heuvell"
+      ],
+      "year": 2001,
+      "publication": {
+        "status": "published",
+        "journal": "Applied Physics B",
+        "volume": null,
+        "pages": null,
+        "doi": "10.1007/s003400100513",
+        "arxiv_id": "physics/0004043"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "ase",
+        "saturation",
+        "fiber_filtering"
+      ],
+      "scope": {
+        "species": "Rb",
+        "line": "D2",
+        "configuration": "tapered_amplifier",
+        "measurement": "amplifier_output",
+        "inclusion": "primary",
+        "reason": "780 nm TA의 ASE를 선 가까이의 밀도와 전체 비율, 파이버 앞과 뒤로 나눠 잰 유일한 자료."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/physics/0004043",
+          "access": "full_text",
+          "version": "arXiv:physics/0004043",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "ase_16c",
+          "label": "파이버 앞, 16 °C",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "seed_power",
+              "value": 28,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 4 설명",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "drive_current",
+              "value": 1.2,
+              "unit": "A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 4 설명",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "temperature",
+              "value": 16,
+              "unit": "degC",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 323,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "ase_density",
+              "value": 22,
+              "unit": "nW per 6 MHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction",
+              "basis": "봉우리"
+            },
+            {
+              "quantity": "ase_fraction",
+              "value": 5.6,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "ase_5c",
+          "label": "파이버 앞, 5 °C",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "seed_power",
+              "value": 28,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 4 설명",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "drive_current",
+              "value": 1.2,
+              "unit": "A",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 4 설명",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "temperature",
+              "value": 5,
+              "unit": "degC",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "output_power",
+              "value": 410,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "ase_density",
+              "value": 7.9,
+              "unit": "nW per 6 MHz",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction",
+              "basis": "봉우리"
+            },
+            {
+              "quantity": "ase_fraction",
+              "value": 1.4,
+              "unit": "percent",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "after_fibre",
+          "label": "단일 모드 파이버 뒤",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "seed_power",
+              "value": 28,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 6 설명",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "output_power",
+              "value": 130,
+              "unit": "mW",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Fig. 6 설명",
+              "verification": "online_extraction",
+              "basis": "파이버 뒤"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "ase_fraction",
+              "value": 0.2,
+              "unit": "percent",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Sec. V",
+              "verification": "online_extraction",
+              "basis": "분광기 한계"
+            },
+            {
+              "quantity": "ase_density",
+              "value": 0.7,
+              "unit": "nW per 6 MHz",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Sec. V",
+              "verification": "online_extraction",
+              "basis": "분광기 한계"
+            },
+            {
+              "quantity": "fibre_efficiency",
+              "value": 59,
+              "unit": "percent",
+              "value_type": "upper_bound",
+              "source_id": "main",
+              "locator": "Sec. V, VI",
+              "verification": "online_extraction",
+              "basis": "세 칩의 최댓값 46, 59, 46"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "saturation",
+          "label": "포화",
+          "kind": "experiment",
+          "conditions": [],
+          "results": [
+            {
+              "quantity": "saturating_seed_power",
+              "value": 4,
+              "unit": "mW",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "gain",
+              "value": null,
+              "unit": "1",
+              "value_type": "range",
+              "source_id": "main",
+              "locator": "Sec. IV",
+              "verification": "online_extraction",
+              "basis": "시드 2~4 mW",
+              "lower": 70,
+              "upper": 140
+            },
+            {
+              "quantity": "wavelength_shift",
+              "value": 0.28,
+              "unit": "nm/K",
+              "value_type": "reported",
+              "source_id": "main",
+              "locator": "Sec. III",
+              "verification": "online_extraction"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "fibre_removes_ase",
+          "claim": "파이버 뒤에서는 넓은 바탕이 분광기로 구분되지 않음.",
+          "source_id": "main",
+          "locator": "Sec. V",
+          "category": "fiber_filtering",
+          "model_implication": "⟦AI⟧ 바탕 대부분이 신호와 다른 공간 모드에 있다는 뜻. 두 빔이 모두 단일 모드 파이버를 지나는 장치에서는 파이버 앞의 비율을 쓰면 과대평가.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "fraction_falls_with_seed",
+          "claim": "ASE 비율은 TA가 포화될수록 빠르게 줄어듦.",
+          "source_id": "main",
+          "locator": "Sec. V, Fig. 6(b)",
+          "category": "ase",
+          "model_implication": "⟦AI⟧ ASE 비율은 상수가 아니라 시드 파워와 전류의 함수.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "effective_width",
+          "claim": "비율과 봉우리 밀도로 구한 유효 폭은 16 °C에서 10.0 nm, 5 °C에서 8.8 nm. 원문이 따로 적은 폭은 4 nm이고 초록에서는 FWHM, Sec. III에서는 1/e² 폭.",
+          "source_id": "main",
+          "locator": "⟦AI⟧ 보고값의 계산",
+          "category": "derived_bound",
+          "model_implication": "⟦AI⟧ 두 값이 2배 넘게 다름. 선 가까이의 잡음 계산에는 비율과 폭이 아니라 밀도를 직접 씀.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 원문이 dB와 dBm을 섞어 씀. 여기서는 nW per 6 MHz로 옮긴 값을 씀.",
+        "⟦AI⟧ 파이버 뒤 상한의 읽는 법에 따른 폭. −82 dB는 1.05×10⁻¹⁵ /Hz, 0.7 nW per 6 MHz는 130 mW(Fig. 6)에서 9.0×10⁻¹⁶, 200 mW(Sec. VII)에서 5.8×10⁻¹⁶ /Hz. 가장 큰 값을 상한으로 씀.",
+        "⟦AI⟧ ASE 밀도가 한 편광의 값인지 적혀 있지 않음. 두 편광의 합이라면 한 편광의 r은 더 작아 상한은 그대로 성립."
+      ]
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "wu_2019_oe",
+      "title": "Twin-beam intensity-difference squeezing below 10 Hz",
+      "authors": [
+        "Meng-Chang Wu",
+        "Bonnie L. Schmittberger",
+        "Nicholas R. Brewer",
+        "Rory W. Speirs",
+        "Kevin M. Jones",
+        "Paul D. Lett"
+      ],
+      "year": 2019,
+      "publication": {
+        "status": "published",
+        "journal": "Optics Express",
+        "volume": "27",
+        "pages": "4769-4780",
+        "doi": null,
+        "arxiv_id": "1810.09589"
+      },
+      "study_type": "experiment",
+      "topics": [
+        "seed_before_amplifier",
+        "technical_noise",
+        "twin_beam"
+      ],
+      "scope": {
+        "species": "85Rb",
+        "line": "D1",
+        "configuration": "fwm_with_tapered_amplifier_pump",
+        "measurement": "twin_beam_squeezing",
+        "inclusion": "primary",
+        "reason": "TA 펌프를 쓰면서 시드는 일부러 TA 앞에서 갈라 낸 장치."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://arxiv.org/pdf/1810.09589",
+          "access": "full_text",
+          "version": "arXiv:1810.09589",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        },
+        {
+          "source_id": "published",
+          "url": "https://par.nsf.gov/servlets/purl/10158854",
+          "access": "full_text",
+          "version": "출판본, NSF 저장소",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "source",
+          "label": "광원",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "seed_power",
+              "value": 30,
+              "unit": "mW",
+              "value_type": "approximate",
+              "source_id": "published",
+              "locator": "p. 4772",
+              "verification": "online_extraction",
+              "basis": "TA 입력"
+            },
+            {
+              "quantity": "pump_power",
+              "value": 750,
+              "unit": "mW",
+              "value_type": "approximate",
+              "source_id": "published",
+              "locator": "p. 4772",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "squeezing_magnitude",
+              "value": 5,
+              "unit": "dB",
+              "value_type": "lower_bound",
+              "source_id": "published",
+              "locator": "p. 4772",
+              "verification": "online_extraction",
+              "basis": "20 Hz 이상"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "seed_not_from_ta",
+          "claim": "TA 출력에서 뽑은 시드는 \"it can have relatively large amounts of technical noise\". 그래서 시드를 다이오드 레이저의 직접 출력에서 갈라 냄.",
+          "source_id": "published",
+          "locator": "Sec. 2, p. 4772",
+          "category": "seed_before_amplifier",
+          "model_implication": "⟦AI⟧ SABES가 모사하는 장치는 시드도 TA 출력에서 갈라짐. 가장 먼저 비교해 볼 배치 차이. EOM에는 10 mW 아래면 되므로 파워는 충분.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "low_seed_helps",
+          "claim": "시드를 6.4에서 0.9 µW로 줄이면 더 낮은 주파수까지 스퀴징.",
+          "source_id": "published",
+          "locator": "Fig. 2",
+          "category": "technical_noise",
+          "model_implication": "⟦AI⟧ 시드의 고전 잡음은 산탄 잡음에 견주어 파워에 비례.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": []
+    },
+    {
+      "schema_version": 1,
+      "paper_id": "wu_2020_thesis",
+      "title": "Towards Low-Frequency Squeezed Light and Its Applications with Four-Wave Mixing in Rubidium Vapor",
+      "authors": [
+        "Meng-Chang Wu"
+      ],
+      "year": 2020,
+      "publication": {
+        "status": "thesis",
+        "doi": null,
+        "arxiv_id": null
+      },
+      "study_type": "experiment",
+      "topics": [
+        "technical_noise",
+        "phase_noise",
+        "twin_beam"
+      ],
+      "scope": {
+        "species": "85Rb",
+        "line": "D1",
+        "configuration": "fwm_with_tapered_amplifier_pump",
+        "measurement": "twin_beam_squeezing",
+        "inclusion": "primary",
+        "reason": "다이오드+TA 펌프와 Ti:sapphire 펌프의 잡음을 같은 자리에서 비교."
+      },
+      "sources": [
+        {
+          "source_id": "main",
+          "url": "https://api.drum.lib.umd.edu/server/api/core/bitstreams/6227efc3-8096-4f09-b729-205e8013ac96/content",
+          "access": "full_text",
+          "version": "Univ. of Maryland 저장소. 제5장 앞부분까지 읽음",
+          "path": null,
+          "sha256": null,
+          "access_method": "online_text_extraction_2026-12-29",
+          "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+        }
+      ],
+      "experiments": [
+        {
+          "experiment_id": "single_seed",
+          "label": "한쪽 시드, TA 펌프",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "analysis_frequency",
+              "value": 5,
+              "unit": "MHz",
+              "value_type": "lower_bound",
+              "source_id": "main",
+              "locator": "pp. 101-102, Fig. 5.3",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "excess_over_dual_seed",
+              "value": 10,
+              "unit": "dB",
+              "value_type": "lower_bound",
+              "source_id": "main",
+              "locator": "pp. 101-102, Fig. 5.3",
+              "verification": "online_extraction",
+              "basis": "양쪽 시드 대비"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "experiment_id": "delay",
+          "label": "컨쥬게이트 경로 지연",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "delay",
+              "value": 10,
+              "unit": "ns",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "p. 97",
+              "verification": "online_extraction"
+            }
+          ],
+          "results": [
+            {
+              "quantity": "squeezing_upper_frequency",
+              "value": 12,
+              "unit": "MHz",
+              "value_type": "approximate",
+              "source_id": "main",
+              "locator": "p. 98, Fig. 5.2",
+              "verification": "online_extraction",
+              "basis": "다이오드 펌프"
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "intrinsic_to_diode_ta",
+          "claim": "다이오드로 시드한 TA 펌프에서는 높은 주파수의 초과 잡음이 지연을 맞춰도 남음.",
+          "source_id": "main",
+          "locator": "pp. 96-98",
+          "category": "technical_noise",
+          "model_implication": "⟦AI⟧ ASE가 아니라 위상 잡음 쪽을 가리킴. 이 모듈의 ASE 계산이 작게 나온 것과 어긋나지 않음.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "believed_phase_noise",
+          "claim": "원인은 초과 위상 잡음으로 추정했고, 다이오드 레이저와 TA 중 어느 쪽인지는 확정하지 않음.",
+          "source_id": "main",
+          "locator": "pp. 96-97",
+          "category": "phase_noise",
+          "model_implication": "⟦AI⟧ 원문도 추정으로 적음.",
+          "verification": "online_extraction"
+        }
+      ],
+      "ai_notes": [
+        "⟦AI⟧ 쪽 번호는 추출본의 쪽 표시에서 옮김. 제5장 뒷부분은 읽지 못함."
+      ]
+    }
+  ]
+}

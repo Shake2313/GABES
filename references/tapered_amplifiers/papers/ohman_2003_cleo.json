@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "ohman_2003_cleo",
+  "title": "Noise properties of semiconductor waveguides with alternating sections of saturable gain and absorption",
+  "authors": [
+    "Filip Öhman",
+    "Svend Bischoff",
+    "Bjarne Tromborg",
+    "Jesper Mørk"
+  ],
+  "year": 2003,
+  "publication": {
+    "status": "published",
+    "journal": "CLEO/Europe",
+    "doi": "10.1109/CLEOE.2003.1312253",
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "saturation_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "semiconductor_optical_amplifier",
+    "measurement": "intensity_noise",
+    "inclusion": "context_only",
+    "reason": "낮은 주파수 억제와 그 대역의 정의."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://core.ac.uk/download/13784778.pdf",
+      "access": "full_text",
+      "version": "DTU 저장소",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "low_frequency",
+      "claim": "이득 포화가 낮은 주파수 잡음을 크게 줄이고, 유효 캐리어 수명이 정하는 대역 안에서만 작동.",
+      "source_id": "main",
+      "locator": "본문",
+      "category": "saturation_noise",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

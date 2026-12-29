@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "paper_id": "szonert_2022_oer",
+  "title": "Simple three-stage frequency-stabilized diode laser system using injection-locking and tapered amplifier",
+  "authors": [
+    "J. Szonert",
+    "M. Głódź",
+    "K. Kowalski"
+  ],
+  "year": 2022,
+  "publication": {
+    "status": "published",
+    "journal": "Opto-Electronics Review",
+    "volume": "30",
+    "pages": "e140146",
+    "doi": null,
+    "arxiv_id": "2012.13737"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "saturation",
+    "ase"
+  ],
+  "scope": {
+    "species": "Rb",
+    "line": "D2",
+    "configuration": "tapered_amplifier",
+    "measurement": "amplifier_output",
+    "inclusion": "primary",
+    "reason": "시드 파워 두 점과 무시드 ASE 두 점을 함께 준 자료."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2012.13737",
+      "access": "full_text",
+      "version": "arXiv:2012.13737",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "two_seeds",
+      "label": "m2k TA-0780-1000, 1.9 A",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "drive_current",
+          "value": 1.9,
+          "unit": "A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "seed_power",
+          "value": 12,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "seed_power",
+          "value": 20,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "output_power",
+          "value": 404,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction",
+          "basis": "시드 12 mW"
+        },
+        {
+          "quantity": "output_power",
+          "value": 467,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction",
+          "basis": "시드 20 mW"
+        },
+        {
+          "quantity": "slope",
+          "value": 0.45,
+          "unit": "W/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction",
+          "basis": "1.6~2.2 A, 12 mW"
+        },
+        {
+          "quantity": "slope",
+          "value": 0.46,
+          "unit": "W/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction",
+          "basis": "1.6~2.2 A, 20 mW"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "unseeded",
+      "label": "무시드",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "unseeded_ase_power",
+          "value": 5.6,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction",
+          "basis": "0.5 A"
+        },
+        {
+          "quantity": "unseeded_ase_power",
+          "value": 35.8,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "TA 절",
+          "verification": "online_extraction",
+          "basis": "1.5 A"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "psat",
+      "claim": "두 점에 P_max P/(P+P_sat)을 맞추면 P_sat 6.1 mW, P_max 610 mW.",
+      "source_id": "main",
+      "locator": "⟦AI⟧ 보고값의 계산",
+      "category": "derived_bound",
+      "model_implication": "⟦AI⟧ SABES의 임시값 20 mW보다 3배 작음. 다른 칩.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "no_line_broadening",
+      "claim": "TA가 선폭을 넓히지 않음.",
+      "source_id": "main",
+      "locator": "TA 절",
+      "category": "phase_noise",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

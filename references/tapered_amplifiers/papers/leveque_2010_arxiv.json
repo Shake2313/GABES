@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "paper_id": "leveque_2010_arxiv",
+  "title": "Low noise amplification of an optically carried microwave signal: application to atom interferometry",
+  "authors": [
+    "T. Lévèque",
+    "A. Gauguet",
+    "W. Chaibi",
+    "A. Landragin"
+  ],
+  "year": 2010,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "1003.0266"
+  },
+  "study_type": "mixed",
+  "topics": [
+    "saturation",
+    "phase_noise",
+    "dynamics"
+  ],
+  "scope": {
+    "species": "Cs",
+    "line": "D2",
+    "configuration": "tapered_amplifier",
+    "measurement": "amplifier_output",
+    "inclusion": "primary",
+    "reason": "테이퍼 폭을 넣은 포화 이득 식과 두 주파수를 함께 증폭할 때의 측대역."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1003.0266",
+      "access": "full_text",
+      "version": "arXiv:1003.0266",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "ta",
+      "label": "EYP-TPA-0850-01000, 2 A",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "seed_power",
+          "value": 11.2,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "실험 절",
+          "verification": "online_extraction",
+          "basis": "L1"
+        },
+        {
+          "quantity": "seed_power",
+          "value": 16.2,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "실험 절",
+          "verification": "online_extraction",
+          "basis": "L2"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "output_power",
+          "value": 770,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "실험 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "taper_law",
+      "claim": "∂g/∂t = (g₀−g)/τ − gP/[E_sat(1+μz)]. 전력은 dP/dz = gP.",
+      "source_id": "main",
+      "locator": "Eqs. (A1), (A8)",
+      "category": "formula",
+      "model_implication": "⟦AI⟧ 정상 상태에서 테이퍼가 없으면 ln(G₀/G) = (P_out−P_in)/P_s. 물리 경로의 두 번째 출력 곡선.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "one_carrier",
+      "claim": "두 주파수를 함께 넣으면 캐리어 밀도가 비트 주파수로 흔들려 측대역이 생김.",
+      "source_id": "main",
+      "locator": "본문",
+      "category": "dynamics",
+      "model_implication": "⟦AI⟧ SABES에서는 EOM이 TA 뒤에 있어 TA는 선 하나만 봄. EOM을 TA 앞으로 옮기는 배치는 모듈 밖.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

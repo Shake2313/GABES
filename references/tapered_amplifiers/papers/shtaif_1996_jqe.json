@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "paper_id": "shtaif_1996_jqe",
+  "title": "Noise characteristics of nonlinear semiconductor optical amplifiers in the Gaussian limit",
+  "authors": [
+    "M. Shtaif",
+    "G. Eisenstein"
+  ],
+  "year": 1996,
+  "publication": {
+    "status": "published",
+    "journal": "IEEE Journal of Quantum Electronics",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "saturation_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "semiconductor_optical_amplifier",
+    "measurement": "output_noise_spectrum",
+    "inclusion": "primary",
+    "reason": "포화된 증폭기의 좁은 대역 잡음."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/20941555",
+      "access": "abstract_only",
+      "version": "서지 자료의 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "saturation_reduces_noise",
+      "claim": "포화는 단일 입력에서 신호 가까이의 좁은 대역 전기 잡음을 줄임.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "saturation_noise",
+      "model_implication": "⟦AI⟧ 선 바로 옆의 ASE 몫에 0과 1 사이의 계수 κ를 두는 근거. κ = 1은 보수적 상한.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

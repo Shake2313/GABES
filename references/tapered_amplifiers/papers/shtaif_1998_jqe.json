@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "shtaif_1998_jqe",
+  "title": "Noise spectra of semiconductor optical amplifiers: relation between semiclassical and quantum descriptions",
+  "authors": [
+    "Mark Shtaif",
+    "Bjarne Tromborg",
+    "Gadi Eisenstein"
+  ],
+  "year": 1998,
+  "publication": {
+    "status": "published",
+    "journal": "IEEE Journal of Quantum Electronics",
+    "volume": "34",
+    "pages": "869-878",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "saturation_noise"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "semiconductor_optical_amplifier",
+    "measurement": "output_noise_spectrum",
+    "inclusion": "context_only",
+    "reason": "반고전 식과 양자 식의 차이."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://search.isc.ac/inventory/49/1364991.htm",
+      "access": "abstract_only",
+      "version": "서지 자료의 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "difference_is_shot_noise",
+      "claim": "두 식의 차이는 산탄 잡음 항과 캐리어 잡음 상관의 보정.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "convention",
+      "model_implication": "⟦AI⟧ 산탄 잡음은 GABES 검출 쪽에서 한 번만 더함.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}
