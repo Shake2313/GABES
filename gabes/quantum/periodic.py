@@ -125,7 +125,12 @@ class _FloquetResolvent:
                         defect = self.identity-matrix@value
                         value += triangular_solve(self.basis_h@defect)
                     if np.isfinite(value).all():
-                        return value
+                        # A finite correction can still leave an unresolved
+                        # residual. Check both orientations in physical units.
+                        remaining = (projection - value@matrix if projected
+                                     else self.identity - matrix@value)
+                        if np.max(abs(remaining)) <= 1e-12*rhs_scale:
+                            return value
         matrix = -1j*omega*self.identity-self.drift
         if projection is None:
             return np.linalg.solve(matrix, self.identity)

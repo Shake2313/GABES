@@ -3720,7 +3720,7 @@
       "area": "공통 수학 엔진 후속 작업",
       "title": "⟦AI⟧ 3/7 고정 생성자에서 주파수별 관측 행 풀이 재사용",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3741,7 +3741,8 @@
         "tests/test_psr_spectrum.py",
         "tests/test_psr_rf_scheme.py",
         "tests/test_psr_propagation.py",
-        "tests/test_psr_thermal.py"
+        "tests/test_psr_thermal.py",
+        "tests/test_resolvent_correction.py"
       ],
       "related_items": [
         "periodic-floquet-schur-resolvent",
@@ -3754,7 +3755,12 @@
         "⟦AI⟧ 독립 직접 LU와 비교하고 좁은 공명·비정규 행렬·분해 실패·상쇄·잔차 초과를 강제로 재현한다. 물리 좌표에서 잔차를 보정한 뒤에도 검산을 통과하지 못하는 경우 직접 경로로 복귀한다. 드리프트, 원천별 양 순서, 합계 및 판정까지 확인한다.",
         "⟦AI⟧ 대칭 재사용 후 서로 다른 주파수 1·8·32·128점과 실제 축에서 준비·보정·복귀를 포함한 총시간과 메모리를 측정한다. 단일 임곗값을 이식하지 않는다. 정확성과 속도를 함께 충족한 범위에만 적용한다."
       ],
-      "validation": "⟦AI⟧ math-composition-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+      "validation": "⟦AI⟧ runs/math_composition/sweep-1367의 base·post 비교에서 기존 916항목 바이트 일치, 거부 9건 동일. 초기 측정 스크립트가 숨은 입력 키를 찾던 오류는 실제 계산된 통과율을 읽어 해결했다. 관련 시험 71건 통과, 경고 1건.",
+      "owner": "codex",
+      "start_request": "사용자, 2026-12-29 메인 채팅 “좋습니다! 이대로 장기 goal 시작해주세요.”",
+      "evidence": "⟦AI⟧ f5b7ff3에서 기존 Floquet 두 풀이의 Schur 보정값이 유한해도 물리 좌표의 잔차가 남을 수 있었다. 강제로 잘못된 유한 보정을 반환하면 우변 대비 잔차가 4.43×10⁻³이었다. 전체·관측 행 모두 보정 직후 우변 최대 절댓값의 10⁻¹²를 넘으면 기존 직접 풀이로 복귀한다. 주입 사례의 복귀 후 잔차 6.97×10⁻¹⁵, 직접해와 바이트 일치. DC·거울·비대칭 주파수, 좁은 공명·상쇄·비정규·분해 실패·비유한 보정·특이 행렬을 확인했다. 직접 풀이 자체의 조건수와 오차를 보증하지 않는다.",
+      "retained": "⟦AI⟧ 대칭 사용 후 1·8·32·128점, 실제 PSR 50점, 속도·편광 변경과 두 위상·Floquet를 대조했다. PSR 실제 25개 독립 주파수에서 보정 Schur의 관측 행 0 여부가 직접 LU와 12,801곳, 광학 드리프트는 21곳 달랐다. 원천별 잡음의 행렬 상대차가 10⁻¹⁵보다 작아도 약한 항은 원소별 기준을 충족하지 못한다. 두 위상 27차 128점은 보정 후 관측 행 최대 상대차 약 4×10⁻¹⁴였으나 느렸다. PSR과 두 위상의 직접 풀이, 기존 Floquet 선택 조건을 유지했다. 기존 Floquet와 독립 LU 사이에도 미소 성분 차이가 있다. 새 경로의 동등성 근거로 쓰지 않았다.",
+      "benchmark": "⟦AI⟧ 단일 스레드 교대 5쌍. 행 풀이의 직접 LU와 매번 보정한 Schur 중앙값은 PSR 실제 축 40.19와 78.78 ms, 추적 최대 할당 3.00과 7.70 MB, 두 위상 128점 2.30과 5.72 ms, 1.06과 2.11 MB였다. 기존 조건을 유지한 Floquet 차수 3의 25점 호출 첫 실행 25.75→24.34 ms, 예열 중앙값 24.33→23.60 ms. 검산 프로세스 전체 최대 작업 집합 168.56→167.43 MiB. 속도 개선 주장 없음."
     },
     {
       "id": "math-composition-transfer",
