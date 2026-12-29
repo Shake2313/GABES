@@ -21,8 +21,8 @@ from sabes.apparatus import default_apparatus
 from sabes.beamline import SetupSettings, build_source_chain
 from sabes.calibration import default_calibration
 from sabes.detection import DetectionSettings
-from sabes.noise import (RIN_PLANES, AmplifierNoise, DriveNoise, MeasuredRin, amplifier_noise,
-                         drive_noise, pump_gain_slopes, pump_noise_estimate)
+from sabes.noise import (RIN_PLANES, AmplifierNoise, DriveNoise, MeasuredRin, OneEyeTest,
+                         amplifier_noise, drive_noise, pump_gain_slopes, pump_noise_estimate)
 from sabes.session_export import session_payload
 
 DEFAULT = SetupSettings()
@@ -286,3 +286,56 @@ def test_the_pump_estimate_never_reaches_a_squeezing_result():
         amplifier_noise(before.chain, _noise(measured=[_rin("after TA")]))
         after = bridge.run(settings, None, detection, solve=False)
         assert after.params == before.params
+
+
+# ---------------------------------------------------------------- one eye against two
+
+EYE = OneEyeTest(power_w=200e-6, quantum_efficiency=0.85, wavelength_m=constants.C_LIGHT / NU,
+                 transimpedance_v_per_a=1e5, rbw_hz=3e4)
+
+
+def test_c25_shot_noise_is_the_same_on_one_eye_and_on_two():
+    shot = 2.0 * constants.ELEMENTARY_CHARGE * EYE.current_a * 1e10 / 50.0 * 3e4
+    expected = 10.0 * math.log10(shot / 1e-3)
+    assert EYE.one_photodiode_dbm() == pytest.approx(expected, abs=1e-12)
+    for error in (0.0, 0.02, -0.3):
+        assert replace(EYE, split_error=error).split_dbm() == pytest.approx(expected, abs=1e-12)
+
+
+def test_c25_an_even_split_hides_power_noise_and_one_eye_shows_it():
+    for rin in (1e-16, 1e-13, 1e-10):
+        assert EYE.split_dbm(rin) == pytest.approx(EYE.split_dbm(), abs=1e-9)
+    raised = EYE.one_photodiode_dbm(1e-13) - EYE.one_photodiode_dbm()
+    assert raised == pytest.approx(15.4, abs=0.1)
+    excess = oa.excess_over_shot(1e-13, 200e-6, NU, 0.85)
+    assert raised == pytest.approx(10.0 * math.log10(1.0 + excess), abs=1e-9)
+    shot_rin = photodetection.optical_shot_rin(200e-6 * 0.85, 2 * math.pi * NU)
+    assert 10.0 * math.log10(shot_rin) == pytest.approx(-145.3, abs=0.05)
+
+
+@pytest.mark.parametrize("changes", ({}, dict(split_error=0.05, electronic_psd_a2_per_hz=1e-23,
+                                              analyser_w_per_hz=1e-17)))
+def test_c25_levels_give_the_noise_back(changes):
+    eye = replace(EYE, **changes)
+    for rin in (1e-14, 1e-13, 1e-11):
+        found = eye.rin_from_levels(eye.one_photodiode_dbm(rin), eye.split_dbm(rin), 0.1)
+        assert found.verdict == "resolved"
+        assert found.rin_per_hz == pytest.approx(rin, rel=1e-10)
+
+
+def test_c25_equal_readings_give_a_limit_and_no_value():
+    found = EYE.rin_from_levels(-70.0, -70.05, 0.3)
+    assert found.verdict == "not resolved" and found.rin_per_hz is None
+    # A noise at the limit moves the reading by just the reading error.
+    quiet = EYE.split_dbm()
+    limit = EYE.rin_from_levels(quiet, quiet, 0.3).limit_per_hz
+    assert EYE.one_photodiode_dbm(limit) - quiet == pytest.approx(0.3, abs=1e-9)
+
+
+def test_impossible_bench_tests_are_refused():
+    for wrong in (dict(power_w=0.0), dict(quantum_efficiency=1.2), dict(split_error=1.0),
+                  dict(electronic_psd_a2_per_hz=-1.0), dict(rbw_hz=0.0)):
+        with pytest.raises(ValueError):
+            replace(EYE, **wrong)
+    with pytest.raises(ValueError, match="reading error"):
+        EYE.rin_from_levels(-70.0, -71.0, 0.0)

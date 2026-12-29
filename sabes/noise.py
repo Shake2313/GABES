@@ -20,6 +20,7 @@ from typing import Tuple
 import math
 
 from gabes import constants, detection, electro_optic, optical_amplifier
+from gabes.spectrum_analyzer import current_psd_to_loaded_power_psd, watts_to_dbm
 
 from .amplifier_stage import ase_state
 
@@ -622,3 +623,92 @@ def pump_gain_slopes(gains_at, pump_power_w, step=0.02):
         raise ValueError("a slope needs gains above zero")
     span = math.log((1.0 + step) / (1.0 - step))
     return tuple(math.log(after / before) / span for before, after in zip(low, high))
+
+
+# ---------------------------------------------------------------------------
+# Bench test for power noise: the same light on one photodiode and split over both.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class OneEyeTest:
+    """A balanced detector with one beam, all on one photodiode or split over both.
+
+    Split evenly, the power noise of the beam cancels and its shot noise is left. All on
+    one photodiode, both are there. The difference of the two levels is the power noise.
+
+    ``power_w`` is all the light, ``quantum_efficiency`` that of both photodiodes.
+    ``split_error`` is (P₁ − P₂)/(P₁ + P₂) of the split beam. ``electronic_psd_a2_per_hz``
+    is the noise of the detector without light and ``analyser_w_per_hz`` that of the
+    analyser, both in either reading. ``rbw_hz`` is the noise bandwidth.
+    """
+    power_w: float
+    quantum_efficiency: float
+    wavelength_m: float
+    transimpedance_v_per_a: float
+    rbw_hz: float
+    split_error: float = 0.0
+    electronic_psd_a2_per_hz: float = 0.0
+    analyser_w_per_hz: float = 0.0
+    load_ohm: float = 50.0
+
+    def __post_init__(self):
+        if not self.power_w > 0.0 or not 0.0 < self.quantum_efficiency <= 1.0:
+            raise ValueError("the test needs light and a quantum efficiency up to 1")
+        if not -1.0 < self.split_error < 1.0:
+            raise ValueError("the split error lies between -1 and 1")
+        if min(self.electronic_psd_a2_per_hz, self.analyser_w_per_hz) < 0.0:
+            raise ValueError("noise densities must not be negative")
+        if not self.rbw_hz > 0.0:
+            raise ValueError("the bandwidth must be positive")
+
+    @property
+    def current_a(self):
+        """Photocurrent of all the light."""
+        return self.power_w * detection.photodiode_responsivity_a_per_w(
+            self.quantum_efficiency, self.wavelength_m)
+
+    def _level_dbm(self, first_a, second_a, rin_per_hz):
+        total = detection.balanced_current_noise_asd(
+            first_a, second_a, 1.0, math.sqrt(rin_per_hz), 1.0,
+            math.sqrt(self.electronic_psd_a2_per_hz))[3]
+        return float(watts_to_dbm(self.rbw_hz * (
+            self._loaded(total ** 2) + self.analyser_w_per_hz)))
+
+    def _loaded(self, current_psd):
+        return float(current_psd_to_loaded_power_psd(
+            current_psd, self.transimpedance_v_per_a, self.load_ohm)[0])
+
+    def one_photodiode_dbm(self, rin_per_hz=0.0):
+        """Reading with all light on one photodiode."""
+        return self._level_dbm(self.current_a, 0.0, rin_per_hz)
+
+    def split_dbm(self, rin_per_hz=0.0):
+        """Reading with the same light split over both."""
+        return self._level_dbm(0.5 * (1.0 + self.split_error) * self.current_a,
+                               0.5 * (1.0 - self.split_error) * self.current_a, rin_per_hz)
+
+    def rin_from_levels(self, one_dbm, split_dbm, reading_error_db):
+        """`OneEyeResult` from the two readings.
+
+        ``reading_error_db`` is how far two readings of the same level may lie apart.
+        """
+        if not reading_error_db > 0.0:
+            raise ValueError("the reading error must be positive")
+        # What one unit of RIN adds to the first reading more than to the second [W].
+        gain = self.rbw_hz * self._loaded(self.current_a ** 2) * (1.0 - self.split_error ** 2)
+        watts = lambda dbm: 1e-3 * _db_to_linear(dbm)
+        rin = (watts(one_dbm) - watts(split_dbm)) / gain
+        limit = (watts(split_dbm + reading_error_db) - watts(split_dbm)) / gain
+        if one_dbm - split_dbm < reading_error_db:
+            return OneEyeResult("not resolved", None, limit)
+        return OneEyeResult("resolved", rin, limit)
+
+
+@dataclass(frozen=True)
+class OneEyeResult:
+    """``rin_per_hz`` is None if the readings do not differ. ``limit_per_hz`` is the
+    smallest power noise that would have shown."""
+    verdict: str
+    rin_per_hz: float | None
+    limit_per_hz: float
