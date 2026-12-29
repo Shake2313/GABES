@@ -3672,7 +3672,7 @@
       "area": "공통 수학 엔진 후속 작업",
       "title": "⟦AI⟧ 2/7 양자 도약 교환자 준비와 원천별 공분산 수축",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3693,7 +3693,9 @@
         "tests/test_projected_response.py",
         "tests/test_fwm_longitudinal.py",
         "tests/test_quantum_adjoint_noise.py",
-        "tests/test_noise_reference_pins.py"
+        "tests/test_noise_reference_pins.py",
+        "tests/test_jump_diffusion.py",
+        "tests/test_harmonic_blocks.py"
       ],
       "related_items": [
         "transport-wavepacket-adjoint-factorization",
@@ -3706,7 +3708,12 @@
         "⟦AI⟧ 물리적 상태와 조립된 공분산에서 자취·Hermitian 성질·양의 준정부호·교환관계를 해당 조건에 맞게 확인한다. 개별 Fourier 계수에 밀도행렬 검증을 부과하지 않는다. 원천별 직접 수축과 합, 독립 QRT 검산을 유지한다. 이득에서 잡음을 추정하지 않는다.",
         "⟦AI⟧ 구간 4·16·64와 실제 도약 수에서 준비 시간·반복 수축·최대 메모리를 각각 비교한다. 큰 기저에서는 전체 곱을 캐시하지 않는다. 이득이 없으면 커널·캐시 교체를 보류하고 검증된 조립 범위만 기록한다."
       ],
-      "validation": "⟦AI⟧ math-composition-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+      "validation": "⟦AI⟧ runs/math_composition/diffusion-1367. 직접 대조 81개, 관련 8개 시험 파일 50건 통과. 부호 회귀 포함 격자 시험 4건도 단독 통과.",
+      "owner": "codex",
+      "start_request": "사용자, 2026-12-29 메인 채팅 “좋습니다! 이대로 장기 goal 시작해주세요.”",
+      "evidence": "⟦AI⟧ 8b509f1에서 기존 경로를 측정하고 39be0d7에서 명시적 부호 없는 격자 좌표의 뺄셈이 음수에서 순환해 다음 부호 있는 호출까지 잘못 캐시되는 반례를 수정했다. 실제 격자는 부호 있는 정수다. 주기·두 위상 644항목 재대조와 도약 67항목 모두 바이트 일치. 물리 상태 및 위상 복원 뒤의 자취·양성·교환관계, 독립 QRT, 0인 원천과 모드 겹침, 비대각 모드와 두 순서, 직접 원천별 수축과 합계를 대조했다. 개별 Fourier 계수에는 상태 조건을 적용하지 않는다.",
+      "implementation": "⟦AI⟧ 정상 상태, 수송, 주기, 두 위상에 동일한 순서의 Kᵣᵢ=[Fᵢ,Lᵣ]를 제공한다. 주기와 두 위상은 원천 하나씩 Fourier 계수와 수축한다. 종방향 FWM의 명시적 원천 14개와 4준위 사분면 연산자 6개는 한 번의 propagate 안에서만 K를 준비해 상태별로 일괄 수축한다. 3단계 RK4 위치의 상태와 모드 겹침을 유지했다. 수송의 기존 곱은 보존했고 새 일반 기저 전체 곱 캐시와 광학 공분산 추론은 도입하지 않았다.",
+      "benchmark": "⟦AI⟧ 362.15 K, 0.4 mm, −8 MHz, 가로 차수 2, Floquet 차수 3, 직접 속도 풀이, 잡음 원장 포함. 4·16·64구간 전체 전파 첫 측정 50.61→40.51, 186.39→143.12, 745.52→571.56 ms. 한 프로세스·단일 스레드 예열 후 7쌍 교대 중앙값 48.92→37.06, 188.82→141.05, 752.99→573.35 ms. 별도 준비 0.76→0.83, 0.75→0.82, 0.76→0.86 ms, 반복 수축 13.32→2.21, 52.11→8.67, 210.55→33.18 ms. 교환자 배열 21 KiB 추가, 64구간 추적 최고 할당 1,091,779→1,113,722 B. 전체 검산 프로세스 최대 작업 집합 99.78→99.89 MiB. 이 조건 밖의 성능으로 일반화하지 않는다."
     },
     {
       "id": "math-composition-sweep",

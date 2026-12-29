@@ -13,7 +13,7 @@ import numpy as np
 from .. import core
 from .contracts import GeneratorFrequencyAxis, readonly_array
 from ._harmonics import harmonic_matrix
-from .diffusion import traceless_hermitian_basis
+from .diffusion import _harmonic_jump_diffusion, traceless_hermitian_basis
 from .periodic import _order, _psd
 from .reservoirs import ExplicitReservoirs
 
@@ -154,12 +154,7 @@ def torus_atomic_noise(h0, drive_labels, drives, reservoirs, frequencies_rad_s, 
     coordinates = np.linalg.solve(lifted, -forcing.reshape(-1)).reshape(len(labels), m)
     states = (coordinates@basis.T).reshape(len(labels), n, n)
     states[np.flatnonzero(np.all(labels == 0, axis=1))[0]] += np.eye(n)/n
-    diffusion = []
-    for channel in reservoirs.channels:
-        comm = operators@channel.operator-channel.operator@operators
-        products = comm.conj().swapaxes(-1, -2)[:, None]@comm[None, :]
-        diffusion.append(np.einsum('ijab,qba->qij', products, states))
-    diffusion = np.array(diffusion)
+    diffusion = _harmonic_jump_diffusion(reservoirs, operators, states)
     provisional = TorusAtomicNoise(frequencies, operators, labels, states, generator_labels,
         generator_coefficients, drift, diffusion, reservoirs, {})
     counts = tuple(4*int(o)+3 for o in mean_orders) if phase_samples is None else tuple(phase_samples)

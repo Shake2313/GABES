@@ -15,7 +15,7 @@ from scipy.linalg import schur, solve_triangular
 from .. import core
 from .contracts import GeneratorFrequencyAxis, readonly_array
 from ._harmonics import harmonic_matrix
-from .diffusion import traceless_hermitian_basis
+from .diffusion import _harmonic_jump_diffusion, traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
 
 
@@ -309,12 +309,7 @@ def periodic_atomic_noise(h0, v, reservoirs, beat_rad_s, *, mean_order, phase_sa
     states = core.floquet_solve_truncated(generators[1], generators[2], generators[0], beat,
         [0.], np.zeros((n*n, n*n)), n, n_f=mean_order, return_harmonics=True)[0]
     # Linear functional of rho_q. rho_q (q!=0) itself is not a physical state.
-    diffusion = []
-    for channel in reservoirs.channels:
-        comm = operators@channel.operator-channel.operator@operators
-        gram_operators = comm.conj().swapaxes(-1, -2)[:, None]@comm[None, :]
-        diffusion.append(np.einsum("ijab,qba->qij", gram_operators, states))
-    diffusion = np.array(diffusion)
+    diffusion = _harmonic_jump_diffusion(reservoirs, operators, states)
     provisional = PeriodicAtomicNoise(h0, v, reservoirs, beat, operators, states, drift, diffusion, {})
     phases = 2*np.pi*np.arange(phase_samples)/phase_samples
     sampled = provisional.at_phase(phases)

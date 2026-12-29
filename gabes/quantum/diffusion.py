@@ -54,6 +54,45 @@ def _operators(value, n):
     return operators
 
 
+def _jump_commutators(reservoirs, operators):
+    """Yield K_ri = [F_i, L_r] in source order, including vanishing jumps."""
+    for channel in reservoirs.channels:
+        yield operators@channel.operator - channel.operator@operators
+
+
+def _harmonic_jump_diffusion(reservoirs, operators, states):
+    """Contract each source against all Fourier coefficients of the state.
+
+    Only the reconstructed state is a density matrix. Form one source's
+    products at a time, before the two operator orderings are assembled.
+    """
+    diffusion = []
+    for comm in _jump_commutators(reservoirs, operators):
+        products = comm.conj().swapaxes(-1, -2)[:, None]@comm[None, :]
+        diffusion.append(np.einsum("ijab,qba->qij", products, states))
+    return np.array(diffusion)
+
+
+def _ordered_gram(comm, rho):
+    """Ordered trace for one source or a batch with the same physical state."""
+    return np.einsum("...iab,...jbc,ca->...ij", comm.conj().swapaxes(-1, -2),
+                     comm, rho, optimize=True)
+
+
+class _PreparedJumpDiffusion:
+    """Reuse K for a small fixed readout over many physical states."""
+
+    def __init__(self, reservoirs, operators):
+        self.n = reservoirs.n_levels
+        ops = _operators(operators, self.n)
+        self.count = len(reservoirs.channels)
+        self.comm = np.asarray(list(_jump_commutators(reservoirs, ops)), complex).reshape(
+            self.count, len(ops), self.n, self.n)
+
+    def evaluate(self, rho):
+        return readonly_array(_ordered_gram(self.comm, _state(rho, self.n)))
+
+
 def ordered_jump_diffusion(reservoirs, rho, operators):
     """Return D[k,i,j]=Tr rho [L_k^dagger,F_i][F_j,L_k], in s**-1.
 
@@ -67,11 +106,8 @@ def ordered_jump_diffusion(reservoirs, rho, operators):
     rho = _state(rho, n)
     operators = _operators(operators, n)
     result = np.zeros((len(reservoirs.channels), len(operators), len(operators)), complex)
-    for k, channel in enumerate(reservoirs.channels):
-        commutator = operators@channel.operator-channel.operator@operators
-        result[k] = np.einsum(
-            "iab,jbc,ca->ij", commutator.conj().swapaxes(-1, -2), commutator, rho,
-            optimize=True)
+    for k, comm in enumerate(_jump_commutators(reservoirs, operators)):
+        result[k] = _ordered_gram(comm, rho)
     return readonly_array(result)
 
 

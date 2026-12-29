@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ... import beam, constants, core, doppler, hyperfine, observables, pole_doppler
-from ...quantum.diffusion import ordered_jump_diffusion
+from ...quantum.diffusion import _PreparedJumpDiffusion
 from ...quantum.reservoirs import CollapseChannel, ExplicitReservoirs, thermal_reset_channels
 from .common import (
     BRANCHES, EXCITED_STATES, GROUND_STATES, N_LEVELS, RABI_DIPOLE_C_M,
@@ -292,13 +292,13 @@ class LongitudinalSeededMedium:
         return reservoirs
 
     @staticmethod
-    def _projected_atomic_diffusion(reservoirs, states, quadratures):
+    def _projected_atomic_diffusion(jumps, states):
         """Assemble the ordered Gram matrix using the same transverse profiles.
 
         Ordered jump diffusion is linear in the state. For a block (a,b) its
         input state is the Maxwell average weighted by u_a*u_b over dA.
         """
-        diffusion = np.zeros((len(reservoirs.channels), 6, 6), complex)
+        diffusion = np.zeros((jumps.count, 6, 6), complex)
         for a in range(3):
             rows = slice(2*a, 2*a+2)
             for b in range(a, 3):
@@ -307,7 +307,7 @@ class LongitudinalSeededMedium:
                 overlap = np.trace(state).real
                 if overlap <= np.finfo(float).tiny:
                     continue
-                local = ordered_jump_diffusion(reservoirs, state/overlap, quadratures)
+                local = jumps.evaluate(state/overlap)
                 diffusion[:, rows, cols] = overlap*local[:, rows, cols]
                 if a != b:
                     diffusion[:, cols, rows] = diffusion[:, rows, cols].conj().swapaxes(-1, -2)
@@ -329,6 +329,7 @@ class LongitudinalSeededMedium:
         quadratures = np.stack([self.lowering+self.lowering.conj().transpose(0, 2, 1),
                                 -1j*(self.lowering-self.lowering.conj().transpose(0, 2, 1))],
                                axis=1).reshape(6, N_LEVELS, N_LEVELS)/np.sqrt(2)
+        jumps = _PreparedJumpDiffusion(reservoirs, quadratures) if reservoirs is not None else None
         for index, location in enumerate(mid):
             a = envelopes[index]
             k1, l1, _ = self._local(z[index], a)
@@ -339,8 +340,8 @@ class LongitudinalSeededMedium:
             envelopes[index+1] = a+dz*(k1+2*k2+2*k3+k4)/6
             loss[index+1] = loss[index]+dz*(l1+2*l2+2*l3+l4)/6
             local_balance[index] = np.sum(2*np.real(middle.conj()*k3)/self.photon_energy)+l3.sum()
-            if reservoirs is not None:
-                sources.append(self._projected_atomic_diffusion(reservoirs, states, quadratures))
+            if jumps is not None:
+                sources.append(self._projected_atomic_diffusion(jumps, states))
         power = np.abs(envelopes)**2
         flux = power/self.photon_energy
         residual = flux.sum(axis=1)-flux[0].sum()+loss.sum(axis=1)

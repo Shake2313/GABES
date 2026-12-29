@@ -12,7 +12,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 from .contracts import GeneratorFrequencyAxis, readonly_array
-from .diffusion import traceless_hermitian_basis, _state
+from .diffusion import _jump_commutators, _state, traceless_hermitian_basis
 from .periodic import _psd
 from .reservoirs import ExplicitReservoirs
 
@@ -73,8 +73,7 @@ def _jump_products(reservoirs, operators):
     order even for a vanishing jump and retain the axes for no channels.
     """
     products = []
-    for channel in reservoirs.channels:
-        comm = operators@channel.operator-channel.operator@operators
+    for comm in _jump_commutators(reservoirs, operators):
         products.append(np.einsum('iab,jbc->ijac', comm.conj().swapaxes(-1, -2), comm))
     m, n = len(operators), reservoirs.n_levels
     return np.asarray(products).reshape(len(products), m, m, n, n)
