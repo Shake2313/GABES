@@ -580,3 +580,45 @@ def amplifier_noise(chain, noise, *, drive=None):
         noise=noise, seed_parts=parts(RIN_PLANES, True),
         pump_parts=parts(RIN_PLANES[:2], False),
         self_beat_over_beat=None if ase.guided is None else 0.5 * ase.guided)
+
+
+@dataclass(frozen=True)
+class PumpNoiseEstimate:
+    """What the power noise of the pump may add to the twin difference. An estimate.
+
+    ``added`` is in units of the shot noise of both arms and is never part of a squeezing
+    result: no solver input exists for it. It takes the gains as following the pump at
+    the analysis frequency, which the atoms do only far below their response rate, and
+    the efficiencies as fixed.
+    """
+    added: float
+    pump_rin_per_hz: float
+    slopes: Tuple[float, float]
+
+
+def pump_noise_estimate(pump_rin_per_hz, seed_power_w, frequency_hz, gains, efficiencies,
+                        slopes):
+    """`PumpNoiseEstimate` for a pump RIN at the cell.
+
+    ``slopes`` are d ln G/d ln P of probe and conjugate, see `pump_gain_slopes`. The
+    noise cancels where η·G·slope is equal in both arms, not where the slopes are.
+    """
+    excess = optical_amplifier.excess_over_shot(pump_rin_per_hz, seed_power_w, frequency_hz)
+    return PumpNoiseEstimate(
+        optical_amplifier.excess_in_difference(excess, gains, efficiencies, slopes),
+        pump_rin_per_hz, tuple(slopes))
+
+
+def pump_gain_slopes(gains_at, pump_power_w, step=0.02):
+    """d ln G/d ln P of both arms from two solves.
+
+    ``gains_at`` returns (G_probe, G_conjugate) at a pump power. It is called at the
+    powers a fraction ``step`` below and above ``pump_power_w``.
+    """
+    if not 0.0 < step < 0.5:
+        raise ValueError("the step is a fraction of the pump power")
+    low, high = (gains_at(pump_power_w * factor) for factor in (1.0 - step, 1.0 + step))
+    if min(*low, *high) <= 0.0:
+        raise ValueError("a slope needs gains above zero")
+    span = math.log((1.0 + step) / (1.0 - step))
+    return tuple(math.log(after / before) / span for before, after in zip(low, high))

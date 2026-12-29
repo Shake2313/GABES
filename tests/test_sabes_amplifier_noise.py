@@ -22,7 +22,7 @@ from sabes.beamline import SetupSettings, build_source_chain
 from sabes.calibration import default_calibration
 from sabes.detection import DetectionSettings
 from sabes.noise import (RIN_PLANES, AmplifierNoise, DriveNoise, MeasuredRin, amplifier_noise,
-                         drive_noise)
+                         drive_noise, pump_gain_slopes, pump_noise_estimate)
 from sabes.session_export import session_payload
 
 DEFAULT = SetupSettings()
@@ -243,3 +243,46 @@ def test_export_holds_every_part():
     assert record["seed_is_upper_bound"] is True
     planes = [row["plane"] for row in session_payload(*args)["amplifier"]["ase_by_plane"]]
     assert planes[0] == "amplifier" and planes[-1] == "cell"
+
+
+# ---------------------------------------------------------------- pump estimate
+
+PUMP = dict(pump_rin_per_hz=1e-13, seed_power_w=8e-6, frequency_hz=NU, gains=(15.0, 14.0))
+
+
+def test_c24_pump_noise_cancels_for_equal_slopes_of_the_detected_light():
+    added = lambda efficiencies, slopes: pump_noise_estimate(
+        **PUMP, efficiencies=efficiencies, slopes=slopes).added
+    lossy = (0.85, 0.85 * 0.95)
+    # Equal eta G g: nothing is left.
+    assert added(lossy, (3.0, 3.0 * 15.0 / (14.0 * 0.95))) == pytest.approx(0.0, abs=1e-20)
+    # Equal G g, equal g, and equal g with the loss in the other arm.
+    assert added(lossy, (3.0, 45.0 / 14.0)) == pytest.approx(0.24, abs=0.01)
+    assert added(lossy, (3.0, 3.0)) == pytest.approx(1.25, abs=0.01)
+    assert added(lossy[::-1], (3.0, 3.0)) == pytest.approx(0.03, abs=0.01)
+
+
+def test_pump_slopes_from_two_solves():
+    calls = []
+
+    def gains_at(power):
+        calls.append(power)
+        return 15.0 * (power / 0.6) ** 3.0, 14.0 * (power / 0.6) ** 3.2
+
+    assert pump_gain_slopes(gains_at, 0.6) == (pytest.approx(3.0), pytest.approx(3.2))
+    assert calls == [pytest.approx(0.588), pytest.approx(0.612)]
+    with pytest.raises(ValueError, match="above zero"):
+        pump_gain_slopes(lambda power: (1.0, 0.0), 0.6)
+    with pytest.raises(ValueError, match="fraction"):
+        pump_gain_slopes(gains_at, 0.6, step=0.0)
+
+
+def test_the_pump_estimate_never_reaches_a_squeezing_result():
+    detection = DetectionSettings()
+    for current in (1.5, 2.0, 2.5):
+        settings = replace(DEFAULT, ta_current_a=current)
+        before = bridge.run(settings, None, detection, solve=False)
+        pump_noise_estimate(**PUMP, efficiencies=(0.85, 0.8), slopes=(3.0, 3.0))
+        amplifier_noise(before.chain, _noise(measured=[_rin("after TA")]))
+        after = bridge.run(settings, None, detection, solve=False)
+        assert after.params == before.params
