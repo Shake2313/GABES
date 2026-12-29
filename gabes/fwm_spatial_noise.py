@@ -58,6 +58,7 @@ from scipy.sparse.linalg import LinearOperator, gmres
 
 from . import constants, core, hyperfine, paraxial
 from .detection import excess_covariance
+from .feedback import feedback_matrix
 from .fwm_spatial_contracts import DEFAULT_EMISSION
 from .fwm_spatial_modes import SLOPE_COUPLING
 from .quantum.contracts import readonly_array
@@ -302,7 +303,7 @@ def solve_slabs(drive, slabs, *, free=None):
     lower = np.tril(np.ones((slabs, slabs)), -1)+.5*np.eye(slabs)
     mean = np.kron(lower, np.eye(n))
     entry = np.tile(np.eye(n), (slabs, 1))
-    increments = np.linalg.solve(np.eye(n*slabs)-q@mean, np.hstack((q@entry, frame.conj().T)))
+    increments = np.linalg.solve(feedback_matrix(q, mean), np.hstack((q@entry, frame.conj().T)))
     total = frames[-1]@increments.reshape(slabs, n, -1).sum(axis=0)
     return SlabTransfer(total[:, :n]+frames[-1], total[:, n:])
 

@@ -3358,7 +3358,7 @@
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 4/7 부분공간의 피드백과 저계수 갱신",
       "origin": "user_request_2026_12_29",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3372,14 +3372,16 @@
       "related_items": [
         "fwm-spatial-noise-with-slab-linear"
       ],
-      "owner": "codex"
+      "owner": "codex",
+      "evidence": "⟦AI⟧ 2026-12-29. 구간 경계값, 시간 기저, 재계산 보정에서 I−FG의 조립과 고정 배경 분해를 공유했다. 서로 다른 기하에는 새 분해가 필요하다. 두 입사 열은 각각의 잔차를 확인한다. 저계수 변화는 갱신된 입력과 함께 명시적으로 주며 작은 행렬이 특이하거나 잔차가 클 때 전체계로 돌아간다. 기존 구간 풀이와 독립적인 광학장 검산은 유지했다. 구간 18조건과 공간 해 4조건에서 86개 항목의 자료형·형상·바이트 해시가 모두 일치했다. UNRESOLVED와 UNCONVERGED 판정도 보존했다. 8개 파일 88건 통과.",
+      "benchmark": "⟦AI⟧ 고정 복소 배경, 계수 2 갱신 32개, 두 입사 열·관측 행 두 개의 합성 시험. 단일 BLAS 스레드에서 준비와 잔차 검사 포함 7회 중앙값. 차원 32·128·256에서 전체계 0.489·7.311·58.224 ms, 갱신 1.730·4.264·12.687 ms. 전체계 기준 최대 원소별 상대차 8.16e-15 이내. 새 분해 대신 Woodbury로 계산한 반올림 차이다. 기존 물리 경로에서 자동 전환하지 않는다."
     },
     {
       "id": "common-math-integration",
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 5/7 공통 연산 조합의 적용 범위와 성능 검증",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3396,7 +3398,8 @@
         "pole-residue-doppler-reuse",
         "psr-map-covariance-projection",
         "fwm-zeeman-mirror-symmetry-and-sector-assembly"
-      ]
+      ],
+      "owner": "codex"
     },
     {
       "id": "common-math-principle",

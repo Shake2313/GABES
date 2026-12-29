@@ -375,8 +375,7 @@ def _iterations(material, controls, operator, vacuum):
     Reuse the factorization for any defect in the uncompressed map.
     The final check includes all physical planes and both inputs.
     """
-    from scipy.linalg import lu_factor, lu_solve
-
+    from .feedback import ProjectedFeedback
     from .fwm_spatial_contracts import LIMITS
     from .fwm_spatial_local import _relative
     from .fwm_spatial_modal_operator import _weak_factor, _weak_source
@@ -405,10 +404,8 @@ def _iterations(material, controls, operator, vacuum):
         padded = np.zeros((len(matrix), 2), complex)
         mean(padded)[:] = incident.reshape(-1, basis.count, 2, 2)
         incident = padded
-    system = np.eye(len(matrix), dtype=complex) - matrix @ green
-    inverse = lu_factor(system, overwrite_a=True)
-    del system
-    source = lu_solve(inverse, matrix @ incident)
+    feedback = ProjectedFeedback(matrix, green, keep_system=False)
+    source = feedback.solve(matrix @ incident)
     stack = planes(source)
     calls, checks, corrections = 1, 0, 0
     error = np.inf
@@ -439,7 +436,7 @@ def _iterations(material, controls, operator, vacuum):
             material.diagnostics["initial_direct_residual"] = error
         if error <= LIMITS.residual or calls+2 > controls.max_calls:
             break
-        source += lu_solve(inverse, exact-source)
+        source += feedback.solve(exact-source)
         stack = planes(source)
         corrections += 1
         calls += 1

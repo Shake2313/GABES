@@ -9,8 +9,8 @@ Every reported residual uses the original grid, atoms and physical planes.
 from dataclasses import dataclass, replace
 
 import numpy as np
-from scipy.linalg import lu_factor, lu_solve
 
+from .feedback import ProjectedFeedback
 from .fwm_spatial_chords import CylinderPathSet
 from .fwm_spatial_contracts import LIMITS, _scalar
 from .fwm_spatial_history import path_response
@@ -114,10 +114,9 @@ def _solve_replay(operator, vacuum, guess, controls, coarse, radius, diagnostics
     basis = operator.basis
     b = _project(operator, vacuum.field)
     green = _green(operator)
-    inverse = None
+    preconditioner = None
     if coarse is not None:
-        system = np.eye(len(b), dtype=complex) - green @ coarse.matrix
-        inverse = lu_factor(system, overwrite_a=True)
+        preconditioner = ProjectedFeedback(green, coarse.matrix, keep_system=False)
     calls = screened = 0
 
     def response(x, window=None):
@@ -142,7 +141,7 @@ def _solve_replay(operator, vacuum, guess, controls, coarse, radius, diagnostics
     error = np.inf
     while True:
         while calls < controls.max_calls-1 and np.linalg.norm(residual) > target:
-            v = residual if inverse is None else lu_solve(inverse, residual)
+            v = residual if preconditioner is None else preconditioner.solve(residual)
             w = response(v, radius if calls else None)
             a = v-green @ w
             for q, y in history:
