@@ -2,7 +2,7 @@
 
 **User request · 2026-12-29 KST** — A ray-tracing module for SABES with four degrees of rigour: (1) very simple, for the beam path on the SABES screen, with only the law of reflection and a simple focus formula to find focus positions; (2) moderately rigorous, for the beam-profile screen, close to the real physics and later able to show complex effects such as the self-phase after FWM quickly; (3) very rigorous, for what is calculated on output, and not necessarily slow; (4) the most rigorous, for Grand Challenge work. In the end it must run as **one module without any choice between separate structures**, or, where that is hard, switch by conditions without a user selection. Research, references, constraints and a design DAG first, by the steps of the etalon, EOM and TA modules.
 
-## ⟦AI⟧ Agreed design, version 2, with what was built in section 11
+## ⟦AI⟧ Agreed design, version 2, with what was built in section 13
 
 Base `origin/main 0bb69be`, which holds the finished TA module. Revised after one review round on 2026-12-29. The user approved the implementation on 2026-12-29 ("제안대로 시작"). No value, calibration or default is changed. Evidence: [beam-transport reference database](../../references/beam_transport/README.md) and its [notes](../../references/beam_transport/NOTES.md). The [TA design](../sabes_ta/design.md) is the pattern.
 
