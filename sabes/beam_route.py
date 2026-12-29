@@ -161,6 +161,20 @@ def incident_route(layout, arm, chain, settings=None):
                  origin)
 
 
+def wavefront_at_cell(layout, chain, settings=None):
+    """{"pump": 1/R, "seed": 1/R} [1/m] at the cell centre from the live lens route.
+
+    Only for a drawing whose links up to the cell have lengths; otherwise the beam
+    is missing from the answer.
+    """
+    out = {}
+    for arm in (BEAM_PUMP, BEAM_SEED):
+        for item in incident_route(layout, arm, chain, settings).links:
+            if item.link.b == "cell" and item.link.path_m is not None:
+                out[arm] = float(item.frame_at(item.link.path_m).inverse_curvature_per_m[0])
+    return out
+
+
 def twin_route(layout, beam, chain, detection=None, calibration=None):
     """Probe or conjugate from the cell centre to its photodiode, nominal mode.
 
@@ -209,33 +223,46 @@ class Station:
 SEED_ALONE = "isolated seed on the probe route; no FWM"
 
 
+def _drawn_link(layout, beam, link):
+    """The link of the shown drawing with a length for the same stretch, else ``link``.
+
+    The folded table has its own distances from the cell to the D-mirrors. A plane
+    on it lies where the drawing says, so its lengths go before the nominal ones.
+    """
+    starts = ("cell_exit",) if link.a == "cell" else (link.a,)
+    return next((item for item in layout.links if item.beam == beam and item.b == link.b
+                 and item.a in starts and item.path_m is not None), link)
+
+
 def stations_behind_cell(layout, beam, chain, detection=None, calibration=None):
     """Links from the cell exit to the last known plane of one beam.
 
     Pump, probe and conjugate take their own way. An isolated ``seed`` takes the
-    probe way as a virtual beam. The lens-to-diode link has no measured length:
-    it ends where the detection model puts the diode (nominal waist plus defocus).
+    probe way as a virtual beam. Lengths are those of the shown drawing where it has
+    them, otherwise those of the detection model. The lens-to-diode link has no
+    measured length: it ends where the detection model puts the diode (nominal waist
+    plus defocus).
     """
     from .layout.parts import transmission_of
 
     detection = detection or DetectionSettings()
     calibration = calibration or default_calibration()
     lengths = layout.legacy_probe_layout or layout
-    out = [Station(lengths.link_between("cell", "pbs_out"),
-                   lengths.path_length_m("cell", "pbs_out"), "pbs_out", None,
+    own = BEAM_PROBE if beam == BEAM_SEED else beam
+    first = _drawn_link(layout, own, lengths.link_between("cell", "pbs_out"))
+    out = [Station(first, first.path_m, "pbs_out", None,
                    1. if beam == BEAM_PUMP else transmission_of(("pbs_out",), calibration),
-                   "nominal length from the cell exit to the PBS")]
+                   first.provenance)]
     if beam == BEAM_PUMP:
         return tuple(out)
-    twin = BEAM_PROBE if beam == BEAM_SEED else beam
-    nominal = twin_route(layout, twin, chain, detection, calibration)
-    for item in nominal.links:
-        length, scope = item.link.path_m, ""
+    for item in twin_route(layout, own, chain, detection, calibration).links:
+        link = _drawn_link(layout, own, item.link)
+        length, scope = link.path_m, link.provenance
         if length is None:
             length = float(item.frame.distance_to_waist_m[0])+1e-3*detection.pd_defocus_mm
             scope = "nominal post-lens waist / diode-defocus placement"
-        out.append(Station(item.link, length, item.link.b, item.lens_m,
-                           transmission_of((item.link.b,), calibration), scope))
+        out.append(Station(link, length, link.b, item.lens_m,
+                           transmission_of((link.b,), calibration), scope))
     return tuple(out)
 
 

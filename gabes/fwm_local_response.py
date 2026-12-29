@@ -227,6 +227,26 @@ class LocalResponse:
         k_pump, k_probe, k_conjugate = self.table.wavenumbers
         return 2*k_pump-(k_probe+k_conjugate)*math.cos(angle_rad)
 
+    def plane_wave_gains(self, beams, length_m, *, steps=32, knots=None):
+        """(probe, conjugate) gain of a plane wave at the pump peak of the entrance.
+
+        The same atoms without any profile: the pump only loses to absorption. A
+        whole beam is compared with this number and with no other model.
+        """
+        knots = knots or self.knots[0]
+        intensity, dz = float(beams[PUMP].intensity()[2].max()), length_m/steps
+        turn = .5j*self.mismatch_per_m(beams[SEED].ray[1]-beams[PUMP].ray[1])
+        k_pump = self.table.wavenumbers[0]
+        product = np.eye(2, dtype=complex)
+        for _ in range(steps):
+            loss = k_pump*self.at(np.array(intensity), knots)[0].imag
+            atoms = self.at(np.array(intensity*math.exp(-.5*loss*dz)), knots)
+            g = .5j*k_pump*atoms[0].real
+            drift = atoms[1:].reshape(2, 2)-np.diag((turn+g, -turn-g))
+            product = matrix_exp_2x2(drift, dz)@product
+            intensity *= math.exp(-k_pump*atoms[0].imag*dz)
+        return float(abs(product[0, 0])**2), float(abs(product[1, 0])**2)
+
     # ---- light ----
     def rays(self, beams, z_m):
         """Chief rays at a depth. All three grids stay on the pump axis."""

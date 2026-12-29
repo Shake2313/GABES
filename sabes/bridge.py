@@ -18,6 +18,10 @@ Pipeline order matters and is not arbitrary: detection *geometry* is computed
 before the readout, while detector power needs the gains the solve produces.
 External optical loss and QE do not enter the atomic solve.
 
+The solver takes a radius for each beam and nothing else about its shape. The
+wavefront curvature and the M^2 of the chain are left out; ``beam_shape_left_out``
+says what they are, and ``sabes.beam_picture`` calculates what a curvature does.
+
 Fidelity note: the pump waist has an interior optimum at Ultra fidelity but looks
 monotonic at Fast, because Fast carries only the longitudinal phase mismatch and
 not the Gaussian crossing overlap. Any geometry optimisation must run at Ultra.
@@ -418,6 +422,21 @@ def to_gabes_params(chain, settings, geometry, *, base=None, quantize=True,
         float(params["eom_other_sidebands_uw"]) / denominator
         if wanted > 0.0 else float("inf"))
     return params
+
+
+def beam_shape_left_out(chain):
+    """What the chain knows about the beams at the cell and the solver does not get.
+
+    Nothing is changed by this record. The amplifier M^2 (``ta_m2_out``) sets the
+    power into the fibre and ends there: the collimator behind a single-mode fibre
+    starts a new mode with M^2 1, so it reaches no radius at the cell.
+    """
+    def shape(mode):
+        return dict(radius_m=float(mode.radius_m), inverse_curvature_per_m=float((1/mode.q).real),
+                    m2=float(mode.m2))
+    return dict(plane="nominal cell centre", pump=shape(chain.pump.mode), seed=shape(chain.seed.mode),
+                passed_to_solver=("radius_m",),
+                amplifier_m2="acts on the power into the fibre only; no radius at the cell depends on it")
 
 
 def noise_observables(raw, params):

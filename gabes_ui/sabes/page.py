@@ -40,7 +40,7 @@ from gabes_ui.format import display_number
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
-from gabes_ui.sabes import amplifier, eom, etalons
+from gabes_ui.sabes import amplifier, calculated_beam, eom, etalons
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, focus_text, legend_rows
 from sabes.beam_route import focus_markers
@@ -1601,6 +1601,9 @@ def _render_table_tab(result, calibration, host, detection):
         if profiler_mode == "Sim Gold appearance":
             render_appearance(key=_key("sim_gold_camera"))
             return
+        if probed is not None:
+            calculated_beam.render(part, probed, result.chain, result.params,
+                                   detection=detection, calibration=calibration, key=_key)
         render_gaussian(key=_key("sim_gold_gaussian"), chain=result.chain, settings=settings,
                         observation=probed.plane if probed is not None else None)
 

@@ -163,23 +163,36 @@ def test_nothing_acts_twice():
 def test_the_way_behind_the_cell_uses_every_optic_once():
     """BP3: distances, lens and losses of the drawn route, for a field and for a Gaussian."""
     chain, detection = build_source_chain(), DetectionSettings()
-    half = .0125/2
+    nominal, half = TABLE.legacy_probe_layout, .0125/2
     seed = bt.Beam(bt.Frame.from_mode(chain.seed.mode.propagated(half)), 1e-4)
-    stations = beam_route.stations_behind_cell(TABLE, "seed", chain, detection)
+    stations = beam_route.stations_behind_cell(nominal, "seed", chain, detection)
     assert [s.optic for s in stations] == ["pbs_out", "dm_probe", "iris_probe", "lens_probe", "bpd"]
     lost = math.prod(s.transmission for s in stations[:-1])
     assert lost < 1.
     for beam in (seed, seed.sampled()):
         end = beam_route.carry(beam, stations, "lens_probe", "bpd")
-        focus = next(f for f in beam_route.twin_route(TABLE, "probe", chain).foci())
+        focus = next(f for f in beam_route.twin_route(nominal, "probe", chain).foci())
         assert end.moments()["radius_x_m"] == pytest.approx(focus.radius_m, rel=1e-9)
         assert end.power_w == pytest.approx(1e-4*lost, rel=1e-12)
         assert len(set(end.applied)) == len(end.applied) == 2*len(stations)-1
         early = beam_route.carry(beam, stations, "pbs_out", "dm_probe", .5)
         assert early.power_w == pytest.approx(1e-4*stations[0].transmission)
-    assert len(beam_route.stations_behind_cell(TABLE, "pump", chain)) == 1
+    assert len(beam_route.stations_behind_cell(nominal, "pump", chain)) == 1
     with pytest.raises(KeyError):
         beam_route.carry(seed, stations, "pbs_out", "dm_conj")
+
+
+def test_the_shown_drawing_sets_the_distance_of_a_plane():
+    """The folded table has its own lengths up to the D-mirrors; behind them the nominal ones."""
+    chain = build_source_chain()
+    for beam, mirror in (("probe", "dm_probe"), ("conjugate", "dm_conj")):
+        stations = beam_route.stations_behind_cell(TABLE, beam, chain)
+        for station in stations[:2]:
+            drawn = next(link for link in TABLE.links if link.beam == beam
+                         and (link.a, link.b) == (station.link.a, station.link.b))
+            assert station.link is drawn and station.length_m == drawn.path_m
+        assert stations[0].link.a == "cell_exit" and stations[1].optic == mirror
+        assert "nominal" in stations[-1].scope
 
 
 def test_a_light_outside_the_beam_has_its_own_estimate():

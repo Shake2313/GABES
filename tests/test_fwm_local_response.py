@@ -173,6 +173,7 @@ def test_wide_beams_reach_the_plane_wave_of_the_engine(raw_sim):
     """C13, with the pump index exactly once."""
     want = np.array(absorbed_plane_wave(raw_sim))
     assert want == pytest.approx((18.163, 17.427), abs=.02)
+    assert medium().plane_wave_gains(beams(medium()), LENGTH) == pytest.approx(want, rel=1e-3)
     gap = [abs(wide(medium(), ratio)/want-1.) for ratio in (.1, .05)]
     assert (gap[1] < 2e-3).all()
     assert (gap[1] < gap[0]/3).all()
