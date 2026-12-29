@@ -630,6 +630,103 @@
     ],
     "closure": "⟦AI⟧ G15 closes the non-default product scope (G0-G15) when all four isotope x line cells have independent reference checks, bounded domains and documented limitations. G16-G21 do not block G15. Missing experimental evidence is tracked as unverified, never as a squeezing value."
   },
+  "_sabes_beam_design_2026_12_29": {
+    "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES ray-tracing module with four degrees of rigour (path and focus on the screen, fast near-physical beam profiles with self-phase after FWM, the most rigorous calculation on output, and Grand Challenge use), by the same steps as the etalon, EOM and TA modules. It must work as one module without a choice between structures, or switch by conditions without a user selection. Module code is not part of this request.",
+    "status": "pending",
+    "approval": null,
+    "base": "0bb69be",
+    "design_record": "⟦AI⟧ docs/sabes_beam/design.md and dag.json. Evidence in references/beam_transport/.",
+    "scope": "⟦AI⟧ 10 work nodes RT01-RT06 and RT08-RT11, a dormant node RT07 and three dormant switches RT12-RT14. Light: one structure of ray, Gaussian frame and optional field, accuracy chosen by an error estimate. Atoms: a ladder that climbs by conditions, with Spatial as the judge in the backend. Every present number stays the default. The official squeezing law is unchanged.",
+    "decision_required": [
+      "⟦AI⟧ Start of implementation (RT01 onwards). The 2026-12-29 request covers design only.",
+      "⟦AI⟧ Default tolerances. Proposed: 5 % of the picture on the screen, 1 % on output.",
+      "⟦AI⟧ RT12. Live Gaussian as the only display before the cell. This is R18d of review-20261219-b7.",
+      "⟦AI⟧ RT14. Calculated picture after the cell as the default. Recorded apart from RT12.",
+      "⟦AI⟧ RT13. Whether curvature or a whole-beam gain may enter the default FWM result.",
+      "⟦AI⟧ Who writes RT06, Codex or claude-duet. Asked together with the start. RT06 does not begin before the answer."
+    ],
+    "review": "⟦AI⟧ One review round by claude-coord on 2026-12-29 (hub memos 1537 and the reply). All points recomputed, all adopted, two with a correction.",
+    "links_only": [
+      "sabes-profiler-linked-gaussian-inspector",
+      "sabes-profiler-field-route-transport",
+      "sabes-profiler-in-cell-planes",
+      "single-beam-camera-plane-refinement",
+      "review-20261219-b7",
+      "sabes-spm-self-lensing-derivation-and-integration",
+      "analytic-reconstruction-spm-self-lensing",
+      "fwm-finite-field-whole-beam-transport",
+      "fwm-pump-transverse-profile-and-self-focusing",
+      "sabes-negative-opd-beam-separation",
+      "fwm-spatial-measured-beam-input",
+      "fwm-spatial-zeeman24-transport-backaction",
+      "sabes-ta-physical-module",
+      "sabes-calibration-campaign"
+    ],
+    "overlap": "⟦AI⟧ The linked items keep their own criteria and status. design.md section 9 names which node meets which criterion. Nothing is registered twice.",
+    "conditional_actions": [
+      {
+        "node_ai": "RT12",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ RT12. Dormant until the dated user decision on R18d."
+      },
+      {
+        "node_ai": "RT14",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ RT14. Dormant until RT08 is done and a dated user decision."
+      },
+      {
+        "node_ai": "RT07",
+        "status": "parked",
+        "decision_required": "⟦AI⟧ RT07. Dormant until a beam with M2 above 1 reaches the cell."
+      },
+      {
+        "node_ai": "RT13",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ RT13. Dormant until a camera and gain data set at one condition and a dated user decision."
+      }
+    ],
+    "amendments_ai": [
+      {
+        "id": "sabes-unified-beam-module",
+        "area": "gabes/beam_transport.py + gabes/beam_accuracy.py + gabes/beam_medium.py + gabes/fwm_local_response.py + sabes/beam_route.py + gabes_ui/sabes/beam_profiler.py",
+        "title": "⟦AI⟧ Carry ray, Gaussian and field through SABES as one beam, with accuracy chosen by an error estimate",
+        "problem": "⟦AI⟧ The drawing, the Gaussian route, the single-beam profiler and the FWM input are four separate pieces. The drawing knows no focus. The profiler ends in free space behind the cell. Probe and conjugate restart from a nominal Gaussian after the cell, so the phase that the pump prints on them is lost. The bridge drops curvature and M2 without a message. A user has to know which instrument is right for which question.",
+        "origin": "ai_execution_of_human_request",
+        "priority": "P2",
+        "effort": "large",
+        "status": "pending",
+        "depends_on": [],
+        "source_documents": [
+          "docs/sabes_beam/design.md",
+          "docs/sabes_beam/dag.json",
+          "references/beam_transport/README.md"
+        ],
+        "nodes_ai": [
+          "RT01",
+          "RT02",
+          "RT03",
+          "RT04",
+          "RT05",
+          "RT06",
+          "RT08",
+          "RT09",
+          "RT10",
+          "RT11"
+        ],
+        "acceptance_criteria": [
+          "⟦AI⟧ Today's ray hits, q values, nominal modes, bridge parameters and FWM numbers are identical before and after every node except RT12, RT13 and RT14.",
+          "⟦AI⟧ Constraints C01-C29 of design.md each map to a named test. C24 waits with RT07.",
+          "⟦AI⟧ No interface element, setting or function argument names a method. The choice depends on inputs only and never on time.",
+          "⟦AI⟧ Every result carries representation, medium, steps, grid, plane, a bound of the calculation error and the status of the model error. A tolerance that is not met is reported as not met. Every gain carries its atomic model and is compared only within that model.",
+          "⟦AI⟧ The local response is called 'model error not assessed' until a converged Spatial result at comparable inputs exists.",
+          "⟦AI⟧ A phase in the field is not applied again as a lens, a loss in the power budget is not applied again to the field.",
+          "⟦AI⟧ Spatial stays in the backend. Nothing in gabes_ui imports it.",
+          "⟦AI⟧ No unpublished laboratory number enters the repository."
+        ],
+        "decision_required": []
+      }
+    ]
+  },
   "_sabes_ta_design_2026_12_29": {
     "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES tapered-amplifier module by the same steps as the etalon and EOM modules (research, references and long-term notes, mathematical constraints, audit of the existing TA code, design DAG reviewed by claude-coord) and register it after two-party agreement. Module code is not part of this request.",
     "status": "approved 2026-12-29 for TA01-TA06, TA08, TA09 and TA11",
