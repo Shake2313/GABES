@@ -192,3 +192,216 @@ def test_laws_refuse_impossible_numbers(arguments):
     for law in (oa.OnePoleLaw, oa.DistributedLaw):
         with pytest.raises(ValueError):
             law(*arguments)
+
+
+# ---------------------------------------------------------------- spontaneous emission
+
+POWER = 0.038
+
+
+@pytest.mark.parametrize("row", REFERENCE["ase_density"], ids=lambda row: row["id"])
+def test_c09_density_from_a_noise_figure(row):
+    density = oa.density_from_noise_figure(row["noise_figure_db"], row["input_mw"] * 1e-3, NU)
+    assert density.per_hz == pytest.approx(row["density_per_line_power_per_hz"], rel=1e-12)
+    assert "full input coupling assumed" in density.origin and not density.is_bound
+
+
+def test_c09_c13_density_goes_with_one_over_the_power_that_enters():
+    full = oa.density_from_noise_figure(6.0, POWER, NU, 1.0)
+    assert full.origin == "noise figure"
+    assert oa.density_from_noise_figure(6.0, POWER / 2, NU, 1.0).per_hz == pytest.approx(
+        2.0 * full.per_hz, rel=1e-15)
+    assert oa.density_from_noise_figure(6.0, POWER, NU, 0.5).per_hz == pytest.approx(
+        2.0 * full.per_hz, rel=1e-15)
+    for arguments in ((2.0, POWER, NU), (6.0, 0.0, NU), (6.0, POWER, NU, 1.2)):
+        with pytest.raises(ValueError):
+            oa.density_from_noise_figure(*arguments)
+
+
+def test_c10_published_densities_and_widths():
+    per_nm = constants.C_LIGHT * 1e-9 / 780e-9 ** 2
+    for excess, line, share, density, width_nm in (
+            (22e-9, 0.323, 0.056, 1.14e-14, 10.0), (7.9e-9, 0.410, 0.014, 3.2e-15, 8.8)):
+        r = oa.density_in_band(excess / line, 6e6)
+        assert r.per_hz == pytest.approx(density, rel=0.01)
+        assert oa.effective_width_hz(share, r) / per_nm == pytest.approx(width_nm, abs=0.4)
+    bound = oa.density_in_band(10 ** -8.2, 6e6, is_bound=True)
+    assert bound.per_hz == pytest.approx(1.05e-15, rel=0.005) and bound.is_bound
+    assert oa.density_in_band(0.7e-9 / 0.130, 6e6).per_hz == pytest.approx(9.0e-16, rel=0.005)
+    assert oa.density_in_band(0.7e-9 / 0.200, 6e6).per_hz == pytest.approx(5.8e-16, rel=0.01)
+
+
+def test_c11_a_share_gives_a_density_only_with_a_width():
+    assert oa.density_from_share(0.03) is None
+    ten_nm = oa.Continuum.from_nm("flat", 10.0, 794.979e-9).width_hz
+    pedestal = oa.density_from_share(0.03, ten_nm)
+    assert pedestal.per_hz == pytest.approx(6.5e-15, rel=0.005)
+    assert pedestal.origin.startswith("estimate")
+    assert pedestal.per_hz / oa.density_from_noise_figure(6.0, POWER, NU).per_hz == (
+        pytest.approx(500.0, rel=0.01))
+    assert oa.ratio_from_share(0.03) == pytest.approx(0.0309, abs=5e-5)
+    assert oa.share_from_ratio(oa.ratio_from_share(0.03)) == pytest.approx(0.03, rel=1e-15)
+    for share in (-0.1, 1.0):
+        with pytest.raises(ValueError):
+            oa.density_from_share(share)
+    with pytest.raises(ValueError):
+        oa.density_from_share(0.03, 0.0)
+
+
+def test_c14_modulator_raises_the_density_next_to_a_line():
+    share = REFERENCE["modulator"]["first_order_share"]
+    quantum = oa.density_from_noise_figure(6.0, POWER, NU)
+    ratio = oa.behind_phase_modulator(quantum, share).per_hz / quantum.per_hz
+    assert ratio == pytest.approx(REFERENCE["modulator"]["line_to_ase_penalty"], rel=1e-12)
+    best = REFERENCE["modulator"]["largest_first_order_share"]
+    assert 1.0 / best == pytest.approx(2.954, abs=5e-4)
+    with pytest.raises(ValueError):
+        oa.behind_phase_modulator(quantum, 0.0)
+
+
+def test_c15_beat_rin_and_its_bound():
+    r = oa.Density(1e-17, "measured")
+    share = REFERENCE["modulator"]["first_order_share"]
+    assert oa.beat_rin(r).per_hz == 4e-17 and oa.beat_rin(r).is_bound
+    assert not oa.beat_rin(r, 1.0).is_bound
+    assert oa.beat_rin(r, 0.0).per_hz == 0.0
+    assert oa.beat_rin(r, 1.0, share).per_hz == pytest.approx(4e-17 / share, rel=1e-14)
+    assert oa.beat_rin(r, 0.0, share).per_hz == pytest.approx(
+        4e-17 * (1.0 - share) / share, rel=1e-14)
+    for arguments in ((r, 1.1), (r, None, 0.0)):
+        with pytest.raises(ValueError):
+            oa.beat_rin(*arguments)
+
+
+def test_bounds_stay_bounds():
+    bound = oa.density_in_band(1e-8, 6e6, is_bound=True)
+    for derived in (bound.times(2.0), oa.behind_phase_modulator(bound, 0.3),
+                    oa.beat_rin(bound, 1.0), oa.beat_rin(bound, 0.5, 0.3)):
+        assert derived.is_bound and derived.origin == bound.origin
+
+
+@pytest.fixture(scope="module")
+def field_records():
+    """RIN over 4r of a line in white ASE, before and behind modulator and etalons.
+
+    In the second set the amplitude part of the ASE near the line is taken out, as a
+    fully saturated amplifier would do. Twenty times as many records, four seeds, give
+    0.994, 2.935 and 1.957 with errors of 0.004, 0.012 and 0.008.
+    """
+    rng = np.random.default_rng(2)
+    count, rate, density = 2 ** 18, 64e9, 2e-14
+    share = REFERENCE["modulator"]["first_order_share"]
+    index = REFERENCE["modulator"]["index"]
+    time = np.arange(count) / rate
+    offset = np.fft.fftfreq(count, 1.0 / rate)
+    tone = round(3.0e9 * count / rate) * rate / count
+    finesse = 1.0 / math.sin(math.pi * 0.95 / 34.0) ** 2
+    field_filter = (1.0 + finesse * np.sin(np.pi * (offset + tone) / 17e9) ** 2) ** -1.5
+    drive = np.exp(-1j * index * np.sin(2.0 * np.pi * tone * time))
+    slow = slice(4, 124)  # 1 to 30 MHz, far below the tone and the filter width
+
+    def rin(field):
+        power = np.abs(field) ** 2
+        spectrum = np.fft.rfft(power / power.mean() - 1.0)
+        return 2.0 * np.mean(np.abs(spectrum[slow]) ** 2) / rate / count / (4.0 * density)
+
+    def one(quiet):
+        noise = (rng.standard_normal(count) + 1j * rng.standard_normal(count)) * math.sqrt(
+            density * rate / 2.0)
+        if quiet:
+            near = np.fft.ifft(np.where(np.abs(offset) < 1.4e9, np.fft.fft(noise), 0.0))
+            noise = noise - near.real
+        field = 1.0 + noise
+        seed = np.fft.ifft(np.fft.fft(field * drive) * field_filter)
+        return rin(field), rin(seed)
+
+    def summary(quiet):
+        rows = np.array([one(quiet) for _ in range(24)])
+        return rows.mean(axis=0), rows.std(axis=0, ddof=1) / math.sqrt(len(rows))
+
+    return share, summary(False), summary(True)
+
+
+def test_c15_c19_field_record_shows_the_beat_formulas(field_records):
+    share, (mean, error), (quiet, quiet_error) = field_records
+    assert np.all(error < 0.08)
+    ase = oa.Density(1.0, "unit")
+    unit = lambda kappa, part: oa.beat_rin(ase, kappa, part).per_hz / 4.0
+    assert abs(mean[0] - unit(1.0, 1.0)) < 3.0 * error[0]
+    assert abs(mean[1] - unit(1.0, share)) < 3.0 * error[1]
+    assert quiet[0] < 0.01
+    assert abs(quiet[1] - unit(0.0, share)) < 3.0 * quiet_error[1]
+
+
+def test_c20_excess_over_shot_noise():
+    """Published: gain 26 dB and a noise figure of 3 dB give 29 dB."""
+    input_w = 1e-6
+    density = oa.density_from_noise_figure(3.0103, input_w, NU, 1.0)
+    excess = oa.excess_over_shot(oa.beat_rin(density, 1.0).per_hz, input_w * 10 ** 2.6, NU)
+    assert 10 * math.log10(1.0 + excess) == pytest.approx(29.0, abs=0.02)
+    power = 8e-6
+    r = oa.Density(1.05e-15, "measured", True)
+    assert oa.excess_over_shot(oa.beat_rin(r).per_hz, power, NU) == pytest.approx(
+        2.0 * oa.photons_per_mode(r, power, NU), rel=1e-12)
+    assert oa.excess_over_shot(1e-13, power, NU, 0.5) == pytest.approx(
+        0.5 * oa.excess_over_shot(1e-13, power, NU), rel=1e-15)
+
+
+# ---------------------------------------------------------------- continuum behind filters
+
+def _airy(spacing_hz, coefficient):
+    return lambda nu: 1.0 / (1.0 + coefficient * np.sin(np.pi * nu / spacing_hz) ** 2)
+
+
+@pytest.mark.parametrize("row", REFERENCE["airy"], ids=lambda row: row["id"])
+def test_c16_comb_mean_equals_the_30_digit_values(row):
+    mean = oa.equal_comb_mean(row["coefficient_of_finesse"], row["stages"])
+    assert mean == pytest.approx(row["numerical"], rel=1e-12)
+    # 300 orders of one spacing, by quadrature.
+    filters = [_airy(17e9, row["coefficient_of_finesse"])] * row["stages"]
+    assert oa.continuum_transmission(
+        filters, oa.Continuum("flat", 300 * 17e9), 40e6) == pytest.approx(mean, rel=1e-9)
+
+
+def test_c16_spacings_that_differ_pass_less():
+    coefficient = REFERENCE["airy"][0]["coefficient_of_finesse"]
+    row = lambda apart: [_airy(17e9 * (1.0 + part * apart), coefficient) for part in (-1, 0, 1)]
+    flat = oa.Continuum.from_nm("flat", 10.0, 794.979e-9)
+    gauss = oa.Continuum.from_nm("gaussian", 4.0, 794.979e-9)
+    passed = lambda apart, light: oa.continuum_transmission(row(apart), light, 40e6)
+    assert passed(1e-3, flat) == pytest.approx(0.0069, rel=0.02)
+    assert passed(1e-3, gauss) == pytest.approx(0.014, rel=0.04)
+    assert passed(1e-2, flat) == pytest.approx(0.002, rel=0.1)
+    assert passed(1e-3, flat) < passed(0.0, flat) == pytest.approx(
+        oa.equal_comb_mean(coefficient, 3), rel=0.01)
+
+
+def test_c18_continuum_is_flat_over_the_lines():
+    light = oa.Continuum.from_nm("gaussian", 4.0, 794.979e-9)
+    sigma = light.width_hz / math.sqrt(8.0 * math.log(2.0))
+    off_peak = light.density(np.array([sigma, sigma + 6.0e9]))
+    assert 1.0 - off_peak[1] / off_peak[0] == pytest.approx(0.0074, abs=3e-4)
+    red = oa.Continuum.from_nm("gaussian", 4.0, 794.979e-9, centre_nm=2.0)
+    assert red.centre_hz < 0.0 and red.density(0.0) == pytest.approx(0.5, rel=1e-12)
+
+
+def test_continuum_refuses_what_it_cannot_do():
+    with pytest.raises(ValueError, match="shape"):
+        oa.Continuum("square", 1e12)
+    with pytest.raises(ValueError, match="width"):
+        oa.Continuum("flat", 0.0)
+    with pytest.raises(ValueError, match="step"):
+        oa.continuum_transmission([], oa.Continuum("flat", 1e9), 1e9)
+    with pytest.raises(ValueError):
+        oa.equal_comb_mean(100.0, 4)
+    with pytest.raises(ValueError, match="origin"):
+        oa.Density(1.0, "")
+    with pytest.raises(ValueError, match="finite"):
+        oa.Density(math.nan, "measured")
+
+
+def test_c23_photons_per_mode_in_a_strong_beam():
+    assert oa.photons_per_mode(oa.density_from_noise_figure(6.0, POWER, NU), 0.6, NU) == (
+        pytest.approx(32.0, abs=1.0))
+    assert oa.photons_per_mode(oa.Density(1.05e-15, "measured", True), 0.6, NU) == (
+        pytest.approx(2500.0, rel=0.02))
