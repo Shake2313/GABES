@@ -7,23 +7,26 @@ double-Λ four-wave-mixing model (now one scheme among several).
 
 ## Development principle
 
-GABES exists to develop the many calculations of atomic optics in one
-integrated system, so that the code stays consistent across them. Absorption and
-saturated absorption, Λ coherence, Rydberg electrometry, Hanle/EIA/NMOR,
-polarization self-rotation and four-wave mixing are schemes of one engine, not
-separate programs.
+GABES aims to describe physical phenomena precisely by composing shared
+mathematical operations. Its schemes cover absorption and saturated absorption,
+Λ coherence, Rydberg electrometry, Hanle/EIA/NMOR, polarization self-rotation
+and four-wave mixing.
 
-The design target is one implementation of each piece. Atomic data come from one
-record (`species`). Level structures and dissipators come from shared builders,
-solves from `core`, and velocity averages from the shared Doppler engines.
-Widths, propagation and detection come from shared readout helpers. A scheme
-declares only what is specific to it: its levels, fields, controls and
-observables. A fix or a better method then lands once and reaches every scheme,
-and two schemes cannot disagree because each implemented the same physics in its
-own way.
+Start a new model by deriving the calculation with the [existing operations](docs/common_math_engine.md).
+Specify the state, inputs, boundaries, units, integration measure and
+observables. For example, a polarization self-rotation spectrum and a
+periodically driven atom use different generators. Both can obtain the
+response at selected output ports by solving the same matrix equation
+`Y A = C`, where `A` describes the dynamics at the chosen frequency and
+`C` selects the measured quantities. The model determines the frequency
+convention, the constraints and the noise sources.
 
-The consolidation program that removed the existing duplicates closed in
-November 2026; new physics uses the shared modules from the start.
+Reuse atomic data from `species`, shared level and dissipator builders, the
+solvers in `core`, Doppler averages and readout helpers. Add an operation only
+when the existing ones cannot express the calculation with the required
+accuracy. Check transformations on the stated subspace, and compare reduced
+models with independent calculations of the measured quantities.
+
 Refactors keep results unchanged. Choosing between duplicated values, conventions
 or measures changes results, so each choice is a separate user decision recorded
 in `docs/checklist.json`. Working rules: [AGENTS.md → Unified engine](AGENTS.md#unified-engine-development-principle).

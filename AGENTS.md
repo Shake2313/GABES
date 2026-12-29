@@ -82,12 +82,21 @@ The archive publication policy also applies to scientific editions.
 
 ## Unified engine (development principle)
 
-User policy: GABES develops the many calculations of atomic optics in one
-integrated system, so that the code is consistent. This is the main development
-direction ([README → Development principle](README.md#development-principle)).
+User policy: GABES aims to describe physical phenomena precisely by composing
+shared mathematical operations. Schemes supply the physics of their levels,
+fields, boundaries and measurements. See the [development principle](README.md#development-principle)
+and the [operation map](docs/common_math_engine.md).
 
 ### ⟦AI⟧ Execution rules
 
+- Before designing a new module, derive its equations using the existing
+  mathematical tools. Identify the state space, generator, inputs, boundary
+  conditions, integration measure, observation and error budget. Match each
+  operation to an existing implementation. Add only the missing operations.
+- For a change of basis, verify both directions on the stated subspace and
+  check the dynamics and readout. For a projection or approximation, state
+  which information is lost and test the retained observables against an
+  independent calculation. Preserve signs, units and operator order.
 - One implementation per piece of physics or numerics, in a shared `gabes/`
   module that schemes call. A scheme-local copy of shared physics is a defect.
   Before adding a helper, look for the shared one; give it a parameter instead
@@ -106,6 +115,10 @@ User policy: Grand Challenge and GABES FWM have distinct purposes.
 
 - Grand Challenge pursues fundamental analytic squeezing and keeps its own
   registered acceptance criteria in `GABES-archive`.
+- For Grand Challenge proofs, first work out a proof by hand by composing
+  existing mathematics. Check the hypotheses of each step. Then combine
+  existing Lean theorems and lemmas and prove the missing steps. Keep
+  independent checks and the archive's acceptance criteria intact.
 - Practical FWM serves the user's experiment. Approximate models, empirical
   coefficients, affine gain corrections and extrapolation are permitted. Grand
   Challenge no-fit or microscopic-completeness requirements must not block them.

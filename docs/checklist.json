@@ -1369,6 +1369,7 @@
     "validation": "⟦AI⟧ With Numba enabled, the default and 150 °C focused cases, all four shipped presets, and both branches of the default full scan had bit-identical numerical outputs across tiers. Desktop and mobile browser checks passed for both screens."
   },
   "_agent_instruction_provenance_2026_12_01": {
+    "shared_mathematics_2026_12_29": "User policy, 2026-12-29 (Codex chat). “공통 수학 엔진의 조합으로 물리 현상을 정밀하게 기술하는 프로그램”을 목표로 한다. 새 모듈은 기존 도구를 조합할 수 있는지 수학적으로 먼저 유도한다. GC는 기존 수학으로 먼저 수기 증명한 다음 기존 Lean 정리와 보조정리를 조합한다. 기존 가정·증빙·독립 검증은 보존한다. See common-math-principle.",
     "commit_in_own_worktree_2026_12_09": "User policy, 2026-12-09 (Claude chat): agents commit in their own worktree from a freshly fetched origin/main and push fast-forward only; the shared main checkout only fast-forwards. Reason: the canonical main diverged three times on 2026-12-09. Checklist item agent-commit-in-own-worktree-rule.",
     "standing_approvals_2026_12_11": "User in the Claude chat, 2026-12-11 KST, after Claude proposed nine candidates: \"네. 전부 진행해도 좋을 것 같습니다.\" Nine standing approvals for harmless or reversible actions, written to AGENTS.md, Standing approvals. Checklist item agent-standing-approvals-2026-12-11.",
     "provenance": "User request 2026-12-01 (Claude chat): approved restructure steps 1-5 of the agent-instruction diagnosis, the three proposed hooks, and moving the dated source lines out of AGENTS.md into this checklist.",
@@ -3408,7 +3409,7 @@
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 6/7 리팩터링 후 공통 수학 엔진의 개발 원칙 명문화",
       "origin": "user_request_2026_12_29",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -3419,14 +3420,15 @@
         "⟦AI⟧ GABES가 공통 수학 엔진의 조합으로 물리 현상을 정밀하게 기술한다는 목표를 두 문서에 명시한다. 새 모듈은 기존 수학 연산의 조합으로 구성할 수 있는지 먼저 유도하고 부족한 연산만 추가한다.",
         "⟦AI⟧ 아카이브 담당자에게 GC 지침 반영을 인계한다. 기존 수학을 조합해 먼저 손으로 증명하고 가정을 대조한 뒤 기존 Lean 정리와 보조정리를 조합해 남은 부분을 증명한다. 독립 검증은 유지한다."
       ],
-      "owner": "codex"
+      "owner": "codex",
+      "evidence": "⟦AI⟧ 2026-12-29. README.md와 AGENTS.md에서 공통 수학 연산의 조합을 우선하고 기존 가정·단위·측도와 관측량을 검산하도록 명문화했다. 2026년 11월의 중복 통합 작업에 이어 새 모듈은 기존 도구로 먼저 유도한다. GC의 수기 증명, 가정 대조와 기존 Lean 정리 재사용 지침은 아카이브 담당자에게 허브로 인계했다. 기존 검증 기준, 고정 버전과 중단 상태는 유지했다."
     },
     {
       "id": "common-math-retirement",
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 7/7 최종 단계로 GABES 전역의 구식 코드 정리와 퇴역 검증",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3437,7 +3439,9 @@
         "⟦AI⟧ 기존 잔존 코드와 이번 리팩터링으로 대체된 모듈을 모두 조사한다. 엔진, 수치 백엔드, 스킴, UI, SABES, 실험 도구, 스크립트와 테스트에서 접점과 대체 경로를 기록한다.",
         "⟦AI⟧ 공개 API, 동적 등록, AutoOD 등 외부 호출자, 아카이브의 고정 버전과 재현 경로를 확인한다. 독립 기준해와 봉인 기록을 보호한다. 호출자를 먼저 이관하고 각 후보의 유지 사유, 삭제 또는 비공개 아카이브 이관 내역과 원래 경로·해시·복원 방법을 목록으로 남긴다.",
         "⟦AI⟧ 수명 종료 대상의 미해결 참조와 미분류 후보가 없음을 확인한다. 가져오기, 등록, 호출자별 출력 동등성과 전체 회귀를 검증한다. 공개 반영 후 아카이브 담당자가 엔진 변경과 고정 버전을 별도 검토하고 관련 검산 및 중복 실행 점검을 마친 뒤 GC를 재개한다."
-      ]
+      ],
+      "owner": "codex",
+      "scope": "사용자 승인 2026-12-29 Codex 채팅 “6개 함수 삭제 승인”. 지정한 6개 파일에서 확인한 미사용 비공개 함수만 삭제한다. 파일 삭제·비공개 저장소 이관·고정본 수정은 제외한다."
     },
     {
       "id": "rust-native-kernel-evaluation",
