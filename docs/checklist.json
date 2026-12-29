@@ -3311,7 +3311,7 @@
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 2/7 불변 생성자와 저장고의 사전 구성",
       "origin": "user_request_2026_12_29",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3326,14 +3326,16 @@
         "shared-small-cache-and-loop-reuse",
         "magneto-map-shared-reservoir"
       ],
-      "owner": "codex"
+      "owner": "codex",
+      "evidence": "⟦AI⟧ 2026-12-29. ExplicitReservoirs.prepare()로 선택점 적분마다 고정 소산항을 한 번 조립하고, 속도별 생성자는 평균 상태와 연결 상관함수 풀이에서 함께 사용한다. 원본 3bfe1a7과 비교한 24개 원시 계산 및 39개 판독에서 자료형·형상·바이트 해시 차이 0건. 화면 그림, 표, 헤드리스 결과와 내보내기 view를 포함한다. 실행 시간은 별도 측정했다. 7개 시험 파일 86건 통과.",
+      "benchmark": "⟦AI⟧ tests/test_dressed_cell_absorption.py의 23.7 MHz 선택점, 386.15 K, 펌프 0.2948 W, 셀 길이 12.5 mm. 국소 QRT 274회, 소산항 조립 1096→2회(방사 도약 검산 1회 포함). 프로세스당 단일 BLAS 스레드, 첫 호출 후 각 5회 선택점 캐시를 비운 실행의 중앙값 1.138→0.417 s. 선택점 한 곳의 측정이며 앱 전체 가속률은 미측정."
     },
     {
       "id": "common-math-trajectory",
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 3/7 전진·수반 전파와 동일 궤적 재사용",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3346,7 +3348,8 @@
       ],
       "related_items": [
         "fwm-propagation-cache-partition"
-      ]
+      ],
+      "owner": "codex"
     },
     {
       "id": "common-math-feedback",

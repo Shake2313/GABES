@@ -5,7 +5,7 @@ audit proves numerical GKSL consistency at the supplied setting, not reservoir
 provenance or the physical accuracy of a collision/transport model.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isqrt
 
 import numpy as np
@@ -65,14 +65,21 @@ class ExplicitReservoirs:
                        - 0.5 * np.kron(eye, product.T))
         return result
 
-    def generator(self, hamiltonian_rad_s):
+    def _coherent_part(self, hamiltonian_rad_s):
         h = _operator(hamiltonian_rad_s)
         if h.shape != (self.n_levels, self.n_levels):
             raise ValueError("Hamiltonian dimension mismatch")
         scale = max(float(np.linalg.norm(h)), np.finfo(float).tiny)
         if np.linalg.norm(h-h.conj().T) > 1e-12 * scale:
             raise ValueError("Hamiltonian must be Hermitian")
-        return comm_super(h) + self.dissipator()
+        return comm_super(h)
+
+    def generator(self, hamiltonian_rad_s):
+        return self._coherent_part(hamiltonian_rad_s) + self.dissipator()
+
+    def prepare(self):
+        """Assemble the fixed jump contribution once for a family of Hamiltonians."""
+        return PreparedGenerator(self)
 
     @classmethod
     def from_atom(cls, atom, *, source):
@@ -107,6 +114,21 @@ class ExplicitReservoirs:
         if np.linalg.norm(supplied-assembled) > 1e-12 * scale:
             raise ValueError("atomic generator contains untracked dissipator terms")
         return result
+
+
+@dataclass(frozen=True)
+class PreparedGenerator:
+    """Row-major Liouvillian family for one fixed set of jump operators."""
+
+    reservoirs: ExplicitReservoirs
+    dissipator: np.ndarray = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "dissipator", readonly_array(self.reservoirs.dissipator()))
+
+    def generator(self, hamiltonian_rad_s):
+        """Return a fresh generator, validating the Hamiltonian on every call."""
+        return self.reservoirs._coherent_part(hamiltonian_rad_s) + self.dissipator
 
 
 def thermal_reset_channels(rate_s_inverse, populations, *, source, name="transit"):

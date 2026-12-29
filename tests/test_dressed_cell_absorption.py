@@ -30,6 +30,70 @@ def _rates(result):
                      for key in ("alpha_abs_per_m", "alpha_em_per_m", "alpha_net_per_m")])
 
 
+def test_prepared_generator_validates_each_drive_and_owns_the_fixed_part():
+    reservoirs, _ = production_collisional_reservoirs(386.15)
+    prepared = reservoirs.prepare()
+    h = np.zeros((4, 4), complex)
+    h[1, 2], h[2, 1] = 3j, -3j
+    for scale in (0., 1., -7.):
+        expected = reservoirs.generator(scale*h)
+        actual = prepared.generator(scale*h)
+        assert actual.tobytes() == expected.tobytes()
+        actual[:] = 0.
+        assert prepared.generator(scale*h).tobytes() == expected.tobytes()
+    assert not prepared.dissipator.flags.writeable
+    with pytest.raises(ValueError):
+        prepared.dissipator.setflags(write=True)
+    assert reservoirs.dissipator().flags.writeable
+    for bad in (np.eye(3), h[:, :2], np.full((4, 4), np.nan), np.triu(h)):
+        with pytest.raises(ValueError) as original:
+            reservoirs.generator(bad)
+        with pytest.raises(ValueError) as cached:
+            prepared.generator(bad)
+        assert str(cached.value) == str(original.value)
+
+
+def test_selected_prepares_jumps_once_per_medium_and_preserves_the_length_cache(monkeypatch):
+    build = dressed_cell_absorption._prepare_collisional_generator
+    builds = []
+    assemblies = []
+    assemble = dressed_cell_absorption.ExplicitReservoirs.dissipator
+
+    def count_assembly(reservoirs):
+        # The radiative subset also has its own independent parity check.
+        if any(c.kind == "transit_reset" for c in reservoirs.channels):
+            assemblies.append(reservoirs)
+        return assemble(reservoirs)
+
+    monkeypatch.setattr(dressed_cell_absorption.ExplicitReservoirs, "dissipator", count_assembly)
+
+    def record(T, *, density, transit_rate):
+        built = build(T, density=density, transit_rate=transit_rate)
+        builds.append((T, density, transit_rate, built[0].dissipator))
+        return built
+
+    monkeypatch.setattr(dressed_cell_absorption, "_prepare_collisional_generator", record)
+    args = dict(D_GHz=.9, T=380.15, P_pump=.6, P_probe=8e-6, w_pump=530e-6,
+                w_probe=330e-6, delta_mhz=8., L=.0125, transit_rate=1.125*c.GAMMA_GG,
+                weak_line_strength=fwm.physical_coupling_norm(-1))
+    dressed_cell_absorption._cached_selected_absorption.cache_clear()
+    first = selected_dressed_cell_absorption(**args)
+    assert first["local_qrts_solved"] > 1
+    selected_dressed_cell_absorption(**dict(args, L=.02))
+    assert len(builds) == len(assemblies) == 1
+    selected_dressed_cell_absorption(**dict(args, T=381.15))
+    selected_dressed_cell_absorption(**dict(args, transit_rate=1.25*c.GAMMA_GG))
+    assert len(builds) == len(assemblies) == 3
+    assert builds[0][1] != builds[1][1]
+    assert builds[0][1] == builds[2][1]
+    assert builds[0][2] != builds[2][2]
+    for T, density, rate, matrix in builds:
+        reference = fwm.collisional_atom(T, density, transit_rate=rate)
+        np.testing.assert_allclose(matrix, reference.lindblad, rtol=1e-13, atol=1e-7)
+    assert not np.array_equal(builds[0][3], builds[1][3])
+    assert not np.array_equal(builds[0][3], builds[2][3])
+
+
 @pytest.mark.parametrize("temperature", (300.0, 386.15, 410.0))
 def test_explicit_jumps_reproduce_whole_production_dissipator(temperature):
     reservoirs, ledger = production_collisional_reservoirs(temperature)

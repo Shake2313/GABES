@@ -32,6 +32,11 @@ def production_collisional_reservoirs(T, *, density=None, transit_rate=None):
     it does not repair a nonpositive or differently parameterized dissipator.
     The thermal reset remains the prescribed Markov replacement approximation.
     """
+    prepared, info = _prepare_collisional_generator(T, density=density, transit_rate=transit_rate)
+    return prepared.reservoirs, info
+
+
+def _prepare_collisional_generator(T, *, density, transit_rate):
     from .schemes import fwm
 
     temperature = float(T)
@@ -63,13 +68,13 @@ def production_collisional_reservoirs(T, *, density=None, transit_rate=None):
     channels.extend(thermal_reset_channels(
         reset_rate, [5/12, 7/12, 0., 0.],
         source="same prescribed Markov thermal replacement as production"))
-    reservoirs = ExplicitReservoirs(4, tuple(channels))
+    prepared = ExplicitReservoirs(4, tuple(channels)).prepare()
     production = fwm.collisional_atom(temperature, number_density, transit_rate=reset_rate)
     scale = max(np.linalg.norm(production.lindblad), np.finfo(float).tiny)
-    residual = float(np.linalg.norm(reservoirs.dissipator()-production.lindblad)/scale)
+    residual = float(np.linalg.norm(prepared.dissipator-production.lindblad)/scale)
     if residual > 1e-12:
         raise ValueError("explicit jumps do not reproduce the production dissipator")
-    return reservoirs, {
+    return prepared, {
         "dissipator_relative_error": residual,
         "ground_collision_dephasing_s_inverse": gamma_ground,
         "optical_collision_dephasing_s_inverse": gamma_optical,
@@ -136,8 +141,7 @@ def _block_tridiagonal_action(diagonal, lower, upper, rhs):
     return np.stack(result)
 
 
-def _direct_periodic_spectra(h0, harmonic, reservoirs, beat, states,
-                             lowering_operators, response_order):
+def _direct_periodic_spectra(generators, beat, states, lowering_operators, response_order):
     """Connected QRT spectra by two covariance sources, not a covariance fit.
 
     The initial sources C_h and C_h^T retain the convolution of periodic
@@ -148,8 +152,6 @@ def _direct_periodic_spectra(h0, harmonic, reservoirs, beat, states,
     """
     operators = traceless_hermitian_basis(4)
     basis = operators.reshape(15, 16).T
-    generators = (core.comm_super(harmonic.conj().T), reservoirs.generator(h0),
-                  core.comm_super(harmonic))
     drift_minus, drift_zero, drift_plus = (basis.conj().T@g@basis for g in generators)
     means = np.einsum("iab,qba->qi", operators, states)
     moments = np.einsum("ijab,qba->qij", operators[:, None]@operators[None, :], states)
@@ -212,10 +214,22 @@ def local_dressed_absorption(*, T, pump_rabi_rad_s, probe_rabi_rad_s,
     differential QRT response, whereas production finite-drive chi ratios are
     secants from two different seeded states.
     """
+    return _local_rates(
+        _prepare_collisional_generator, T=T, number_density_m3=number_density_m3,
+        transit_rate=transit_rate, drives=(pump_rabi_rad_s, probe_rabi_rad_s, conjugate_rabi_rad_s),
+        detunings=(one_photon_detuning_rad_s, two_photon_detuning_rad_s),
+        optical_omega_rad_s=optical_omega_rad_s, uniform_area_m2=uniform_area_m2,
+        weak_line_strength=weak_line_strength, mean_order=mean_order, response_order=response_order,
+        phase_samples=phase_samples, method=method, legacy_coupling_fixture=legacy_coupling_fixture)
+
+
+def _local_rates(prepare, *, T, number_density_m3, transit_rate, drives, detunings,
+                 optical_omega_rad_s, uniform_area_m2, weak_line_strength, mean_order,
+                 response_order, phase_samples, method, legacy_coupling_fixture):
     from .schemes import fwm
 
-    rabis = np.asarray((pump_rabi_rad_s, probe_rabi_rad_s, conjugate_rabi_rad_s), float)
-    detunings = np.asarray((one_photon_detuning_rad_s, two_photon_detuning_rad_s), float)
+    rabis = np.asarray(drives, float)
+    detunings = np.asarray(detunings, float)
     omega = np.asarray(optical_omega_rad_s, float)
     area, strength = float(uniform_area_m2), float(weak_line_strength)
     density = float(hyperfine.number_density(T) if number_density_m3 is None else number_density_m3)
@@ -234,8 +248,7 @@ def local_dressed_absorption(*, T, pump_rabi_rad_s, probe_rabi_rad_s,
     if (isinstance(phase_samples, bool) or int(phase_samples) != phase_samples
             or phase_samples < 4*mean_order+3):
         raise ValueError("phase_samples must resolve the mean-state harmonics")
-    reservoirs, reservoir_info = production_collisional_reservoirs(
-        T, density=density, transit_rate=transit_rate)
+    prepared, reservoir_info = prepare(T, density=density, transit_rate=transit_rate)
     scales = (fwm.LEGACY_TRANSITION_DIPOLE_SCALE if legacy_coupling_fixture
               else fwm.TRANSITION_DIPOLE_SCALE)
     h0 = fwm.pump_hamiltonian_at_Deff_zero(rabis[0], rabis[0], scales)
@@ -255,7 +268,7 @@ def local_dressed_absorption(*, T, pump_rabi_rad_s, probe_rabi_rad_s,
         # no repeated numerical period-map integration is needed in this path.
         if reservoir_info["transit_reset_s_inverse"] <= 0:
             raise ValueError("connected-qrt requires positive thermal reset for its stability bound")
-        generator = reservoirs.generator(h0)
+        generator = prepared.generator(h0)
         plus, minus = core.comm_super(harmonic), core.comm_super(harmonic.conj().T)
         states = core.floquet_solve_truncated(generator, plus, minus, beat,
             [0.], np.zeros_like(generator), 4, n_f=mean_order, return_harmonics=True)[0]
@@ -269,8 +282,8 @@ def local_dressed_absorption(*, T, pump_rabi_rad_s, probe_rabi_rad_s,
             (reconstructed+reconstructed.conj().swapaxes(-1, -2))/2).min())
         if trace_error > 1e-9 or hermiticity > 1e-9 or minimum < -1e-10:
             raise ValueError("finite periodic mean failed trace, Hermiticity or positivity")
-        spectra = _direct_periodic_spectra(h0, harmonic, reservoirs, beat, states,
-                                           lowering, response_order)
+        spectra = _direct_periodic_spectra(
+            (minus, generator, plus), beat, states, lowering, response_order)
         values = density*area*coupling[:, None]**2*spectra
         scales = np.maximum(np.max(abs(values), axis=1), np.finfo(float).tiny)
         residual = abs(values[:, 0]-values[:, 1]-values[:, 2])/scales
@@ -295,7 +308,7 @@ def local_dressed_absorption(*, T, pump_rabi_rad_s, probe_rabi_rad_s,
             "scope": "same conditional reduced Lindblad; connected ordered QRT; finite harmonic convergence required",
         })
         return output
-    atom = periodic_atomic_noise(h0, harmonic, reservoirs, beat,
+    atom = periodic_atomic_noise(h0, harmonic, prepared.reservoirs, beat,
         mean_order=mean_order, phase_samples=phase_samples)
     ports = PeriodicFieldPorts(("probe", "conjugate"), [1, -1], lowering, coupling)
     local = eliminate_periodic_atom(atom, ports,
@@ -426,8 +439,9 @@ def _cached_selected_absorption(D_GHz, T, P_pump, P_probe, w_pump, w_probe,
                     lambda v: eigenvalues(v)[right]-eigenvalues(v)[left]-abs(beat),
                     grid[index], grid[index+1])))
     breakpoints = sorted(set(breakpoints))
-    kwargs = dict(T=T, pump_rabi_rad_s=pump_rabi, probe_rabi_rad_s=seed_rabi,
-        two_photon_detuning_rad_s=delta, optical_omega_rad_s=optical,
+    # Each quadrature owns its jump set. Only H changes with velocity.
+    prepare = functools.lru_cache(maxsize=1)(_prepare_collisional_generator)
+    kwargs = dict(T=T, drives=(pump_rabi, seed_rabi, 0.0), optical_omega_rad_s=optical,
         uniform_area_m2=area, weak_line_strength=weak_line_strength,
         number_density_m3=density, transit_rate=transit_rate,
         phase_samples=32, method="connected-qrt", legacy_coupling_fixture=legacy_coupling_fixture)
@@ -436,8 +450,8 @@ def _cached_selected_absorption(D_GHz, T, P_pump, P_probe, w_pump, w_probe,
         nonlocal maximum_kubo
         key = (float(velocity), mean_order, response_order)
         if key not in cache:
-            output = local_dressed_absorption(
-                one_photon_detuning_rad_s=center-fwm.K_VEC*key[0],
+            output = _local_rates(
+                prepare, detunings=(center-fwm.K_VEC*key[0], delta),
                 mean_order=mean_order, response_order=response_order, **kwargs)
             maximum_kubo = max(maximum_kubo, *(output[arm]["kubo_relative_residual"]
                 for arm in ("probe", "conjugate")))
