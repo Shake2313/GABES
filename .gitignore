@@ -30,6 +30,7 @@ references/*
 !references/rydberg_experiments/
 !references/etalon_optics/
 !references/eom_modulators/
+!references/tapered_amplifiers/
 # Curated data/views are reviewable; downloaded reference media stay local.
 references/fwm_experiments/sources/
 references/psr_experiments/sources/
