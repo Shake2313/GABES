@@ -12,6 +12,7 @@ import numpy as np
 
 from .. import core
 from .contracts import GeneratorFrequencyAxis, readonly_array
+from ._harmonics import harmonic_matrix
 from .diffusion import traceless_hermitian_basis
 from .periodic import _order, _psd
 from .reservoirs import ExplicitReservoirs
@@ -30,15 +31,7 @@ def phase_series(labels, coefficients, phases):
 
 def lattice_matrix(labels, coefficients, output_labels):
     """Block (a,b) is coefficient_(a-b); neither conjugate nor transpose."""
-    lookup = {tuple(q): c for q, c in zip(labels, coefficients)}
-    size = coefficients.shape[-1]
-    out = np.zeros((len(output_labels)*size,)*2, complex)
-    for i, a in enumerate(output_labels):
-        for j, b in enumerate(output_labels):
-            value = lookup.get(tuple(a-b))
-            if value is not None:
-                out[i*size:(i+1)*size, j*size:(j+1)*size] = value
-    return out
+    return harmonic_matrix(coefficients, output_labels, labels=labels)
 
 
 @dataclass(frozen=True)

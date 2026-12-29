@@ -3625,7 +3625,7 @@
       "area": "공통 수학 엔진 후속 작업",
       "title": "⟦AI⟧ 1/7 블록 삼중대각 풀이와 부호 있는 조화 격자 통합",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3637,14 +3637,18 @@
         "gabes/core.py",
         "gabes/dressed_cell_absorption.py",
         "gabes/quantum/periodic.py",
-        "gabes/quantum/spatial.py"
+        "gabes/quantum/spatial.py",
+        "gabes/quantum/_harmonics.py"
       ],
       "reference_tests": [
         "tests/test_fwm_floquet.py",
         "tests/test_floquet_symmetry.py",
         "tests/test_dressed_cell_absorption.py",
         "tests/test_quantum_periodic.py",
-        "tests/test_projected_response.py"
+        "tests/test_projected_response.py",
+        "tests/test_harmonic_blocks.py",
+        "tests/test_fwm_pump_response.py",
+        "tests/test_fwm_quantum_smoke.py"
       ],
       "related_items": [
         "periodic-floquet-schur-resolvent",
@@ -3656,7 +3660,12 @@
         "⟦AI⟧ periodic._toeplitz와 spatial.lattice_matrix의 블록 D[h−k]를 비교한다. 1차원과 두 위상의 부호·축 순서·주파수 이동·절단·누락 계수·선택 출력 블록을 보존한다. 공간의 차원과 허용 모드가 달라도 동형이라고 가정하지 않는다.",
         "⟦AI⟧ 정상상태 자취 1, 섭동 자취 0, 영공간과 DC 거부 조건, 연결 상관함수의 흡수·방출과 독립 교환자 응답을 검산한다. 기준본의 실제 FWM·두 위상 경로에서 공통 규칙을 통과한 연산만 합치고 나머지는 근거와 함께 국소 유지한다."
       ],
-      "validation": "⟦AI⟧ math-composition-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+      "validation": "⟦AI⟧ 로컬 runs/math_composition/blocks-1367. 1차 병렬 135건 통과, Numba 색인을 동시에 저장할 때 WinError 183으로 1건 실패. 해당 매개변수 3건 단독 통과 후 8개 시험 파일 같은 병렬 재실행 136건 통과. 기존 수치 기준과 시험은 바꾸지 않았다.",
+      "owner": "codex",
+      "start_request": "사용자, 2026-12-29 메인 채팅 “좋습니다! 이대로 장기 goal 시작해주세요.”",
+      "evidence": "⟦AI⟧ e1afdc0 기준. 주기·두 위상 응답에서 D[h−k]의 배치 규칙과 격자 인덱스만 공유한다. 계수·물리 상태는 캐시하지 않는다. 생성자 주파수 이동, 잡음의 두 연산자 순서, 관측 행 선택은 각 호출자가 정한다. 누락·순서·절단·부호·독립 조밀행렬 조립과 실제 응답 및 처방된 FWM 경로에서 644항목 바이트 일치, 거부 사례 22건 동일. 조화 격자와 물리적 위상 축소를 동일시하지 않았다.",
+      "benchmark": "⟦AI⟧ 단일 스레드, 11쌍 교대 중앙값. 단일 주기 7×15 블록 드리프트 24.65→11.80 µs, 잡음 40.02→22.47 µs. 두 위상 검사에서 응답 절단 차수 2 조립 251.51→31.56 µs, 관측 행 응답 3.286→1.993 ms. 25주파수 주기 스펙트럼 73.46→72.86 ms, 두 위상 FWM 표본 26.82→26.22 ms. 분리 프로세스의 전체 격자 검산 최대 작업 집합 133.5→133.4 MiB. 조립 시간의 비율을 전체 스킴에 적용하지 않는다.",
+      "retained": "⟦AI⟧ 블록 Thomas 일괄 풀이에 QRT의 일정한 상하 블록을 방송한 후보는 400항목 바이트 일치, 특이 선두·마지막 블록, DC, 자취 조건 등 거부 12건이 같았다. FWM 23.7 MHz 선택점에서 274회 QRT, 캐시 미스 11쌍 교대 중앙값 355.18→359.23 ms, 쌍별 시간 비 중앙값 1.026. 기존 3개 우변 풀이를 유지했다. 일괄 Floquet API의 외부 운영 호출도 주 저장소·AutoOD·아카이브의 활성 코드에서 추가로 확인하지 못했다. 검산 전용 호출과 보존 사본은 세지 않았다. 가변 크기 Zeeman 블록의 별도 피벗 처리는 변경하지 않았다."
     },
     {
       "id": "math-composition-diffusion",

@@ -14,6 +14,7 @@ from scipy.linalg import schur, solve_triangular
 
 from .. import core
 from .contracts import GeneratorFrequencyAxis, readonly_array
+from ._harmonics import harmonic_matrix
 from .diffusion import traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
 
@@ -32,14 +33,7 @@ def _series(coefficients, phases):
 
 def _toeplitz(coefficients, harmonics):
     """Block (h,k) is D_(h-k); individual D_q need not be positive."""
-    coeff = np.asarray(coefficients)
-    order, m = len(coeff)//2, coeff.shape[-1]
-    out = np.zeros((len(harmonics)*m,)*2, complex)
-    for i, h in enumerate(harmonics):
-        for j, k in enumerate(harmonics):
-            if abs(h-k) <= order:
-                out[i*m:(i+1)*m, j*m:(j+1)*m] = coeff[h-k+order]
-    return out
+    return harmonic_matrix(coefficients, harmonics)
 
 
 def _psd(matrices, rtol=1e-9):
