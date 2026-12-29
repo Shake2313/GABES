@@ -114,11 +114,6 @@ class Photodiode:
         return Reading(self.name, quantities, None, tuple(warnings), COMPUTED)
 
 
-def _detector_response(frequency_hz, bandwidth_hz):
-    """Single-pole rolloff, in power. The only frequency shape we can defend."""
-    return 1.0 / (1.0 + (np.asarray(frequency_hz, float) / bandwidth_hz) ** 2)
-
-
 @dataclass(frozen=True)
 class Oscilloscope:
     """Two modes, and they are not equally trustworthy -- see the module note."""

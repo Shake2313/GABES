@@ -2509,15 +2509,6 @@ def _temperature_metrics(raw):
     )]
 
 
-def _temperature_title(raw, params):
-    """Plot-title fragment naming whichever temperatures are in play."""
-    density_c = float(raw.get("density_temp_c", params["temp_c"]))
-    if raw.get("doppler_temp_tied", True):
-        return f"T = {density_c:.0f} °C"
-    return (f"T_density = {density_c:.0f} °C, "
-            f"T_Doppler = {float(raw['doppler_temp_c']):.0f} °C")
-
-
 def _gaussian_doppler_metric(dopp_fwhm, raw=None):
     width_mhz = float(dopp_fwhm) / (2 * np.pi) / 1e6
     source = "the cell temperature"

@@ -284,26 +284,6 @@ def coincidence_stats(G_s=None, G_c=None, *, ideal_canonical=False, moments=None
     }
 
 
-def _smooth_same(y, x, fwhm):
-    if fwhm is None or fwhm <= 0:
-        return y
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
-    if x.size < 3:
-        return y
-    dx = float(np.median(np.diff(x)))
-    if dx <= 0:
-        return y
-    sigma = fwhm / 2.354820045
-    half = max(int(np.ceil(4.0 * sigma / dx)), 1)
-    grid = np.arange(-half, half + 1) * dx
-    kernel = np.exp(-0.5 * (grid / sigma) ** 2)
-    kernel /= np.sum(kernel)
-    full = np.convolve(y, kernel, mode="full")
-    start = (kernel.size - 1) // 2
-    return full[start:start + y.size]
-
-
 def _biphoton_delay_density(tau, intensity, window_ns, timing_fwhm_ns):
     """Normalize the sampled source and integrate a zero-centred, full-width gate.
 

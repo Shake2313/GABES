@@ -36,26 +36,6 @@ def _zero_diag(n_steps: int) -> dict:
     )
 
 
-def _polar_axial_group(cell: Cell, *, n_r: int = 20, n_phi: int = 8, v_z: float = 200.0) -> _Group:
-    nodes, weights = np.polynomial.legendre.leggauss(n_r)
-    r_vals = 0.5 * cell.radius_m * (nodes + 1.0)
-    dr_w = 0.5 * cell.radius_m * weights
-    r_weights = (2.0 * r_vals * dr_w) / (cell.radius_m ** 2)
-    phis = np.linspace(0.0, 2.0 * math.pi, n_phi, endpoint=False)
-    dur = cell.length_m / v_z
-    paths = tuple(
-        Chord(
-            (float(r * math.cos(phi)), float(r * math.sin(phi)), 0.0),
-            (0.0, 0.0, v_z),
-            dur,
-            float(w_r / n_phi),
-        )
-        for r, w_r in zip(r_vals, r_weights)
-        for phi in phis
-    )
-    return _Group(paths, cell.radius_m, (0.0, 0.0), cell.volume_m3, None)
-
-
 def _rotate_chord(path: Chord, angle_rad: float) -> Chord:
     c, s = math.cos(angle_rad), math.sin(angle_rad)
     x, y, z = path.position_m

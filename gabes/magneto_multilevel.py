@@ -176,15 +176,6 @@ def velocity_quadrature(atom, laser_from_centroid_mhz, temp_k, *, order=6, doppl
     return x, w, sigma
 
 
-def _left_right(K):
-    """Batched row-major left/right matrix-action superoperators."""
-    n = K.shape[-1]
-    eye = np.eye(n)
-    left = np.einsum("vai,bj->vabij", K, eye).reshape(-1, n*n, n*n)
-    right = np.einsum("ai,vjb->vabij", eye, K).reshape(-1, n*n, n*n)
-    return left, right
-
-
 def _optical_terms(atom, laser_eff_mhz, intensity_mw_cm2, polarization, *, elastic_hwhm=0.0):
     field = float(beam.field_amplitude(intensity_mw_cm2*10))     # mW/cm² → W/m²
     omega_scale = math.sqrt(atom.dipole_sq)*field/constants.HBAR

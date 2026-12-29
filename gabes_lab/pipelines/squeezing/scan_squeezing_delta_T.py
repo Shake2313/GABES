@@ -78,11 +78,6 @@ def _delta_axis(coarse=COARSE_POINTS):
     return 2.0 * np.pi * np.linspace(-WINDOW_GHZ, WINDOW_GHZ, coarse) * 1e9
 
 
-def _probe_axis_for_delta(D_GHz, delta_axis):
-    center = fwm.branch_center_GHz(D_GHz, BRANCH)
-    return center + delta_axis / (2.0 * np.pi) / 1e9
-
-
 def best_squeezing(D_GHz, T_K, coarse=COARSE_POINTS, vstep=VELOCITY_STEP,
                    vcut=VELOCITY_CUTOFF):
     """Min S_dB over the δ scan on the (-) branch, plus the gains there."""
