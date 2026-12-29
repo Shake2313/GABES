@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "paper_id": "azam_2021_arxiv",
+  "title": "Dissipation-enhanced collapse singularity of a nonlocal fluid of light in a hot atomic vapor",
+  "authors": [
+    "Pierre Azam",
+    "Adrien Fusaro",
+    "Quentin Fontaine",
+    "Josselin Garnier",
+    "Alberto Bramati",
+    "Antonio Picozzi",
+    "Robin Kaiser",
+    "Quentin Glorieux",
+    "Tom Bienaimé"
+  ],
+  "year": 2021,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "2103.06637"
+  },
+  "study_type": "mixed",
+  "topics": [
+    "nonlocal_response"
+  ],
+  "scope": {
+    "species": "Rb",
+    "line": "not_applicable",
+    "configuration": "hot_vapour_single_beam",
+    "measurement": "transport_length",
+    "inclusion": "primary",
+    "reason": "측정에 맞춘 비국소 길이가 단순 추정보다 훨씬 큼."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2103.06637",
+      "access": "full_text",
+      "version": "arXiv:2103.06637",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "fit",
+      "label": "160 °C",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "temperature",
+          "value": 160,
+          "unit": "degC",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "beam_waist",
+          "value": 0.32,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. II",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "transport_length",
+          "value": 70,
+          "unit": "um",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction",
+          "basis": "실험에 맞춘 값"
+        },
+        {
+          "quantity": "transport_length",
+          "value": 7.5,
+          "unit": "um",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction",
+          "basis": "들뜬 원자의 이동 추정"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "larger_than_expected",
+      "claim": "광펌핑, 확산, 충돌 같은 다른 원인이 필요하다고 적음.",
+      "source_id": "main",
+      "locator": "Sec. III",
+      "category": "nonlocal_response",
+      "model_implication": "⟦AI⟧ 시험판의 흡수 고리 폭 110 µm와 같은 크기. 국소 응답의 모형 오차를 작다고 말할 수 없는 근거.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

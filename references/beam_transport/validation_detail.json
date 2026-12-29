@@ -1,0 +1,279 @@
+{
+  "date": "2026-12-29",
+  "origin": "⟦AI⟧ Focused beam_transport DB verification",
+  "status": "PASS",
+  "checks": [
+    {
+      "id": "schema_evidence_source_hashes_pdf_pages",
+      "status": "PASS",
+      "detail": {
+        "schema_version": 1,
+        "validation_date": "2026-12-29",
+        "status": "PASS",
+        "paper_count": 23,
+        "experiment_count": 12,
+        "quantity_count": 43,
+        "finding_count": 32,
+        "source_count": 23,
+        "study_type_counts": {
+          "mixed": 5,
+          "theory": 13,
+          "experiment": 2,
+          "review": 3
+        },
+        "full_text_paper_count": 12,
+        "errors": [],
+        "warnings": [
+          "azam_2021_arxiv/main: full text inspected online; no local snapshot",
+          "belanger_1991_ol/main: abstract_only; evidence must be marked metadata_only",
+          "boyer_2007_arxiv/main: full text inspected online; no local snapshot",
+          "braack_2003_mms/main: abstract_only; evidence must be marked metadata_only",
+          "bridges_1993_ol/main: full text inspected online; no local snapshot",
+          "collins_1970_josa/main: metadata_only; evidence must be marked metadata_only",
+          "danaci_2016_arxiv/main: full text inspected online; no local snapshot",
+          "glorieux_2025_arxiv/main: full text inspected online; no local snapshot",
+          "guizar_2004_josaa/main: metadata_only; evidence must be marked metadata_only",
+          "kelly_2025_pra/main: full text inspected online; no local snapshot",
+          "kogelnik_1966_ao/main: full text inspected online; no local snapshot",
+          "magni_1993_oc/main: abstract_only; evidence must be marked metadata_only",
+          "self_1983_ao/main: metadata_only; evidence must be marked metadata_only",
+          "sinkin_2003_jlt/main: full text inspected online; no local snapshot",
+          "skupin_2007_prl/main: full text inspected online; no local snapshot",
+          "starikov_1982_josa/main: abstract_only; evidence must be marked metadata_only",
+          "sziklas_1974_ao/main: abstract_only; evidence must be marked metadata_only",
+          "sziklas_1975_ao/main: abstract_only; evidence must be marked metadata_only",
+          "thachil_2025_arxiv/main: full text inspected online; no local snapshot",
+          "van_stryland_zscan/main: full text inspected online; no local snapshot",
+          "weaire_1979_ol/main: metadata_only; evidence must be marked metadata_only",
+          "wu_2010_ao/main: abstract_only; evidence must be marked metadata_only"
+        ],
+        "scope": "Structure, evidence links, source bytes and page counts; scientific interpretation requires source review."
+      }
+    },
+    {
+      "id": "combined_json_lossless",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "all_generated_views_and_manifest_fresh",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "papers.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 23,
+        "actual": 23
+      }
+    },
+    {
+      "id": "experiments.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 12,
+        "actual": 12
+      }
+    },
+    {
+      "id": "observations.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 43,
+        "actual": 43
+      }
+    },
+    {
+      "id": "findings.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 32,
+        "actual": 32
+      }
+    },
+    {
+      "id": "observations_all_fields_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "findings_all_fields_and_verification_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "stale_html_detected",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "check_command_read_only",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "output_files_untouched": true
+      }
+    },
+    {
+      "id": "minimal_fixture_valid",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "experiment_metadata_inheritance_and_overrides",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "duplicate_papers_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate paper_id validation_fixture",
+        "duplicate experiment_id validation_fixture/case",
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_experiments_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate experiment_id validation_fixture/case"
+      ]
+    },
+    {
+      "id": "duplicate_findings_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_sources_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: duplicate source_id"
+      ]
+    },
+    {
+      "id": "unknown_quantity_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: unknown source"
+      ]
+    },
+    {
+      "id": "unknown_finding_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/result: unknown source"
+      ]
+    },
+    {
+      "id": "absent_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: None is not of type 'number', 'string', 'boolean'"
+      ]
+    },
+    {
+      "id": "missing_is_not_zero",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: 0 is not of type 'null'"
+      ]
+    },
+    {
+      "id": "derived_formula_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.derivation: 'formula' is a required property"
+      ]
+    },
+    {
+      "id": "reversed_interval_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: reversed interval"
+      ]
+    },
+    {
+      "id": "nonfinite_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: nonfinite numeric value"
+      ]
+    },
+    {
+      "id": "empty_locator_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.locator: '' should be non-empty"
+      ]
+    },
+    {
+      "id": "m2_below_one_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 beam_quality_m2: lengths positive um, mm or m; beam quality M2 at least 1"
+      ]
+    },
+    {
+      "id": "negative_waist_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 beam_waist: lengths positive um, mm or m; beam quality M2 at least 1"
+      ]
+    },
+    {
+      "id": "focus_in_diopters_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 focus_distance: lengths positive um, mm or m; beam quality M2 at least 1"
+      ]
+    },
+    {
+      "id": "repository_escape_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: source path outside repository"
+      ]
+    },
+    {
+      "id": "abstract_not_fulltext_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: non-full-text evidence requires explicit metadata_only verification",
+        "validation_fixture/result: non-full-text evidence requires explicit metadata_only verification"
+      ]
+    },
+    {
+      "id": "online_fulltext_audit_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: online full text needs access_method and access_note"
+      ]
+    },
+    {
+      "id": "explicit_metadata_only_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "metadata_only_visible_in_experiment_summary",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "theory_without_experiments_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "source_checksum_corruption_rejected",
+      "status": "PASS",
+      "detail": null
+    }
+  ],
+  "scope": "Data structure, evidence provenance and exports only; no solver, fit or scientific acceptance test."
+}

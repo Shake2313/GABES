@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "paper_id": "self_1983_ao",
+  "title": "Focusing of spherical Gaussian beams",
+  "authors": [
+    "Sidney A. Self"
+  ],
+  "year": 1983,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Optics",
+    "volume": "22",
+    "pages": "658-661",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "focus_formula"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "paraxial_beam",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "가우시안 빔의 얇은 렌즈 공식."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://qo.physics.wm.edu/cgit/mode_match.git/plain/self_gbeam_propagation.m",
+      "access": "metadata_only",
+      "version": "공개 코드의 인용",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "lens_formula",
+      "claim": "서지만 확인. 초점 위치 식은 자체 계산으로 확인함.",
+      "source_id": "main",
+      "locator": "서지",
+      "category": "focus_formula",
+      "model_implication": "⟦AI⟧ 허리가 렌즈에 있을 때 초점 거리 f/(1+(f/z_R)²).",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "sziklas_1975_ao",
+  "title": "Mode calculations in unstable resonators with flowing saturable gain. 2: Fast Fourier transform method",
+  "authors": [
+    "Edward A. Sziklas",
+    "A. E. Siegman"
+  ],
+  "year": 1975,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Optics",
+    "volume": "14",
+    "pages": "1874-1889",
+    "doi": "10.1364/AO.14.001874",
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "representation",
+    "field_transport"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "laser_resonator_with_gain",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "퍼지거나 모이는 빔을 평행 빔으로 바꿔 계산하는 좌표 변환. 이 설계의 틀과 같은 생각."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://opg.optica.org/ao/abstract.cfm?uri=ao-14-8-1874",
+      "access": "abstract_only",
+      "version": "출판사 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "collimated_coordinates",
+      "claim": "퍼지거나 모이는 구간을 같은 값의 평행 빔 구간으로 바꾸는 좌표 변환과 FFT를 함께 씀. 모드 전개를 쓴 이전 코드보다 눈에 띄게 빠름.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "representation",
+      "model_implication": "⟦AI⟧ 빔 하나에 틀 q 하나와 남은 장을 두는 구조의 직접적인 선례.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

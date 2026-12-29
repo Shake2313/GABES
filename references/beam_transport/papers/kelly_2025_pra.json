@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "paper_id": "kelly_2025_pra",
+  "title": "Mode hitching in traveling-wave optical parametric amplification",
+  "authors": [
+    "Joseph Kelly",
+    "Eleanor Fradgley",
+    "Lida Zhang",
+    "Vincent Boyer"
+  ],
+  "year": 2025,
+  "publication": {
+    "status": "published",
+    "journal": "Physical Review A",
+    "volume": "111",
+    "pages": "033523",
+    "doi": "10.1103/PhysRevA.111.033523",
+    "arxiv_id": "2409.09813"
+  },
+  "study_type": "mixed",
+  "topics": [
+    "fwm_spatial",
+    "twin_beam"
+  ],
+  "scope": {
+    "species": "85Rb",
+    "line": "D1",
+    "configuration": "hot_vapour_fwm",
+    "measurement": "twin_beam_position",
+    "inclusion": "primary",
+    "reason": "두 빔이 이득 때문에 나란히 가는 현상. 독립 시험 문제로 쓸 수 있음."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/2409.09813v2",
+      "access": "full_text",
+      "version": "arXiv:2409.09813v2",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "setup",
+      "label": "실험",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "cell_length",
+          "value": 20,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "pump_power",
+          "value": 1200,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "crossing_angle",
+          "value": null,
+          "unit": "mrad",
+          "value_type": "range",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction",
+          "lower": 4,
+          "upper": 8
+        }
+      ],
+      "results": [
+        {
+          "quantity": "probe_gain",
+          "value": 50,
+          "unit": "1",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "Sec. III",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "hitching",
+      "claim": "작은 각도에서 두 빔이 일정한 간격으로 함께 나아감. 이득이 2를 넘으면 시작.",
+      "source_id": "main",
+      "locator": "초록, Sec. V",
+      "category": "fwm_spatial",
+      "model_implication": "⟦AI⟧ 빔 중심이 광선에서 벗어나는 크기를 시험하는 공개된 비교 대상.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "lens_named",
+      "claim": "펌프 세기 기울기의 렌즈 효과와 빔 꺾임을 따로 검사하고, 관측한 이동의 원인에서 제외.",
+      "source_id": "main",
+      "locator": "Sec. IV",
+      "category": "cross_phase_lens",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "plane_wave_components",
+      "claim": "유한한 빔을 평면파 성분으로 나눠 결합 방정식을 풂. 펌프는 고르다고 둠.",
+      "source_id": "main",
+      "locator": "Sec. II",
+      "category": "field_transport",
+      "model_implication": "⟦AI⟧ 고른 펌프에서는 이 설계의 국소 전달과 같은 답이어야 함.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

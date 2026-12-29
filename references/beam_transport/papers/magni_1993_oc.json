@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "paper_id": "magni_1993_oc",
+  "title": "ABCD matrix analysis of propagation of Gaussian beams through Kerr media",
+  "authors": [
+    "V. Magni",
+    "G. Cerullo",
+    "S. De Silvestri"
+  ],
+  "year": 1993,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Communications",
+    "volume": null,
+    "pages": "348-355",
+    "doi": "10.1016/0030-4018(93)90284-C",
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "kerr_lens",
+    "abcd"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "kerr_medium",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "모양이 변하지 않는다고 놓은 자기 집속의 ABCD 행렬."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://data.zhenzhi.com/details/1/1002046388",
+      "access": "abstract_only",
+      "version": "초록. 저널 이름은 DOI에서 옮김",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "aberrationless",
+      "claim": "파워의 1차까지는 렌즈 하나와 음의 거리 전파로 나타남.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "kerr_lens",
+      "model_implication": "⟦AI⟧ 모양이 변하지 않는다는 가정. 셀의 5 rad 위상에서는 성립하지 않음.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

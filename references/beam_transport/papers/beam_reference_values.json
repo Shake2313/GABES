@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "paper_id": "beam_reference_values",
+  "title": "High-precision Gaussian, lens and mixture values (own calculation)",
+  "authors": [
+    "GABES"
+  ],
+  "year": 2026,
+  "publication": {
+    "status": "own_calculation",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "reference_values"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "paraxial_beam",
+    "measurement": "reference_value",
+    "inclusion": "primary",
+    "reason": "구현 시험의 독립 대조값. 표준 라이브러리만 쓴 40자리 계산."
+  },
+  "sources": [
+    {
+      "source_id": "calc",
+      "url": "https://docs.python.org/3/library/decimal.html",
+      "access": "full_text",
+      "version": "2026-12-29 계산",
+      "path": "reference_values.json",
+      "sha256": "4da0a9f8a4740c4a4193e5f766b45863a27ad698f4c924a7cc82f33bdd1bf2a4",
+      "access_method": "own_calculation",
+      "access_note": "자체 계산. 주소는 사용한 산술 라이브러리."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "focus",
+      "label": "렌즈 300 mm, 허리가 렌즈에 있음",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "beam_waist",
+          "value": 0.2,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json focus[0].waist_at_lens_m",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "beam_waist",
+          "value": 0.5,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json focus[1].waist_at_lens_m",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "beam_waist",
+          "value": 1.0,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json focus[2].waist_at_lens_m",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "focus_distance",
+          "value": 65.19017775346767,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json focus[0].gaussian_m",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "focus_distance",
+          "value": 274.6726646596841,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json focus[1].gaussian_m",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "focus_distance",
+          "value": 298.2809850808818,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json focus[2].gaussian_m",
+          "verification": "full_text_checked"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "m2",
+      "label": "가우시안에 가우시안 위상",
+      "kind": "theory_prediction",
+      "conditions": [
+        {
+          "quantity": "axis_phase",
+          "value": 0.1,
+          "unit": "rad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[0].phase_rad",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "axis_phase",
+          "value": 1.0,
+          "unit": "rad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[1].phase_rad",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "axis_phase",
+          "value": 3.0,
+          "unit": "rad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[2].phase_rad",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "axis_phase",
+          "value": 5.0,
+          "unit": "rad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[3].phase_rad",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "axis_phase",
+          "value": 10.0,
+          "unit": "rad",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[4].phase_rad",
+          "verification": "full_text_checked"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "beam_quality_m2",
+          "value": 1.00097175007312,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[0].m2",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "beam_quality_m2",
+          "value": 1.092906420717,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[1].m2",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "beam_quality_m2",
+          "value": 1.6583123951777,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[2].m2",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "beam_quality_m2",
+          "value": 2.4209731743889917,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[3].m2",
+          "verification": "full_text_checked"
+        },
+        {
+          "quantity": "beam_quality_m2",
+          "value": 4.521553322083512,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "calc",
+          "locator": "reference_values.json phase_m2[4].m2",
+          "verification": "full_text_checked"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "m2_closed_form",
+      "claim": "M⁴ = 1 + (7/36)φ₀². 모멘트로 정한 렌즈는 축 렌즈의 1/4.",
+      "source_id": "calc",
+      "locator": "reference_values.json phase_m2",
+      "category": "identity",
+      "model_implication": "⟦AI⟧ 가우시안 적분의 유리수 계산으로 확인.",
+      "verification": "full_text_checked"
+    }
+  ],
+  "ai_notes": []
+}

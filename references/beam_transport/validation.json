@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "validation_date": "2026-12-29",
+  "status": "PASS",
+  "paper_count": 23,
+  "experiment_count": 12,
+  "quantity_count": 43,
+  "finding_count": 32,
+  "source_count": 23,
+  "study_type_counts": {
+    "mixed": 5,
+    "theory": 13,
+    "experiment": 2,
+    "review": 3
+  },
+  "full_text_paper_count": 12,
+  "errors": [],
+  "warnings": [
+    "azam_2021_arxiv/main: full text inspected online; no local snapshot",
+    "belanger_1991_ol/main: abstract_only; evidence must be marked metadata_only",
+    "boyer_2007_arxiv/main: full text inspected online; no local snapshot",
+    "braack_2003_mms/main: abstract_only; evidence must be marked metadata_only",
+    "bridges_1993_ol/main: full text inspected online; no local snapshot",
+    "collins_1970_josa/main: metadata_only; evidence must be marked metadata_only",
+    "danaci_2016_arxiv/main: full text inspected online; no local snapshot",
+    "glorieux_2025_arxiv/main: full text inspected online; no local snapshot",
+    "guizar_2004_josaa/main: metadata_only; evidence must be marked metadata_only",
+    "kelly_2025_pra/main: full text inspected online; no local snapshot",
+    "kogelnik_1966_ao/main: full text inspected online; no local snapshot",
+    "magni_1993_oc/main: abstract_only; evidence must be marked metadata_only",
+    "self_1983_ao/main: metadata_only; evidence must be marked metadata_only",
+    "sinkin_2003_jlt/main: full text inspected online; no local snapshot",
+    "skupin_2007_prl/main: full text inspected online; no local snapshot",
+    "starikov_1982_josa/main: abstract_only; evidence must be marked metadata_only",
+    "sziklas_1974_ao/main: abstract_only; evidence must be marked metadata_only",
+    "sziklas_1975_ao/main: abstract_only; evidence must be marked metadata_only",
+    "thachil_2025_arxiv/main: full text inspected online; no local snapshot",
+    "van_stryland_zscan/main: full text inspected online; no local snapshot",
+    "weaire_1979_ol/main: metadata_only; evidence must be marked metadata_only",
+    "wu_2010_ao/main: abstract_only; evidence must be marked metadata_only"
+  ],
+  "scope": "Structure, evidence links, source bytes and page counts; scientific interpretation requires source review."
+}

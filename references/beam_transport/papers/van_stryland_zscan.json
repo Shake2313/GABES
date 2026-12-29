@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "paper_id": "van_stryland_zscan",
+  "title": "Z-Scan Technique for Nonlinear Materials Characterization",
+  "authors": [
+    "Eric W. Van Stryland",
+    "Mansoor Sheik-Bahae"
+  ],
+  "year": 1997,
+  "publication": {
+    "status": "book_chapter",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "review",
+  "topics": [
+    "kerr_lens",
+    "measurement_method"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "thin_nonlinear_sample",
+    "measurement": "nonlinear_phase",
+    "inclusion": "primary",
+    "reason": "얇은 시료 조건과, 멀리서 본 모양 변화에서 위상을 되찾는 방법."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://api.creol.ucf.edu/Publications/933.pdf",
+      "access": "full_text",
+      "version": "CREOL 보관본. 원문에 연도 표시를 찾지 못함",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "relation",
+      "label": "투과 변화와 위상",
+      "kind": "theory_prediction",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "transmission_change_per_phase",
+          "value": 0.406,
+          "unit": "1/rad",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "식 (5)",
+          "verification": "online_extraction",
+          "basis": "구멍 투과율 0"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "thin_sample",
+      "claim": "조건은 L ≪ n₀z₀ 그리고 L ≪ z₀/ΔΦ₀.",
+      "source_id": "main",
+      "locator": "Sec. 2",
+      "category": "applicability",
+      "model_implication": "⟦AI⟧ Sim 조건은 z₀ 1.11 m, ΔΦ₀ 약 5 rad라 둘째 값이 0.22 m. 셀 12.5 mm는 펌프만 보면 얇음. 두 빔의 엇갈림과 흡수 고리 때문에 여러 걸음이 필요.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "decomposition",
+      "claim": "셀 뒤의 장을 빔 매개변수가 다른 가우시안들의 합으로 분해.",
+      "source_id": "main",
+      "locator": "식 (20)",
+      "category": "representation",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ year 칸은 추정."
+  ]
+}

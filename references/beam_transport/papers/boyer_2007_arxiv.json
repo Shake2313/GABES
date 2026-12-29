@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "paper_id": "boyer_2007_arxiv",
+  "title": "Generation of Spatially Broadband Twin Beams For Quantum Imaging",
+  "authors": [
+    "V. Boyer",
+    "A. M. Marino",
+    "P. D. Lett"
+  ],
+  "year": 2007,
+  "publication": {
+    "status": "preprint",
+    "doi": null,
+    "arxiv_id": "0711.3439"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "fwm_spatial",
+    "cross_phase_lens"
+  ],
+  "scope": {
+    "species": "85Rb",
+    "line": "D1",
+    "configuration": "hot_vapour_fwm",
+    "measurement": "twin_beam_correlation",
+    "inclusion": "primary",
+    "reason": "펌프와 프로브의 교차 위상이 프로브 모양을 바꾼다고 적은 실험."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/0711.3439",
+      "access": "full_text",
+      "version": "arXiv:0711.3439",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "setup",
+      "label": "셀과 펌프",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "cell_length",
+          "value": 12,
+          "unit": "mm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "장치 절",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "pump_waist",
+          "value": 550,
+          "unit": "um",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "장치 절",
+          "verification": "online_extraction",
+          "basis": "1/e² 반경"
+        },
+        {
+          "quantity": "pump_power",
+          "value": 420,
+          "unit": "mW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "장치 절",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "angular_bandwidth",
+          "value": 8,
+          "unit": "mrad",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "Fig. 2 설명",
+          "verification": "online_extraction"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "aberration",
+      "claim": "\"cross-phase modulation between the pump and the probe introduces optical aberrations on the probe\".",
+      "source_id": "main",
+      "locator": "결맞음 면적 절",
+      "category": "cross_phase_lens",
+      "model_implication": "⟦AI⟧ 프로브를 명목 가우시안으로 그리는 지금 화면은 이 효과를 빠뜨림.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "gain_narrowing",
+      "claim": "이득이 펌프 세기에 비선형이라 이득 영역이 좁아짐.",
+      "source_id": "main",
+      "locator": "결맞음 면적 절",
+      "category": "fwm_spatial",
+      "model_implication": "⟦AI⟧ 빔 전체로 평균하면 봉우리 이득보다 작아지는 이유의 하나.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

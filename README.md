@@ -275,6 +275,7 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
 - `references/etalon_optics/` — [etalon optics evidence database](references/etalon_optics/README.md): vendor documents and calculator readings, papers and material data behind the SABES seed filter, with [long-term notes](references/etalon_optics/NOTES.md).
 - `references/eom_modulators/` — [electro-optic modulator evidence database](references/eom_modulators/README.md): vendor documents, papers, RF sources and material data behind the SABES seed modulator, with [long-term notes](references/eom_modulators/NOTES.md).
 - `references/tapered_amplifiers/` — [tapered-amplifier evidence database](references/tapered_amplifiers/README.md): measured devices, vendor documents, amplifier noise and four-wave-mixing setups pumped by a tapered amplifier, with [long-term notes](references/tapered_amplifiers/NOTES.md).
+- `references/beam_transport/` — [beam-transport evidence database](references/beam_transport/README.md): Gaussian and field propagation, nonlinear lenses, transverse effects in hot-vapour four-wave mixing and error estimates, with [long-term notes](references/beam_transport/NOTES.md).
 
 ## Run
 

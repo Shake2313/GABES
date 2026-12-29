@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "wu_2010_ao",
+  "title": "Sphere-to-sphere diffraction propagation method for a phase-retrieval algorithm in the measurement of optical surfaces",
+  "authors": [
+    "Yulie Wu",
+    "Linyan Ding",
+    "Xiaojun Hu"
+  ],
+  "year": 2010,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Optics",
+    "volume": "49",
+    "pages": "3215-3223",
+    "doi": "10.1364/AO.49.003215",
+    "arxiv_id": null
+  },
+  "study_type": "mixed",
+  "topics": [
+    "field_transport"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "paraxial_beam",
+    "measurement": "beam_transport",
+    "inclusion": "context_only",
+    "reason": "같은 좌표 변환을 표면 측정에 쓴 최근 예."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://opg.optica.org/abstract.cfm?URI=ao-49-16-3215",
+      "access": "abstract_only",
+      "version": "출판사 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "sziklas_siegman_in_use",
+      "claim": "구면파 회절을 평면파 회절로 바꿔 FFT로 계산. 200 mm, f/5 구면에서 간섭계와 잘 맞음.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "validation",
+      "model_implication": "",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

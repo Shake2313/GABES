@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "sziklas_1974_ao",
+  "title": "Mode calculations in unstable resonators with flowing saturable gain. 1: Hermite-Gaussian expansion",
+  "authors": [
+    "Edward A. Sziklas",
+    "A. E. Siegman"
+  ],
+  "year": 1974,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Optics",
+    "volume": "13",
+    "pages": "2775-2792",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "representation",
+    "higher_order_modes"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "laser_resonator_with_gain",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "포화 매질 속 장을 모드 전개로 계산한 앞선 논문."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://www.osti.gov/biblio/4187075",
+      "access": "abstract_only",
+      "version": "OSTI 초록. 저자와 연도는 후속 논문의 서지에서 옮김",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "mode_expansion",
+      "claim": "축을 여러 구간으로 나눠 전파하고 구간마다 이득과 굴절률을 곱함. 잘린 Hermite–Gauss 전개의 경험 규칙을 제시.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "representation",
+      "model_implication": "⟦AI⟧ 시험판에서도 5 rad 위상에 모드 32~64개가 필요해 격자보다 불리했음.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

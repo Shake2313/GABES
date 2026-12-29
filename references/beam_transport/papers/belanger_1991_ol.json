@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "paper_id": "belanger_1991_ol",
+  "title": "Beam propagation and the ABCD ray matrices",
+  "authors": [
+    "P. A. Bélanger"
+  ],
+  "year": 1991,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Letters",
+    "volume": "16",
+    "pages": "196-198",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "beam_quality",
+    "abcd"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "paraxial_beam",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "가우시안이 아닌 빔에도 ABCD 법칙이 2차 모멘트로 성립함."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://data.zhenzhi.com/details/1/995748187",
+      "access": "abstract_only",
+      "version": "초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "generalised_q",
+      "claim": "일반 빔의 복소 곡률 Q도 ABCD 법칙을 따름. 1/Q의 실수부는 평균 파면 곡률, 허수부는 2차 모멘트.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "beam_quality",
+      "model_implication": "⟦AI⟧ 반경 하나만 필요하면 장 없이 답할 수 있음. 모양이 필요하면 장이 있어야 함.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

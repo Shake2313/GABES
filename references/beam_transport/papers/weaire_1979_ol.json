@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "paper_id": "weaire_1979_ol",
+  "title": "Effect of low-power nonlinear refraction on laser-beam propagation in InSb",
+  "authors": [
+    "D. Weaire",
+    "B. S. Wherrett",
+    "D. A. B. Miller",
+    "S. D. Smith"
+  ],
+  "year": 1979,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Letters",
+    "volume": "4",
+    "pages": "331-333",
+    "doi": "10.1364/OL.4.000331",
+    "arxiv_id": null
+  },
+  "study_type": "mixed",
+  "topics": [
+    "kerr_lens",
+    "representation"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "thin_nonlinear_sample",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "얇은 비선형 시료 뒤의 장을 가우시안 합으로 전개."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://scilit.com/publications/6db2561417b749816ff97e3efaba743f",
+      "access": "metadata_only",
+      "version": "서지 쪽",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "gaussian_decomposition",
+      "claim": "가우시안 분해의 원 논문. 내용은 Z-스캔 정리를 통해 확인.",
+      "source_id": "main",
+      "locator": "서지",
+      "category": "representation",
+      "model_implication": "",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

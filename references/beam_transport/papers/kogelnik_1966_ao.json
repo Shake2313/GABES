@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "paper_id": "kogelnik_1966_ao",
+  "title": "Laser Beams and Resonators",
+  "authors": [
+    "H. Kogelnik",
+    "T. Li"
+  ],
+  "year": 1966,
+  "publication": {
+    "status": "published",
+    "journal": "Applied Optics",
+    "volume": "5",
+    "pages": "1550",
+    "doi": "10.1364/AO.5.001550",
+    "arxiv_id": null
+  },
+  "study_type": "review",
+  "topics": [
+    "complex_beam_parameter",
+    "abcd",
+    "higher_order_modes"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "paraxial_beam",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "q의 정의, 렌즈 법칙, ABCD 법칙. 고차 모드도 같은 q를 씀."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://capmimo.ece.wisc.edu/capmimo_papers/laserBeamsAndResonators.pdf",
+      "access": "full_text",
+      "version": "Univ. of Wisconsin 보관본",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-29",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 식은 가능한 경우 독립 계산으로 대조. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "q_definition",
+      "claim": "1/q = 1/R − jλ/(πw²).",
+      "source_id": "main",
+      "locator": "식 (17)",
+      "category": "equation",
+      "model_implication": "⟦AI⟧ 원문은 exp(−jkz) 부호. GABES의 exp(ikz)에서는 허수부 부호가 반대.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "lens_law",
+      "claim": "1/q₂ = 1/q₁ − 1/f.",
+      "source_id": "main",
+      "locator": "식 (41)",
+      "category": "equation",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "abcd_law",
+      "claim": "q₂ = (Aq₁ + B)/(Cq₁ + D). 구면파의 곡률 반경이 따르는 법칙과 같은 꼴.",
+      "source_id": "main",
+      "locator": "식 (43)",
+      "category": "equation",
+      "model_implication": "⟦AI⟧ 1단계의 기하 광학 초점은 레일리 거리가 끝없이 긴 극한.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "same_scale",
+      "claim": "\"the same pattern scaling parameter w(z) applies to modes of all orders\".",
+      "source_id": "main",
+      "locator": "Sec. 3.3",
+      "category": "representation",
+      "model_implication": "⟦AI⟧ q가 정하는 틀 하나로 가우시안이 아닌 장도 담을 수 있는 근거.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

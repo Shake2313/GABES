@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "paper_id": "guizar_2004_josaa",
+  "title": "Computation of quasi-discrete Hankel transforms of the integer order for propagating optical wave fields",
+  "authors": [
+    "Manuel Guizar-Sicairos",
+    "Julio C. Gutiérrez-Vega"
+  ],
+  "year": 2004,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of the Optical Society of America A",
+    "volume": "21",
+    "pages": "53-58",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "field_transport"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "paraxial_beam",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "축대칭 빔의 1차원 전파. GABES의 propagate_axisymmetric가 쓰는 방법."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://pyhank.readthedocs.io/en/latest/index.html",
+      "access": "metadata_only",
+      "version": "PyHank 문서의 서지와 요약",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "radial_transform",
+      "claim": "2차원 FFT 대신 반지름 하나의 변환을 씀.",
+      "source_id": "main",
+      "locator": "문서 첫 쪽",
+      "category": "field_transport",
+      "model_implication": "⟦AI⟧ 중심이 어긋나거나 두 빔이 엇갈리면 쓸 수 없음. 단일 빔 전용으로 유지.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "starikov_1982_josa",
+  "title": "Coherent-mode representation of Gaussian Schell-model sources and of their radiation fields",
+  "authors": [
+    "A. Starikov",
+    "E. Wolf"
+  ],
+  "year": 1982,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of the Optical Society of America",
+    "volume": "72",
+    "pages": "923-928",
+    "doi": "10.1364/JOSA.72.000923",
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "beam_quality",
+    "partial_coherence"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "paraxial_beam",
+    "measurement": "beam_transport",
+    "inclusion": "primary",
+    "reason": "M²가 1보다 큰 빔을 서로 간섭하지 않는 모드의 합으로 나타내는 근거."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://www.scilit.com/publications/9c12cafee5804df5915af48eac5c3bce",
+      "access": "abstract_only",
+      "version": "초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "effective_modes",
+      "claim": "유효 모드 수는 결맞음 길이와 광원 크기의 비에 크게 의존.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "partial_coherence",
+      "model_implication": "⟦AI⟧ 가중치 (1−β)βⁿ, M² = (1+β)/(1−β). M² 1.6이면 한 축에 5개로 99.9 %. M²만으로는 위상 얼룩인지 간섭하지 않는 합인지 알 수 없음.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "braack_2003_mms",
+  "title": "A posteriori control of modeling errors and discretization errors",
+  "authors": [
+    "Malte Braack",
+    "Alexandre Ern"
+  ],
+  "year": 2003,
+  "publication": {
+    "status": "published",
+    "journal": "Multiscale Modeling and Simulation",
+    "volume": "1",
+    "pages": "221-238",
+    "doi": "10.1137/S1540345902410482",
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "error_estimate",
+    "model_error"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "partial_differential_equations",
+    "measurement": "numerical_error",
+    "inclusion": "primary",
+    "reason": "계산 오차와 모형 오차를 나눠 균형을 맞추는 자동 선택의 원형."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://epubs.siam.org/doi/10.1137/S1540345902410482",
+      "access": "abstract_only",
+      "version": "초록. 연도와 권은 저자 기관 쪽에서 확인",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "two_errors",
+      "claim": "모형과 격자를 함께 고치며 두 오차의 균형을 맞춤.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "model_error",
+      "model_implication": "⟦AI⟧ 모형 오차를 추정하려면 더 정밀한 모형의 값이 필요함. Spatial이 수렴하기 전에는 원자 쪽 모형 오차를 숫자로 말할 수 없음.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}
