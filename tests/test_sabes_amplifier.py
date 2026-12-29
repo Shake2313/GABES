@@ -1,4 +1,4 @@
-"""The physical amplifier route of SABES.
+"""The physical amplifier route of SABES and the ledger of its broad light.
 
     python -m pytest -q tests/test_sabes_amplifier.py
 
@@ -10,16 +10,21 @@ import json
 import math
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 from gabes import optical_amplifier as oa
-from sabes import bridge
+from sabes import ase_budget, bridge
 from sabes.amplifier_stage import (AseInput, OutputTable, PhysicalAmplifier, TableLeft,
                                    amplifier_record, amplifier_view, ase_state)
 from sabes.beamline import SetupSettings, build_source_chain
+from sabes.calibration import default_calibration
+from sabes.eom_stage import PhysicalModulator
+from sabes.etalon_stage import PhysicalEtalons, ReferencePeak, StageSetting
 from sabes.session_export import json_value
 
 DEFAULT = SetupSettings()
+CALIBRATION = default_calibration()
 CHAIN = build_source_chain()
 ONE_POLE = oa.OnePoleLaw(0.5, 1.05, 0.020)
 DISTRIBUTED = oa.DistributedLaw(0.5, 1.05, 0.35)
@@ -35,6 +40,10 @@ def _settings(settings=DEFAULT, **inputs):
 
 def _chain(settings=DEFAULT, **inputs):
     return build_source_chain(_settings(settings, **inputs))
+
+
+def _plane(rows, path, plane):
+    return next(row for row in rows if (row.path, row.plane) == (path, plane))
 
 
 # ---------------------------------------------------------------- route
@@ -82,7 +91,7 @@ def test_without_an_ase_statement_the_line_is_all_light():
     chain = _chain(law=DISTRIBUTED)
     assert chain.stage_power("common", "tapered amplifier") == pytest.approx(
         DISTRIBUTED.output_w(2.5, chain.amplifier_input_w), rel=1e-14)
-    assert ase_state(chain).share is None
+    assert ase_state(chain).share is None and ase_budget.ase_budget(chain) == ()
 
 
 # ---------------------------------------------------------------- table
@@ -254,3 +263,110 @@ def test_a_solve_sees_the_physical_route_only_through_the_powers():
     for name, value in base.items():
         assert ours[name] == (pytest.approx(value, rel=1e-11) if isinstance(value, float)
                               else value), name
+
+
+# ---------------------------------------------------------------- ledger of the broad light
+
+def test_c17_broad_light_behind_the_etalons():
+    """3 % at the amplifier, all of it taken as guided."""
+    rows = ase_budget.ase_budget(CHAIN)
+    cell = _plane(rows, "seed", "cell")
+    assert cell.is_bound and cell.ratio == pytest.approx(0.00345, abs=5e-6)
+    clear = build_source_chain(calibration=CALIBRATION.with_value("etalon_leak", 0.0))
+    bare = _plane(ase_budget.ase_budget(clear), "seed", "cell")
+    assert bare.is_bound and bare.ratio == pytest.approx(0.00301, abs=5e-6)
+    small = _plane(ase_budget.ase_budget(_chain(ase=AseInput(share=0.002))), "seed", "cell")
+    assert small.ratio == pytest.approx(2.2e-4, abs=1e-5)
+
+
+def test_c16_row_of_stages_equals_the_closed_form():
+    stage = replace(CHAIN.etalon_filters[0], leak=0.0)
+    for count in (1, 2, 3):
+        passed, bound = ase_budget.comb_transmission((stage,) * count)
+        assert bound and passed == pytest.approx(
+            oa.equal_comb_mean(stage.coefficient_of_finesse, count)
+            * stage.peak_transmission ** count, rel=1e-9)
+    assert ase_budget.comb_transmission(()) == (1.0, False)
+
+
+def test_c16_real_spacings_lower_the_bound():
+    light = oa.Continuum.from_nm("flat", 10.0, 794.979e-9)
+    stage = replace(CHAIN.etalon_filters[0], leak=0.0)
+    apart = (17e9 * 0.999, 17e9, 17e9 * 1.001)
+    passed, bound = ase_budget.comb_transmission((stage,) * 3, continuum=light,
+                                                 spacings_hz=apart)
+    assert not bound
+    assert passed / stage.peak_transmission ** 3 == pytest.approx(0.0069, rel=0.03)
+    rows = ase_budget.ase_budget(_chain(ase=AseInput(share=0.03, plane="behind fibre")),
+                                 continuum=light, spacings_hz=apart)
+    assert not _plane(rows, "seed", "cell").is_bound
+    with pytest.raises(ValueError, match="shape of the continuum"):
+        ase_budget.comb_transmission((stage,) * 3, spacings_hz=apart)
+    with pytest.raises(ValueError, match="one spacing"):
+        ase_budget.comb_transmission((stage,) * 3, continuum=light, spacings_hz=apart[:2])
+
+
+def test_c14_only_the_modulator_changes_the_density():
+    chain = _chain(ase=AseInput(noise_figure_db=6.0, width_hz=4e12))
+    rows = ase_budget.ase_budget(chain)
+    start = _plane(rows, "common", "amplifier").density
+    for row in rows:
+        raised = row.path == "seed" and row.plane != "modulator input"
+        assert row.density.per_hz / start.per_hz == pytest.approx(
+            2.9583737 if raised else 1.0, rel=1e-6), row.plane
+
+
+def test_each_element_takes_its_own_mean_from_the_broad_power():
+    rows = ase_budget.ase_budget(_chain(ase=AseInput(share=0.03, guided_fraction=0.4)))
+    out = _plane(rows, "common", "amplifier")
+    assert out.guided_w + out.other_w == pytest.approx(
+        0.03 * (out.line_w + out.guided_w + out.other_w), rel=1e-12)
+    assert out.guided_w == pytest.approx(0.4 * (out.guided_w + out.other_w), rel=1e-12)
+    assert all(row.other_w == 0.0 for row in rows[1:])
+    pump = _plane(rows, "pump", "fibre")
+    assert pump.ratio == pytest.approx(out.ratio, rel=1e-12)
+    before = _plane(rows, "seed", "modulator output").guided_w
+    for count in (1, 2, 3):
+        passed, _ = ase_budget.comb_transmission(CHAIN.etalon_filters[:count])
+        assert _plane(rows, "seed", f"etalon {count}").guided_w == pytest.approx(
+            before * passed, rel=1e-12)
+
+
+def test_the_ledger_leaves_the_chain_alone():
+    chain = _chain(ase=SHARE)
+    before = (chain.seed, chain.pump, chain.stages)
+    ase_budget.ase_budget(chain)
+    assert (chain.seed, chain.pump, chain.stages) == before
+    assert chain.seed == _chain(ase=AseInput(share=0.03, guided_fraction=0.1)).seed
+
+
+def test_c18_c23_one_density_serves_pump_seed_and_conjugate():
+    light = oa.Continuum.from_nm("gaussian", 4.0, 794.979e-9)
+    lines = light.density(np.array([-3.0e9, 0.0, 3.0e9]))
+    assert np.ptp(lines) < 1e-4
+    rows = ase_budget.ase_budget(_chain(ase=AseInput(
+        density=oa.Density(1.05e-15, "published", True), plane="behind fibre")))
+    pump = _plane(rows, "pump", "cell")
+    assert pump.density.is_bound
+    assert oa.photons_per_mode(pump.density, 0.6, 377.1e12) == pytest.approx(2500, rel=0.02)
+
+
+def test_ledger_works_with_physical_etalons_and_a_physical_modulator():
+    seen = ReferencePeak.at_seed(DEFAULT, 40.0)
+    inputs = PhysicalEtalons.matching(
+        replace(CHAIN.etalon_filters[0], leak=0.0), "fused silica",
+        CHAIN.carrier_frequency.absolute_hz, stages=(StageSetting(reference=seen),) * 3)
+    chain = _chain(replace(DEFAULT, etalon_model="physical", etalon_physical=inputs,
+                           eom_model="physical", eom_physical=PhysicalModulator(index=1.2)),
+                   ase=SHARE)
+    rows = ase_budget.ase_budget(chain)
+    share = chain.eom_output.power_at(chain.seed_offset_hz) / chain.eom_output.total_power_w
+    assert _plane(rows, "seed", "cell").ratio == pytest.approx(
+        0.03 / 0.97 / share * oa.equal_comb_mean(130.11, 3), rel=2e-3)
+
+
+def test_ledger_ends_where_the_seed_line_ends():
+    chain = build_source_chain(replace(DEFAULT, eom_model="physical",
+                                       eom_physical=PhysicalModulator(index=0.0)))
+    planes = [(row.path, row.plane) for row in ase_budget.ase_budget(chain)]
+    assert planes[-1] == ("seed", "modulator input")
