@@ -25,6 +25,8 @@ MODEL_NOT_ASSESSED = "model error not assessed"
 ROUNDING = 1e-9
 #: Below this ratio of successive differences no error can be estimated.
 SMALLEST_RATIO = 1.1
+#: Safety factor for differences that stalled far below the tolerance.
+STALLED = 10.
 
 PICTURE, RADIUS, POWER, GAIN, LEAKAGE = "picture", "radius", "power", "gain", "leakage"
 OBSERVABLES = (PICTURE, RADIUS, POWER, GAIN, LEAKAGE)
@@ -165,6 +167,11 @@ def controlled(run, difference, levels, *, tolerance, factor=1., floor=0.):
             for output in second:
                 factor_here, ratio = weight(first[output], second[output], floor=floor)
                 share = second[output]*factor_here if second[output] > ROUNDING else 0.
+                # Differences that no longer fall but are far below the tolerance
+                # (kinks of an interpolated table) count ten times, not forever.
+                plateau = STALLED*max(first[output], second[output])
+                if share == math.inf and factor*plateau <= tolerance/STALLED:
+                    share = plateau
                 shares.setdefault(output, {})[level.name] = (share, ratio)
         totals = {output: sum(share for share, _ in parts.values())
                   for output, parts in shares.items()}
@@ -222,22 +229,26 @@ def project_on_gaussian(beam):
     if beam.field is None:
         return beam, 0.
     grid = _grid(beam.field, beam.extent)
-    x2, y2 = grid.x_m**2, grid.y_m**2
-    u = beam.field/np.linalg.norm(beam.field)
 
-    def shape(p):
-        return (np.exp(-(np.exp(p[0])+1j*p[1])*x2), np.exp(-(np.exp(p[2])+1j*p[3])*y2))
+    def missing(p, stride):
+        x2, y2 = grid.x_m[::stride]**2, grid.y_m[::stride]**2
+        gx, gy = np.exp(-(np.exp(p[0])-1j*p[1])*x2), np.exp(-(np.exp(p[2])-1j*p[3])*y2)
+        u = beam.field[::stride, ::stride]
+        size = (abs(gx)**2).sum()*(abs(gy)**2).sum()*(abs(u)**2).sum()
+        return 1-abs(gy@u@gx)**2/size
 
-    def missing(p):
-        gx, gy = shape(p)
-        size = (abs(gx)**2).sum()*(abs(gy)**2).sum()
-        return 1-abs(gy.conj()@u@gx.conj())**2/size
+    # The search runs on at most 128 samples per axis, the result on all of them.
+    stride = max(1, max(beam.field.shape)//128)
 
-    # Two starts: the frame itself, and a wavefront bent by a strong self-lens.
-    best = min((minimize(missing, start, method="Nelder-Mead",
-                         options=dict(xatol=1e-6, fatol=1e-14, maxiter=1200))
-                for start in ((0., 0., 0., 0.), (0., 1.5, 0., 1.5), (0., -1.5, 0., -1.5))),
-               key=lambda found: found.fun)
+    def search(start):
+        return minimize(missing, start, args=(stride,), method="Nelder-Mead",
+                        options=dict(xatol=1e-5, fatol=1e-13, maxiter=600))
+
+    best = search((0., 0., 0., 0.))
+    if best.fun > .05:              # a strong self-lens may have a second minimum
+        best = min([best]+[search((0., bend, 0., bend)) for bend in (1.5, -1.5)],
+                   key=lambda found: found.fun)
+    delta = math.sqrt(max(missing(best.x, 1), 0.))
     wx, wy = beam.frame.radius_m
     k = beam.frame.wavenumber_per_m
     radius = [w*math.exp(-p/2) for w, p in ((wx, best.x[0]), (wy, best.x[2]))]
@@ -245,7 +256,7 @@ def project_on_gaussian(beam):
         beam.frame.inverse_curvature_per_m, (wx, wy), (best.x[1], best.x[3]))]
     with np.errstate(divide="ignore"):
         frame = Frame.from_radius(radius, beam.frame.wavelength_m, 1/np.array(bent))
-    return Beam(frame, beam.power_w, beam.ray), math.sqrt(max(best.fun, 0.))
+    return Beam(frame, beam.power_w, beam.ray, applied=beam.applied), delta
 
 
 def simplest(beam, request, *, transmission=1., spent=0.):

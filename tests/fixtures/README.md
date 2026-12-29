@@ -104,3 +104,9 @@ the nominal modes behind the cell on both layouts and the parameters that the br
 generated on public main `0bb69be`, not copied: `PYTHONPATH=. python tests/test_sabes_beam_snapshot.py
 --write`. Rewrite it only for a value change that the user decided (switches RT12 to RT14 of
 `docs/sabes_beam/dag.json`).
+
+⟦AI⟧ `fwm_local_response/sim_113_knots.json` is the atomic table of `gabes/fwm_local_response.py` at the
+default settings of the seeded FWM scheme: pump susceptibility and the 2x2 drift at 113 pump intensities,
+twice the knots of the program. Generated, not copied: `atom_table(context_from_params(defaults),
+defaults["tpd"], finest=113)`, `level(113)`, `as_dict()`, 13 digits. A test solves five knots again. If the
+atomic model changes, the key changes, that test fails and the table is made again.

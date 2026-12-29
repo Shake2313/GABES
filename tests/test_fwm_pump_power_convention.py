@@ -12,8 +12,9 @@ import pytest
 from scipy.linalg import expm
 
 from gabes import beam, constants, fwm_chi_gain, kernels
+from gabes.beam_transport import Beam, Frame
 from gabes.kernels import _depleted_coupling
-from gabes.fwm_pump_propagation import ResponseTable, propagate_pump
+from gabes.paraxial import ParaxialGrid
 from gabes.schemes import fwm
 
 POWER, WAIST = .6, 530e-6
@@ -30,11 +31,10 @@ def test_peak_intensity_and_rabi_frequency():
 
 
 def test_pump_propagation_starts_at_the_same_peak_intensity():
-    table = ResponseTable(scales=np.array([1., 2.]), chi_pump=np.zeros(2, complex),
-                          drift=np.zeros((2, 1, 2, 2), complex))
-    field = propagate_pump(table, POWER, WAIST, 795e-9, .0125, nr=64, nz=2)
-    assert field.i_ref == pytest.approx(PEAK, rel=1e-8)
-    assert field.intensity[0, 0] == pytest.approx(PEAK, rel=1e-8)
+    pump = Beam(Frame.from_radius(WAIST, 795e-9), POWER)
+    assert pump.intensity()[2].max() == pytest.approx(PEAK, rel=1e-8)
+    grid = ParaxialGrid.square(4*WAIST, 64)
+    assert (abs(pump.on_grid(grid))**2).max() == pytest.approx(PEAK, rel=1e-8)
 
 
 def test_seeded_spectrum_uses_the_same_pump_rabi_frequency():

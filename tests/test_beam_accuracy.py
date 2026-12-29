@@ -128,6 +128,20 @@ def test_a_knob_at_its_ceiling_stops_only_when_it_is_the_problem():
     assert abs(result) <= facts["bound"]*(1+1e-9)
 
 
+def test_differences_that_stall_count_ten_times_only_far_below_the_tolerance():
+    """Kinks of an interpolated table leave a floor under one knob."""
+    def run_with(floor):
+        def run(steps, knots):
+            return (1e-3/steps**2, floor*((knots-1)//4 % 3))
+        return ba.controlled(run, lambda a, b: dict(beam=abs(a[0]-b[0])+abs(a[1]-b[1])),
+                             [ba.Level.doubling("steps", 2, 32), ba.Level.nested_knots("knots", 29, 57)],
+                             tolerance=.05, factor=2.)[1]
+    small, large = run_with(1e-6), run_with(.02)
+    assert small["status"] == ba.MET and math.isfinite(small["bound"])
+    assert small["parts"]["knots"][0] >= 10*1e-6
+    assert large["status"] == ba.NOT_MET
+
+
 def phase_plate(phase, samples=256):
     grid = paraxial.ParaxialGrid.square(4.8*W, samples)
     field = paraxial.gaussian_field(grid, 1., W, LAM)*np.exp(

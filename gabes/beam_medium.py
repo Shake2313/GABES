@@ -21,7 +21,7 @@ from . import beam_accuracy as accuracy
 from .beam_accuracy import Checked, Level, Record, Request
 from .beam_transport import EDGE_LIMIT, Beam, free_space
 from .nonlinear_response import ComplexSusceptibilityTable
-from .paraxial import ParaxialGrid, propagate
+from .paraxial import ParaxialGrid, _edge_mask, propagate
 
 #: Half-width of the window in the cell, in units of the largest input radius.
 CELL_WINDOW = 4.
@@ -81,6 +81,10 @@ class OneBeamIndex:
         if beam.intensity()[2].max() > self.table.max_intensity_w_m2:
             raise ValueError("input intensity exceeds the atomic table; make a table with a larger bound")
 
+    def rays(self, beams, z_m):
+        return {name: (x+tx*z_m, tx, y+ty*z_m, ty) for name, beam in beams.items()
+                for x, tx, y, ty in (beam.ray,)}
+
     def propagate(self, beams, length_m, *, steps, samples, knots, half_width_m, keep=0):
         (name, beam), = beams.items()
         grid = ParaxialGrid.square(half_width_m, samples)
@@ -91,7 +95,7 @@ class OneBeamIndex:
             count = min(stride, steps-start)
             field = propagate(field, grid, wavelength_m=beam.frame.wavelength_m,
                               length_m=count*dz, steps=count, susceptibility=chi,
-                              snapshot_stride=count, boundary_tolerance=EDGE_LIMIT).final_field
+                              snapshot_stride=count, boundary_tolerance=None).final_field
             inside.append(((start+count)*dz, {name: field}))
         return CellExit(grid, {name: field}, tuple(inside) if keep else (), {})
 
@@ -126,12 +130,25 @@ class CellPassage:
         return self._step(z)
 
 
-def _wrap(beams, exit_, applied):
-    out = {}
-    for name, field in exit_.fields.items():
+def _edge(raw):
+    """Largest power share of a field in the outer strip of the window."""
+    strip, worst = _edge_mask(raw.grid), 0.
+    for values in raw.fields.values():
+        light = abs(values)**2
+        total = light.sum()
+        worst = max(worst, float(light[strip].sum()/total) if total else 0.)
+    return worst
+
+
+def _wrap(medium, beams, exit_, z_m):
+    """Sampled fields at a depth as beams: their rays, wavelengths and history."""
+    out, rays = {}, medium.rays(beams, z_m)
+    for name, values in exit_.fields.items():
         source = beams.get(name) or beams["seed"]
-        out[name] = Beam.from_sampled(field, exit_.grid, source.frame.wavelength_m,
-                                      ray=source.ray, applied=source.applied+applied)
+        if not np.any(values):
+            continue                # the conjugate does not exist at the entrance
+        out[name] = Beam.from_sampled(values, exit_.grid, source.frame.wavelength_m, ray=rays[name],
+                                      applied=source.applied+(f"cell: {medium.model}",))
     return out
 
 
@@ -184,7 +201,7 @@ def through_cell(beams, medium, length_m, request=None, *, measure=None, provisi
                                 half_width_m=size*widest, keep=keep)
 
     def finish(raw):
-        return _wrap(beams, raw, (f"cell: {medium.model}",))
+        return _wrap(medium, beams, raw, length)
 
     if leakage:
         def difference(a, b):
@@ -202,22 +219,21 @@ def through_cell(beams, medium, length_m, request=None, *, measure=None, provisi
                             lambda v: v, lambda v: 2*v))
     while True:
         base_window = window
-        try:
-            if provisional:
-                values = dict(steps=STEPS[0], samples=SAMPLES[0], knots=medium.knots[0])
-                raw = run(**values)
-                facts = dict(bound=math.inf, parts={}, levels=values, runs=1,
-                             status=accuracy.PROVISIONAL)
-            else:
-                raw, facts = accuracy.controlled(
-                    run, difference, levels, tolerance=request.tolerance,
-                    factor=1. if leakage else 2., floor=1/3 if leakage else 0.)
+        if provisional:
+            values = dict(steps=STEPS[0], samples=SAMPLES[0], knots=medium.knots[0])
+            raw = run(**values)
+            facts = dict(bound=math.inf, parts={}, levels=values, runs=1,
+                         status=accuracy.PROVISIONAL)
+        else:
+            raw, facts = accuracy.controlled(
+                run, difference, levels, tolerance=request.tolerance,
+                factor=1. if leakage else 2., floor=1/3 if leakage else 0.)
+        # The returned light must lie inside the window; otherwise the window grows (C27).
+        if _edge(raw) <= EDGE_LIMIT:
             break
-        except ValueError as error:
-            # The light reached the edge of the window: the window grows (C27).
-            if "boundary power" not in str(error) or window >= 4*CELL_WINDOW:
-                raise
-            window *= 2
+        if window >= 4*CELL_WINDOW:
+            raise ValueError("the light leaves the largest window in the cell")
+        window *= 2
     record = Record("field", f"{medium.model} (rung {medium.rung})", request.tolerance,
                     facts["bound"], facts["status"], facts["levels"], facts["parts"],
                     plane=request.plane, runs=facts["runs"], notes=tuple(medium.notes))
@@ -236,7 +252,7 @@ def through_cell(beams, medium, length_m, request=None, *, measure=None, provisi
             steps = max(1, math.ceil((z-start)/length*facts["levels"]["steps"]))
             fields = medium.advance(fields, kept.grid, beams, start, z-start, steps,
                                     facts["levels"]["knots"])
-        return _wrap(beams, replace(kept, fields=fields), (f"cell: {medium.model}",))
+        return _wrap(medium, beams, replace(kept, fields=fields), z)
 
     details = dict(raw.facts or {}, half_width_m=raw.grid.x_m[0]*-1.)
     return Checked(CellPassage(out, length, dict(beams), details, _step=inside), record)
