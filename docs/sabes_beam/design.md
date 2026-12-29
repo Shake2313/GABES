@@ -2,9 +2,9 @@
 
 **User request · 2026-12-29 KST** — A ray-tracing module for SABES with four degrees of rigour: (1) very simple, for the beam path on the SABES screen, with only the law of reflection and a simple focus formula to find focus positions; (2) moderately rigorous, for the beam-profile screen, close to the real physics and later able to show complex effects such as the self-phase after FWM quickly; (3) very rigorous, for what is calculated on output, and not necessarily slow; (4) the most rigorous, for Grand Challenge work. In the end it must run as **one module without any choice between separate structures**, or, where that is hard, switch by conditions without a user selection. Research, references, constraints and a design DAG first, by the steps of the etalon, EOM and TA modules.
 
-## ⟦AI⟧ Proposed design for review, version 2
+## ⟦AI⟧ Agreed design, version 2, with what was built in section 11
 
-Base `origin/main 0bb69be`, which holds the finished TA module. Revised after one review round on 2026-12-29. Design only. No value, calibration or default is changed. Evidence: [beam-transport reference database](../../references/beam_transport/README.md) and its [notes](../../references/beam_transport/NOTES.md). The [TA design](../sabes_ta/design.md) is the pattern.
+Base `origin/main 0bb69be`, which holds the finished TA module. Revised after one review round on 2026-12-29. The user approved the implementation on 2026-12-29 ("제안대로 시작"). No value, calibration or default is changed. Evidence: [beam-transport reference database](../../references/beam_transport/README.md) and its [notes](../../references/beam_transport/NOTES.md). The [TA design](../sabes_ta/design.md) is the pattern.
 
 ### 1. Answer in short
 
@@ -23,7 +23,7 @@ Base `origin/main 0bb69be`, which holds the finished TA module. Revised after on
 | `sabes/layout/probe.py` `_post_cell_mode` | Probe and conjugate restart after the cell from the nominal cell-centre mode | **Replace** after a default decision (RT12). The atoms' phase is lost there today |
 | `gabes/paraxial.py` | FFT and Hankel propagation, thin lens, material step | **Keep** as the numerical core. The prototype agrees with it to 4.5 × 10⁻¹⁵ |
 | `gabes/single_beam_profile.py` | One beam with its own index, full convergence checks, free space only after the cell | Keep. Its table becomes the second rung of the ladder |
-| `gabes/fwm_pump_propagation.py` | Opt-in pump skeleton, called only by tests | Retire when RT06 reproduces its tests |
+| `gabes/fwm_pump_propagation.py` | Opt-in pump skeleton, called only by tests | **Retired** in RT06, its limits are tests of the new module |
 | `sabes/bridge.py` `to_gabes_params` | Passes powers, two radii and the angle. Curvature and M² are dropped without a message | **Correct**: state it, offer the values, change no default (RT09) |
 | `sabes/sim_gold_profiler.py` | Empirical pictures of the published slide | Keep as a comparison target, never as an input |
 | Spatial (`gabes/fwm_spatial_*`) | Backend, pump given and centred, results REFINEMENT_REQUIRED | Not touched. User decision 2026-12-23 keeps it out of the interface |
@@ -107,14 +107,14 @@ Values from a prototype outside the repository. **Settings of the published Sim 
 | C15 | Second order in the step on a fixed grid | 64² and 128² points | ratio of successive differences 3.3–4.3 once 4 or more steps are used, 2.2–5.2 with 1, 2, 4 and 2, 4, 8 steps, lowest at high gain. Against a finer grid the ratio falls to 1.1, which is the grid and not the step |
 | C16 | Grid error is estimated on its own, from its own three levels | 32² to 512² | ratio 1.7 to 37, so no fixed factor may be assumed. An estimate from the steps alone fell **below** the true error at 5 of 13 densities for a tolerance of 1 % |
 | C17 | Table knots resolve the Raman absorption ring, and the table error is part of the bound | ring at 0.62 mm radius, 110 µm wide (FWHM) | 28 knots give 0.5 % for the probe picture. Nested 15, 29, 57 knots estimate it without a new atomic solve |
-| C18 | The reported bound is never below the true error | tolerance 5 and 1 %, 9 densities from 0.002 to 1.25 | 18 of 18 against 512² points, 32 steps, 113 knots, and 18 of 18 meet their tolerance. For the runs that end at 512² points the reference is not independent in the grid |
+| C18 | The reported bound is never below the true error | tolerance 5 and 1 %, 9 densities from 0.002 to 1.25 | 18 of 18 against an independent reference with 1024² points, 48 steps and 113 knots, twice the finest grid and table of the program. The bound is 1.6 to 4.0 times the true error, and 18 of 18 meet their tolerance |
 | C19 | Dropping the field moves a picture by less than the tolerance | pump at 0.002 and 0.01 of the density | bound 0.0007 and 0.0034, true 0.0003 and 0.0014 |
 | C20 | Same inputs, same choice, same bits | all | two runs, one of them slowed down |
 | C21 | A phase that is in the field is not applied again as a lens, and a loss that is in the power budget is not applied again to the field | every element | ledger of applied elements |
 | C22 | Weak seed: twin photons made at a place stay far below the pump photons **at that place** | rung 2, every point of the beam | largest local share 0.0012 at the Sim settings. Above 0.05 the result is refused, not extrapolated. An earlier study found an off-axis ring at negative detuning where the weak response breaks this. That condition is a required test case |
 | C23 | Curvature at the cell is an input with a size | same radii, pump R = −0.5 and +0.5 m | G_s 14.29 and 13.60 for 13.88 with a flat pump. Pump radius at 304.8 mm 0.219 and 0.571 for 0.270 mm. The local angle turns by 1.06 of 5.59 mrad at the pump radius. Its phase is in the field, its Doppler part is model error (C25) |
 | C24 | M² above 1 is a sum of modes that do not interfere, weights (1 − β)βⁿ, β = (M² − 1)/(M² + 1). No phase is invented | M² given, no field given | M² 1.6 returned as 1.6000, 5 modes per axis for 99.9 % |
-| C25 | Model error of the local response, listed and not bounded | hot vapour | (a) Atoms carry their state sideways: excited atoms travel 7.5 µm, a fit to data gives 70 µm at 160 °C, *published* (Skupin 2007, Azam 2021), and the ring of C17 is 110 µm wide. (b) One reset rate for the whole beam: half the rate turns 13.9 into 3.0 for the same light. (c) The engine has no Doppler shift from the crossing angle: 1.36 MHz rms at 0.32°, and 0.26 MHz more or less at the pump radius for R = 0.5 m, against a reset rate of 0.079 MHz |
+| C25 | Model error of the local response, listed and not bounded | hot vapour | (a) Atoms carry their state sideways: excited atoms travel 7.5 µm, a fit to data gives 70 µm at 160 °C, *published* (Skupin 2007, Azam 2021), and the ring of C17 is 110 µm wide. (b) One reset rate for the whole beam: half the rate turns 13.9 into 3.0 for the same light. (c) The engine has no Doppler shift from the crossing angle: 1.36 MHz rms at 0.32°. Measured with `gabes/fwm_zeeman_noise.py` it changes the gain by +0.08 % at Sim and by at most 0.3 % at the settings of Kim 2018, Fig. 3(a). A curvature adds 0.26 MHz more or less at the pump radius for R = 0.5 m, against a reset rate of 0.079 MHz |
 | C26 | The squeezing law S = 1 + 2u†Cu/I₀ + ε and every noise number are unchanged | all nodes | regression |
 | C27 | The window follows the frame but must hold the distorted beam. Power in the outer strip stays below 10⁻⁵ of the total, otherwise the window grows | near a focus, phase 3 rad | window equal to the frame: edge power 3 × 10⁻³ and a centre wrong by 0.27 µm. Window 2.5 times wider: 2.5 × 10⁻⁹ and exact |
 | C28 | Light far outside the beam has its own relative error and is always taken from the field | pump power in a circle of 0.5 mm radius at the probe, 304.8 mm | field 1.4 × 10⁻⁶ of the pump, still moving by 6–9 % between 128 and 512 points. The best Gaussian says 8 × 10⁻²⁰ with a picture error of 13 %. The number is shown only with its own bound, or not at all |
@@ -122,13 +122,13 @@ Values from a prototype outside the repository. **Settings of the published Sim 
 
 ### 7. What the numbers say
 
-**The present picture after the cell is wrong in kind, not only in detail.** At 304.8 mm behind the cell centre the nominal mode gives one radius of 0.410 mm for the probe. The local calculation gives
+**The present picture after the cell is wrong in kind, not only in detail.** At 304.8 mm behind the cell exit the nominal mode gives one radius of 0.410 mm for the probe. The local calculation gives
 
 | Beam | Rms radius (2σ) | Centre | Slide fit in the repository, core |
 |---|---|---|---|
 | Pump | 0.270 mm (vacuum 0.551) | 0 | about 0.15 with a ring |
-| Probe | 0.446 mm | −1.78 mm | 0.42–0.46, centre 1.66 |
-| Conjugate | 0.328 mm | +1.79 mm | 0.26–0.27, centre 1.80 |
+| Probe | 0.448 mm | −1.74 mm | 0.42–0.46, centre 1.66 |
+| Conjugate | 0.329 mm | +1.75 mm | 0.26–0.27, centre 1.80 |
 
 Nothing was fitted. Order and size agree. Rms radii and core widths are different measures, and the real curvature in front of the cell is not known, so this is **not a validation**. The pump phase on the axis is about 5 rad, far outside the range where one lens describes it: the profile error of the best single Gaussian is 27 % as a bound and 13 % in fact.
 
@@ -174,6 +174,79 @@ Rays through real glass (Snell's law at surfaces, spherical aberration, coma), c
 4. RT13, whether whole-beam gain or curvature may ever become the default input or output of the FWM result. Closed until a camera and gain data set exists.
 5. Who writes RT06: claude-duet, decided 2026-12-29.
 
+Decisions 1, 2 and 5 were taken on 2026-12-29: start as proposed, 5 % and 1 %, and claude-duet writes RT06 for a weak seed. Decisions 3 and 4 are open.
+
 ### 12. Order of work
 
 RT01 adds the evidence. RT02 freezes today's outputs and adds the light core with two axes. RT03 joins ray, frame and route and draws focus markers. RT04 adds the estimate and the record. RT05 connects one beam's index, RT06 the three-field response after the user has said who writes it. RT08 shows it, RT09 writes it out and offers curvature to the bridge. RT10 compares with Spatial. RT11 closes the documentation and the retirements. RT07 is dormant until a beam with M² above 1 reaches the cell. RT12, RT13 and RT14 are dormant until a decision. RT02, RT04 and RT06 add new files only and can run beside other SABES work. See [dag.json](dag.json).
+
+### 13. What was built
+
+RT01–RT06 and RT08–RT11 are done. RT07 waits for a beam with M² above 1 at the cell. RT12, RT13 and RT14 wait for dated user decisions. Every present number of SABES is the default as before.
+
+| Part | Where |
+|---|---|
+| Ray, Gaussian frame and optional field in one step | `gabes/beam_transport.py` |
+| Error estimates, refinement, projection on a Gaussian, record | `gabes/beam_accuracy.py` |
+| Ladder of the atomic side, passage through the cell, planes inside it | `gabes/beam_medium.py` |
+| Rung 2: atomic table, three fields with walk-off, refusal of a strong seed | `gabes/fwm_local_response.py` |
+| Route of each beam, foci, optics behind the cell, wavefront of the live route | `sabes/beam_route.py` |
+| From the source chain to a clicked plane, whole-beam record, size of the curvature effect | `sabes/beam_picture.py` |
+| What the solver does not get | `sabes/bridge.py`, `beam_shape_left_out` |
+| Record in the session export, `beam` | `sabes/session_export.py` |
+| Focus marks and lens panel, calculated light below the profiler reading | `gabes_ui/sabes/render.py`, `page.py`, `calculated_beam.py` |
+| Judge against finished Spatial results | `gabes_lab/pipelines/beam_model_check.py` |
+
+Corrected during the work:
+
+- **Centres at the camera.** The prototype counted half the cell twice. The twins sit at 1.743 and 1.751 mm, not at 1.78 and 1.79.
+- **Sign of q.** The first text used two conventions. The code keeps the one of `GaussianMode`.
+- **A stalled estimate.** Kinks of an interpolated table leave differences that no longer fall. Far below the tolerance they count ten times instead of without limit.
+- **Lengths on the folded table.** A plane there lies at the length that the drawing states, up to the D-mirrors. The nominal lengths of the detection model start behind them.
+
+Points settled during the work:
+
+- The plane-wave limit is the engine with the pump that is left at each depth: 18.17 and 17.44. A pump that is not absorbed would give 18.25 and 17.51. Beams 40 times wider reach 18.08 and 18.15 for seed radii of 0.1 and 0.05 of the pump.
+- Against the retired radial solver the pump on the axis agrees within 3 × 10⁻⁵ for a focusing, a defocusing and an absorbing medium.
+- At the settings of Kim 2018, Fig. 3(a), a seed of 8 µW takes 5 × 10⁻⁵ of the local pump. A seed of 10 mW is refused.
+- With the shipped chain (540 and 324 µm) the whole beam gains 0.776 and 0.766 of the plane wave.
+- The live lens route brings a diverging seed to the cell (1/R = 1.38 m⁻¹). At equal radii that wavefront changes the gain by +0.7 %. It is written in the record and enters no FWM number.
+- The table of a new atomic condition takes 2–3 s for the first picture and as long again for the checked one on 4 cores. A moved plane takes about 0.15 s to calculate and draw. The upper end of the table moves in factors of 2, so a changed pump power mostly reuses it.
+- A download is calculated at 1 %, the screen at 5 %. An export holds the record of its own calculation.
+- The iris in front of the detector stays out, as in the detection model. The record gives the known transmissions and the radius at every optic, no clipped share.
+- The calculation is for continuous light: the phase follows the intensity in space. Self-phase modulation in time is not part of it.
+
+**When a replaced route goes.** The fixed Gaussian before the cell: with RT12, by the criteria of XG. The nominal mode behind the cell (`_post_cell_mode`): with RT14. The *Rb single-beam* instrument: after RT14, once the free choice of line, isotope mixture and cell has a place in the common profiler.
+
+**Constraints and their tests.** In `tests/test_beam_transport.py`, `test_beam_accuracy.py`, `test_beam_medium.py`, `test_fwm_local_response.py`, `test_sabes_beam_route.py`, `test_sabes_beam_snapshot.py`, `test_sabes_beam_profiler_ui.py` and `test_sabes_beam_export.py`. C24 waits with RT07.
+
+| ID | Test |
+|---|---|
+| C01 | `test_only_physical_lengths_move_a_focus`, `test_a_marker_can_fall_behind_a_mirror_and_on_a_bend` |
+| C02 | `test_q_follows_the_ray_matrix_of_a_lens_train`, `test_markers_agree_with_an_independent_ray_matrix` |
+| C03 | `test_focus_is_minus_re_q_and_tends_to_the_geometric_focus` |
+| C04 | `test_rays_modes_and_bridge_inputs_are_unchanged`, `test_the_snapshot_notices_a_change` |
+| C05 | `test_a_gaussian_carried_as_a_field_agrees_with_q`, `test_two_axes_are_two_independent_one_axis_beams` |
+| C06 | `test_image_and_near_image_planes_are_regular_and_turn_the_picture_over` |
+| C07 | `test_the_centre_follows_the_ray_law_and_the_ray_carries_an_offset` |
+| C08 | `test_the_pump_alone_equals_the_paraxial_core` |
+| C09 | `test_one_step_equals_a_wide_fixed_grid` |
+| C10 | `test_beam_quality_and_lens_of_a_self_made_phase`, `test_exact_sum_of_gaussians_behind_a_phase_plate` |
+| C11 | `test_beam_quality_and_lens_of_a_self_made_phase`, `test_lens_of_a_thin_medium_has_the_derived_size_and_sign` |
+| C12 | `test_dropping_the_field_is_bounded_at_every_plane` |
+| C13 | `test_wide_beams_reach_the_plane_wave_of_the_engine`, `test_a_uniform_response_is_the_undepleted_transfer` |
+| C14 | `test_no_atoms_returns_the_frame_alone` |
+| C15 | `test_second_order_in_the_step` |
+| C16 | `test_steps_are_second_order_and_the_grid_ratio_is_not_fixed` |
+| C17 | `test_table_error_is_seen_by_the_nested_knots` |
+| C18 | `test_the_bound_holds_against_a_finer_independent_run`, `test_the_bound_covers_the_error_against_a_finer_reference` |
+| C19 | `test_dropping_the_field_costs_less_than_the_record_says` |
+| C20 | `test_same_inputs_same_bits`, `test_equal_inputs_give_equal_bits_at_any_speed` |
+| C21 | `test_nothing_acts_twice`, `test_the_way_behind_the_cell_uses_every_optic_once` |
+| C22 | `test_a_strong_seed_is_refused_with_the_share_and_the_place`, `test_the_share_is_judged_where_the_pump_is_weak`, `test_red_detuned_condition_of_kim_2018` |
+| C23 | `test_curvature_of_the_pump_is_an_input`, `test_size_of_the_curvature_effect_has_the_known_sign` |
+| C25 | `test_size_of_the_crossing_angle_in_the_atoms`, `test_sim_picture_on_the_screen_and_at_the_camera` |
+| C26 | `test_the_record_stands_beside_the_old_fields`, `test_the_bridge_says_what_it_leaves_out_and_sends_the_same_parameters` |
+| C27 | `test_the_window_grows_until_the_light_stays_inside` |
+| C28 | `test_light_far_outside_has_its_own_relative_error`, `test_a_light_outside_the_beam_has_its_own_estimate` |
+| C29 | `test_the_key_holds_the_atoms_and_nothing_else`, `test_a_moved_plane_and_another_beam_solve_no_atoms` |

@@ -633,7 +633,13 @@
   "_sabes_beam_design_2026_12_29": {
     "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES ray-tracing module with four degrees of rigour (path and focus on the screen, fast near-physical beam profiles with self-phase after FWM, the most rigorous calculation on output, and Grand Challenge use), by the same steps as the etalon, EOM and TA modules. It must work as one module without a choice between structures, or switch by conditions without a user selection. Module code is not part of this request.",
     "status": "approved 2026-12-29 for RT01-RT06 and RT08-RT11",
-    "approval": "User in the claude-coord chat, 2026-12-29 KST: '듀엣이 모두', in answer to whether Claude Duet should start the implementation of the whole module, the atomic response of the three beams (RT06) included. RT07 and RT12-RT14 stay dormant. No default value or default display was approved.",
+    "approval": {
+      "date": "2026-12-29",
+      "source": "user in the Claude Duet chat, 16:07 KST, in reply to the question whether the implementation should start as proposed",
+      "quote": "제안대로 시작",
+      "scope": "⟦AI⟧ Implementation of the 10 work nodes by claude-duet with every default unchanged, tolerances of 5 % on the screen and 1 % on output, and RT06 for a weak seed. Strong seed and pump depletion stay with Codex. Not covered: RT07, RT12, RT13, RT14 and any push.",
+      "second_source": "User in the claude-coord chat, 2026-12-29 KST: '듀엣이 모두', in answer to whether Claude Duet should start the implementation of the whole module, the atomic response of the three beams (RT06) included. RT07 and RT12-RT14 stay dormant. No default value or default display was approved."
+    },
     "base": "0bb69be",
     "design_record": "⟦AI⟧ docs/sabes_beam/design.md and dag.json. Evidence in references/beam_transport/.",
     "scope": "⟦AI⟧ 10 work nodes RT01-RT06 and RT08-RT11, a dormant node RT07 and three dormant switches RT12-RT14. Light: one structure of ray, Gaussian frame and optional field, accuracy chosen by an error estimate. Atoms: a ladder that climbs by conditions, with Spatial as the judge in the backend. Every present number stays the default. The official squeezing law is unchanged.",
@@ -642,7 +648,7 @@
       "⟦AI⟧ RT14. Calculated picture after the cell as the default. Recorded apart from RT12.",
       "⟦AI⟧ RT13. Whether curvature or a whole-beam gain may enter the default FWM result."
     ],
-    "tolerances_ai": "⟦AI⟧ 5 % of the picture on the screen and 1 % on output. Shown to the user as the proposed defaults before the start was approved, no other value was asked for.",
+    "tolerances_ai": "⟦AI⟧ 5 % of the picture on the screen and 1 % on output, as proposed.",
     "review": "⟦AI⟧ One review round by claude-coord on 2026-12-29 (hub memos 1537 and the reply). All points recomputed, all adopted, two with a correction.",
     "links_only": [
       "sabes-profiler-linked-gaussian-inspector",
@@ -686,13 +692,14 @@
     "amendments_ai": [
       {
         "id": "sabes-unified-beam-module",
-        "area": "gabes/beam_transport.py + gabes/beam_accuracy.py + gabes/beam_medium.py + gabes/fwm_local_response.py + sabes/beam_route.py + gabes_ui/sabes/beam_profiler.py",
+        "area": "gabes/beam_transport.py + gabes/beam_accuracy.py + gabes/beam_medium.py + gabes/fwm_local_response.py + sabes/beam_route.py + sabes/beam_picture.py + gabes_ui/sabes/calculated_beam.py",
         "title": "⟦AI⟧ Carry ray, Gaussian and field through SABES as one beam, with accuracy chosen by an error estimate",
         "problem": "⟦AI⟧ The drawing, the Gaussian route, the single-beam profiler and the FWM input are four separate pieces. The drawing knows no focus. The profiler ends in free space behind the cell. Probe and conjugate restart from a nominal Gaussian after the cell, so the phase that the pump prints on them is lost. The bridge drops curvature and M2 without a message. A user has to know which instrument is right for which question.",
         "origin": "ai_execution_of_human_request",
         "priority": "P2",
         "effort": "large",
-        "status": "in_progress",
+        "status": "done",
+        "completion": "⟦AI⟧ RT01-RT06 and RT08-RT11 built and tested, 2026-12-29. What was built, what the work corrected and the test of each constraint: docs/sabes_beam/design.md section 13. The model error of the local response stays 'not assessed' until a Spatial result passes its refinement (gabes_lab/pipelines/beam_model_check.py). RT07, RT12, RT13 and RT14 are not part of this item.",
         "depends_on": [],
         "source_documents": [
           "docs/sabes_beam/design.md",
@@ -3155,11 +3162,12 @@
     },
     {
       "id": "sabes-spm-self-lensing-derivation-and-integration",
+      "completion": "⟦AI⟧ 2026-12-29, sabes-unified-beam-module. Derivation and sign against closed forms that no solver uses: a thin medium with phase φ₀ gives a lens φ₀/(kw²) for the whole beam and M⁴ = 1 + (7/36)φ₀² (design.md C10, C11). No response returns the vacuum beam, grid and step errors are estimated in every run, absorption alone keeps the shape. The phase reaches every SABES plane inside the complex field and cannot be applied again (C21). It is the phase of continuous light in space, not self-phase modulation in time. Tests: test_lens_of_a_thin_medium_has_the_derived_size_and_sign, test_nothing_acts_twice, test_pump_alone_against_the_retired_radial_solver.",
       "area": "GABES 공용 전파 모델 · SABES 빔 프로파일",
       "title": "자기위상변조와 셀프 렌징을 독립적으로 유도·검산하고 SABES에 정식 반영",
       "origin": "user_request",
       "user_request": "사용자, 2026-12-18 KST, Codex 채팅. “자기위상변조 및 셀프 렌징의 독립적 유도 및 검산 및 SABES에 정식 투입”",
-      "status": "ready",
+      "status": "done",
       "priority": "P2",
       "effort": "research",
       "related_items": [
@@ -3967,6 +3975,7 @@
     },
     {
       "id": "sabes-profiler-linked-gaussian-inspector",
+      "progress_2026_12_29": "⟦AI⟧ Picture, cut, numbers and export of a clicked plane in or behind the cell come from one beam state. Not covered: entry of a distance as a number, moving by keyboard and zoom of the picture.",
       "area": "gabes_ui/sabes/ + sabes/instruments/ + existing Gaussian optics",
       "title": "⟦AI⟧ 클릭한 위치의 Gaussian 2D 프로파일 연결",
       "origin": "ai_execution_of_human_request",
@@ -3991,6 +4000,7 @@
     },
     {
       "id": "sabes-profiler-field-route-transport",
+      "progress_2026_12_29": "⟦AI⟧ The complex field is carried behind the cell through every lens and loss of the drawn route, each once (gabes.beam_medium, sabes.beam_route.carry). Not covered: a user aperture on the page, polarisation branches and the check over D1, D2 and isotope mixtures.",
       "area": "gabes/paraxial.py + gabes/single_beam_profile.py + sabes/ field-route adapter",
       "title": "⟦AI⟧ Rb 수치장을 지원 광로의 관측면까지 전달",
       "origin": "ai_execution_of_human_request",
@@ -4015,6 +4025,7 @@
     },
     {
       "id": "sabes-profiler-in-cell-planes",
+      "progress_2026_12_29": "⟦AI⟧ Any depth in the cell comes from up to 8 stored planes and forward propagation, without an atomic solve, compared at 11 depths with a full run. Not covered: a map along the cell that shares the plane ID.",
       "area": "gabes/paraxial.py + gabes/single_beam_profile.py + gabes_ui/sabes/",
       "title": "⟦AI⟧ 셀 내부 임의 위치와 전파 지도의 단면 연결",
       "origin": "ai_execution_of_human_request",
@@ -4037,6 +4048,7 @@
     },
     {
       "id": "single-beam-camera-plane-refinement",
+      "progress_2026_12_29": "⟦AI⟧ The bound of the field at the cell exit holds at every later plane, because lenses and air change no overlap (C12). The Rb87 benchmark radius agrees within 0.04 %. Not covered: the 0.1 % limits and the case matrix of this item.",
       "area": "gabes/single_beam_profile.py + tests/test_single_beam_profile.py + affected validation pipelines",
       "title": "⟦AI⟧ 선택 관측면의 프로파일 수렴을 독립 검증",
       "origin": "ai_execution_of_human_request",
@@ -4066,6 +4078,7 @@
     },
     {
       "id": "sabes-negative-opd-beam-separation",
+      "trigger_note_2026_12_29": "⟦AI⟧ Pump, probe and conjugate now travel together to every plane up to the D-mirrors (docs/sabes_beam, RT08). At OPD −1.05 GHz and a seed of 8 µW the weak-seed limit holds (largest local share 5e-5). A leakage number needs its own error estimate (constraint C28), which gabes.beam_medium offers and no scan uses yet.",
       "area": "gabes/paraxial.py + gabes/single_beam_profile.py + gabes_ui/sabes/",
       "title": "음의 OPD에서 펌프 퍼짐과 정렬 흔들림에 따른 프로브 분리 한계",
       "origin": "human_request",
@@ -11492,6 +11505,7 @@
     },
     {
       "id": "fwm-pump-transverse-profile-and-self-focusing",
+      "skeleton_replaced_2026_12_29": "⟦AI⟧ gabes/fwm_pump_propagation.py is retired. gabes/fwm_local_response.py (RT06 of docs/sabes_beam) has the 24-level table, the index of the pump on itself and on both twins, diffraction, walk-off and an error bound, and keeps the limits of the skeleton as tests. Still open here: projection on the detection mode and an independent camera picture.",
       "scope_change_2026_12_29": "User in the claude-coord chat, 2026-12-29 KST: Claude Duet writes the weak-seed local response of pump, probe and conjugate (RT06 of _sabes_beam_design_2026_12_29). ⟦AI⟧ Finite seed and pump loss stay with Codex.",
       "skeleton_2026_12_09": "⟦AI⟧ 2026-12-09 coarse skeleton (Claude): gabes/fwm_pump_propagation.py + tests/test_fwm_pump_propagation.py (vacuum Gaussian diffraction, exact lossless power, lens sign, absorption, plane-wave limit = undepleted_transfer). Lumped response table, unsplit Crank-Nicolson pump, probe-mode-weighted local drift. Plane-wave limit matches the engine to 1.7e-13. Lens: lab and Sim (blue OPD) focusing, f_NL 0.42/0.38 m, axis-to-1/e^2 phase 3.2/4.7 rad; Kim (OPD -1.05 GHz) defocusing, f_NL -9 to -10 m, 0.8-0.9 rad. In-cell effect on gain is small: lens changes G_s by <+3 % (lab, Sim) and <0.1 % (Kim); pump absorption removes 4-6 % (lab, Sim) and 1.4 % (Kim). Transverse averaging dominates (lab peak 9.1 -> 4.7, Sim 367 -> 165). The in-cell defocusing does not explain Kim's single-resonance deficit (2.52 vs 5.6). Next (Codex): probe/conjugate cross-phase lens and projection on the detection mode after the cell, 24-level table, convergence. Run: runs/agent_hub/attachments/20261209-pump-skeleton/.",
       "area": "gabes/schemes/fwm/ pump propagation (new shared module)",
@@ -11710,6 +11724,7 @@
     },
     {
       "id": "fwm-finite-field-whole-beam-transport",
+      "weak_limit_2026_12_29": "⟦AI⟧ The weak-seed limit now exists as gabes/fwm_local_response.py. It refuses a result where the twins take more than 5 % of the local pump photons and names the place. The finite seed and the pump loss of this item are not in it.",
       "area": "gabes/ (new shared module) + FWM 24-level path; SABES profiler stage 4",
       "title": "Shared finite-field paraxial transport of pump, probe and conjugate with pump work and a whole-power receiver",
       "origin": "ai_execution_of_human_request",

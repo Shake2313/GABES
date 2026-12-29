@@ -31,7 +31,8 @@ and one line under "Recent work". Open work itself is tracked in
 - ⟦AI⟧ Fresh SABES sessions select the Sim 2025 model reference (D39).
 - SABES Part 2 uses the dated folded geometry through D1/D2. The rest of Part 2
   and Part 1 follow the setup drawings with approximate spacing (D40). The Beam
-  profiler shows the inferred incoming Gaussian mode and the empirical ⁸⁵Rb appearance.
+  profiler shows the inferred incoming Gaussian mode, the empirical ⁸⁵Rb appearance and,
+  in or behind the cell, the calculated light.
 
 ## Open work (checklist ids)
 
@@ -46,6 +47,7 @@ and one line under "Recent work". Open work itself is tracked in
 
 ## Recent work (newest first, keep 10)
 
+- 2026-12-29 · ⟦AI⟧ SABES optical table: a small ring at each focus of the pump, seed, probe and conjugate, a Focus row in the lens panel with the reason where no ring is drawn, and, for a click in or behind the cell with the Beam profiler, a Calculated light block (`gabes_ui/sabes/calculated_beam.py`): picture and cut, one sentence with atomic model and bound, a short table beside the beam without atoms, and a download calculated at 1 %. It shows only for such a click (D4). A coarse picture comes first and is marked. No choice of a method. Focus marks seen in a browser by claude-coord on 2026-12-29, the Calculated light block not yet.
 - 2026-12-29 · ⟦AI⟧ SABES Power budget: two rows on the amplifier (small-signal gain, share of an input change that reaches the output) in the purity table, one closed Physical TA group (`gabes_ui/sabes/amplifier.py`) with one of two output laws and one statement about the broad light, and a table of that light along both paths that shows only with such a statement. Browser check by claude-coord on 2026-12-29 (1400 px and 390 px, group closed and open, one law with a noise figure and with a share): the group closed itself when the table appeared, and the name of the law was cut off. Both fixed. Dark theme and the second law were not looked at.
 - 2026-12-29 · ⟦AI⟧ SABES Power budget: three rows on the modulator drive (index β, RF distance to the largest seed line and to a vanishing carrier) in the purity table, and one closed Physical EOM group (`gabes_ui/sabes/eom.py`) with an assumed β or a carrier : seed ratio. The installed modulator and its generator display left the optic note and the control help (D40). Browser check by claude-coord on 2026-12-29 (1400 px and 390 px, group closed and open, empty value, index, ratio, Reset): layout good. Dark theme, the side above the null and the optic editor were not looked at.
 - 2026-12-28 · ⟦AI⟧ D40: SABES Part 1 and Part 2 redrawn at one scale with ray-traced beams, one-inch optics, return prisms, retracted flip mirrors and EOM fibres. Only the Sim profile is offered on screen. The “Apparatus & wiring” tab and bench dates are gone; `sabes/apparatus.py` and `sabes/session_export.py` keep the record for backend use.
@@ -55,4 +57,3 @@ and one line under "Recent work". Open work itself is tracked in
 - 2026-12-16 · ⟦AI⟧ D38 adds optional Rydberg EIT Optical detuning and PSR RF × phase views. Biphoton 1D + 2D pairs the full and selected-angle maps. Continuous SAS pump comparison remains parked.
 - 2026-12-16 · ⟦AI⟧ D37 keeps extra samples selectable on maps and separate from comparison curves and CSV. The mobile update notice stays on one line during repeated taps.
 - 2026-12-15 · ⟦AI⟧ Themed open expanders, empty selects, number inputs and unchecked boxes. Separated hover, keyboard focus and selection. Native controls now inherit the session colour scheme. Fixed duplicate map notices, keyboard Run and below-fold phone results. Kept Compare controls outside plot polling and retired stale Defaults selectors so quick edits survive.
-- 2026-12-15 · ⟦AI⟧ Browser responsiveness pass: isolated More panel in `_render_more_fragment`, added <100ms local ack and non-flashing `aria-busy` map/card placeholders without 1080p scroll, progressive 3-map -> `Direct solve` reveal, deduplicated `ResizeObserver` initial redraw, skipped empty `localStorage` load rerun, and bypassed `pandas` serialization in `liveplot`. D34–D36 remove the view switch and FWM sidebar, move the FWM inputs and link the three maps. The shared spectral component stays mounted through a condition change and coalesces rapid gestures.

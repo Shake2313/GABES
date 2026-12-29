@@ -1,6 +1,7 @@
 {
  "_proposal": "⟦AI⟧ 2026-12-29 KST · design only, version 2 after one review round · origin/main 0bb69be. No values, calibrations or default switches approved.",
  "_rules": "needs lists local predecessors. external_requires adds outside gates. Constraint IDs C01-C29 are in design.md section 6. Any number from a source marked online_extraction or metadata_only is checked against the original before a node relies on it. Where an original cannot be opened, the mark stays and no exit check rests on that number. New files and tolerances are proposals. Announce RT06, RT08 and RT09 in the hub before starting. RT07 is a dormant node and RT12, RT13 and RT14 are dormant switches, all outside the 10 work nodes. RT06 does not start before the user has said who writes it.",
+ "_built": "⟦AI⟧ 2026-12-29 · RT01-RT06 and RT08-RT11 built, RT07 and RT12-RT14 not started. The node texts are the agreed ones, with one change of place: the calculated light has its own file, gabes_ui/sabes/calculated_beam.py, and the glue between table and cell is sabes/beam_picture.py. See design.md section 11.",
  "_legend": {
   "impact": "P preserves results, M changes API, display or support, V adds calculation, D changes default, R requires shared FWM regression",
   "size": "S 1 commit, M 2, L 3"

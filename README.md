@@ -142,7 +142,9 @@ The opt-in [single-beam self-action workflow](docs/beam_self_action.md) tests
 Rb87 D1 nonlinear diffraction and extends the same full OBE to arbitrary Rb85/Rb87 mixtures on D1/D2 with explicit optical-frequency references. In SABES, choose
 **Beam profiler → Rb single-beam** for explicit cell propagation, convergence
 checks, free-space camera profiles and field export; **Gaussian optics** retains
-the existing instrument readout.
+the existing instrument readout. For a point in or behind the cell it adds the
+[calculated light](docs/sabes_beam/design.md) of pump, probe and conjugate with a
+bound on the calculation error.
 
 Roadmap (parking lot): group-index / slow-light readout (OD/SAS now returns the
 dispersive refractive index, but no group quantity), Raman gain, higher-order
@@ -215,6 +217,10 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   - `electro_optic.py` — electro-optic modulators: complex line amplitudes of one or
     two tones, of two arms and of a second polarisation, and the RF drive calibrated
     by the first-order maximum, the carrier null or a carrier ratio.
+  - `beam_transport.py`, `beam_accuracy.py`, `beam_medium.py`, `fwm_local_response.py` —
+    one beam as chief ray, Gaussian frame and, where atoms distorted it, a field: any
+    lens train in one step, accuracy chosen by an error estimate, and the passage through
+    the cell for a pump alone or for pump, probe and conjugate at a weak seed.
   - `rydberg_electrometry.py` — finite-IF Liouvillian response, explicit RF
     dipole/peak-RMS conventions, and absolute field ASD; re-exports the
     `detection` detector model.
@@ -245,7 +251,9 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   optical-table layout geometry. `etalon_stage.py` holds the optional physical
   etalons, `eom_stage.py` the modulator and `amplifier_stage.py` the tapered amplifier.
   `etalon_scan.py`, `eom_scan.py` and `amplifier_scan.py` fit measurements of them, and
-  `ase_budget.py` follows the broad light of the amplifier.
+  `ase_budget.py` follows the broad light of the amplifier. `beam_route.py` finds the
+  foci and carries a beam behind the cell, and `beam_picture.py` joins the source chain
+  to the calculation in the cell.
 - Retired legacy entry points and artifacts live under `archive/` in
   GABES-archive since the split, not in main: the early `AutoOD/` calculator, the
   `fwm_obe.py` compatibility shim and its generated
@@ -538,6 +546,9 @@ python -m pytest -q tests/test_optical_amplifier.py # amplifier laws and ASE aga
 python -m pytest -q tests/test_sabes_etalon.py # physical etalon route against the default one
 python -m pytest -q tests/test_sabes_eom.py tests/test_sabes_eom_drive_noise.py # physical modulator route against the default one, drive noise
 python -m pytest -q tests/test_sabes_amplifier.py tests/test_sabes_amplifier_noise.py # physical amplifier route against the default one, noise
+python -m pytest -q tests/test_beam_transport.py tests/test_beam_accuracy.py tests/test_beam_medium.py # beam as ray, Gaussian and field, error estimates, docs/sabes_beam/design.md
+python -m pytest -q tests/test_fwm_local_response.py tests/test_beam_model_check.py # pump, probe and conjugate through the cell at a weak seed
+python -m pytest -q tests/test_sabes_beam_route.py tests/test_sabes_beam_snapshot.py tests/test_sabes_beam_profiler_ui.py tests/test_sabes_beam_export.py # foci, unchanged defaults, calculated light on the page and in the export
 python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_eom_ui.py tests/test_sabes_amplifier_ui.py tests/test_sabes_etalon_scan.py tests/test_sabes_eom_scan.py tests/test_sabes_amplifier_scan.py # sections of the page, fits of measurements
 python -m pytest -q tests/test_rydberg_experiment.py # thermal/axial/SAM/dephasing experiment helpers
 python -m pytest -q tests/test_vapor_cell.py # shared cell layer: cold-spot pressure, Rydberg density pin

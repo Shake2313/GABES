@@ -6,6 +6,7 @@ decision: ``PYTHONPATH=. python tests/test_sabes_beam_snapshot.py --write``.
 """
 import json
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -104,6 +105,20 @@ def test_the_snapshot_notices_a_change():
     assert frozen["default"]["arms"]["pump_fixed"] == frozen["pump_lens"]["arms"]["pump_fixed"]
     with pytest.raises(AssertionError):
         list(_differences(frozen, {}))
+
+
+def test_every_constraint_of_the_design_has_its_named_test():
+    root = Path(__file__).parents[1]
+    design = (root/"docs/sabes_beam/design.md").read_text(encoding="utf-8")
+    defined = "".join((root/"tests"/f"test_{name}.py").read_text(encoding="utf-8") for name in (
+        "beam_transport", "beam_accuracy", "beam_medium", "fwm_local_response", "sabes_beam_route",
+        "sabes_beam_snapshot", "sabes_beam_profiler_ui", "sabes_beam_export"))
+    table = dict(re.findall(r"^\| (C\d\d) \| (`test_.*`) \|$", design, re.M))
+    # C24 (M2 above 1) waits with the dormant node RT07.
+    assert sorted(table) == [f"C{number:02d}" for number in range(1, 30) if number != 24]
+    for names in table.values():
+        for name in re.findall(r"`(\w+)`", names):
+            assert f"def {name}(" in defined, name
 
 
 if __name__ == "__main__":
