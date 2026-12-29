@@ -68,7 +68,7 @@ def _gold_reference():
 
 
 def session_payload(result, detection, calibration, apparatus, profile, *,
-                    sa_bench=None, drive_noise=None, amplifier_noise=None):
+                    sa_bench=None, drive_noise=None, amplifier_noise=None, beam=None):
     """Export actual active inputs, not merely the shipped apparatus JSON."""
     raw = result.raw or {}
     evidence = result.readout_evidence
@@ -131,15 +131,17 @@ def session_payload(result, detection, calibration, apparatus, profile, *,
         payload["eom_drive_noise"] = drive_noise.as_record()
     if amplifier_noise is not None:
         payload["amplifier_noise"] = amplifier_noise.as_record()
+    if beam is not None:            # sabes.beam_picture.output_record
+        payload["beam"] = beam
     return json_value(payload)
 
 
 def session_json(result, detection, calibration, apparatus, profile, *,
-                 sa_bench=None, drive_noise=None, amplifier_noise=None):
+                 sa_bench=None, drive_noise=None, amplifier_noise=None, beam=None):
     return json.dumps(session_payload(result, detection, calibration,
                                      apparatus, profile, sa_bench=sa_bench,
                                      drive_noise=drive_noise,
-                                     amplifier_noise=amplifier_noise),
+                                     amplifier_noise=amplifier_noise, beam=beam),
                       ensure_ascii=False, indent=2, allow_nan=False)
 
 
