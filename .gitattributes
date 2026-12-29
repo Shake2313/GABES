@@ -66,6 +66,7 @@ references/psr_experiments/** -text whitespace=blank-at-eol,blank-at-eof,space-b
 references/etalon_optics/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 references/eom_modulators/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 references/tapered_amplifiers/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+references/beam_transport/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 archive/fwm_squeezing_paper_parameters.csv -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 references/fwm_experiments/fwm_squeezing_paper_parameters.csv -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 analysis/rydberg_gold_optimization_20261104/** -text
