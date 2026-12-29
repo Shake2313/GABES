@@ -3288,7 +3288,7 @@
       "origin": "user_request_2026_12_29",
       "user_request": "사용자, 2026-12-29. 듀엣 레이 트레이싱 푸시 후 공통 수학 엔진 리팩터링을 우선한다. 장기 GC 목표는 재개 가능하게 일시정지한다. 리팩터링 후 AGENTS.md와 README.md에 수학 연산 조합 우선 원칙을 명시한다. GC에서는 기존 수학을 조합해 손으로 먼저 증명하고 기존 Lean 증명을 재사용한다. GABES 전반의 구식 코드 정리를 마지막으로 둔다.",
       "proposal_status": "⟦AI⟧ 사용자 요청에 따른 대기 계획. 세부 분할·시범 연산명·검증 절차는 검토안이다. 구현, Rust 채택, 삭제·이관, 공개 푸시는 별도다.",
-      "status": "parked",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "activation_trigger": "⟦AI⟧ 듀엣 레이 트레이싱 최종 커밋이 origin/main에 포함되고 관련 파일 인계와 GC 목표의 안전한 일시정지·재개 기록을 확인한 뒤 조율자가 기준 커밋과 담당 범위를 정한다.",
@@ -3300,14 +3300,18 @@
       "related_items": [
         "steady-state-solver-consolidation",
         "recompute-knob-separation-audit"
-      ]
+      ],
+      "source_documents": [
+        "docs/common_math_engine.md"
+      ],
+      "evidence": "⟦AI⟧ 2026-12-29. 공개 기준 3bfe1a7, 듀엣 작업 인계 및 GC 수동 재개용 중단 기록 확인. Codex 담당. 연산 대응표에 상태·경계·측도·성립 조건과 반례를 기록했다. 선택점 FWM의 변경 전 기준은 24개 원시 계산과 기본값·재계산·후처리 입력 양 끝 39개 판독이다. 그중 3개는 결합이 0인 기존 검증 거부 상태다. 이후 각 단계에서 같은 기준으로 차이를 검증한다."
     },
     {
       "id": "common-math-generator",
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 2/7 불변 생성자와 저장고의 사전 구성",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3321,7 +3325,8 @@
       "related_items": [
         "shared-small-cache-and-loop-reuse",
         "magneto-map-shared-reservoir"
-      ]
+      ],
+      "owner": "codex"
     },
     {
       "id": "common-math-trajectory",
