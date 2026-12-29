@@ -1773,6 +1773,40 @@ def _fwm_readout_settings():
     return settings
 
 
+def _render_header(gate):
+    """Title with the model status, which it returns."""
+    validation_level = gate.get("level", "MEAN_FIELD_DIAGNOSTIC").replace("_", " ").title()
+    st.markdown(
+        "<div class='sabes-header'><div class='sabes-title'><h1>SABES</h1>"
+        "<span class='g-chip g-chip--neutral sabes-status' "
+        "aria-label='Validation level: {level}' "
+        "title='Model status. See Detection for calculation details.'>{level}</span>"
+        "</div><p>The EOM-based ⁸⁵Rb twin-beam apparatus, based on "
+        "Sim, Kim &amp; Moon (2025).</p></div>".format(
+            level=escape(validation_level)),
+        unsafe_allow_html=True,
+    )
+    return validation_level
+
+
+def _missing_beam(params):
+    """The beam without light at the cell, "pump" before "seed", None if both are there."""
+    return next((beam for beam, name in (("pump", "pump_mw"), ("seed", "probe_uw"))
+                 if params[name] <= 0.0), None)
+
+
+def _render_without_gain(missing, result, calibration, host, detection, waiting):
+    """The page without pump or seed light. The atoms have nothing to calculate then, but
+    the optics stay, because the setting that brings the light back is on them."""
+    _render_header({})
+    where = ("the TA current, which must be above the threshold" if missing == "pump"
+             else "the polarizer and the wave plates of the seed path")
+    _render_warnings((f"No {missing} light reaches the cell, so there is no gain to "
+                      f"calculate. Check {where}.", *result.warnings, *waiting))
+    with st.tabs(["Optical table"])[0]:
+        _render_table_tab(result, calibration, host, detection)
+
+
 def render(host=None):
     """Entry point called by `streamlit_app.py`."""
     _set_browser_title("SABES — Specific Atomic Bloch Equation Solver")
@@ -1789,6 +1823,12 @@ def render(host=None):
     result = bridge.run(settings, calibration, detection, solve=False,
                         **_fwm_readout_settings())
     params = result.params
+    get = _section_session().get
+    waiting = [text for section in (amplifier, eom, etalons) if (text := section.route(get)[2])]
+    missing = _missing_beam(params)
+    if missing:
+        _render_without_gain(missing, result, calibration, host, detection, waiting)
+        return
 
     # ---- Tier B: the solve ----
     raw = _cached_solve(bridge.solve_key(params), fwm.FWMScheme().cache_version)
@@ -1800,18 +1840,7 @@ def render(host=None):
     result = replace(result, readout=readout)
 
     # ---- Tier C: readout ----
-    gate = raw.get("claim_gate", {})
-    validation_level = gate.get("level", "MEAN_FIELD_DIAGNOSTIC").replace("_", " ").title()
-    st.markdown(
-        "<div class='sabes-header'><div class='sabes-title'><h1>SABES</h1>"
-        "<span class='g-chip g-chip--neutral sabes-status' "
-        "aria-label='Validation level: {level}' "
-        "title='Model status. See Detection for calculation details.'>{level}</span>"
-        "</div><p>The EOM-based ⁸⁵Rb twin-beam apparatus, based on "
-        "Sim, Kim &amp; Moon (2025).</p></div>".format(
-            level=escape(validation_level)),
-        unsafe_allow_html=True,
-    )
+    validation_level = _render_header(raw.get("claim_gate", {}))
     metrics = [
         {"label": "Noise level [dB]",
          "value": _noise_db_text(result.gain_referred_noise_db),
@@ -1827,9 +1856,7 @@ def render(host=None):
     ]
     _render_metrics(metrics)
 
-    get = _section_session().get
-    waiting = [section.route(get)[2] for section in (amplifier, eom, etalons)]
-    _render_warnings((*result.warnings, *filter(None, waiting)))
+    _render_warnings((*result.warnings, *waiting))
 
     tabs = st.tabs(["Optical table", "Spectrum", "Derived parameters",
                     "Power budget", "Detection", "Calibration"])

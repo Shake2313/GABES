@@ -461,3 +461,30 @@ def test_sa04_bench_view_opt_in_zero_solves_and_unchanged_summary_cards(monkeypa
         assert ev.rf_hz.size == bench.points
         assert bridge.solve_key(base_res.params) == base_key
     assert solve_calls == 0
+
+
+# ------------------------------------------------------------------ no light
+
+def test_no_light_at_the_cell_keeps_the_optics_and_recovers():
+    """The lowest TA current gives no pump and a crossed polarizer no seed."""
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=300)
+    app.query_params["app"] = "sabes"
+    app.run()
+    assert not app.exception
+    tabs = [tab.label for tab in app.tabs]
+    gain = next(item.value for item in app.markdown if "Gain G_s / G_c" in item.value)
+    for name, value, beam in (("ta_current_a", sabes_page.CONTROLS["ta_current_a"][2], "pump"),
+                              ("seed_polarizer_deg", 90.0, "seed")):
+        key = sabes_page._key(name)
+        before = app.session_state[key]
+        app.session_state[key] = value
+        app.run()
+        assert not app.exception
+        assert any(f"No {beam} light" in item.value for item in app.warning)
+        assert [tab.label for tab in app.tabs] == ["Optical table"]
+        app.session_state[key] = before
+        app.run()
+        assert not app.exception and not any("No " + beam in w.value for w in app.warning)
+        assert [tab.label for tab in app.tabs] == tabs
+        assert gain in [item.value for item in app.markdown]
