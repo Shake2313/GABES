@@ -193,3 +193,64 @@ def focus_markers(layout, chain, settings=None, detection=None, calibration=None
         if lens in ids:
             found.extend(twin_route(layout, beam, chain, detection, calibration).foci())
     return tuple(found)
+
+
+@dataclass(frozen=True)
+class Station:
+    """One link behind the cell and the optic at its end."""
+    link: object
+    length_m: float
+    optic: str
+    lens_m: float | None
+    transmission: float
+    scope: str = ""
+
+
+SEED_ALONE = "isolated seed on the probe route; no FWM"
+
+
+def stations_behind_cell(layout, beam, chain, detection=None, calibration=None):
+    """Links from the cell exit to the last known plane of one beam.
+
+    Pump, probe and conjugate take their own way. An isolated ``seed`` takes the
+    probe way as a virtual beam. The lens-to-diode link has no measured length:
+    it ends where the detection model puts the diode (nominal waist plus defocus).
+    """
+    from .layout.parts import transmission_of
+
+    detection = detection or DetectionSettings()
+    calibration = calibration or default_calibration()
+    lengths = layout.legacy_probe_layout or layout
+    out = [Station(lengths.link_between("cell", "pbs_out"),
+                   lengths.path_length_m("cell", "pbs_out"), "pbs_out", None,
+                   1. if beam == BEAM_PUMP else transmission_of(("pbs_out",), calibration),
+                   "nominal length from the cell exit to the PBS")]
+    if beam == BEAM_PUMP:
+        return tuple(out)
+    twin = BEAM_PROBE if beam == BEAM_SEED else beam
+    nominal = twin_route(layout, twin, chain, detection, calibration)
+    for item in nominal.links:
+        length, scope = item.link.path_m, ""
+        if length is None:
+            length = float(item.frame.distance_to_waist_m[0])+1e-3*detection.pd_defocus_mm
+            scope = "nominal post-lens waist / diode-defocus placement"
+        out.append(Station(item.link, length, item.link.b, item.lens_m,
+                           transmission_of((item.link.b,), calibration), scope))
+    return tuple(out)
+
+
+def carry(beam, stations, a, b, fraction=1.):
+    """The exit beam at a point of link a -> b: every optic before it acts once.
+
+    At ``fraction`` 1 the plane is in front of the optic at the end of the link.
+    """
+    share = min(max(float(fraction), 0.), 1.)
+    for station in stations:
+        name = f"{station.link.a} -> {station.link.b}"
+        here = (station.link.a, station.link.b) == (a, b)
+        beam = beam.behind(name, free_space(station.length_m*(share if here else 1.)))
+        if here:
+            return beam
+        beam = beam.behind(station.optic, None if station.lens_m is None
+                           else thin_lens(station.lens_m), transmission=station.transmission)
+    raise KeyError(f"the link {a} -> {b} is not on this route behind the cell")

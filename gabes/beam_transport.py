@@ -24,6 +24,7 @@ Not included: rays through real glass, spherical aberration, coma, coatings,
 polarization-dependent mirror phases, thermal lenses, pulses and cell windows.
 """
 from dataclasses import dataclass, replace
+import math
 
 import numpy as np
 
@@ -194,13 +195,15 @@ class Beam:
 
     ``ray`` is (x, theta_x, y, theta_y) of the chief ray in the plane of the
     optics. ``field`` holds u in sqrt(W) per unit of (x/w_x, y/w_y) with shape
-    (y, x); ``extent`` is its half-width in frame radii.
+    (y, x); ``extent`` is its half-width in frame radii. ``applied`` lists the
+    named elements that already acted, so none can act twice (design C21).
     """
     frame: Frame
     power_w: float
     ray: tuple = (0., 0., 0., 0.)
     field: np.ndarray = None
     extent: tuple = None
+    applied: tuple = ()
 
     def __post_init__(self):
         power = float(self.power_w)
@@ -226,7 +229,7 @@ class Beam:
             _positive(half, "extent") for half in np.broadcast_to(self.extent, (2,))))
 
     @classmethod
-    def from_sampled(cls, field, grid, wavelength_m, *, ray=(0., 0., 0., 0.)):
+    def from_sampled(cls, field, grid, wavelength_m, *, ray=(0., 0., 0., 0.), applied=()):
         """Carry a sampled field [sqrt(W)/m] on, in the frame of its own moments.
 
         The frame is the embedded Gaussian of the second moments about the ray,
@@ -245,7 +248,7 @@ class Beam:
                 np.isclose(grid.x_m[len(grid.x_m)//2], 0., atol=1e-9*wx)
                 and np.isclose(grid.y_m[len(grid.y_m)//2], 0., atol=1e-9*wy)):
             raise ValueError("the grid must be even and sample its centre at n/2")
-        return cls(frame, power, ray, values*phase*np.sqrt(wx*wy), half)
+        return cls(frame, power, ray, values*phase*np.sqrt(wx*wy), half, applied)
 
     @property
     def representation(self):
@@ -283,6 +286,30 @@ class Beam:
             if edge_limit is None or _edge_share(u, beam.extent) <= edge_limit:
                 return replace(beam, frame=frame, ray=ray, field=u)
             beam = beam.padded()
+
+    def behind(self, name, matrix_x=None, matrix_y=None, *, transmission=1.):
+        """Behind one named element: its ray matrix and its power transmission, once."""
+        if name in self.applied:
+            raise ValueError(f"{name} has already acted on this beam")
+        share = float(transmission)
+        if not 0. <= share <= 1.:
+            raise ValueError("transmission must lie in [0, 1]")
+        beam = self if matrix_x is None else self.through(matrix_x, matrix_y)
+        if share != 1.:
+            beam = replace(beam, power_w=share*beam.power_w, field=(
+                None if beam.field is None else math.sqrt(share)*beam.field))
+        return replace(beam, applied=self.applied+(name,))
+
+    def on_grid(self, grid):
+        """E(x, y) in sqrt(W)/m of a Gaussian beam, about its own chief ray."""
+        if self.field is not None:
+            raise ValueError("only an undistorted beam can be written on another grid")
+        k = self.frame.wavenumber_per_m
+        wx, wy = self.frame.radius_m
+        bx, by = self.frame.inverse_curvature_per_m
+        return (np.sqrt(2*self.power_w/(np.pi*wx*wy))
+                * np.exp(-(grid.y_m/wy)**2+.5j*k*by*grid.y_m**2)[:, None]
+                * np.exp(-(grid.x_m/wx)**2+.5j*k*bx*grid.x_m**2)[None])
 
     def masked(self, mask):
         """Behind an aperture; ``mask(x, y)`` takes metres in the plane of the optics."""
