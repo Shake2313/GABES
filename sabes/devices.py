@@ -16,6 +16,7 @@ import math
 
 from gabes import electro_optic
 from gabes import etalon as etalon_optics
+from gabes import optical_amplifier
 from gabes.electro_optic import bessel_j, dbm_to_watt, rf_peak_volts  # noqa: F401 (API)
 
 from .beamstate import SpectralLine, apply_jones_matrix, linear_jones
@@ -270,10 +271,8 @@ class TaperedAmplifier:
         return self.slope_w_per_a * max(self.current_a - self.threshold_a, 0.0)
 
     def gain_output_w(self, input_w):
-        input_w = max(float(input_w), 0.0)
-        if input_w <= 0.0:
-            return 0.0
-        return self.max_power_w * input_w / (input_w + self.saturation_w)
+        return optical_amplifier.one_pole_output(input_w, self.max_power_w,
+                                                 self.saturation_w)
 
     def apply(self, beam):
         # Only the component along the gain axis is amplified; the HWP in front
