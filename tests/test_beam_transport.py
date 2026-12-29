@@ -231,9 +231,11 @@ def test_invalid_beams_are_refused():
         bt.Beam(frame, 1., field=np.ones((9, 9)), extent=4.)
 
 
-def test_threads_change_no_bit():
+def test_number_of_threads_changes_no_bit():
     _, field = lopsided(samples=128)
     phase = np.exp(1j*np.random.default_rng(2).normal(size=field.shape))
     plain = paraxial._diffract(field, phase)
-    for workers in (1, 3, 4):
-        assert np.array_equal(plain, paraxial._diffract(field, phase, workers=workers))
+    one, *more = [paraxial._diffract(field, phase, workers=n) for n in (1, 3, 4)]
+    assert all(np.array_equal(one, other) for other in more)
+    # NumPy and SciPy are two builds of one library and round differently on Windows.
+    assert abs(one-plain).max() < 1e-14*abs(plain).max()

@@ -171,7 +171,8 @@ def _half_diffraction(grid, k, dz, *, slope_x=0.):
 def _diffract(a, phase, *, workers=None):
     """Transverse axes first, independent fields on any trailing axes.
 
-    ``workers`` runs the same transform on that many threads (same bits).
+    ``workers`` runs the transform on that many threads through SciPy. Their number
+    changes no bit; NumPy's own transform may differ from it by rounding.
     """
     if workers is not None:
         return _fft.ifft2(_fft.fft2(a, axes=(0, 1), workers=workers)*phase,
