@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import functools
 
 import numpy as np
-from scipy import special
+from scipy import fft as _fft, special
 
 from ._arrays import readonly_float_array
 from .beam import peak_intensity
@@ -168,8 +168,14 @@ def _half_diffraction(grid, k, dz, *, slope_x=0.):
     return half_diffraction
 
 
-def _diffract(a, phase):
-    """Transverse axes first, independent fields on any trailing axes."""
+def _diffract(a, phase, *, workers=None):
+    """Transverse axes first, independent fields on any trailing axes.
+
+    ``workers`` runs the same transform on that many threads (same bits).
+    """
+    if workers is not None:
+        return _fft.ifft2(_fft.fft2(a, axes=(0, 1), workers=workers)*phase,
+                          axes=(0, 1), workers=workers)
     return np.fft.ifft2(np.fft.fft2(a, axes=(0, 1))*phase, axes=(0, 1))
 
 

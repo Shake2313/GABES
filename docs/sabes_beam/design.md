@@ -34,7 +34,7 @@ The four degrees of the request are not written down anywhere in the repository.
 
     beam = chief ray (x, y, heading, path length) + frame (q_x, q_y) + field u in the frame (optional)
 
-    E(x, y) = u(x/w, y/w) · exp[i k (x² + y²)/(2R)]          1/q = 1/R + iλ/(πw²),  exp(ikz − iωt)
+    E(x, y) = u(x/w, y/w) · exp[i k (x² + y²)/(2R)]          q = z + iz_R,  1/q = 1/R − iλ/(πw²),  exp(ikz − iωt)
 
 A lens, a flat mirror or a stretch of air acts on all three with one ABCD matrix:
 
