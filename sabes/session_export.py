@@ -5,6 +5,7 @@ import json
 import math
 
 from .amplifier_stage import amplifier_record
+from .ase_budget import ase_budget
 from .eom_stage import eom_record
 from .etalon_stage import etalon_record
 
@@ -67,7 +68,7 @@ def _gold_reference():
 
 
 def session_payload(result, detection, calibration, apparatus, profile, *,
-                    sa_bench=None, drive_noise=None):
+                    sa_bench=None, drive_noise=None, amplifier_noise=None):
     """Export actual active inputs, not merely the shipped apparatus JSON."""
     raw = result.raw or {}
     evidence = result.readout_evidence
@@ -92,7 +93,8 @@ def session_payload(result, detection, calibration, apparatus, profile, *,
         "literature_reference": _gold_reference(),
         "detection_geometry": result.geometry,
         "source_power_budget": rows,
-        "amplifier": amplifier_record(result.chain),
+        "amplifier": dict(amplifier_record(result.chain),
+                          ase_by_plane=ase_budget(result.chain)),
         "eom": eom_record(result.chain),
         "etalons": etalon_record(result.settings, result.chain),
         "operating_point": {
@@ -127,14 +129,17 @@ def session_payload(result, detection, calibration, apparatus, profile, *,
         payload["sa_bench"] = sa_bench
     if drive_noise is not None:
         payload["eom_drive_noise"] = drive_noise.as_record()
+    if amplifier_noise is not None:
+        payload["amplifier_noise"] = amplifier_noise.as_record()
     return json_value(payload)
 
 
 def session_json(result, detection, calibration, apparatus, profile, *,
-                 sa_bench=None, drive_noise=None):
+                 sa_bench=None, drive_noise=None, amplifier_noise=None):
     return json.dumps(session_payload(result, detection, calibration,
                                      apparatus, profile, sa_bench=sa_bench,
-                                     drive_noise=drive_noise),
+                                     drive_noise=drive_noise,
+                                     amplifier_noise=amplifier_noise),
                       ensure_ascii=False, indent=2, allow_nan=False)
 
 

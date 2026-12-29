@@ -19,7 +19,9 @@ from typing import Tuple
 
 import math
 
-from gabes import constants, detection, electro_optic
+from gabes import constants, detection, electro_optic, optical_amplifier
+
+from .amplifier_stage import ase_state
 
 
 ELEMENTARY_CHARGE_C = constants.ELEMENTARY_CHARGE   # kept for importers
@@ -378,3 +380,203 @@ def drive_noise(chain, noise, *, probe_transmission=1.0):
         cross_term_w2_per_hz=2.0 * seed.log_sensitivity * seed.detector_power_w * change
         * amplitude,
         seed_rin_from_phase_per_hz=from_phase)
+
+
+# ---------------------------------------------------------------------------
+# Intensity noise from the amplifier and the laser. Opt-in, never called by the
+# default route.
+# ---------------------------------------------------------------------------
+
+#: Planes where a RIN can be measured, along the seed path. Noise that arises at or
+#: before a plane is inside a RIN measured there.
+RIN_PLANES = ("laser", "after TA", "after EOM", "at the cell")
+
+
+@dataclass(frozen=True)
+class MeasuredRin:
+    """A relative intensity noise [dB/Hz], one-sided, that was measured at a plane."""
+    db_per_hz: float
+    plane: str
+    source: str
+
+    def __post_init__(self):
+        if self.plane not in RIN_PLANES:
+            raise ValueError(f"unknown plane of a RIN: {self.plane!r}")
+        if not self.source:
+            raise ValueError("a measured RIN needs its source")
+        if math.isnan(self.db_per_hz) or self.db_per_hz == math.inf:
+            raise ValueError("db_per_hz must be a number or -inf")
+
+    @property
+    def per_hz(self):
+        return 0.0 if self.db_per_hz == -math.inf else _db_to_linear(self.db_per_hz)
+
+
+def _last(measured):
+    return max(measured, key=lambda rin: RIN_PLANES.index(rin.plane), default=None)
+
+
+@dataclass(frozen=True)
+class AmplifierNoise:
+    """What is known about the noise of the amplified light, at one analysis frequency.
+
+    ``current_asd_a_per_rthz`` is the one-sided noise of the amplifier current. The
+    analysis frequency must lie far below the carrier lifetime of the chip, some 100 MHz.
+    ``measured`` holds any number of `MeasuredRin`. The one at the last plane counts.
+    ``kappa`` is the part of the ASE beat that a saturated amplifier leaves, None if it
+    is not known. There is no default for any of these numbers.
+    """
+    analysis_frequency_hz: float
+    source: str
+    current_asd_a_per_rthz: float | None = None
+    measured: Tuple[MeasuredRin, ...] = ()
+    kappa: float | None = None
+
+    def __post_init__(self):
+        if not self.source:
+            raise ValueError("amplifier noise needs its source")
+        if not 0.0 < self.analysis_frequency_hz < math.inf:
+            raise ValueError("the analysis frequency must be positive")
+        if self.current_asd_a_per_rthz is not None and not (
+                0.0 <= self.current_asd_a_per_rthz < math.inf):
+            raise ValueError("the current noise must be finite and not negative")
+        object.__setattr__(self, "measured", tuple(self.measured))
+
+    @property
+    def last_measured(self):
+        """The `MeasuredRin` that counts for the seed, None without any."""
+        return _last(self.measured)
+
+
+@dataclass(frozen=True)
+class RinPart:
+    """One cause of intensity noise.
+
+    ``arises`` is its plane. ``rin_per_hz`` is what it puts on the beam at the cell, None
+    if the input for it was not given. ``counted`` is False where a measured RIN already
+    holds it.
+    """
+    name: str
+    arises: str
+    rin_per_hz: float | None
+    counted: bool
+    origin: str
+    is_bound: bool = False
+
+
+@dataclass(frozen=True)
+class AmplifierNoiseResult:
+    """Intensity noise of the seed and of the pump at the cell, one-sided.
+
+    Both are those before the noise eater, whose servo this model does not have. Parts
+    are independent and add. The beat of the ASE with itself is not in the sum, its size
+    over the beat with the line is ``self_beat_over_beat``.
+    """
+    noise: AmplifierNoise
+    seed_parts: Tuple[RinPart, ...]
+    pump_parts: Tuple[RinPart, ...]
+    self_beat_over_beat: float | None
+
+    @staticmethod
+    def _sum(parts):
+        return math.fsum(p.rin_per_hz for p in parts if p.counted and p.rin_per_hz)
+
+    @property
+    def seed_rin_per_hz(self):
+        return self._sum(self.seed_parts)
+
+    @property
+    def pump_rin_per_hz(self):
+        return self._sum(self.pump_parts)
+
+    @property
+    def seed_is_bound(self):
+        return any(p.is_bound for p in self.seed_parts if p.counted and p.rin_per_hz)
+
+    @property
+    def measured_behind_eom(self):
+        """The argument of this name that the functions of `DriveNoiseResult` take."""
+        last = self.noise.last_measured
+        return last is not None and RIN_PLANES.index(last.plane) >= RIN_PLANES.index("after EOM")
+
+    def solver_parameters(self, *, seed_rin_scaled=0.0):
+        """The seed noise as the solver input ``seed_classical_rin_scaled`` [1e-14 / Hz].
+
+        It holds the drive noise of the modulator if that was given to `amplifier_noise`.
+        `DriveNoiseResult.solver_parameters` must then not be used as well.
+        """
+        return dict(seed_classical_rin_scaled=seed_rin_scaled + self.seed_rin_per_hz * 1e14)
+
+    def as_record(self):
+        """Plain values for a session export."""
+        return dict(
+            source=self.noise.source, analysis_frequency_hz=self.noise.analysis_frequency_hz,
+            current_asd_a_per_rthz=self.noise.current_asd_a_per_rthz,
+            measured=self.noise.measured, kappa=self.noise.kappa,
+            seed_parts=self.seed_parts, seed_rin_per_hz=self.seed_rin_per_hz,
+            seed_is_upper_bound=self.seed_is_bound,
+            pump_parts=self.pump_parts, pump_rin_per_hz=self.pump_rin_per_hz,
+            self_beat_over_beat=self.self_beat_over_beat)
+
+
+def amplifier_noise(chain, noise, *, drive=None):
+    """Intensity noise of pump and seed at the cell from laser, amplifier and modulator.
+
+    ``drive`` is the `DriveNoiseResult` of the modulator, if its seed part is to be in
+    the same sum. A measured RIN takes the place of all that arises at or before its
+    plane, and what arises later is added to it.
+    """
+    stage, input_w = chain.amplifier, chain.amplifier_input_w
+    law, current = ((stage.source, stage.current_a) if chain.ta_model == "physical"
+                    else (stage.law, stage.current_a))
+    if input_w <= 0.0:
+        raise ValueError("no light enters the amplifier")
+
+    def transfer(kind):
+        value = getattr(law, kind + "_sensitivity")(current, input_w)
+        if value is None:
+            raise ValueError(f"the measured table does not say how the output follows the {kind}")
+        return value
+
+    ase = ase_state(chain)
+    line = chain.eom_output.power_at(chain.seed_offset_hz, tolerance_hz=1.0)
+    share = line / chain.eom_output.total_power_w if line > 0.0 else None
+    beat = extra = None
+    if ase.density is not None:
+        beat = optical_amplifier.beat_rin(ase.density, noise.kappa)
+        extra = None if share is None else optical_amplifier.beat_rin(ase.density, 0.0, share)
+
+    def parts(planes, behind_modulator):
+        """Rows of one beam. ``planes`` are those of its path at which a RIN counts."""
+        last = _last(rin for rin in noise.measured if rin.plane in planes)
+        level = -1 if last is None else RIN_PLANES.index(last.plane)
+        rows = []
+
+        def add(name, arises, value, origin, is_bound=False):
+            rows.append(RinPart(name, arises, value, RIN_PLANES.index(arises) > level, origin,
+                                is_bound))
+
+        if last is not None:
+            # Only a RIN measured before the amplifier still changes on its way.
+            factor = transfer("input") ** 2 if last.plane == "laser" else 1.0
+            rows.append(RinPart("measured", last.plane, last.per_hz * factor, True, last.source))
+        add("laser", "laser", None, "not given" if last is None else "inside the measured RIN")
+        asd = noise.current_asd_a_per_rthz
+        add("amplifier current", "after TA",
+            None if asd is None else (asd * transfer("current")) ** 2,
+            "not given" if asd is None else noise.source)
+        ase_origin = "not given" if ase.density is None else ase.density.origin
+        add("ASE beat", "after TA", None if beat is None else beat.per_hz, ase_origin,
+            beat is not None and beat.is_bound)
+        if behind_modulator:
+            add("ASE of the other lines", "after EOM", None if extra is None else extra.per_hz,
+                ase_origin, extra is not None and extra.is_bound)
+            add("modulator drive", "after EOM",
+                None if drive is None else drive.seed_rin_per_hz,
+                "not given" if drive is None else drive.noise.source)
+        return tuple(rows)
+
+    return AmplifierNoiseResult(
+        noise=noise, seed_parts=parts(RIN_PLANES, True),
+        pump_parts=parts(RIN_PLANES[:2], False),
+        self_beat_over_beat=None if ase.guided is None else 0.5 * ase.guided)

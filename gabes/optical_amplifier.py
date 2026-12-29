@@ -62,7 +62,7 @@ __all__ = [
     "one_pole_from_two_points", "distributed_from_two_points",
     "Density", "density_from_noise_figure", "density_in_band", "density_from_share",
     "ratio_from_share", "share_from_ratio", "effective_width_hz", "photons_per_mode",
-    "behind_phase_modulator", "beat_rin", "excess_over_shot",
+    "behind_phase_modulator", "beat_rin", "excess_over_shot", "excess_in_difference",
     "equal_comb_mean", "Continuum", "continuum_transmission",
 ]
 
@@ -307,6 +307,23 @@ def excess_over_shot(rin_per_hz, power_w, frequency_hz, efficiency=1.0):
     """𝓕 − 1 = η·P·S_RIN/(2hν): noise above shot noise of one beam on one detector."""
     return efficiency * rin_per_hz / detection.optical_shot_rin(
         power_w, 2.0 * math.pi * frequency_hz)
+
+
+def excess_in_difference(excess, gains, efficiencies=(1.0, 1.0), slopes=(1.0, 1.0)):
+    """What an excess that both arms share leaves in the difference of twin beams.
+
+    In units of the shot noise of both arms, with g = ``slopes``, the logarithmic change
+    of an arm per relative change of the light that carries the excess:
+
+        ΔS = (𝓕 − 1)·(η_s·G_s·g_s − η_c·G_c·g_c)²/(η_s·G_s + η_c·G_c)
+
+    ``excess`` is 𝓕 − 1 of the seed power at the cell. For noise of the seed itself both
+    slopes are 1, for noise of the pump they are d ln G/d ln P.
+    """
+    signal, idler = (eta * gain for eta, gain in zip(efficiencies, gains))
+    if not signal + idler > 0.0:
+        raise ValueError("the difference needs detected light")
+    return excess * (signal * slopes[0] - idler * slopes[1]) ** 2 / (signal + idler)
 
 
 # ---- Continuum behind filters ----
