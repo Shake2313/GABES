@@ -15,12 +15,9 @@ import numpy as np
 from ..quantum.contracts import AnalysisFrequencyAxis, readonly_array
 from ..quantum.inflow import ThermalInflowQuadrature
 from ..quantum.transport import BallisticPath
+from .transport import CHARGES, MASK as MASK, MODE_LABELS, _pump_only_phase_terms
 
 
-MODE_LABELS = ('probe', 'conjugate', 'probe_dagger', 'conjugate_dagger')
-CHARGES = (1, -1, -1, 1)
-MASK = np.equal.outer(CHARGES, CHARGES)
-MASK.setflags(write=False)
 PATH_METRICS = ('greater', 'lesser', 'greater_by_source', 'lesser_by_source',
                 'mean_pulse', 'mean_outer', 'retarded_response')
 STREAM_METRICS = ('greater', 'lesser', 'greater_by_source', 'lesser_by_source',
@@ -372,15 +369,7 @@ def aggregate_pump_only_stream(inflow, convention, packet_factory):
                 failed_path_rate_s_inverse=float(rate), packet_chain_digest=chain.hexdigest())
             return result
         chain.update(bytes.fromhex(token))
-        # Pump-only H and boundary rho are entry-phase independent. Readouts
-        # carry s=(1,-1,-1,1), reciprocal drives carry -s. Hence C and response
-        # transform as D(phi) X D(phi)^dagger; uniform phase integrates to
-        # delta(s_j,s_k). Keep mask*(m m†), even though mean phase average=0.
-        # This theorem does not apply to finite-seed saturation.
-        mean = arrays['mean_pulse']
-        number = mean[:, :, None]*mean[:, None, :].conj()*MASK
-        terms = {name: arrays[name]*MASK for name in ('greater_by_source', 'lesser_by_source', 'retarded_response')}
-        terms['poisson_number'] = number
+        terms = _pump_only_phase_terms(arrays, include_totals=False)
         if accumulators is None:
             accumulators = {name: np.zeros_like(value) for name, value in terms.items()}
         for name, value in terms.items():

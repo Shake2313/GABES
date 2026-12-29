@@ -91,6 +91,67 @@ def _two_level_fixture():
     return path, ham, res, rho0, read, drv
 
 
+def test_sampled_transition_products_keep_causality_order_and_sources():
+    path, ham, reservoirs, rho, read, drive = _two_level_fixture()
+    times = np.array([0., .15, .32, 1.15, 1.5])
+    char = integrate_characteristic(path, ham, reservoirs, rho, times_s=times)
+    steps = char.interval_responses
+    assert not np.allclose(steps[1]@steps[0], steps[0]@steps[1])
+    rows = [char.readout(read, t)[1] for t in times]
+    kernel = char.retarded_kernel(read, drive)
+    np.testing.assert_array_equal(kernel[np.triu_indices(len(times), 1)], 0.)
+    correlations = {
+        (source, order): char.two_time_covariance(read, source=source, ordering=order)
+        for source in range(len(char.source_names)) for order in ("greater", "lesser")
+    }
+    for i, (t, state) in enumerate(zip(times, char.states)):
+        v = drive(t, path.position(t))
+        inputs = np.einsum("iab,jba->ij", char.operators, -1j*(v@state-state@v))
+        for j in range(i, len(times)):
+            direct = np.eye(len(char.operators))
+            for step in steps[i:j]:
+                direct = step@direct
+            np.testing.assert_array_equal(char.transition(j, i), direct)
+            np.testing.assert_array_equal(kernel[j, i], rows[j]@direct@inputs)
+            for (source, order), covariance in correlations.items():
+                local = char.covariance_by_source[source, i]
+                if order == "lesser":
+                    local = local.T
+                expected = rows[j]@direct@local@rows[i].conj().T
+                np.testing.assert_array_equal(covariance[i, j], expected.conj().T)
+                if i != j:
+                    np.testing.assert_array_equal(covariance[j, i], expected)
+    with pytest.raises(ValueError, match="ordered sample indices"):
+        char.transition(0, 1)
+
+
+def test_constant_path_matches_segmented_and_smooth_source_resolved_packets():
+    from gabes.quantum.segmented_transport import segmented_wavepacket
+    from gabes.quantum.smooth_transport import smooth_wavepacket
+
+    path, ham, reservoirs, rho, read, drive = _two_level_fixture()
+    h, c, b = ham(.2, None), read(0, None), drive(0, None)
+    omega = np.array([-1.3, 0., 1.3])
+    freq = np.tile(omega[:, None], (1, len(c)))
+    axis = GeneratorFrequencyAxis(omega, "signed")
+    opts = dict(rtol=1e-12, atol=1e-14)
+    char = integrate_characteristic(path, lambda t, r: h, reservoirs, rho, **opts)
+    adjoint = char.wavepacket(axis, lambda t, r: c, drive_operators=lambda t, r: b, **opts)
+    segments = segmented_wavepacket(
+        [h]*3, reservoirs, rho, [.5]*3, [c]*3, freq,
+        drives=[b]*3, drive_frequencies_rad_s=freq)
+    smooth = smooth_wavepacket(
+        .5*h, .5*h, lambda t: 1., reservoirs, rho, path.residence_time_s,
+        c, freq, drives=b, drive_frequencies_rad_s=freq, **opts)
+    assert segments["identical_exponentials_reused"] > 0
+    for packet in (smooth, adjoint):
+        assert packet["source_names"] == segments["source_names"]
+        assert packet["audit"]["passed"] and segments["audit"]["passed"]
+        for key in ("greater_by_source", "lesser_by_source", "mean_pulse", "retarded_response"):
+            expected = segments[key]
+            assert np.max(np.abs(packet[key]-expected)) <= 1e-12*np.max(np.abs(expected))
+
+
 def test_wavepacket_adjoint_matches_augmented_reference_within_1e12():
     path, ham, res, rho0, read, drv = _two_level_fixture()
     char = integrate_characteristic(path, ham, res, rho0, times_s=np.linspace(0.0, 1.5, 9), rtol=1e-12, atol=1e-14)

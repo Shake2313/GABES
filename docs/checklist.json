@@ -3335,7 +3335,7 @@
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 3/7 전진·수반 전파와 동일 궤적 재사용",
       "origin": "user_request_2026_12_29",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3349,14 +3349,16 @@
       "related_items": [
         "fwm-propagation-cache-partition"
       ],
-      "owner": "codex"
+      "owner": "codex",
+      "evidence": "⟦AI⟧ 2026-12-29. 기존 AtomicCharacteristic에 한 경로의 시간순 전이 곱을 재사용하도록 구현했다. 연속·구간·표본 경로에서 같은 도약 교환자 곱과 준비한 생성자를 사용한다. 서로 다른 경로 또는 가중치를 합치지 않는다. 펌프 단독 모형의 균일 입사 위상 평균은 개별 패킷과 앙상블이 공유하고, 앙상블은 각 경로의 증빙 확인 후 원천별로 누적한다. 동일 시각의 작은 행렬 전파, 수반 적분 및 접선 응답을 직접 계산과 대조했다. 5bc493c 대비 실행 시각을 제외한 표본·구간·연속 계산 117항목과 6개 경로 합성 패킷의 배열 68개 및 메타데이터가 일치했다. 관련 시험 35건 통과.",
+      "benchmark": "⟦AI⟧ 2준위 비가환 구동에서 시각 17개의 표본 공분산과 인과 응답을 함께 계산했다. 각 표의 구간 행렬곱 816→136회. 단일 BLAS 스레드에서 5회씩 9묶음의 회당 중앙값 4.154→2.354 ms. 독립 수반 적분과 다른 경로 간 공유는 이 측정에 포함하지 않았다."
     },
     {
       "id": "common-math-feedback",
       "area": "공통 수학 엔진",
       "title": "⟦AI⟧ 4/7 부분공간의 피드백과 저계수 갱신",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3369,7 +3371,8 @@
       ],
       "related_items": [
         "fwm-spatial-noise-with-slab-linear"
-      ]
+      ],
+      "owner": "codex"
     },
     {
       "id": "common-math-integration",

@@ -11,7 +11,7 @@ from scipy.linalg import block_diag, expm
 from .contracts import readonly_array
 from .diffusion import _state, traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
-from .transport import _moments
+from .transport import _jump_products, _moments
 
 
 def _ordered_audit(value, absolute_floor):
@@ -68,13 +68,7 @@ def segmented_wavepacket(hamiltonians, reservoirs, boundary_state, durations_s,
     basis, m = f.reshape(-1, n*n).T, len(f)
     dim, nr = m+ports, n*n
     ns = 1+len(reservoirs.channels)
-    # Independently derived microscopic D_r(rho) is LINEAR in rho. Cache
-    # [Lr†,Fi][Fj,Lr], not a commutator-restoring residual or fitted coefficient.
-    products = []
-    for channel in reservoirs.channels:
-        comm = f@channel.operator-channel.operator@f
-        products.append(np.einsum('iab,jbc->ijac', comm.conj().swapaxes(-1, -2), comm))
-    products = np.asarray(products).reshape(ns-1, m, m, n, n)
+    products = _jump_products(reservoirs, f)
     _, cin = _moments(rho0, f)
     cov = np.zeros((2, ns, nf, dim, dim), complex)
     cov[0, 0, :, :m, :m], cov[1, 0, :, :m, :m] = cin, cin.T
@@ -94,8 +88,9 @@ def segmented_wavepacket(hamiltonians, reservoirs, boundary_state, durations_s,
     small[:, :nr] = rho0.ravel()
     exponentials, reused = 0, 0
     previous = [None]*nf
+    prepared = reservoirs.prepare()
     for segment, dt in enumerate(durations):
-        l = reservoirs.generator(h[segment])
+        l = prepared.generator(h[segment])
         a = basis.conj().T@l@basis
         if np.linalg.norm(a.imag) > 1e-11*max(np.linalg.norm(l), 1e-300):
             raise ValueError('Hermitian atomic drift must be real')

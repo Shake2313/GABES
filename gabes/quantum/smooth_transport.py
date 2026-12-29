@@ -13,7 +13,7 @@ from .contracts import readonly_array
 from .diffusion import _state, traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
 from .segmented_transport import _ordered_audit
-from .transport import _moments
+from .transport import _jump_products, _moments
 
 
 def smooth_wavepacket(h0, h1, envelope, reservoirs, boundary_state, duration_s,
@@ -58,9 +58,10 @@ def smooth_wavepacket(h0, h1, envelope, reservoirs, boundary_state, duration_s,
     f = traceless_hermitian_basis(n)
     m,nr,ns = len(f),n*n,1+len(reservoirs.channels)
     basis = f.reshape(m,nr).T
-    l0 = reservoirs.generator(hs[0])
+    prepared = reservoirs.prepare()
+    l0 = prepared.generator(hs[0])
     # L(H0+fH1)=L(H0)+f*(L(H1)-L(0)): include dissipation exactly ONCE.
-    l1 = reservoirs.generator(hs[1])-reservoirs.dissipator()
+    l1 = prepared.generator(hs[1])-prepared.dissipator
     aa = np.array([basis.conj().T@l@basis for l in (l0,l1)])
     if np.linalg.norm(aa.imag)>1e-11*max(np.linalg.norm([l0,l1]),1e-300):
         raise ValueError('Hermitian atomic drift must be real')
@@ -79,11 +80,7 @@ def smooth_wavepacket(h0, h1, envelope, reservoirs, boundary_state, duration_s,
         ii,jj=np.nonzero(block)
         rows[which].append(ii+row); cols[which].append(jj+col); vals[which].append(block[ii,jj])
     add(0,l0*duration,0,0); add(1,l1*duration,0,0)
-    products=[]
-    for channel in reservoirs.channels:
-        comm=f@channel.operator-channel.operator@f
-        products.append(np.einsum('iab,jbc->ijac',comm.conj().swapaxes(-1,-2),comm))
-    products=np.array(products).reshape(ns-1,m,m,n,n)
+    products = _jump_products(reservoirs, f)
     dmap=products.swapaxes(-1,-2).reshape(ns-1,m*m,nr)
     # Exact shared block: equal-time atomic C_r is independent of the RF
     # readout. For Hermitian F, the other ordering is precisely C_r.T.

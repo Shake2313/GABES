@@ -17,6 +17,11 @@ from .model import reduced_pump_system
 from .normalization import optical_carriers, reduced_dipoles
 
 
+MODE_LABELS = ('probe', 'conjugate', 'probe_dagger', 'conjugate_dagger')
+CHARGES = (1, -1, -1, 1)
+MASK = np.frombuffer(np.equal.outer(CHARGES, CHARGES).tobytes(), dtype=bool).reshape(4, 4)
+
+
 def reduced_ballistic_problem(inputs, geometry, path, analysis_axis, *, segments,
                                entry_phase_rad=0., boundary_state=None,
                                pump_center_xy_m=(0., 0.), convention='uniform-zeeman-rms'):
@@ -74,7 +79,7 @@ def reduced_ballistic_problem(inputs, geometry, path, analysis_axis, *, segments
         'frequencies_rad_s': readonly_array(freq, real=True),
         'drives': readonly_array(np.broadcast_to(drives, (count,)+drives.shape)),
         'drive_frequencies_rad_s': readonly_array(freq, real=True),
-        'metadata': {'mode_labels': ('probe', 'conjugate', 'probe_dagger', 'conjugate_dagger'),
+        'metadata': {'mode_labels': MODE_LABELS,
             'entry_phase_rad': phase, 'entry_optical_demodulation_phases_rad': phases.tolist(),
             'carrier_offsets_rad_s': offsets.tolist(), 'pump_amplitudes_rad_s': (rabi*profile).tolist(),
             'coupling_s_inverse_sqrt_flux': g.tolist(), 'one_photon_doppler_rad_s': float(dv[0]),
@@ -90,6 +95,23 @@ def reduced_ballistic_wavepacket(inputs, geometry, path, analysis_axis, **kwargs
     return {**packet, 'metadata': problem['metadata'], 'analysis_axis': analysis_axis}
 
 
+def _pump_only_phase_terms(arrays, *, include_totals):
+    """Project one uniform beat phase by retaining equal-charge port pairs.
+
+    The stream builds its totals after source accumulation. The single-packet
+    API projects the supplied totals directly. Both need the phase average
+    of the pulse outer product even when the averaged mean pulse vanishes.
+    """
+    mean = arrays['mean_pulse']
+    number = mean[:, :, None]*mean[:, None, :].conj()*MASK
+    names = ('greater_by_source', 'lesser_by_source', 'retarded_response')
+    if include_totals:
+        names = ('greater', 'lesser') + names
+    terms = {name: arrays[name]*MASK for name in names}
+    terms['poisson_number'] = number
+    return terms
+
+
 def average_pump_only_entry_phase(packet):
     """Exact uniform average over the ONE laboratory beat phase, with no solve.
 
@@ -102,17 +124,15 @@ def average_pump_only_entry_phase(packet):
     if (packet.get('metadata', {}).get('scope') !=
             'one moving pump-only reduced RMS Rb atom; finite seed, full Zeeman, ensemble and Maxwell field absent'):
         raise ValueError('phase theorem requires the declared pump-only Rb packet')
-    charges = np.array([1, -1, -1, 1])
-    mask = (charges[:, None] == charges[None, :])
-    mean = packet['mean_pulse']
-    number = mean[:, :, None]*mean[:, None, :].conj()*mask
-    result = {'conditional_'+key: readonly_array(packet[key]*mask) for key in
+    terms = _pump_only_phase_terms(packet, include_totals=True)
+    number = terms['poisson_number']
+    result = {'conditional_'+key: readonly_array(terms[key]) for key in
               ('greater', 'lesser', 'greater_by_source', 'lesser_by_source')}
-    result.update({'mean_pulse_phase_average': readonly_array(np.zeros_like(mean)),
-        'retarded_response_phase_average': readonly_array(packet['retarded_response']*mask),
+    result.update({'mean_pulse_phase_average': readonly_array(np.zeros_like(packet['mean_pulse'])),
+        'retarded_response_phase_average': readonly_array(terms['retarded_response']),
         'mean_outer_phase_average': readonly_array(number),
         'raw_greater_phase_average': readonly_array(result['conditional_greater']+number),
         'raw_lesser_phase_average': readonly_array(result['conditional_lesser']+number),
-        'residence_time_s': packet['residence_time_s'], 'charges': readonly_array(charges, real=True),
+        'residence_time_s': packet['residence_time_s'], 'charges': readonly_array(CHARGES, real=True),
         'scope': 'pump-only uniform common entry-phase average; Poisson stream must use averaged raw moments'})
     return result

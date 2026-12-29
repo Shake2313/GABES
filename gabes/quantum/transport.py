@@ -11,7 +11,6 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from ..core import comm_super
 from .contracts import GeneratorFrequencyAxis, readonly_array
 from .diffusion import traceless_hermitian_basis, _state
 from .periodic import _psd
@@ -67,6 +66,20 @@ class BallisticPath:
         return self.entry_position_m+age[..., None]*self.velocity_m_s
 
 
+def _jump_products(reservoirs, operators):
+    """Source-resolved [Lr†, Fi][Fj, Lr] for a Hermitian basis.
+
+    The state enters only through the subsequent trace. Keep the channel
+    order even for a vanishing jump and retain the axes for no channels.
+    """
+    products = []
+    for channel in reservoirs.channels:
+        comm = operators@channel.operator-channel.operator@operators
+        products.append(np.einsum('iab,jbc->ijac', comm.conj().swapaxes(-1, -2), comm))
+    m, n = len(operators), reservoirs.n_levels
+    return np.asarray(products).reshape(len(products), m, m, n, n)
+
+
 def _moments(rho, operators):
     means = np.einsum('iab,ba->i', operators, rho)
     raw = np.einsum('iab,jbc,ca->ij', operators, operators, rho, optimize=True)
@@ -93,26 +106,16 @@ class AtomicCharacteristic:
         if not np.isfinite([rtol, atol]).all() or min(rtol, atol) <= 0:
             raise ValueError('positive finite integration tolerances required')
         self.rtol, self.atol = rtol, atol
-        # D_r,ij = Tr rho [Lr†,Fi][Fj,Lr]. Products are constant for fixed
-        # jumps: cache them exactly, without deriving noise from A or K.
-        products = []
-        for channel in reservoirs.channels:
-            comm = self.operators@channel.operator-channel.operator@self.operators
-            products.append(np.einsum('iab,jbc->ijac', comm.conj().swapaxes(-1, -2), comm))
-        m = len(self.operators)
-        self.jump_products = np.array(products).reshape(len(products), m, m, self.n, self.n)
+        self.jump_products = _jump_products(reservoirs, self.operators)
         self.source_names = ('atomic_inflow',)+tuple('jump:'+c.name for c in reservoirs.channels)
-        self._dissipator = reservoirs.dissipator()
+        self._prepared = reservoirs.prepare()
         self._solutions = []
 
     def generator(self, age):
         h = np.asarray(self.hamiltonian(age, self.path.position(age)), dtype=complex)
         if h.shape != (self.n, self.n) or not np.isfinite(h).all():
             raise ValueError('Hamiltonian dimension mismatch')
-        scale = max(float(np.linalg.norm(h)), np.finfo(float).tiny)
-        if np.linalg.norm(h - h.conj().T) > 1e-12 * scale:
-            raise ValueError('Hamiltonian must be Hermitian')
-        return comm_super(h) + self._dissipator
+        return self._prepared.generator(h)
 
     def _drift(self, age):
         generator = self.generator(age)
@@ -132,15 +135,20 @@ class AtomicCharacteristic:
         index = min(int(np.searchsorted(self.times_s, age, side='right')-1), len(self._solutions)-1)
         return self._solutions[index].sol(age)[:self.n*self.n].reshape(self.n, self.n)
 
+    def _transitions_from(self, earlier, later):
+        """Yield R(j, earlier) in order, without inverting decaying responses."""
+        result = np.eye(len(self.operators))
+        for index in range(earlier, later):
+            yield index, result
+            result = self.interval_responses[index]@result
+        yield later, result
+
     def transition(self, later, earlier):
         if not 0 <= earlier <= later < len(self.times_s):
             raise ValueError('ordered sample indices required')
-        result = np.eye(len(self.operators))
-        # Exact semigroup composition R(t,s)=R(t,t_k)...R(t_1,s).
-        # Never invert a long-time decaying fundamental matrix to obtain it.
-        for index in range(earlier, later):
-            result = self.interval_responses[index]@result
-        return result
+        for index, result in self._transitions_from(earlier, later):
+            if index == later:
+                return result
 
     def two_time_covariance(self, readout_operators, *, source=None, ordering='greater'):
         """Sampled cross-position atomic covariance; no delta(z-z') assumption."""
@@ -152,9 +160,9 @@ class AtomicCharacteristic:
         c = [self.readout(readout_operators, t)[1] for t in self.times_s]
         count, ports = len(c), len(c[0])
         out = np.empty((count, count, ports, ports), complex)
-        for j in range(count):
-            for i in range(j+1):
-                value = c[j]@self.transition(j, i)@local[i]@c[i].conj().T
+        for i in range(count):
+            for j, response in self._transitions_from(i, count-1):
+                value = c[j]@response@local[i]@c[i].conj().T
                 out[j, i], out[i, j] = value, value.conj().T
         return readonly_array(out)
 
@@ -181,9 +189,9 @@ class AtomicCharacteristic:
         if any(x.shape != c[0].shape for x in c) or any(x.shape != b[0].shape for x in b):
             raise ValueError('fixed readout and drive counts required')
         out = np.zeros((len(c), len(c), c[0].shape[0], b[0].shape[1]), complex)
-        for j in range(len(c)):
-            for i in range(j+1):
-                out[j, i] = c[j]@self.transition(j, i)@b[i]
+        for i in range(len(c)):
+            for j, response in self._transitions_from(i, len(c)-1):
+                out[j, i] = c[j]@response@b[i]
         return readonly_array(out)
 
     def wavepacket(self, axis, readout_operators, *, drive_operators=None, rtol=None, atol=None):
