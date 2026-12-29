@@ -18,6 +18,7 @@ from gabes.jasperse import jasperse_distributed_noise
 from sabes import bridge
 from sabes.amplifier_stage import AseInput, OutputTable, PhysicalAmplifier
 from sabes.apparatus import default_apparatus
+from sabes.ase_budget import ase_budget
 from sabes.beamline import SetupSettings, build_source_chain
 from sabes.calibration import default_calibration
 from sabes.detection import DetectionSettings
@@ -339,3 +340,15 @@ def test_impossible_bench_tests_are_refused():
             replace(EYE, **wrong)
     with pytest.raises(ValueError, match="reading error"):
         EYE.rin_from_levels(-70.0, -71.0, 0.0)
+
+
+def test_a_sum_with_a_lower_estimate_is_no_upper_bound():
+    for coupling, bound in ((0.5, True), (None, False)):
+        chain = _chain(ase=AseInput(noise_figure_db=6.0, input_coupling=coupling,
+                                    width_hz=4e12))
+        found = amplifier_noise(chain, _noise())
+        beat = next(p for p in found.seed_parts if p.name == "ASE beat")
+        assert (beat.is_bound, beat.from_lower_estimate) == (bound, not bound)
+        assert found.seed_is_bound is bound
+        # Behind the etalons the comb mean is an upper bound, here of a lower estimate.
+        assert ase_budget(chain)[-1].is_bound is bound

@@ -194,17 +194,26 @@ def distributed_from_two_points(input_1_w, output_1_w, input_2_w, output_2_w):
 class Density:
     """A number per hertz with its origin, for ASE over line power or for a RIN.
 
-    ``is_bound`` marks an upper bound. It passes on to everything derived from it.
+    ``is_bound`` marks an upper bound. ``from_lower_estimate`` marks a value that rests
+    on one that may be too small, and such a value is never an upper bound. Both pass on
+    to everything derived from it.
     """
     per_hz: float
     origin: str
     is_bound: bool = False
+    from_lower_estimate: bool = False
 
     def __post_init__(self):
+        if self.from_lower_estimate:
+            object.__setattr__(self, "is_bound", False)
         if not 0.0 <= self.per_hz < math.inf:
             raise ValueError("a density must be finite and not negative")
         if not self.origin:
             raise ValueError("a density needs its origin")
+
+    @classmethod
+    def from_db(cls, db_per_hz, origin, is_bound=False):
+        return cls(10.0 ** (db_per_hz / 10.0), origin, is_bound)
 
     @property
     def db_per_hz(self):
@@ -217,14 +226,16 @@ class Density:
     def plus(self, other):
         """Sum of two independent parts."""
         return Density(self.per_hz + other.per_hz, f"{self.origin} + {other.origin}",
-                       self.is_bound or other.is_bound)
+                       self.is_bound or other.is_bound,
+                       self.from_lower_estimate or other.from_lower_estimate)
 
 
 def density_from_noise_figure(noise_figure_db, input_w, frequency_hz, input_coupling=None):
     """r of an amplifier of large gain, a quantum estimate for the guided mode.
 
     ``input_w`` is the power in front of the chip and ``input_coupling`` the part of it
-    that enters. Without a coupling 1 is assumed, and the origin says so.
+    that enters. Without a coupling 1 is assumed. Less light enters than that, so the
+    true density is larger and the result is marked as a lower estimate.
     """
     if not 3.0 <= noise_figure_db < math.inf:
         raise ValueError("the noise figure of a high-gain amplifier is at least 3 dB")
@@ -236,7 +247,8 @@ def density_from_noise_figure(noise_figure_db, input_w, frequency_hz, input_coup
     return Density(
         10.0 ** (noise_figure_db / 10.0) * detection.photon_energy(frequency_hz)
         / (2.0 * entering),
-        "noise figure" + (", full input coupling assumed" if input_coupling is None else ""))
+        "noise figure" + (", full input coupling assumed" if input_coupling is None else ""),
+        from_lower_estimate=input_coupling is None)
 
 
 def density_in_band(power_over_line, band_hz, origin="measured", is_bound=False):

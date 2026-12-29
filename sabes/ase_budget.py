@@ -39,8 +39,8 @@ class AseRow:
     """One plane. ``line_w`` is the pump or, behind the modulator, the seed line.
 
     ``guided_w`` and ``other_w`` are broad powers inside and outside the mode of the
-    line, None if not known. ``is_bound`` marks ``guided_w`` as an upper bound.
-    ``density`` is r of the line at this plane.
+    line, None if not known. ``is_bound`` marks ``guided_w`` as an upper bound, which it
+    never is if it rests on a lower estimate. ``density`` is r of the line at this plane.
     """
     path: str
     plane: str
@@ -119,6 +119,7 @@ def ase_budget(chain, *, continuum=None, spacings_hz=None):
     ``spacings_hz`` the measured spacing of every etalon.
     """
     state = ase_state(chain)
+    low = state.density is not None and state.density.from_lower_estimate
     if state.guided is None and state.other is None and state.density is None:
         return ()
     rows = []
@@ -126,7 +127,7 @@ def ase_budget(chain, *, continuum=None, spacings_hz=None):
     def add(path, plane, line_w, ratio, density, bound=state.guided_is_bound, other=0.0):
         rows.append(AseRow(
             path, plane, line_w, None if ratio is None else ratio * line_w,
-            None if other is None else other * line_w, bound, density))
+            None if other is None else other * line_w, bound and not low, density))
 
     guided, density = state.guided, state.density
     beams = {(row.path, row.name): row.beam for row in chain.stages}

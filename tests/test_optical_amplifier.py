@@ -405,3 +405,14 @@ def test_c23_photons_per_mode_in_a_strong_beam():
         pytest.approx(32.0, abs=1.0))
     assert oa.photons_per_mode(oa.Density(1.05e-15, "measured", True), 0.6, NU) == (
         pytest.approx(2500.0, rel=0.02))
+
+
+def test_a_value_on_a_lower_estimate_is_never_called_an_upper_bound():
+    low = oa.density_from_noise_figure(6.0, 0.038, NU)
+    known = oa.density_from_noise_figure(6.0, 0.038, NU, input_coupling=0.5)
+    assert low.from_lower_estimate and not known.from_lower_estimate
+    assert known.per_hz == 2.0 * low.per_hz
+    assert oa.beat_rin(known).is_bound
+    for derived in (oa.beat_rin(low), oa.behind_phase_modulator(low, 0.3), known.plus(low),
+                    low.times(2.0, is_bound=True)):
+        assert derived.from_lower_estimate and not derived.is_bound

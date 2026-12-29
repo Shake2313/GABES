@@ -40,7 +40,7 @@ from gabes_ui.format import display_number
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
-from gabes_ui.sabes import eom, etalons
+from gabes_ui.sabes import amplifier, eom, etalons
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, legend_rows
 from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
@@ -247,8 +247,10 @@ def _defaults(profile=PAPER_PROFILE):
     values.pop("etalon_detune_ghz", None)
     values.pop("etalon_physical", None)
     values.pop("eom_physical", None)
+    values.pop("ta_physical", None)
     values.update(etalons.DEFAULTS)
     values.update(eom.DEFAULTS)
+    values.update(amplifier.DEFAULTS)
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
@@ -335,7 +337,10 @@ def _current():
     get = lambda name: st.session_state[_key(name)]
     etalon_model, etalon_physical, _ = etalons.route(get)
     eom_model, eom_physical, _ = eom.route(get)
+    ta_model, ta_physical, _ = amplifier.route(get)
     settings = SetupSettings(
+        ta_model=ta_model,
+        ta_physical=ta_physical,
         eom_model=eom_model,
         eom_physical=eom_physical,
         etalon_model=etalon_model,
@@ -1823,7 +1828,7 @@ def render(host=None):
     _render_metrics(metrics)
 
     get = _section_session().get
-    waiting = [section.route(get)[2] for section in (eom, etalons)]
+    waiting = [section.route(get)[2] for section in (amplifier, eom, etalons)]
     _render_warnings((*result.warnings, *filter(None, waiting)))
 
     tabs = st.tabs(["Optical table", "Spectrum", "Derived parameters",
@@ -1861,6 +1866,7 @@ def render(host=None):
         st.markdown(_markdown_table(("Spectral purity", "Value"), [
             ("Residual carrier : seed",
              f"{params['eom_residual_carrier_to_wanted_ratio'] * 100:.3g} %"),
+            *amplifier.gain_rows(result.chain),
             *eom.drive_rows(result.chain),
             *etalons.purity_rows(result.chain),
         ]))
@@ -1877,6 +1883,11 @@ def render(host=None):
         st.markdown(_etalon_transfer_table(result.chain))
         st.markdown(_markdown_table(*etalons.stage_table(
             result.chain, st.session_state[_key("et_material")])))
+        broad = amplifier.broad_light_table(result.chain)
+        if broad:
+            st.markdown("#### Broad light of the TA")
+            st.markdown(_markdown_table(*broad))
+        amplifier.render_inputs(_section_session())
         eom.render_inputs(_section_session())
         etalons.render_inputs(_section_session(), settings, result.chain,
                               etalon_stage.calibrated_stage(calibration))

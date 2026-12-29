@@ -455,7 +455,7 @@ class RinPart:
 
     ``arises`` is its plane. ``rin_per_hz`` is what it puts on the beam at the cell, None
     if the input for it was not given. ``counted`` is False where a measured RIN already
-    holds it.
+    holds it. ``from_lower_estimate`` is explained at `gabes.optical_amplifier.Density`.
     """
     name: str
     arises: str
@@ -463,6 +463,7 @@ class RinPart:
     counted: bool
     origin: str
     is_bound: bool = False
+    from_lower_estimate: bool = False
 
 
 @dataclass(frozen=True)
@@ -492,7 +493,10 @@ class AmplifierNoiseResult:
 
     @property
     def seed_is_bound(self):
-        return any(p.is_bound for p in self.seed_parts if p.counted and p.rin_per_hz)
+        """Whether the sum is an upper bound. One part that may be too small undoes it."""
+        parts = [p for p in self.seed_parts if p.counted and p.rin_per_hz]
+        return (any(p.is_bound for p in parts)
+                and not any(p.from_lower_estimate for p in parts))
 
     @property
     def measured_behind_eom(self):
@@ -553,9 +557,13 @@ def amplifier_noise(chain, noise, *, drive=None):
         level = -1 if last is None else RIN_PLANES.index(last.plane)
         rows = []
 
-        def add(name, arises, value, origin, is_bound=False):
-            rows.append(RinPart(name, arises, value, RIN_PLANES.index(arises) > level, origin,
-                                is_bound))
+        def add(name, arises, value, origin):
+            """``value`` is a number, a `Density` or None."""
+            known = isinstance(value, optical_amplifier.Density)
+            rows.append(RinPart(
+                name, arises, value.per_hz if known else value,
+                RIN_PLANES.index(arises) > level, origin,
+                known and value.is_bound, known and value.from_lower_estimate))
 
         if last is not None:
             # Only a RIN measured before the amplifier still changes on its way.
@@ -567,11 +575,9 @@ def amplifier_noise(chain, noise, *, drive=None):
             None if asd is None else (asd * transfer("current")) ** 2,
             "not given" if asd is None else noise.source)
         ase_origin = "not given" if ase.density is None else ase.density.origin
-        add("ASE beat", "after TA", None if beat is None else beat.per_hz, ase_origin,
-            beat is not None and beat.is_bound)
+        add("ASE beat", "after TA", beat, ase_origin)
         if behind_modulator:
-            add("ASE of the other lines", "after EOM", None if extra is None else extra.per_hz,
-                ase_origin, extra is not None and extra.is_bound)
+            add("ASE of the other lines", "after EOM", extra, ase_origin)
             add("modulator drive", "after EOM",
                 None if drive is None else drive.seed_rin_per_hz,
                 "not given" if drive is None else drive.noise.source)

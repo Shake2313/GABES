@@ -55,24 +55,24 @@ def render_inputs(session):
     """The closed group with every control of the physical route."""
     with st.expander("Physical EOM", expanded=False):
         columns = st.columns(4)
-        _choice(columns[0], session, "eom_model", "EOM route", ROUTES,
-                "Nominal: β from the effective RF input and the nominal V_π. Physical: β "
-                "from the fields beside this one, and the effective RF input has no "
-                "effect.")
-        _choice(columns[1], session, "em_drive", "Drive given as", DRIVES,
-                "Index β: a value you assume. Carrier : seed: power of the carrier over "
-                "one first-order line at the EOM output, before any etalon.")
+        choice(columns[0], session, "eom_model", "EOM route", ROUTES,
+               "Nominal: β from the effective RF input and the nominal V_π. Physical: β "
+               "from the fields beside this one, and the effective RF input has no "
+               "effect.")
+        choice(columns[1], session, "em_drive", "Drive given as", DRIVES,
+               "Index β: a value you assume. Carrier : seed: power of the carrier over "
+               "one first-order line at the EOM output, before any etalon.")
         ratio = session.get("em_drive") == "em_ratio"
         columns[2].number_input(
             DRIVES[session.get("em_drive")], value=None, min_value=0.0,
             max_value=None if ratio else 10.0, format="%.6g", placeholder="Not given",
             help="Largest seed line at β = 1.841, vanishing carrier at β = 2.405.",
             **session.bind(session.get("em_drive")))
-        _choice(columns[3], session, "em_side", "Drive is", SIDES,
-                "Every ratio belongs to one drive below and one above the drive at which "
-                "the carrier vanishes.", disabled=not ratio)
+        choice(columns[3], session, "em_side", "Drive is", SIDES,
+               "Every ratio belongs to one drive below and one above the drive at which "
+               "the carrier vanishes.", disabled=not ratio)
 
 
-def _choice(host, session, name, label, options, text, **extra):
+def choice(host, session, name, label, options, text, **extra):
     host.selectbox(label, tuple(options), format_func=options.get, help=text,
                    **session.bind(name), **extra)
