@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 import math
 
+from .amplifier_stage import amplifier_record
 from .eom_stage import eom_record
 from .etalon_stage import etalon_record
 
@@ -91,6 +92,7 @@ def session_payload(result, detection, calibration, apparatus, profile, *,
         "literature_reference": _gold_reference(),
         "detection_geometry": result.geometry,
         "source_power_budget": rows,
+        "amplifier": amplifier_record(result.chain),
         "eom": eom_record(result.chain),
         "etalons": etalon_record(result.settings, result.chain),
         "operating_point": {

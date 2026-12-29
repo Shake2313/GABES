@@ -241,6 +241,18 @@ class PolarizingBeamSplitter:
 # ---------------------------------------------------------------------------
 
 
+#: Suppression of the light across the gain axis of an amplifier.
+INPUT_EXTINCTION_RATIO = 1e4
+
+
+def amplified(beam, output_w, m2_out=1.0, output_axis_deg=0.0):
+    """``beam``, which entered an amplifier, as its output line of ``output_w``."""
+    input_w = beam.total_power_w
+    out = beam.scaled(0.0 if input_w <= 0.0 else output_w / input_w)
+    out = out.with_jones(linear_jones(output_axis_deg))
+    return out.with_mode(out.mode.with_m2(m2_out))
+
+
 @dataclass(frozen=True)
 class TaperedAmplifier:
     """Saturable MOPA stage.
@@ -264,27 +276,37 @@ class TaperedAmplifier:
     ase_fraction: float = 0.0
     input_axis_deg: float = 0.0
     output_axis_deg: float = 0.0
-    input_extinction_ratio: float = 1e4
+    input_extinction_ratio: float = INPUT_EXTINCTION_RATIO
 
     @property
     def max_power_w(self):
         return self.slope_w_per_a * max(self.current_a - self.threshold_a, 0.0)
 
+    @property
+    def law(self):
+        """The same numbers as a `gabes.optical_amplifier.OnePoleLaw`."""
+        return optical_amplifier.OnePoleLaw(self.threshold_a, self.slope_w_per_a,
+                                            self.saturation_w)
+
     def gain_output_w(self, input_w):
         return optical_amplifier.one_pole_output(input_w, self.max_power_w,
                                                  self.saturation_w)
 
+    def entering(self, beam):
+        """The part of ``beam`` that is amplified, the one along the gain axis.
+
+        The HWP in front of the amplifier exists to put the light there.
+        """
+        return Polarizer(self.input_axis_deg, self.input_extinction_ratio).apply(beam)
+
+    def line_output_w(self, input_w):
+        """Output without the ASE share."""
+        return self.gain_output_w(input_w) * (1.0 - self.ase_fraction)
+
     def apply(self, beam):
-        # Only the component along the gain axis is amplified; the HWP in front
-        # of the amplifier exists to put the light there.
-        coupled = Polarizer(self.input_axis_deg,
-                            self.input_extinction_ratio).apply(beam)
-        p_in = coupled.total_power_w
-        p_out = self.gain_output_w(p_in) * (1.0 - self.ase_fraction)
-        scale = 0.0 if p_in <= 0.0 else p_out / p_in
-        out = coupled.scaled(scale)
-        out = out.with_jones(linear_jones(self.output_axis_deg))
-        return out.with_mode(out.mode.with_m2(self.m2_out))
+        entering = self.entering(beam)
+        return amplified(entering, self.line_output_w(entering.total_power_w),
+                         self.m2_out, output_axis_deg=self.output_axis_deg)
 
 
 @dataclass(frozen=True)

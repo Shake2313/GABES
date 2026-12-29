@@ -34,6 +34,7 @@ from gabes.optical_frequency import RbOpticalFrequency
 
 from .beamstate import (BeamState, JONES_H, JONES_V, SpectralLine, linear_jones,
                         monochromatic)
+from .amplifier_stage import AmplifierStage, PhysicalAmplifier, input_warnings
 from .calibration import default_calibration
 from .etalon_stage import (PhysicalEtalons, PhysicalStage, fibre_mode_fraction,
                            row_transmission, stage_warnings)
@@ -55,6 +56,7 @@ SEED_SPECTRUM_PROVENANCE = (
 _SPECTRAL_MATCH_TOLERANCE_HZ = 1.0
 ETALON_MODELS = ("effective", "physical")
 EOM_MODELS = ("effective", "physical")
+TA_MODELS = ("effective", "physical")
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,10 @@ class SetupSettings:
     ecdl_power_mw: float = 40.0
     ta_current_a: float = 2.5
     hwp_ta_deg: float = 0.0
+    # "effective" is one-pole saturation and a constant ASE share from the calibration.
+    # "physical" uses `ta_physical`.
+    ta_model: str = "effective"
+    ta_physical: PhysicalAmplifier | None = None
 
     # --- pump / seed split ---
     # `nominal_settings()` solves this angle for 600 mW with the active calibration.
@@ -128,6 +134,10 @@ class SetupSettings:
             raise ValueError(f"unknown EOM model: {self.eom_model!r}")
         if self.eom_model == "physical" and self.eom_physical is None:
             raise ValueError("the physical EOM model needs eom_physical")
+        if self.ta_model not in TA_MODELS:
+            raise ValueError(f"unknown amplifier model: {self.ta_model!r}")
+        if self.ta_model == "physical" and self.ta_physical is None:
+            raise ValueError("the physical amplifier model needs ta_physical")
 
     @property
     def tpd_mhz(self):
@@ -226,6 +236,10 @@ class SourceChain:
     # Lines that left the modulator in the other polarisation. They are not part of
     # `seed`: the polariser behind the modulator removes them.
     eom_other_polarisation: Tuple[SpectralLine, ...] = ()
+    ta_model: str = "effective"
+    amplifier: TaperedAmplifier | AmplifierStage | None = None
+    # Power along the gain axis in front of the amplifier.
+    amplifier_input_w: float = 0.0
 
     @property
     def frequency_metadata(self):
@@ -442,14 +456,21 @@ def build_source_chain(settings=None, calibration=None):
     record("common", "to amplifier", beam)
 
     beam = HalfWavePlate(settings.hwp_ta_deg).apply(beam)
-    amplifier = TaperedAmplifier(
-        current_a=settings.ta_current_a,
-        threshold_a=c("ta_threshold_a"),
-        slope_w_per_a=c("ta_slope_w_per_a"),
-        saturation_w=c("ta_saturation_w"),
-        m2_out=c("ta_m2_out"),
-        ase_fraction=c("ta_ase_fraction"),
-    )
+    if settings.ta_model == "physical":
+        amplifier = settings.ta_physical.build(
+            settings.ta_current_a, carrier_frequency.absolute_hz, calibration)
+    else:
+        amplifier = TaperedAmplifier(
+            current_a=settings.ta_current_a,
+            threshold_a=c("ta_threshold_a"),
+            slope_w_per_a=c("ta_slope_w_per_a"),
+            saturation_w=c("ta_saturation_w"),
+            m2_out=c("ta_m2_out"),
+            ase_fraction=c("ta_ase_fraction"),
+        )
+    amplifier_input_w = amplifier.entering(beam).total_power_w
+    warnings.extend(amplifier.warnings(amplifier_input_w)
+                    if settings.ta_model == "physical" else input_warnings(amplifier_input_w))
     beam = amplifier.apply(beam)
     record("common", "tapered amplifier", beam)
 
@@ -607,7 +628,8 @@ def build_source_chain(settings=None, calibration=None):
         stages=tuple(stages), warnings=tuple(warnings), carrier_frequency=carrier_frequency,
         etalon_model=settings.etalon_model, etalon_cascade=etalon_cascade,
         eom_model=settings.eom_model, modulator=modulator,
-        eom_other_polarisation=other_polarisation)
+        eom_other_polarisation=other_polarisation, ta_model=settings.ta_model,
+        amplifier=amplifier, amplifier_input_w=amplifier_input_w)
 
 
 def incident_collimator_beam(chain, arm):

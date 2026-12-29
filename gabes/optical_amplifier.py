@@ -214,6 +214,11 @@ class Density:
         return replace(self, per_hz=self.per_hz * factor,
                        is_bound=self.is_bound or is_bound)
 
+    def plus(self, other):
+        """Sum of two independent parts."""
+        return Density(self.per_hz + other.per_hz, f"{self.origin} + {other.origin}",
+                       self.is_bound or other.is_bound)
+
 
 def density_from_noise_figure(noise_figure_db, input_w, frequency_hz, input_coupling=None):
     """r of an amplifier of large gain, a quantum estimate for the guided mode.
