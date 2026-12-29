@@ -23,7 +23,8 @@ def test_default_snapshot_is_dated_and_layout_mappings_resolve():
 
 def test_current_equipment_overrides_historical_model_candidates():
     snapshot = default_apparatus()
-    assert snapshot.get_equipment("ecdl_ta_controller").model == "LDC501"
+    assert snapshot.get_equipment("ecdl_controller").model == "LDC501"
+    assert snapshot.get_equipment("ta_controller").model == "LDC502"
     assert snapshot.get_equipment("spectrum_analyzer").model == "DSA875"
     assert snapshot.get_equipment("fiber_eom").model == "PM-0S5-10-PFA-PFA-780-UL"
     assert snapshot.get_equipment("etalon_controller").model == "TC200"

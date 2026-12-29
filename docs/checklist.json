@@ -641,9 +641,9 @@
       "⟦AI⟧ Start of implementation (TA01 onwards). The 2026-12-29 request covers design only.",
       "⟦AI⟧ TA06. Sources of the TA current-noise density and the laser RIN. No defaults are proposed.",
       "⟦AI⟧ TA10. Threshold, slope, P_sat, ASE fraction and M2 of the Sim profile, after P-I curves at 3 or more seed powers.",
-      "⟦AI⟧ Which source supplies the TA current. The apparatus record names an LDC501, which ends at 500 mA.",
       "⟦AI⟧ Whether measured P-I curves and ASE fractions of the installed chip may be public."
     ],
+    "answered_2026_12_29": "The user confirmed separate controllers: LDC501 for the ECDL, LDC502 for the TA (Claude Duet chat). ⟦AI⟧ Apparatus record corrected.",
     "review": "⟦AI⟧ One review round by claude-coord on 2026-12-29 (hub memos 1301 and the reply), all requests adopted.",
     "links_only": [
       "sabes-calibration-campaign",

@@ -12,6 +12,12 @@
       "note": "10/16 기준 상태를 10/21에 확인. 현재 기종·운용 상태는 과거 재고표보다 이 답변 우선."
     },
     {
+      "id": "user_20261229", "label": "사용자 확인 · ECDL과 TA의 제어기",
+      "origin": "human_direct", "date": "2026-12-29",
+      "reference": "User answer in the Claude Duet chat, 2026-12-29 KST",
+      "note": "ECDL은 LDC501, TA는 LDC502. 10/21 답변의 한 항목을 둘로 나눔."
+    },
+    {
       "id": "notion_readme", "label": "README_Squeezed_Light_Magnetometry",
       "origin": "research", "date": "2026-10-21",
       "reference": "https://app.notion.com/p/3fa6cba14fee81c9b447c1d6e36cabae",
@@ -61,10 +67,16 @@
       "attributes": {"chip_model": null, "asphere_models": null, "fixed_current_a": null, "fixed_temperature_c": null, "model_policy": "measurement-based heuristic"}
     },
     {
-      "id": "ecdl_ta_controller", "label": "ECDL / TA controller", "manufacturer": "SRS", "model": "LDC501",
-      "status": "confirmed", "source_ids": ["user_20261021"], "node_ids": ["ecdl", "mopa"],
-      "notes": "현재 사용자 확인 기종. 과거 LDC-502 기록을 현행 기종으로 승계하지 않음. 기기 수·개별 포트 매핑 미확인.",
-      "attributes": {"unit_count": null, "channel_mapping": null}
+      "id": "ecdl_controller", "label": "ECDL controller", "manufacturer": "SRS", "model": "LDC501",
+      "status": "confirmed", "source_ids": ["user_20261021", "user_20261229"], "node_ids": ["ecdl"],
+      "notes": "ECDL 전용. TA와 제어기를 따로 씀. 개별 포트 매핑 미확인.",
+      "attributes": {"channel_mapping": null}
+    },
+    {
+      "id": "ta_controller", "label": "TA controller", "manufacturer": "SRS", "model": "LDC502",
+      "status": "confirmed", "source_ids": ["user_20261229"], "node_ids": ["mopa"],
+      "notes": "TA 전용. 개별 포트 매핑 미확인.",
+      "attributes": {"channel_mapping": null}
     },
     {
       "id": "rf_generator", "label": "EOM RF generator", "manufacturer": "Agilent / Keysight", "model": "E8257D",
@@ -222,13 +234,13 @@
     },
     {
       "id": "ecdl_controller", "label": "ECDL control", "category": "Control",
-      "source_id": "ecdl_ta_controller", "target_id": "ecdl", "status": "confirmed", "source_ids": ["user_20261021"],
+      "source_id": "ecdl_controller", "target_id": "ecdl", "status": "confirmed", "source_ids": ["user_20261021", "user_20261229"],
       "notes": "LDC501 기종 확인. 채널·connector pin·개별 current/TEC 배선은 미등록."
     },
     {
       "id": "ta_controller", "label": "TA control", "category": "Control",
-      "source_id": "ecdl_ta_controller", "target_id": "ta", "status": "confirmed", "source_ids": ["user_20261021"],
-      "notes": "LDC501 기종 확인. 같은 controller group 표기는 한 대가 두 레이저를 동시에 구동한다는 의미가 아님."
+      "source_id": "ta_controller", "target_id": "ta", "status": "confirmed", "source_ids": ["user_20261229"],
+      "notes": "LDC502 기종 확인. 채널·connector pin·개별 current/TEC 배선은 미등록."
     },
     {
       "id": "etalon_temperature_control", "label": "Etalon temperature control", "category": "Temperature",

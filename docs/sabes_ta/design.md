@@ -19,7 +19,7 @@ Base `origin/main 5da9e6d`. Revised after one review round on 2026-12-29. Design
 | No seed | Zero output | A real chip emits ASE, 6–36 mW in public data, and can be damaged. Warning, and "unknown" instead of zero in the opt-in route |
 | Noise of the amplifier | None | Opt-in contribution to existing inputs |
 | `FiberCoupling.mode_penalty` from M² alone | 0.947 at M² 1.6, times the entered efficiency | Published single-mode couplings are 25–70 %. The entered `pump_fiber_efficiency` 0.7 already carries the measured part. Keep |
-| Current source in `sabes/apparatus_20261016.json` | "ECDL / TA controller", model LDC501, number of units not recorded | An LDC501 ends at 500 mA and cannot supply 1–3 A. The source of the TA current is missing from the record. **Question for the user**, no change |
+| Current source in `sabes/apparatus_20261016.json` | One entry, "ECDL / TA controller", model LDC501 | **Corrected 2026-12-29** after the user's answer: LDC501 for the ECDL, LDC502 for the TA. An LDC502 ends at 2 A. The default `ta_current_a` of 2.5 A is a nominal value of the Sim profile and stays (TA10) |
 
 Nowhere in the code: saturation fitted from data, ASE density, the noise of pump and seed that comes from the amplifier, or the effect of pump power noise on the gain.
 
@@ -177,7 +177,7 @@ Beam shape, astigmatism and lens positions (`review-20261219-b7` owns the propag
 1. Start of implementation. The request covers design only.
 2. Any change of `ta_threshold_a`, `ta_slope_w_per_a`, `ta_saturation_w`, `ta_ase_fraction` or `ta_m2_out` (TA10).
 3. Sources of the current noise and the laser RIN. No default is proposed.
-4. Which current source drives the TA. The public list names an LDC501 only.
+4. Answered 2026-12-29: an LDC502 drives the TA.
 5. Whether measured P–I curves and ASE fractions of the installed chip may be public.
 
 ### 10. Order of work
