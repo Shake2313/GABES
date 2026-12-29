@@ -1883,10 +1883,13 @@ def render(host=None):
         st.markdown(_etalon_transfer_table(result.chain))
         st.markdown(_markdown_table(*etalons.stage_table(
             result.chain, st.session_state[_key("et_material")])))
-        broad = amplifier.broad_light_table(result.chain)
-        if broad:
-            st.markdown("#### Broad light of the TA")
-            st.markdown(_markdown_table(*broad))
+        # An empty container keeps its place, so that the groups below stay open when the
+        # table appears.
+        with st.container():
+            broad = amplifier.broad_light_table(result.chain)
+            if broad:
+                st.markdown("#### Broad light of the TA")
+                st.markdown(_markdown_table(*broad))
         amplifier.render_inputs(_section_session())
         eom.render_inputs(_section_session())
         etalons.render_inputs(_section_session(), settings, result.chain,

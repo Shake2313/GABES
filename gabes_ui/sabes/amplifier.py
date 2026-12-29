@@ -138,7 +138,8 @@ def render_inputs(session):
     """The closed group with every control of the physical route."""
     with st.expander("Physical TA", expanded=False):
         _, _, numbers = LAWS[session.get("ta_law")]
-        columns = st.columns(5)
+        widths = (1.0, 1.4, 1.0, 1.0, 1.0)  # the names of the laws are long
+        columns = st.columns(widths)
         choice(columns[0], session, "ta_model", "TA route", ROUTES,
                "Nominal: output and broad light from the nominal values. Physical: both "
                "from the fields of this group, at the same TA current.")
@@ -150,7 +151,7 @@ def render_inputs(session):
             _number(column, session, key, label, text)
 
         kind = session.get("ta_ase")
-        columns = st.columns(5)
+        columns = st.columns(widths)
         choice(columns[0], session, "ta_ase", "Broad light given as",
                {name: ase[0] for name, ase in ASE.items()},
                "Amplified spontaneous emission next to the line. One statement is enough.")
