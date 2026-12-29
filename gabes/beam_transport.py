@@ -242,7 +242,7 @@ class Beam:
         curvature = np.pi/wavelength_m*frame.inverse_curvature_per_m
         phase = (np.exp(-1j*curvature[1]*grid.y_m**2)[:, None]
                  * np.exp(-1j*curvature[0]*grid.x_m**2)[None])
-        power = float((abs(values)**2).sum()*grid.pixel_area_m2)
+        power = float(grid.integrated_power(values))
         half = (-grid.x_m[0]/wx, -grid.y_m[0]/wy)
         if len(grid.x_m) % 2 or len(grid.y_m) % 2 or not (
                 np.isclose(grid.x_m[len(grid.x_m)//2], 0., atol=1e-9*wx)
@@ -365,7 +365,7 @@ class Beam:
 
 
 def _total(u, extent):
-    return float((abs(u)**2).sum()*_grid(u, extent).pixel_area_m2)
+    return float(_grid(u, extent).integrated_power(u))
 
 
 def moment_frame(field, grid, wavelength_m):

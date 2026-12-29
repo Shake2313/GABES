@@ -61,6 +61,19 @@ class ParaxialGrid:
     def pixel_area_m2(self):
         return float((self.x_m[1]-self.x_m[0])*(self.y_m[1]-self.y_m[0]))
 
+    def integrated_power(self, field):
+        """Integrate |field|² dA over (y, x), keeping arms and inputs separate.
+
+        A physical field in √W/m gives watts. A field per unit incident
+        amplitude gives whole-arm gain, independently of any receiver mode.
+        """
+        field = np.asarray(field)
+        if field.shape[:2] != self.shape:
+            raise ValueError("field must start with the grid axes (y, x)")
+        intensity = abs(field)**2
+        total = float(intensity.sum()) if intensity.ndim == 2 else intensity.sum(axis=(0, 1))
+        return total*self.pixel_area_m2
+
     @property
     def radius_squared_m2(self):
         return self.y_m[:, None]**2 + self.x_m[None, :]**2

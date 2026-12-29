@@ -3767,7 +3767,7 @@
       "area": "공통 수학 엔진 후속 작업",
       "title": "⟦AI⟧ 4/7 전달 연산자 합성과 수신 모드 투영",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3781,7 +3781,10 @@
         "gabes/fwm_spatial_modes.py",
         "gabes/fwm_local_response.py",
         "gabes/beam_medium.py",
-        "sabes/beam_picture.py"
+        "sabes/beam_picture.py",
+        "gabes/paraxial.py",
+        "gabes/beam_transport.py",
+        "gabes/quantum/spatial_modes.py"
       ],
       "reference_tests": [
         "tests/test_psr_propagation.py",
@@ -3789,7 +3792,14 @@
         "tests/test_fwm_spatial_modes_independent.py",
         "tests/test_fwm_local_response.py",
         "tests/test_sabes_beam_snapshot.py",
-        "tests/test_sabes_beam_export.py"
+        "tests/test_sabes_beam_export.py",
+        "tests/test_plane_power.py",
+        "tests/test_paraxial.py",
+        "tests/test_beam_transport.py",
+        "tests/test_beam_accuracy.py",
+        "tests/test_beam_medium.py",
+        "tests/test_sabes_beam_route.py",
+        "tests/test_sabes_beam_profiler_ui.py"
       ],
       "related_items": [
         "sabes-collected-mode-noise-and-filter-transfer",
@@ -3802,7 +3812,13 @@
         "⟦AI⟧ 공간 FWM project의 면적 가중 내적과 SABES gain_ratios의 전빔 기준을 대조한다. 같은 출구 기준면에서 Gaussian 단순화 전 복소장과 정규화된 수신 모드를 쓴다. 두 입사 열과 SABES의 실제 단일 시드 열을 구분한다. 기존 전빔 출력은 유지하고 모드 수집량을 분리해 검산한다. 공간 정밀 백엔드를 UI로 연결하지 않는다.",
         "⟦AI⟧ 진공 정합 1·직교 0·수신 위상 불변·수집 파워 상한, 격자 세분화·잘린 모드 거부·약한 시드 허용 한계를 확인한다. 광선·Gaussian q·복소장·잡음 사이의 정보 손실을 기록한다. 누락된 입력 열과 양자 공분산을 생성하지 않는다. 유한 시드 모형이나 새 UI는 범위 밖이다."
       ],
-      "validation": "⟦AI⟧ math-composition-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+      "validation": "⟦AI⟧ runs/math_composition/transfer-1367. PSR·공간 FWM·SABES 1,491항목과 곡률·출력·구경·내보내기 추가 5,329항목이 바이트 일치했다. 직접 검산 69개, 거부 사유 13개가 같았다. 13개 시험 파일 150건 통과 후 단정밀도 변환 순서를 보존한 최종판에서 위 두 비교를 반복하고 관련 시험 41건 통과했다.",
+      "owner": "codex",
+      "start_request": "사용자, 2026-12-29 메인 채팅 “좋습니다! 이대로 장기 goal 시작해주세요.”",
+      "evidence": "⟦AI⟧ 9401286 기준. PSR과 FWM은 이미 compose_segments를 사용한다. 순차 합성 T₂T₁과 T₂b₁+b₂, 독립 원천별 양 순서 T₂N₁T₂†+N₂, 구간 역순, 직접 적분, 진공, 불일치 거부를 확인했다. 상관 원천의 교차항을 생략할 수 없으므로 독립 입력만 있는 합성기에 넣지 않는다.",
+      "implementation": "⟦AI⟧ 같은 출구면의 ∑|E|² ΔA를 ParaxialGrid.integrated_power로 공유한다. Beam.from_sampled와 잘린 장, 공간 FWM의 팔·입사 열, SABES 곡률 보정에 적용했다. 단일 장은 면적을 곱하기 전에 합을 Python float로 변환한다. 공간 FWM의 두 번째 행은 켤레 좌표이고 SABES는 두 물리장의 단일 시드 결과다. 수신 모드에는 각 좌표의 켤레 규약을 적용한다.",
+      "retained": "⟦AI⟧ SABES의 기존 전빔 이득과 평면파 분모를 유지했다. 단일 시드의 수집량은 Gaussian 단순화 전 표본으로 따로 검산했다. 정규화 모드의 진공 정합, 위상 회전, 직교, 수집 상한, 격자 세분화, 잘린 모드와 강한 시드의 거부를 확인했다. 일반 복소장의 위상은 광선과 Gaussian q에서 복원할 수 없다. 같은 수신 함수를 부를 두 번째 운영 경로가 없어 별도 모드 API를 넣지 않았다. 다른 입사 열·양자 공분산·새 화면은 만들지 않았다.",
+      "benchmark": "⟦AI⟧ 단일 스레드 25쌍 교대로 구한 64²·128² 격자 두 열 투영 중앙값 0.216→0.216, 0.673→0.672 ms. 5쌍의 SABES 셀 통과 1509.37→1515.63 ms, 곡률 70.20→68.27 ms. 실제 전파·화면 계산의 첫 호출 1787→1508 ms, 전체 검산 프로세스 최대 작업 집합 181.16→181.44 MiB. 속도 개선 주장 없음."
     },
     {
       "id": "math-composition-sensitivity",

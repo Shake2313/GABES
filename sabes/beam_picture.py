@@ -158,7 +158,7 @@ def curvature_effect(medium_, beams, length_m, inverse_curvature_per_m):
         widest = max(float(max(beam.frame.radius_m)) for beam in light.values())
         raw = medium_.propagate(light, length_m, steps=4, samples=128, knots=medium_.knots[0],
                                 half_width_m=5.*widest)
-        return {name: float((abs(raw.fields[name])**2).sum())*raw.grid.pixel_area_m2
+        return {name: raw.grid.integrated_power(raw.fields[name])
                 for name in (BEAM_PROBE, BEAM_CONJUGATE)}
     flat, curved = gains({}), gains(inverse_curvature_per_m)
     return {name: curved[name]/flat[name]-1. for name in flat}

@@ -108,7 +108,7 @@ def project(weak, modes, grid):
         raise ValueError("finite exit fields of shape (ny, nx, 2, 2) required")
     with np.errstate(over="raise", invalid="raise"):
         transfer = np.einsum("yxa,yxab->ab", receiver, weak)*grid.pixel_area_m2
-        whole = np.sum(abs(weak)**2, axis=(0, 1))*grid.pixel_area_m2
+        whole = grid.integrated_power(weak)
         modal = abs(transfer)**2
         if np.any(modal-whole > LIMITS.mode*np.maximum(1., whole)):
             raise ValueError("projected mode exceeds whole-arm power")
