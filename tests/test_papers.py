@@ -50,16 +50,12 @@ def test_published_physics_map_covers_registered_schemes_and_outputs():
     aliases = {"rydberg_eit": "rydberg"}
     scheme_groups = {aliases.get(choice.name, choice.name) for choice in choices()}
     assert scheme_groups | {"sfwm", "sabes", "beam"} <= {entries[k]["group"] for k in results}
-    # The atlas links each source at a pinned commit, so a link to a retired file still opens. An
-    # entry here goes when the next atlas names the successor.
-    retired = {"gabes/fwm_pump_propagation.py": "gabes/beam_medium.py"}
     named = {file for n in entries.values() for file in n["sources"]}
-    assert set(retired) <= named and not any((ROOT / file).exists() for file in retired)
-    assert all((ROOT / retired.get(file, file)).is_file() for file in named)
+    assert all((ROOT / file).is_file() for file in named)
     # The first view must cover every scheme and every node, including those
     # outside the registered front-end choices and those with no OBE ancestor.
     landing = text.split('class="phy endpoint"', 1)[0].split('id="map"', 1)[1]
-    assert {"path", "quotient", "loop"} <= set(re.findall(r'data-mode="([^"]+)"', landing))
+    assert {"path", "ops", "quotient", "loop"} <= set(re.findall(r'data-mode="([^"]+)"', landing))
     zoom = json.loads(text.split('id="zp-dataset">', 1)[1].split("</script>", 1)[0])
     assert list(zoom["tabs"])[:2] == ["all", "common"]
     assert set(zoom["tabs"]) == {"all", *data["groups"]}
@@ -87,7 +83,7 @@ def test_atlas_control_keys_and_worked_example():
     available = {scheme.name: {p.name for p in scheme.param_schema()
                                if not p.hidden and p.control != "derived_slider"}
                  for scheme in all_schemes()}
-    aliases = {"rydberg": "rydberg_eit", "sfwm": "fwm", "sabes": "fwm"}
+    aliases = {"rydberg": "rydberg_eit", "sfwm": "fwm", "sabes": "fwm", "beam": "fwm"}
     for node in data["nodes"]:
         group = node["group"]
         keys = set(node["controls"])
