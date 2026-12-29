@@ -23,9 +23,8 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import spsolve
 
 from . import constants, core, magneto_multilevel, species, zeeman
+from ._sdirk import SDIRK_DIAGONAL
 from .optical_bloch import _hamiltonian, _prepared_reservoirs, jones_to_circular
-
-SDIRK_DIAGONAL = 1.0 - 1.0 / math.sqrt(2.0)
 
 
 def _excited_gj(iso, line):

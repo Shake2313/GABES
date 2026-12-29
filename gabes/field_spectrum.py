@@ -14,8 +14,8 @@ from numpy.polynomial.legendre import leggauss
 
 from . import beam
 from .ballistic_spectrum import (
-    BallisticSpectrum, _REFERENCE, _deplete, _intensity_nodes, _panels,
-    _path_grid, _rb_components, _refine_intensity,
+    BallisticSpectrum, _REFERENCE, _intensity_nodes, _maxwell_excess,
+    _optical_depths, _panels, _path_grid, _rb_components,
 )
 from .field_weak import transition_centers, weak_cross_sections
 
@@ -98,6 +98,17 @@ def _rest_row(isotope, line, temperature, width, waist, field, jones, frequency,
             mesh = replace(mesh, nx=2 * mesh.nx)
 
 
+@lru_cache(maxsize=512)
+def _refined_weak(optical, frequency, mesh, *, temperature_k, waist_m):
+    """Linear response of one retried flight on its accepted time grid.
+
+    This coefficient is independent of the power batch and the display axis.
+    Keep the scalar with the exact optical inputs, geometry and accepted mesh.
+    """
+    return weak_cross_sections(*optical, [frequency], grid=mesh,
+                               temperature_k=temperature_k, waist_m=waist_m)[0]
+
+
 def _isotope_table(part, scan, intensities, field, jones, resolution):
     optical = (part.isotope, part.line, part.width, field, jones)
     geometry = dict(temperature_k=part.temperature, waist_m=part.waist)
@@ -125,16 +136,11 @@ def _isotope_table(part, scan, intensities, field, jones, resolution):
             _current_row.reset(token)
         linear = discrete[index]
         if mesh != grid:
-            linear = weak_cross_sections(*optical, [frequency], grid=mesh, **geometry)[0]
+            linear = _refined_weak(optical, frequency, mesh, **geometry)
             refined += 1
         rest[:, index] = values - linear
     _report(part.isotope, len(nodes), len(nodes))
-    table = np.empty((len(intensities), len(scan)))
-    for first in range(0, len(scan), 512):
-        block = slice(first, first + 512)
-        gaussian = np.exp(-0.5 * ((scan[block, None] - nodes) / part.sigma)**2)
-        gaussian *= weights / (np.sqrt(2 * np.pi) * part.sigma)
-        table[:, block] = weak[block] + rest @ gaussian.T
+    table = _maxwell_excess(scan, weak, nodes, weights, rest, part.sigma, scale_weights_first=True)
     if not np.isfinite(table).all() or np.any(table <= 0):
         raise ArithmeticError("Field-history quadrature returned a nonpositive absorption coefficient.")
     return weak, table, len(nodes), refined
@@ -163,12 +169,7 @@ def evaluate_field_ballistic_spectrum(conditions, scan_rad_s, *, _resolution=_RE
             table += fraction * finite
         meta.append(dict(isotope=part.isotope.name, line=part.line, fraction=fraction,
                          centroid_offset_rad_s=offset, optical_hwhm_rad_s=part.width, rest_nodes=n, refined_rest_nodes=refined))
-    od0 = column * weak
-    if len(intensities):
-        fine, cross = _refine_intensity(intensities, table)
-        od = _deplete(weak, fine, cross, peak, column)
-    else:
-        od = od0.copy()
+    od0, od = _optical_depths(weak, intensities, table, peak, column)
     transmission = np.exp(-od)
     for array in (transmission, od, od0):
         array.setflags(write=False)

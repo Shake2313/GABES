@@ -230,6 +230,27 @@ def _rest_excess(temperature, width, waist, intensity, resolution, isotope=speci
     return local, refined, max_steps
 
 
+def _maxwell_excess(scan, weak, nodes, weights, excess, sigma, *, scale_weights_first=False):
+    """Add the Maxwell average of the nonlinear excess to the analytic weak limit.
+
+    All frequencies are in rad/s in the isotope frame. The finite rest grid
+    carries only the excess, so its Gaussian weights must not be rescaled to
+    integrate to one. Preserve each solver's order of floating-point operations.
+    """
+    table = np.empty((len(excess), len(scan)))
+    norm = np.sqrt(2 * np.pi) * sigma
+    if scale_weights_first:
+        weights = weights / norm
+    for start in range(0, len(scan), 512):
+        block = slice(start, start + 512)
+        gaussian = np.exp(-0.5 * ((scan[block, None] - nodes) / sigma)**2)
+        if not scale_weights_first:
+            gaussian /= norm
+        gaussian *= weights
+        table[:, block] = weak[block] + excess @ gaussian.T
+    return table
+
+
 def _thermal_table(optics, scan, intensity, resolution, *, diagnostics=None, use_table=False, reuse_flights=False, peak=None):
     """Convolve a local absorption *excess* with the Maxwell velocity distribution.
 
@@ -287,12 +308,7 @@ def _thermal_table(optics, scan, intensity, resolution, *, diagnostics=None, use
                 diagnostics['rest_method'] = 'direct reference trajectories cached by thermal crossing time'
             if use_table:
                 diagnostics['rest_method'] = 'direct reference trajectories'
-    table = np.empty((len(used_intensity), len(scan)))
-    sigma = optics.sigma
-    for start in range(0, len(scan), 512):
-        sl = slice(start, start+512)
-        density = np.exp(-.5*((scan[sl,None]-nodes)/sigma)**2) / (np.sqrt(2*np.pi)*sigma)
-        table[:,sl] = weak[sl] + rest @ (density*weights).T
+    table = _maxwell_excess(scan, weak, nodes, weights, rest, optics.sigma)
     if not np.all(np.isfinite(table)) or np.any(table <= 0):
         raise ArithmeticError('Distributed-transit thermal quadrature produced a nonpositive absorption.')
     return weak, table, used_intensity
@@ -364,6 +380,15 @@ def _deplete(weak, nodes, table, peak, column):
         depth = remaining*weak
         od += depth + np.log1p(difference*(-np.expm1(-depth)))
     return od
+
+
+def _optical_depths(weak, nodes, table, peak, column):
+    """Propagate a single Gaussian power through the combined isotope response."""
+    od0 = weak * column
+    if not len(nodes):
+        return od0, od0.copy()
+    fine, cross = _refine_intensity(nodes, table)
+    return od0, _deplete(weak, fine, cross, peak, column)
 
 
 def evaluate_ballistic_spectrum(conditions, scan_rad_s, *, fidelity='reference'):
@@ -538,12 +563,7 @@ def _evaluate_rb_mixture_fast(conditions, scan_rad_s, components):
             return None, "Mixture Fast table intensity grids did not match across isotopes."
         local_scan = scan - offset
         part_weak = _weak(part, local_scan)
-        part_table = np.empty((len(intensity), len(scan)))
-        sigma = part.sigma
-        for start in range(0, len(scan), 512):
-            sl = slice(start, start + 512)
-            density = np.exp(-0.5 * ((local_scan[sl, None] - nodes) / sigma) ** 2) / (np.sqrt(2 * np.pi) * sigma)
-            part_table[:, sl] = part_weak[sl] + rest @ (density * weights).T
+        part_table = _maxwell_excess(local_scan, part_weak, nodes, weights, rest, part.sigma)
         if not np.all(np.isfinite(part_table)) or np.any(part_table <= 0):
             return None, "Mixture Fast thermal quadrature produced a nonpositive or nonfinite cross section."
         weak += fraction * part_weak
@@ -552,7 +572,6 @@ def _evaluate_rb_mixture_fast(conditions, scan_rad_s, components):
                                  density_m3=part.density, optical_hwhm_rad_s=part.width,
                                  centroid_offset_rad_s=offset, **prov))
 
-    od0 = weak * column
     # Align the intensity-depletion knots to _REFERENCE's phase convention using
     # a smooth log-log cubic spline (exact linear law below intensity[0], never extrapolating).
     from scipy.interpolate import CubicSpline
@@ -571,8 +590,7 @@ def _evaluate_rb_mixture_fast(conditions, scan_rad_s, components):
         aligned[below] = weak[None, :] + (table[0] - weak)[None, :] * (kept[below, None] / intensity[0])
     if not np.all(np.isfinite(aligned)) or np.any(aligned <= 0):
         return None, "Phase-aligned mixture Fast intensity table produced nonpositive or nonfinite values."
-    fine_intensity, fine_table = _refine_intensity(kept, aligned)
-    od = _deplete(weak, fine_intensity, fine_table, peak, column)
+    od0, od = _optical_depths(weak, kept, aligned, peak, column)
     maximum_gradient = float(np.max(weak) * total_density * conditions.line_strength)
     manifold = species.build_manifold(optics.isotope, optics.line)
     rayleigh = probe_saturation.cell_to_rayleigh_ratio(length, optics.waist * 1e3, manifold.k_vec)
@@ -642,14 +660,7 @@ def _evaluate(conditions, scan_rad_s, resolution, requested='reference', *,
                                  centroid_offset_rad_s=offset, **detail))
         if len(components) == 1:
             row_meta.update(detail)
-    od0 = weak*column
-    if intensity.size:
-        # At each axial plane both isotopes see the same light. Sum their
-        # local coefficients before interpolation and nonlinear depletion.
-        fine_intensity, fine_table = _refine_intensity(intensity, table)
-        od = _deplete(weak, fine_intensity, fine_table, peak, column)
-    else:
-        od = od0.copy()
+    od0, od = _optical_depths(weak, intensity, table, peak, column)
     maximum_gradient = float(np.max(weak)*total_density*conditions.line_strength)
     manifold = species.build_manifold(optics.isotope, optics.line)
     rayleigh = probe_saturation.cell_to_rayleigh_ratio(length, optics.waist*1e3, manifold.k_vec)

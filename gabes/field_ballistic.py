@@ -11,6 +11,7 @@ from scipy import linalg, sparse
 from scipy.sparse.linalg import splu, spsolve
 
 from . import core, field_history, species
+from ._sdirk import second_rhs
 from .ballistic_atom import BallisticProbe
 from .ballistic_pumping import TrajectoryGrid, _axis, _positive
 from .field_weak import _validated_inputs, weak_cross_sections
@@ -113,7 +114,7 @@ def _fixed_steps(ops, first, second, dx, scales, flux, roots, checkpoint):
             a, c = a[rays], c[rays]
             first_stage = ((propagate @ state + forcing[:, None] * a)
                            / (1 - eigenvalues[:, None] * (amplitudes * a)))
-            rhs = state + ((1 - _D) / _D) * (first_stage - state)
+            rhs = second_rhs(state, first_stage)
             next_state = ((propagate @ rhs + forcing[:, None] * c)
                           / (1 - eigenvalues[:, None] * (amplitudes * c)))
             first_loss = a * (loss @ first_stage).real

@@ -13,7 +13,8 @@ from scipy.special import roots_laguerre
 
 from . import beam, constants, linear_hyperfine, species, zeeman
 from ._arrays import readonly_float_array
-from .ballistic_pumping import SDIRK_DIAGONAL, _axis, _geometry, _positive
+from ._sdirk import SDIRK_DIAGONAL, stage_work
+from .ballistic_pumping import _axis, _geometry, _positive
 
 
 def _sublevel_energies(states, zero_field, iso, j, gj, field_t):
@@ -120,7 +121,7 @@ def _discrete(detunings, strengths, width, sigma_v, waist, grid):
         for length, first, second in zip(dx, a1, a2):
             stage = (c + d*dt*first) * denom
             c = (c + (1.-d)/d*(stage-c) + d*dt*second) * denom
-            signal += length*((1.-d)*first*stage.real + d*second*c.real)
+            signal += stage_work(length, first, stage.real, second, c.real)
         result += weight * (signal @ strengths)
     return b_factor * result
 

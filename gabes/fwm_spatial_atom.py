@@ -12,7 +12,7 @@ from functools import lru_cache
 import numpy as np
 
 from . import core, fwm_zeeman_response as zeeman
-from .ballistic_pumping import SDIRK_DIAGONAL
+from ._sdirk import SDIRK_DIAGONAL, coupled_stages
 from .fwm_spatial_contracts import DEFAULT_EMISSION, LIMITS, _entry_fraction, _scalar
 from .quantum.contracts import readonly_array
 
@@ -119,11 +119,10 @@ def _integrate(blocks, initial, detuning, beat, times, pump, weak):
     y = np.zeros((len(aw), 2), complex)
     out = None if weak is None else np.zeros_like(weak)
     g = SDIRK_DIAGONAL
-    ratio = (1.-g)/g
     # (-i[W†/2,rho], -i[W/2,rho]) as a linear function of rho.
     sources = blocks.sources.reshape(-1, len(ap))
 
-    def stage(h, om, drive, r_rhs, y_rhs):
+    def stage(r_rhs, y_rhs, h, om, drive):
         r = np.linalg.solve(ip - h*(ap + om.real*p[2] + om.imag*p[3]), r_rhs)
         if drive is None:
             return r, None
@@ -131,14 +130,13 @@ def _integrate(blocks, initial, detuning, beat, times, pump, weak):
         a = iw - h*(aw + om.real*w[2] + om.imag*w[3])
         return r, np.linalg.solve(a, y_rhs + h*src)
 
+    first_pump = pump[:-1] + g*np.diff(pump)
+    first_weak = None if weak is None else weak[:-1] + g*np.diff(weak, axis=0)
     for i, h in enumerate(g*np.diff(times)):
-        r = rho[i]
-        om = pump[i] + g*(pump[i+1] - pump[i])
-        drive = None if weak is None else weak[i] + g*(weak[i+1] - weak[i])
-        r1, y1 = stage(h, om, drive, r, y)
-        y_rhs = None if weak is None else y + ratio*(y1-y)
-        rho[i+1], y = stage(h, pump[i+1], None if weak is None else weak[i+1],
-                            r + ratio*(r1-r), y_rhs)
+        drive = None if weak is None else first_weak[i]
+        _, _, rho[i+1], y = coupled_stages(
+            stage, rho[i], y, (h, first_pump[i], drive),
+            (h, pump[i+1], None if weak is None else weak[i+1]))
         if weak is not None:
             out[i+1] = blocks.readout @ y
     return rho, out

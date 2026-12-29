@@ -3535,7 +3535,7 @@
       "area": "공통 수학 엔진 후속 작업",
       "title": "⟦AI⟧ OD 시범 두 정밀 통과 시간 모형에서 평균 상태와 순흡수량 계산 공유",
       "origin": "user_request_2026_12_29",
-      "status": "parked",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -3556,7 +3556,9 @@
         "gabes/optical_bloch.py",
         "gabes/field_weak.py",
         "gabes/quantum/reservoirs.py",
-        "gabes/od_profile_fit.py"
+        "gabes/od_profile_fit.py",
+        "gabes/_sdirk.py",
+        "gabes/fwm_spatial_atom.py"
       ],
       "reference_tests": [
         "tests/test_od_model.py",
@@ -3569,7 +3571,18 @@
         "tests/test_field_history.py",
         "tests/test_field_spectrum.py",
         "tests/test_od_consolidation.py",
-        "tests/test_od_fit_workspace.py"
+        "tests/test_od_fit_workspace.py",
+        "tests/test_od_flight_math.py",
+        "tests/test_ballistic_atom.py",
+        "tests/test_ballistic_fast_table.py",
+        "tests/test_field_weak.py",
+        "tests/test_od_field_job.py",
+        "tests/test_od_spectrum_fit.py",
+        "tests/test_od_profile_fit.py",
+        "tests/test_fwm_spatial_atom.py",
+        "tests/test_fwm_spatial_atom_independent.py",
+        "tests/test_fwm_spatial_history.py",
+        "tests/test_fwm_spatial_history_independent.py"
       ],
       "related_items": [
         "field-ballistic-analytic-bipartite-sdirk",
@@ -3594,7 +3607,18 @@
         "⟦AI⟧ D. 약광항은 각각 Voigt와 유한 비행 결맞음으로 둔다. 재시도 후에도 같은 이산 격자의 약광 극한을 빼고 초과분만 Maxwell 평균한다. 동위원소 합성 뒤 공통 Gaussian 파워 감쇠에 _refine_intensity와 _deplete를 재사용한다. 영입력·영길이 극한, 기하 범위, 진행 표시·취소·캐시 무효화를 확인한다. 같은 커밋 묶음에서 실제로 사용하는 두 번째 스킴(PSR·자기광학·FWM 등의 기존 평균 상태 경로)이 있고 동등성을 확인한 연산만 범용으로 공개한다. 테스트 전용 호출은 세지 않는다. 없으면 OD 내부에 유지하고 사유와 검증 결과를 기록해 미채택으로 종료할 수 있다. 다른 스킴의 모형을 바꾸지 않는다.",
         "⟦AI⟧ E. 각 경로를 자신의 원본과 비교한다. 같은 격자의 단면적·OD·T·OD₀·날개·T50·검출 문턱과 표시를 검증한다. 영자기장·Faraday·경사장·타원편광, 광자 수지·자취·점유율·밀도행렬 검산·거부와 복귀를 포함한다. 시간·충돌 매개변수·횡속도·종방향 열분포·세기 격자를 독립적으로 세분한다. 실제 2,001점 스캔과 피팅, Numba 사용·미사용, 캐시 적중·미스, 재시도·복귀, 최대 메모리를 전후 측정한다. 재현되는 성능 저하는 원인을 밝히고 빠른 검증 경로를 유지한다."
       ],
-      "validation": "⟦AI⟧ math-composition-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+      "validation": "⟦AI⟧ 두 경로를 각자의 원본과 대조했다. 2,001점 OD·OD₀·투과율·날개·T=0.5 및 0.001 교차와 판정, 화면·CSV·피팅·복귀 등 43,985항목과 공간 FWM 60항목이 일치했다. ⁸⁵Rb D₁ 99 °C, 반경 0.530 mm, 1·10·100 µW, 96×3×3의 두 공명점에서 직접 풀이 대비 최대 상대차는 점유율 4.33×10⁻¹⁵, 밀도행렬 1.20×10⁻¹³ 이하다. 96×10×12에서 최소 점유율 −1.28×10⁻⁶, −1.73×10⁻⁵인 두 해를 거부하고 192에서 복귀했다. 384와의 차이는 최대 1.50×10⁻⁵ 미만이다. 희소·고유기저 복귀와 중단을 재현했다. 광장 보간을 일괄 처리하기 전 관련 22개 시험 파일에서 355건 통과, 기존 내보내기 경고 9건. 보간 변경 뒤 해당 OD·공간 FWM 시험 46건 재통과. 전체 회귀는 6단계에 합친다.",
+      "start_request": "사용자, 2026-12-29 메인 채팅 “좋습니다! 이대로 장기 goal 시작해주세요.”",
+      "execution_base": "⟦AI⟧ 공개 1367cd6과 계획 89016e1의 차이는 이 체크리스트뿐이다. OD 시범의 기준과 판정 조건은 로컬 runs/math_composition/od-1367/GATE.md에 고정했다. GC·공개 푸시·Rust 착수·구식 코드 정리는 보류한다.",
+      "owner": "codex",
+      "evidence": "⟦AI⟧ 2026-12-29, 1367cd6 + 89016e1 기준. 열평형 입사와 플럭스×dt, 환대 경계·비균일 간격은 이미 같은 _geometry·_measure를 쓴다. 축약 점유율의 I, 밀도행렬의 √I와 약광 변위·구동 원천을 유지했다. 자기장 OD와 공간 FWM 기준 경로가 두 단계 SDIRK의 순서와 우변을, 결맞음의 선형 극한과 유한 세기 블록 풀이가 광자의 순흡수 적분을 공유한다. Voigt 또는 유한 비행 약광항에 초과분만 Maxwell 평균한 뒤, 동위원소를 합쳐 한 빔의 파워를 감쇠시킨다. 재시도한 약광 계수는 받아들인 격자·주파수·기하·온도·원자·장·편광·반치반폭이 같을 때만 다시 쓴다.",
+      "retained": "⟦AI⟧ Fast 표의 원천에 포함되는 점유율 Numba 커널·직접 풀이·주파수 분할 재시도는 유지했다. 자기장 경로는 파워 일괄 계산·개별 주파수 재시도와 직접 복귀를 유지한다. 두 거부 판정·진단 단위가 달라 재시도를 합치지 않았다. ⁸⁵Rb D₁ 생성자 6건(88·288·576차원)은 준비한 저장고와 바이트 일치했다. 디튜닝 12개에서 기존 희소 캐시 30,748 B에 밀집 배열 5,308,416 B를 덧붙이면 추가 준비 58.5 ms, 조립 5회 중앙값 123.5→131.6 ms였다. 추가 밀집 캐시는 채택하지 않았다.",
+      "grid_check": "⟦AI⟧ 시간·충돌 매개변수·횡속도·열분포·세기 해상도를 축별로 두 배씩 높인 66개 배열과 진단이 원본과 일치했다. 축소 격자(⁸⁵Rb 점유율 48×6×6, ⁸⁷Rb 자기장 32×4×4)에서 투과율 최대 절대차는 각각 횡속도 0.00965, 충돌 매개변수 0.00784이고 일부 T=0.5 또는 0.001 판정이 한 표본씩 바뀌었다. 이 결과로 기본 격자의 수렴이나 실험 정확도를 판정하지 않았다.",
+      "benchmark": "⟦AI⟧ ⁸⁵Rb D₁ 99 °C, 셀 12.5 mm, 반경 0.530 mm, 100 µW, B=0, 선편광, SAS 2,001점. 한 프로세스·스레드 1개, 첫 실행 각 1회 및 캐시 적중 5회 중앙값. 자기장 경로 2,042.47→1,958.50 s, 1.482→0.0338 s, 최대 작업 집합 148.8→147.7 MiB. 272개 중 48개 주파수가 재시도했고, 이후 약광 캐시 528회 적중. 같은 조건의 피팅 순방향 호출 1.427→0.0340 s. 점유율의 빈 JIT 캐시 40.17→39.61 s(233.1→230.4 MiB), 디스크 JIT 캐시가 있을 때 34.34→34.48 s, Numba 미사용 167.31→167.89 s. 동일 입력 재사용과 새 입력 계산을 구분한다.",
+      "axis_check": "⟦AI⟧ 미채택. 선편광·B=0에서 _orientation이 선택한 E축을 _operators에 명시하는 별도 시험을 했다. 기존 기본 k축 288차원과 E축 88차원의 96×3×3, 4주파수, 3광파워 단면적 상대차는 최대 1.30×10⁻¹³이었다. 위 2,001점 전체 스캔은 첫 실행 2,042→302 s였지만 시간 격자 재시도 48→52곳, 투과율 최대 상대차 2.53×10⁻⁵ 미만(절대차 약 1.40×10⁻⁶), T=0.5 교차 최대 약 356 Hz 차이로 현행 기준을 위반했다. 동일한 기저와 판정을 유지한다. 이 시험은 기저에 따른 판정 차이를 분리할 필요를 보이며 기저 간 물리 모형 불일치를 입증하지 않는다.",
+      "replay": "⟦AI⟧ 추가 경사장 비교. ⁸⁷Rb D₁ 75 °C, 3 mm, 0.530 mm, B=(23,−42,57) µT, 편광 방위각 30°, 타원각 19°, 0.12 µW, 2,001점, 48×3×3 및 패널 차수 2. 입력 파워는 µW→mW→µW 변환 때문에 기존에도 CSV 복원 전 0.12000000000000001, 복원 후 0.12000000000000002 µW였다. 각 값을 따로 고정했다. 경사장 표시·내보내기와 두 공명점에서 파워 묶음을 바꾼 재사용 시험 740항목이 바이트 일치했다.",
+      "local_evidence": "⟦AI⟧ 로컬 runs/math_composition/od-1367/ 아래 GATE.md, CASES.md, source-before.json, 쌍별 측정과 원본 배열, od-related.log, od-spatial-final.log, pilot-verification.json. 정량 판정은 초기 계측 실패분을 제외하고 수정한 기록기로 재실행한 자료에 한정했다. 스크린샷 대신 계산 API와 렌더러가 내보낸 자료를 비교했다.",
+      "fwm_check": "⟦AI⟧ 공간 FWM의 Sim 기준 경로, v_z=±83 m/s, 513개 시각, 펌프 단독 및 약광 두 열을 함께 계산했다. 첫 분리에서 50회 교대 측정한 시간 비 중앙값이 1.014여서 첫 단계 선형 보간을 일괄 처리했다. 최종 50회 교대 측정은 원본과 후보 각각 286.89, 286.53 ms 중앙값, 시간 비 중앙값 0.998, 매회 60항목 바이트 일치. 별도 프로세스 최대 작업 집합은 94.4→89.8 MiB였다."
     },
     {
       "id": "math-composition-blocks",

@@ -6,6 +6,7 @@ import numpy as np
 from scipy import linalg, sparse
 
 from . import core, field_history, species
+from ._sdirk import coupled_stages, stage_work
 from .optical_bloch import _hamiltonian, _prepared_reservoirs
 
 
@@ -162,7 +163,6 @@ def _flight(model, first, second, roots, dt, stage, check):
     state_d = np.zeros((model.populations.shape[1], len(roots)))
     state_o = np.zeros((len(model.loss), len(roots)))
     removed = np.zeros(len(roots))
-    d = field_history.SDIRK_DIAGONAL
 
     def checked(old_d, old_o, shape, audit):
         actual_d, actual_o = stage(old_d, old_o, shape, audit)
@@ -173,11 +173,9 @@ def _flight(model, first, second, roots, dt, stage, check):
     try:
         for step, (a, c) in enumerate(zip(first.T, second.T)):
             audit = step in (0, first.shape[1]//2, first.shape[1]-1)
-            u_d, u_o = checked(state_d, state_o, a, audit)
-            rhs_d = state_d + ((1-d)/d) * (u_d - state_d)
-            rhs_o = state_o + ((1-d)/d) * (u_o - state_o)
-            state_d, state_o = checked(rhs_d, rhs_o, c, audit)
-            removed += dt * ((1-d) * a * (model.loss @ u_o) + d * c * (model.loss @ state_o))
+            _, u_o, state_d, state_o = coupled_stages(
+                checked, state_d, state_o, (a, audit), (c, audit))
+            removed += stage_work(dt, a, model.loss @ u_o, c, model.loss @ state_o)
     except ArithmeticError:
         return None
     return removed
