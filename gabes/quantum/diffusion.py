@@ -63,8 +63,9 @@ def _jump_commutators(reservoirs, operators):
 def _harmonic_jump_diffusion(reservoirs, operators, states):
     """Contract each source against all Fourier coefficients of the state.
 
-    Only the reconstructed state is a density matrix. Form one source's
-    products at a time, before the two operator orderings are assembled.
+    The DC coefficient is the mean state. Nonzero harmonics need not be
+    density matrices. Form one source's products at a time before assembling
+    the two operator orderings.
     """
     diffusion = []
     for comm in _jump_commutators(reservoirs, operators):
