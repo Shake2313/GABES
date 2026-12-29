@@ -87,3 +87,11 @@ powers of the SABES phase modulator on public main `b71c562`, at the default dri
 0.5, 1.841 and 7.1, as exact floats. The last column of powers has light off the modulator axis. It is
 generated, not copied: `python -m tests.fixtures.sabes_eom_lines.capture`. Rewrite it only for a value
 change that the user decided (node EO10 of `docs/sabes_eom/dag.json`).
+
+## SABES amplifier output (TA02)
+
+⟦AI⟧ `sabes_ta_output/output.json` holds the output of the SABES tapered amplifier on public main
+`5da9e6d` at four currents and four input powers, one current below threshold and one input without
+light, as exact floats. The last column of powers has an input beam turned by 30° from the gain axis.
+It is generated, not copied: `python -m tests.fixtures.sabes_ta_output.capture`. Rewrite it only for a
+value change that the user decided (node TA10 of `docs/sabes_ta/dag.json`).

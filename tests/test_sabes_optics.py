@@ -31,6 +31,7 @@ WAVELENGTH = constants.WAVELENGTH_D1_85RB
 ETALON_CHAIN_RECORD = (Path(__file__).parent / "fixtures" / "sabes_etalon_chain"
                        / "chain.json")
 EOM_LINES_RECORD = Path(__file__).parent / "fixtures" / "sabes_eom_lines" / "lines.json"
+TA_OUTPUT_RECORD = Path(__file__).parent / "fixtures" / "sabes_ta_output" / "output.json"
 
 
 # ---------------------------------------------------------------- primitives
@@ -171,6 +172,36 @@ def test_amplifier_saturates_rather_than_scaling_linearly():
     doubled_in = amp.gain_output_w(0.080) / amp.gain_output_w(0.040)
     assert 1.0 < doubled_in < 2.0        # saturated: less than proportional
     assert amp.gain_output_w(10.0) == pytest.approx(2.1, rel=1e-2)
+
+
+def test_amplifier_output_keeps_the_recorded_floats():
+    """Frozen on main 5da9e6d, before the formula moved to `gabes.optical_amplifier`.
+
+    Another platform may round the last bit differently, hence the relative 1e-15.
+    """
+    from fixtures.sabes_ta_output import capture
+
+    same = lambda value: pytest.approx(value, rel=1e-15, abs=0.0)
+    recorded = json.loads(TA_OUTPUT_RECORD.read_text(encoding="ascii"))
+    assert recorded["input_w"] == list(capture.INPUT_W)
+    assert [case["current_a"] for case in recorded["cases"]] == list(capture.CURRENT_A)
+    for case, now in zip(recorded["cases"], capture.record()):
+        for name in ("max_power_w", "line_w", "applied_w", "turned_w"):
+            assert now[name] == same(case[name]), (case["current_a"], name)
+        assert now["line_w"][0] == 0.0
+    assert recorded["cases"][0]["line_w"] == [0.0] * 4
+
+
+@pytest.mark.parametrize("current_a", (0.0, 0.4, 0.5, 0.7, 1.9, 2.5, 3.2))
+def test_amplifier_equals_its_original_formula(current_a):
+    """The formula as it stood on main 5da9e6d, kept here verbatim."""
+    amp = devices.TaperedAmplifier(current_a, 0.5, 1.05, 0.020)
+    max_power_w = 1.05 * max(current_a - 0.5, 0.0)
+    assert amp.max_power_w == max_power_w
+    for input_w in (-1e-3, 0.0, 1e-9, 3.3e-4, 0.0117, 0.038, 0.2):
+        power = max(float(input_w), 0.0)
+        expected = 0.0 if power <= 0.0 else max_power_w * power / (power + 0.020)
+        assert amp.gain_output_w(input_w) == expected
 
 
 def test_fiber_cleans_beam_quality_at_a_power_cost():
