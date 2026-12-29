@@ -32,7 +32,9 @@ def harmonic_matrix(coefficients, modes, *, labels=None):
         modes = tuple((integer_index(h),) for h in modes)
     else:
         labels = tuple(tuple(q) for q, _ in zip(labels, coeff))
-        modes = tuple(map(tuple, modes))
+        # NumPy unsigned subtraction can wrap and poison an equal signed key.
+        modes = tuple(tuple(int(x) if isinstance(x, np.integer) else x for x in h)
+                      for h in modes)
     n, m = len(modes), coeff.shape[-1]
     out = np.zeros((n, m, n, m), complex)
     for i, j, index in _placements(labels, modes):

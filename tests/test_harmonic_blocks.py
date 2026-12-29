@@ -7,6 +7,16 @@ from gabes.quantum.periodic import _toeplitz
 from gabes.quantum.spatial import lattice_matrix
 
 
+def test_unsigned_modes_share_the_signed_difference_and_cache_entry():
+    labels = [[-1, 0], [1, 0]]
+    coeff = np.array([[[3]], [[7]]])
+    for dtype in (np.uint8, int):
+        modes = np.array([[0, 11], [1, 11]], dtype=dtype)
+        with np.errstate(over="raise"):
+            actual = lattice_matrix(labels, coeff, modes)
+        np.testing.assert_array_equal(actual, [[0, 3], [7, 0]])
+
+
 def test_one_phase_is_a_slice_of_a_two_phase_lattice():
     modes = np.array([2, -3, -1, 0, 1])
     labels = np.arange(-2, 3)
