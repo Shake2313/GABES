@@ -7,10 +7,15 @@ double-Λ four-wave-mixing model (now one scheme among several).
 
 ## Development principle
 
-GABES aims to describe physical phenomena precisely by composing shared
-mathematical operations. Its schemes cover absorption and saturated absorption,
-Λ coherence, Rydberg electrometry, Hanle/EIA/NMOR, polarization self-rotation
-and four-wave mixing.
+GABES develops the many calculations of atomic optics in one integrated system,
+so that the code stays consistent across them. It aims to describe physical
+phenomena precisely by composing shared mathematical operations. Absorption and
+saturated absorption, Λ coherence, Rydberg electrometry, Hanle/EIA/NMOR,
+polarization self-rotation and four-wave mixing are schemes of one engine.
+
+Each piece of physics or numerics has one implementation. A scheme declares only
+what is specific to it: its levels, fields, controls and observables. A fix or a
+better method then lands once and reaches every scheme.
 
 Start a new model by deriving the calculation with the [existing operations](docs/common_math_engine.md).
 Specify the state, inputs, boundaries, units, integration measure and

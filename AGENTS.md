@@ -82,8 +82,9 @@ The archive publication policy also applies to scientific editions.
 
 ## Unified engine (development principle)
 
-User policy: GABES aims to describe physical phenomena precisely by composing
-shared mathematical operations. Schemes supply the physics of their levels,
+User policy: GABES develops the many calculations of atomic optics in one
+integrated system, so that the code is consistent. It aims to describe physical
+phenomena precisely by composing shared mathematical operations. Schemes supply the physics of their levels,
 fields, boundaries and measurements. See the [development principle](README.md#development-principle)
 and the [operation map](docs/common_math_engine.md).
 
