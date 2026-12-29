@@ -264,9 +264,10 @@ class TaperedAmplifier:
     is why a bare linear gain would misreport the pump budget.
 
     The amplifier also degrades beam quality (`m2_out`) and adds broadband ASE.
-    ASE is removed from the coherent output rather than added as a fake spectral
-    line: it is not at any FWM-relevant frequency, and in the seed path the
-    etalons erase it. `ase_fraction` therefore only reduces useful power.
+    ASE is a continuum several nm wide. It lies under the pump, the seed and the
+    conjugate. Etalons pass a few per cent of its power and leave its density next
+    to the seed line as it was. Here `ase_fraction` only reduces the useful power.
+    Where the rest goes is in `sabes.ase_budget`.
     """
     current_a: float
     threshold_a: float

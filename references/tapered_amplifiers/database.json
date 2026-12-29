@@ -2101,6 +2101,16 @@
               "locator": "규격 표",
               "verification": "online_extraction",
               "basis": "LDC502, 10 Hz~1 MHz"
+            },
+            {
+              "quantity": "current_noise_rms",
+              "value": 5.0,
+              "unit": "uA",
+              "value_type": "reported",
+              "source_id": "page",
+              "locator": "규격 표",
+              "verification": "online_extraction",
+              "basis": "LDC502, 저대역 모드, 10 Hz~1 MHz"
             }
           ],
           "notes": []

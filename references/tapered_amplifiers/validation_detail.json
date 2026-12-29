@@ -12,7 +12,7 @@
         "status": "PASS",
         "paper_count": 24,
         "experiment_count": 29,
-        "quantity_count": 115,
+        "quantity_count": 116,
         "finding_count": 38,
         "source_count": 28,
         "study_type_counts": {
@@ -85,8 +85,8 @@
       "id": "observations.csv_encoding_and_row_count",
       "status": "PASS",
       "detail": {
-        "expected": 115,
-        "actual": 115
+        "expected": 116,
+        "actual": 116
       }
     },
     {

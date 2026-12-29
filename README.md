@@ -243,8 +243,9 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   `?app=sabes`). Package map, rules and status: `gabes-ui-design` skill (`gabes_ui/DESIGN.md` points to it).
 - `sabes/` — SABES apparatus model: beamline, instruments, detection and the
   optical-table layout geometry. `etalon_stage.py` holds the optional physical
-  etalons, `eom_stage.py` the optional physical modulator, and `etalon_scan.py` and
-  `eom_scan.py` fit measurements of both.
+  etalons, `eom_stage.py` the modulator and `amplifier_stage.py` the tapered amplifier.
+  `etalon_scan.py`, `eom_scan.py` and `amplifier_scan.py` fit measurements of them, and
+  `ase_budget.py` follows the broad light of the amplifier.
 - Retired legacy entry points and artifacts live under `archive/` in
   GABES-archive since the split, not in main: the early `AutoOD/` calculator, the
   `fwm_obe.py` compatibility shim and its generated
@@ -532,9 +533,11 @@ python -m pytest -q tests/test_rydberg_electrometry.py # finite-IF response and 
 python -m pytest -q tests/test_detection.py # shared photodetection: photon count, 2eI = R^2 2hbar omega P, Planck split pin
 python -m pytest -q tests/test_etalon.py # etalon optics against docs/sabes_etalon/design.md C01-C26
 python -m pytest -q tests/test_electro_optic.py # modulator optics against docs/sabes_eom/design.md
+python -m pytest -q tests/test_optical_amplifier.py # amplifier laws and ASE against docs/sabes_ta/design.md
 python -m pytest -q tests/test_sabes_etalon.py # physical etalon route against the default one
 python -m pytest -q tests/test_sabes_eom.py tests/test_sabes_eom_drive_noise.py # physical modulator route against the default one, drive noise
-python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_eom_ui.py tests/test_sabes_etalon_scan.py tests/test_sabes_eom_scan.py # sections of the page, fits of measurements
+python -m pytest -q tests/test_sabes_amplifier.py tests/test_sabes_amplifier_noise.py # physical amplifier route against the default one, noise
+python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_eom_ui.py tests/test_sabes_amplifier_ui.py tests/test_sabes_etalon_scan.py tests/test_sabes_eom_scan.py tests/test_sabes_amplifier_scan.py # sections of the page, fits of measurements
 python -m pytest -q tests/test_rydberg_experiment.py # thermal/axial/SAM/dephasing experiment helpers
 python -m pytest -q tests/test_vapor_cell.py # shared cell layer: cold-spot pressure, Rydberg density pin
 python -m pytest -q tests/test_rydberg_experimental_csv.py # unit-aware EIT/RF/PSD import

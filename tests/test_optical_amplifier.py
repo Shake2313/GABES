@@ -7,6 +7,7 @@ Constraint numbers are those of docs/sabes_ta/design.md, section 4. The values o
 """
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -416,3 +417,18 @@ def test_a_value_on_a_lower_estimate_is_never_called_an_upper_bound():
     for derived in (oa.beat_rin(low), oa.behind_phase_modulator(low, 0.3), known.plus(low),
                     low.times(2.0, is_bound=True)):
         assert derived.from_lower_estimate and not derived.is_bound
+
+
+# ---------------------------------------------------------------- the design
+
+def test_every_constraint_of_the_design_has_its_named_test():
+    root = Path(__file__).parents[1]
+    design = (root / "docs" / "sabes_ta" / "design.md").read_text(encoding="utf-8")
+    defined = "".join((root / "tests" / name).read_text(encoding="utf-8") for name in (
+        "test_optical_amplifier.py", "test_sabes_amplifier.py", "test_sabes_amplifier_noise.py",
+        "test_sabes_amplifier_scan.py"))
+    table = dict(re.findall(r"^\| (C\d\d) \| (`test_.*`) \|$", design, re.M))
+    assert sorted(table) == [f"C{number:02d}" for number in range(1, 28)]
+    for names in table.values():
+        for name in re.findall(r"`(\w+)`", names):
+            assert f"def {name}(" in defined, name

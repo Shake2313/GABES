@@ -1275,6 +1275,36 @@ print(fit.v_pi_v, fit.turned)</pre>
   <p>이 V_π는 신호발생기 눈금에 대한 값이라 케이블과 커넥터의 손실이 들어 있습니다. 케이블, 앰프, 주파수를 바꾸면
     다시 재야 합니다. SABES의 보정값은 자동으로 바뀌지 않습니다.</p>
 
+  <h3 id="sabes-ta">SABES에서 TA의 출력과 잡음을 살펴볼 때</h3>
+  <p><b>Power budget</b> 탭의 순도 표에는 TA의 소신호 이득(<b>TA small-signal gain</b>)과, TA에 들어가는 빛이 변할 때
+    그 상대 변화가 출력에 얼마나 남는지(<b>Relative input change that reaches the TA output</b>)가 나옵니다.
+    이 값이 0.34라면 입력이 1 % 흔들릴 때 출력은 0.34 % 흔들립니다. 포화가 깊을수록 작아집니다.</p>
+  <p>계산 경로는 <b>Physical TA → TA route</b>에서 고릅니다.</p>
+  <ul>
+    <li><b>Nominal</b>은 기본값입니다. 공칭 문턱 전류, 기울기, 포화 파워와 3 %의 광대역광을 씁니다.</li>
+    <li><b>Physical</b>은 값을 직접 넣습니다. <b>Output law</b>의 <b>One saturation power</b>는 입력 파워 하나로 포화를 나타내고,
+      <b>Saturation along the chip</b>은 빛이 칩을 따라 커지며 포화하는 것을 계산합니다. 두 식의 숫자는 뜻이 달라
+      서로 바꾸어 쓸 수 없습니다. TA 전류는 두 경로가 함께 씁니다.</li>
+  </ul>
+  <p>TA는 증폭한 선과 함께 수 nm 폭의 자연 방출광(ASE)을 냅니다. <b>Broad light given as</b>에 아는 값을 하나만 넣으면
+    펌프와 시드의 각 위치에서 얼마나 남는지 표로 나옵니다. 에탈론은 ASE의 전체 파워를 크게 줄이지만, 시드 선
+    바로 옆의 밀도는 줄이지 못합니다. 세기 잡음에는 이 밀도가 중요합니다. <b>Kind</b>가 <b>upper bound</b>이면
+    실제 값은 그보다 크지 않습니다. <b>lower estimate</b>는 칩에 들어가는 빛의 비율을 넣지 않아 실제보다
+    작게 나온 값입니다.</p>
+  <p>출력 측정은 Python에서 맞춥니다. CSV에는 전류(A), 입력 파워(mW), 출력 파워(mW)를 차례로 적습니다.</p>
+  <pre class="code">from pathlib import Path
+from sabes.amplifier_scan import fit_output, read_output_scan
+
+scan = read_output_scan(Path("ta.csv").read_bytes(), relative_sigma=0.02)
+fit = fit_output(scan)
+print(fit.test.verdict, {name: law.law for name, law in fit.fits.items()})</pre>
+  <p>입력 파워 하나에서 전류만 바꾸어서는 어느 식이 맞는지 알 수 없습니다. 시드 파워를 세 가지 이상 쓰되
+    가장 큰 값이 가장 작은 값의 8배 이상이 되게 하고, 전류는 다섯 지점에서 재는 것이 좋습니다. 예를 들면 시드 2, 10, 40 mW입니다.
+    시드 없이 전류를 올리면 칩이 상할 수 있습니다. SABES의 보정값은 자동으로 바뀌지 않습니다.</p>
+  <p>빛에 세기 잡음이 있는지는 같은 빛을 균형 검출기의 한쪽에 모두 넣은 값과 양쪽에 똑같이 나눈 값을 비교해 확인합니다.
+    샷 잡음뿐이면 두 값이 같고, 차이가 나면 그만큼이 세기 잡음입니다. <code>sabes.noise.OneEyeTest</code>가 두 값을
+    예측하고, 잰 두 값에서 상대 세기 잡음을 되돌려 줍니다.</p>
+
   <h3 id="current-examples">현재 계산 예제 실행</h3>
   <p>저장소에서 <code>python -m gabes_lab.tools.current_scheme_examples</code>를 실행하면
     OD, CPT, Rydberg의 현재 수치 곡선과 그림을 생성합니다. 결과 폴더의 <code>run.json</code>에
@@ -1333,6 +1363,10 @@ print(fit.v_pi_v, fit.turned)</pre>
         <td>한 주파수로 구동하는 이상적인 위상 변조기의 베셀 사이드밴드</td>
         <td>기본 계산의 V_π와 손실은 공칭값입니다. 고조파, 다른 편광, 두 팔을 쓰는 세기 변조기는 Python에서만 고를 수 있습니다.
           시간에 따른 바이어스 이동과 광굴절 손상은 포함하지 않습니다.</td></tr>
+      <tr><td><a href="#sabes-ta">SABES TA</a></td>
+        <td>포화 파워 하나로 나타낸 증폭, 또는 칩을 따라 포화하는 증폭. ASE는 선의 파워에 대한 밀도로 계산</td>
+        <td>기본 계산의 다섯 값은 모두 공칭값입니다. 빔 모양과 비점수차, 온도와 시간에 따른 변화, 자체 발진, 손상,
+          100 MHz보다 빠른 이득 변화는 포함하지 않습니다. 잡음 계산은 Python에서만 쓸 수 있고 기본 결과에 들어가지 않습니다.</td></tr>
     </tbody>
   </table>
   </div>

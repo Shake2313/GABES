@@ -12,7 +12,7 @@
 | `liveplot.py`, `model_compare_plot.py`, `model_compare_section.py`, `spectral_compare.py`, `spectral_sweep.py`, `plot_focus.py` | Spectrum and map exploration components. |
 | `component_runtime.py`, `dropdowns.py`, `update_status.py`, `diagnostics.py` | Shared Streamlit v2 component runtime, dropdown policy, update status, diagnostics. |
 | `defaults.py`, `defaults_browser.py`, `defaults_store.py` | Named DEFAULTS (D14). |
-| `sabes/` | SABES screen. `page.py` is the `?app=sabes` entry `render(host=...)`, `render.py` the optical-table drawing spec, `etalons.py` and `eom.py` the etalon and modulator sections of the Power budget tab, `components/` the SVG canvas component. The SABES model (beam paths, instruments, layout geometry) is the root `sabes/` package. |
+| `sabes/` | SABES screen. `page.py` is the `?app=sabes` entry `render(host=...)`, `render.py` the optical-table drawing spec, `etalons.py`, `eom.py` and `amplifier.py` the etalon, modulator and amplifier sections of the Power budget tab, `components/` the SVG canvas component. The SABES model (beam paths, instruments, layout geometry) is the root `sabes/` package. |
 
 `streamlit_app.py` is the router, top-bar assembly and flow only. The router
 (`SABES_QUERY_VALUE`) runs before anything is drawn; `tests/test_sabes_page.py`

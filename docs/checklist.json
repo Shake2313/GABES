@@ -632,13 +632,17 @@
   },
   "_sabes_ta_design_2026_12_29": {
     "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES tapered-amplifier module by the same steps as the etalon and EOM modules (research, references and long-term notes, mathematical constraints, audit of the existing TA code, design DAG reviewed by claude-coord) and register it after two-party agreement. Module code is not part of this request.",
-    "status": "pending",
-    "approval": null,
+    "status": "approved 2026-12-29 for TA01-TA06, TA08, TA09 and TA11",
+    "approval": {
+      "date": "2026-12-29",
+      "source": "user in the Claude Duet chat, 13:50 KST, in reply to the question whether the implementation should follow",
+      "quote": "구현 시작해 주세요",
+      "scope": "⟦AI⟧ Implementation of every node except TA10 by claude-duet, with every default unchanged. Not covered: TA10, a source or value for the noise inputs of TA06, measured numbers of the installed amplifier in this repository, and any push. Those still go to the user."
+    },
     "base": "5da9e6d",
     "design_record": "⟦AI⟧ docs/sabes_ta/design.md and dag.json. Evidence in references/tapered_amplifiers/.",
     "scope": "⟦AI⟧ 9 work nodes TA01-TA06, TA08, TA09 and TA11, and a dormant switch TA10. TA07 was merged into TA06 in review. The effective route with today's numbers stays the default throughout. The official squeezing law is unchanged. Amplifier noise can only enter through the existing seed RIN input.",
     "decision_required": [
-      "⟦AI⟧ Start of implementation (TA01 onwards). The 2026-12-29 request covers design only.",
       "⟦AI⟧ TA06. Sources of the TA current-noise density and the laser RIN. No defaults are proposed.",
       "⟦AI⟧ TA10. Threshold, slope, P_sat, ASE fraction and M2 of the Sim profile, after P-I curves at 3 or more seed powers.",
       "⟦AI⟧ Whether measured P-I curves and ASE fractions of the installed chip may be public."
@@ -659,6 +663,11 @@
         "node_ai": "TA10",
         "status": "needs_decision",
         "decision_required": "⟦AI⟧ TA10. Dormant until measured P-I curves at 3 or more seed powers and a dated user decision."
+      },
+      {
+        "node_ai": "TA06",
+        "status": "needs_decision",
+        "decision_required": "⟦AI⟧ TA06. The calculation is in sabes/noise.py and off. Using it needs a source for the current-noise density at a stated analysis frequency and for the laser RIN, or one RIN measured at a stated plane."
       }
     ],
     "amendments_ai": [
@@ -670,7 +679,8 @@
         "origin": "ai_proposal",
         "priority": "P3",
         "effort": "large",
-        "status": "pending",
+        "status": "done",
+        "completion": "⟦AI⟧ TA01-TA06, TA08, TA09 and TA11 built and tested, 2026-12-29. What was built, what the work corrected and the test of each constraint: docs/sabes_ta/design.md section 11. The noise inputs have no preset value and wait for sources, see the conditional action. Fits were checked on synthetic data only; real scans belong to sabes-calibration-campaign. TA10 is not part of this item.",
         "depends_on": [
           "sabes-calibration-trust-schema"
         ],
@@ -7109,7 +7119,7 @@
       ],
       "blocked_on": [
         "Sideband ratio versus RF power and independent insertion-loss measurements for the installed EOM path. ⟦AI⟧ sabes/eom_scan.py fits a drive scan (seed power against the generator reading, best from 6 dB below to 3 dB above the maximum) and the line powers of a scanning cavity (orders 0 to 3). The +1 line behind one centred etalon tells a real etalon floor from a strong carrier.",
-        "TA output versus current at multiple known seed powers, including threshold, linear, and saturation regions.",
+        "TA output versus current at multiple known seed powers, including threshold, linear, and saturation regions. ⟦AI⟧ sabes/amplifier_scan.py fits both saturation laws and says whether the data can tell them apart: three or more seed powers that span a factor of 8 and reach below the saturation power, at five currents. The light behind an opaque resonant cell gives an upper bound of the ASE share.",
         "Per-stage etalon transmission scans and carrier/sideband leakage with frequency and angular alignment metadata. ⟦AI⟧ sabes/etalon_scan.py reads and fits them. For the floor, one stage alone and T(carrier)/T(peak) are enough; light returning between stages needs two stages and a changed gap, tilt or isolator.",
         "Installed-S3883 balanced-detector dark noise, transfer response, responsivity, saturation, and common-mode rejection measurements.",
         "Per-arm optical powers/transmissions and geometry records with uncertainties, plus named fit and held-out operating points.",

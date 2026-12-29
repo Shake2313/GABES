@@ -4,7 +4,7 @@
 
 ## ⟦AI⟧ Proposed design for review, version 2
 
-Base `origin/main 5da9e6d`. Revised after one review round on 2026-12-29. Design only. No value, calibration or default is changed. Evidence: [tapered-amplifier reference database](../../references/tapered_amplifiers/README.md) and its [notes](../../references/tapered_amplifiers/NOTES.md). The [EOM design](../sabes_eom/design.md) is the pattern.
+Base `origin/main 5da9e6d`. Revised after one review round on 2026-12-29 and built the same day. No value, calibration or default is changed. What was built, what the work corrected here and the test of each constraint: section 11. Evidence: [tapered-amplifier reference database](../../references/tapered_amplifiers/README.md) and its [notes](../../references/tapered_amplifiers/NOTES.md). The [EOM design](../sabes_eom/design.md) is the pattern.
 
 ### 1. What exists
 
@@ -167,7 +167,7 @@ Limits of the claim: the densities are from one 780 nm chip and one laboratory. 
 
 | | Now | After, default | After, physical route on |
 |---|---|---|---|
-| Inputs | TA current | Same | On screen the output law or a table, and one ASE input. In the backend noise densities, unseeded output, scans |
+| Inputs | TA current | Same | On screen one of the two output laws and one ASE input. In the backend measured tables, widths, unseeded output, noise densities, scans |
 | TA output | 1.3346 W | Same bits | Law or table, unseeded output or "unknown" |
 | ASE | 3 % removed | Same bits | Broad power and density per line power at TA, fibre, EOM, etalons, cell. Origin beside each number |
 | Power budget tab | Power per element | Adds small-signal gain and the share of seed changes that passes | Also ASE along the pump and the seed path |
@@ -180,7 +180,7 @@ Beam shape, astigmatism and lens positions (`review-20261219-b7` owns the propag
 
 ### 9. Decisions that stay with the user
 
-1. Start of implementation. The request covers design only.
+1. Start of implementation. Given on 2026-12-29 for every node except TA10.
 2. Any change of `ta_threshold_a`, `ta_slope_w_per_a`, `ta_saturation_w`, `ta_ase_fraction` or `ta_m2_out` (TA10).
 3. Sources of the current noise and the laser RIN. No default is proposed.
 4. Answered 2026-12-29: an LDC502 drives the TA.
@@ -189,3 +189,64 @@ Beam shape, astigmatism and lens positions (`review-20261219-b7` owns the propag
 ### 10. Order of work
 
 TA01 adds the evidence. TA02 freezes today's outputs and adds the core laws. TA03 adds ASE and its noise to the core. TA04 is the SABES route, TA05 follows ASE along both paths. TA06 adds noise and predicts the one-eye test, TA08 shows the route and TA09 fits scans. TA10 is dormant until a decision. TA11 closes documentation and corrects the ASE text. TA07 was merged into TA06 in review, its number stays unused. See [dag.json](dag.json).
+
+### 11. What was built
+
+TA01–TA06, TA08, TA09 and TA11 are done. TA10 waits for outputs at three or more seed powers and a user decision and is not started. The noise part of TA06 exists as code without any value: the sources of the current noise and of the laser RIN stay open.
+
+| Part | Where |
+|---|---|
+| Both laws and their inversions, ASE density, beat noise, comb means, excess on a detector | `gabes/optical_amplifier.py` |
+| Physical amplifier, its inputs, warnings and export record | `sabes/amplifier_stage.py` |
+| Route switch `ta_model` | `sabes/beamline.py` |
+| Broad light along the pump and the seed path | `sabes/ase_budget.py` |
+| Fits of output scans, test between the laws, share behind an opaque cell | `sabes/amplifier_scan.py` |
+| Seed and pump noise, pump estimate, one-photodiode test | `sabes/noise.py`, `amplifier_noise`, `pump_noise_estimate`, `OneEyeTest` |
+| Gain rows and the Physical TA group of the Power budget tab | `gabes_ui/sabes/amplifier.py` |
+
+Corrected during the work:
+
+- **Plane of a measured RIN.** Version 2 said "after EOM". A phase modulator leaves the total power alone, so a photodiode in front of the etalons sees neither its drive noise nor the ASE of the other lines. The plane is now the seed line behind the EOM.
+- **Noise shared by pump and seed.** What arises before the splitter is on both beams with the same sign. Added as independent parts it would miss the cross term. The estimate can hold both effects, and the result names the part that belongs to the seed alone.
+- **Lower estimates.** A noise figure without an input coupling gives a density that is too small, because less light enters the chip than assumed. Nothing that rests on it counts as an upper bound.
+- **Monte Carlo of C15 and C19.** A longer record between 1 and 30 MHz gives 0.994 ± 0.004, 2.935 ± 0.012 for 2.958 and 1.957 ± 0.008 for 1.958. The earlier band reached into the roll-off of the filter.
+
+Points settled during the work:
+
+- All light and the line are kept apart. A law or a table gives what a power meter sees, and only a stated share turns it into line power.
+- One input power leaves the one-pole saturation power open, whatever the number of currents. The distributed law reads its three numbers from the bend of one curve, but only if that law holds, which the same curve cannot show.
+- A law is named only if the inputs span a factor of 8 or more, start below the saturation power and exactly one law stays above a probability of 0.001. For this test every current has its own maximum, so that heating does not count against a law.
+- A table is a backend input. The screen offers the two laws.
+- The page keeps the nominal route while a field is missing and where the chip would not amplify at the chosen current.
+
+**Constraints and their tests.** In `tests/test_optical_amplifier.py`, `tests/test_sabes_amplifier.py`, `tests/test_sabes_amplifier_noise.py` and `tests/test_sabes_amplifier_scan.py`.
+
+| ID | Test |
+|---|---|
+| C01 | `test_c01_output_rises_and_is_concave`, `test_c01_each_law_keeps_its_own_limit` |
+| C02 | `test_c02_one_photon_per_electron`, `test_c02_slope_above_one_photon_per_electron_warns` |
+| C03 | `test_c03_small_signal_gain` |
+| C04 | `test_c04_distributed_law_equals_the_30_digit_values`, `test_c04_the_two_laws_differ_by_up_to_fifteen_percent` |
+| C05 | `test_c05_two_inputs_give_the_saturation_of_published_chips`, `test_c05_inversions_return_what_made_the_points`, `test_c05_pulls_of_every_number` |
+| C06 | `test_c06_share_of_an_input_change_that_passes`, `test_c06_laser_noise_passes_as_the_input_sensitivity_says` |
+| C07 | `test_c07_current_noise` |
+| C08 | `test_c08_one_input_power_leaves_saturation_and_slope_open`, `test_c08_one_input_power_gives_only_the_product` |
+| C09 | `test_c09_density_from_a_noise_figure`, `test_c09_c13_density_goes_with_one_over_the_power_that_enters` |
+| C10 | `test_c10_published_densities_and_widths`, `test_c10_density_times_width_is_the_ratio` |
+| C11 | `test_c11_a_share_gives_a_density_only_with_a_width` |
+| C12 | `test_c12_more_ase_with_seed_than_without_warns` |
+| C13 | `test_c09_c13_density_goes_with_one_over_the_power_that_enters` |
+| C14 | `test_c14_modulator_raises_the_density_next_to_a_line`, `test_c14_only_the_modulator_changes_the_density` |
+| C15 | `test_c15_beat_rin_and_its_bound`, `test_c15_c19_field_record_shows_the_beat_formulas`, `test_c15_ase_of_seed_and_pump` |
+| C16 | `test_c16_comb_mean_equals_the_30_digit_values`, `test_c16_spacings_that_differ_pass_less`, `test_c16_row_of_stages_equals_the_closed_form`, `test_c16_real_spacings_lower_the_bound` |
+| C17 | `test_c17_broad_light_behind_the_etalons` |
+| C18 | `test_c18_continuum_is_flat_over_the_lines`, `test_c18_c23_one_density_serves_pump_seed_and_conjugate` |
+| C19 | `test_c15_c19_field_record_shows_the_beat_formulas` |
+| C20 | `test_c20_excess_over_shot_noise` |
+| C21 | `test_c21_closed_form_equals_the_distributed_model`, `test_c21_seed_noise_through_the_solver_input` |
+| C22 | `test_c22_ase_needed_for_a_tenfold_difference` |
+| C23 | `test_c23_photons_per_mode_in_a_strong_beam`, `test_c18_c23_one_density_serves_pump_seed_and_conjugate` |
+| C24 | `test_c24_pump_noise_cancels_for_equal_slopes_of_the_detected_light` |
+| C25 | `test_c25_shot_noise_is_the_same_on_one_eye_and_on_two`, `test_c25_an_even_split_hides_power_noise_and_one_eye_shows_it`, `test_c25_levels_give_the_noise_back` |
+| C26 | `test_c26_light_behind_an_opaque_cell` |
+| C27 | `test_c27_default_route_is_effective_and_exact` |

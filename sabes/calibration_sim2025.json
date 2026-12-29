@@ -396,7 +396,7 @@
     "value": 0.03,
     "unit": "fraction",
     "provenance": "nominal",
-    "note": "Broadband amplified spontaneous emission as a fraction of amplifier output. Placeholder. Removed from coherent power rather than tracked as a spectral line: it is not at any FWM-relevant frequency and the etalons erase it in the seed path."
+    "note": "Broadband amplified spontaneous emission as a fraction of amplifier output. Placeholder. Removed from the useful power. It is a continuum several nm wide under the pump, the seed and the conjugate. The etalons pass a few per cent of its power and leave its density next to the seed line unchanged. sabes/ase_budget.py follows it along both paths."
   },
   "ta_m2_out": {
     "value": 1.6,
