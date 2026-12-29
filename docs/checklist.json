@@ -632,19 +632,17 @@
   },
   "_sabes_beam_design_2026_12_29": {
     "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES ray-tracing module with four degrees of rigour (path and focus on the screen, fast near-physical beam profiles with self-phase after FWM, the most rigorous calculation on output, and Grand Challenge use), by the same steps as the etalon, EOM and TA modules. It must work as one module without a choice between structures, or switch by conditions without a user selection. Module code is not part of this request.",
-    "status": "pending",
-    "approval": null,
+    "status": "approved 2026-12-29 for RT01-RT06 and RT08-RT11",
+    "approval": "User in the claude-coord chat, 2026-12-29 KST: '듀엣이 모두', in answer to whether Claude Duet should start the implementation of the whole module, the atomic response of the three beams (RT06) included. RT07 and RT12-RT14 stay dormant. No default value or default display was approved.",
     "base": "0bb69be",
     "design_record": "⟦AI⟧ docs/sabes_beam/design.md and dag.json. Evidence in references/beam_transport/.",
     "scope": "⟦AI⟧ 10 work nodes RT01-RT06 and RT08-RT11, a dormant node RT07 and three dormant switches RT12-RT14. Light: one structure of ray, Gaussian frame and optional field, accuracy chosen by an error estimate. Atoms: a ladder that climbs by conditions, with Spatial as the judge in the backend. Every present number stays the default. The official squeezing law is unchanged.",
     "decision_required": [
-      "⟦AI⟧ Start of implementation (RT01 onwards). The 2026-12-29 request covers design only.",
-      "⟦AI⟧ Default tolerances. Proposed: 5 % of the picture on the screen, 1 % on output.",
       "⟦AI⟧ RT12. Live Gaussian as the only display before the cell. This is R18d of review-20261219-b7.",
       "⟦AI⟧ RT14. Calculated picture after the cell as the default. Recorded apart from RT12.",
-      "⟦AI⟧ RT13. Whether curvature or a whole-beam gain may enter the default FWM result.",
-      "⟦AI⟧ Who writes RT06, Codex or claude-duet. Asked together with the start. RT06 does not begin before the answer."
+      "⟦AI⟧ RT13. Whether curvature or a whole-beam gain may enter the default FWM result."
     ],
+    "tolerances_ai": "⟦AI⟧ 5 % of the picture on the screen and 1 % on output. Shown to the user as the proposed defaults before the start was approved, no other value was asked for.",
     "review": "⟦AI⟧ One review round by claude-coord on 2026-12-29 (hub memos 1537 and the reply). All points recomputed, all adopted, two with a correction.",
     "links_only": [
       "sabes-profiler-linked-gaussian-inspector",
@@ -694,7 +692,7 @@
         "origin": "ai_execution_of_human_request",
         "priority": "P2",
         "effort": "large",
-        "status": "pending",
+        "status": "in_progress",
         "depends_on": [],
         "source_documents": [
           "docs/sabes_beam/design.md",
@@ -11494,6 +11492,7 @@
     },
     {
       "id": "fwm-pump-transverse-profile-and-self-focusing",
+      "scope_change_2026_12_29": "User in the claude-coord chat, 2026-12-29 KST: Claude Duet writes the weak-seed local response of pump, probe and conjugate (RT06 of _sabes_beam_design_2026_12_29). ⟦AI⟧ Finite seed and pump loss stay with Codex.",
       "skeleton_2026_12_09": "⟦AI⟧ 2026-12-09 coarse skeleton (Claude): gabes/fwm_pump_propagation.py + tests/test_fwm_pump_propagation.py (vacuum Gaussian diffraction, exact lossless power, lens sign, absorption, plane-wave limit = undepleted_transfer). Lumped response table, unsplit Crank-Nicolson pump, probe-mode-weighted local drift. Plane-wave limit matches the engine to 1.7e-13. Lens: lab and Sim (blue OPD) focusing, f_NL 0.42/0.38 m, axis-to-1/e^2 phase 3.2/4.7 rad; Kim (OPD -1.05 GHz) defocusing, f_NL -9 to -10 m, 0.8-0.9 rad. In-cell effect on gain is small: lens changes G_s by <+3 % (lab, Sim) and <0.1 % (Kim); pump absorption removes 4-6 % (lab, Sim) and 1.4 % (Kim). Transverse averaging dominates (lab peak 9.1 -> 4.7, Sim 367 -> 165). The in-cell defocusing does not explain Kim's single-resonance deficit (2.52 vs 5.6). Next (Codex): probe/conjugate cross-phase lens and projection on the detection mode after the cell, 24-level table, convergence. Run: runs/agent_hub/attachments/20261209-pump-skeleton/.",
       "area": "gabes/schemes/fwm/ pump propagation (new shared module)",
       "title": "FWM: Gaussian radial pump profile and self-(de)focusing, coarse skeleton first",

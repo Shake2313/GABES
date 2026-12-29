@@ -168,11 +168,11 @@ Rays through real glass (Snell's law at surfaces, spherical aberration, coma), c
 
 ### 11. Decisions that stay with the user
 
-1. Start of implementation. The request covers design only.
+1. Start of implementation: approved 2026-12-29 for RT01–RT06 and RT08–RT11.
 2. The default tolerances of section 5. Proposed: 5 % on the screen, 1 % on output.
 3. RT12, the live Gaussian as the only display before the cell (this is R18d), and RT14, the calculated picture after the cell as the default. Two decisions, because the first is checked optics and the second depends on an atomic model whose error is not assessed.
 4. RT13, whether whole-beam gain or curvature may ever become the default input or output of the FWM result. Closed until a camera and gain data set exists.
-5. Who writes RT06, Codex or claude-duet. Asked together with decision 1.
+5. Who writes RT06: claude-duet, decided 2026-12-29.
 
 ### 12. Order of work
 
