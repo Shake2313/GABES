@@ -237,7 +237,7 @@ def output_record(layout, chain, settings, params, *, detection=None, calibratio
 
 
 def sentence(note):
-    """One line for the screen: atoms, calculation, bound and what is not known."""
+    """One line for the screen: atoms, calculation and bound. The record holds the model error."""
     model = note.medium.rsplit(" (rung", 1)[0]
     if note.status == accuracy.PROVISIONAL:
         return f"{model}. Provisional picture without an error bound; the checked one follows."
@@ -247,5 +247,4 @@ def sentence(note):
     if note.status != accuracy.MET:
         return (f"{model}, {how}. The calculation did not reach {100*note.tolerance:g} %: "
                 f"bound {100*note.bound:.2g} %.")
-    return (f"{model}, {how}, calculation within {100*note.bound:.2g} %. "
-            "The atomic model itself is not checked here.")
+    return f"{model}, {how}, calculation within {100*note.bound:.2g} %."

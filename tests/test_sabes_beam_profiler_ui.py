@@ -71,7 +71,6 @@ def test_a_click_behind_the_cell_shows_provisional_then_checked(screen):
     assert screen.solves                        # a new table for a new atomic condition
     seen = text(app)
     assert "Calculated light" in seen and "calculation within" in seen
-    assert "atomic model itself is not checked" in seen
     assert "Gain, whole beam over plane wave | 0.77" in seen
     assert "Provisional" not in seen and "Calculating the atoms" not in seen
     # The present reading stays above it, and no method or solver name appears.
