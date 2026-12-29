@@ -42,7 +42,8 @@ from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
 from gabes_ui.sabes import amplifier, eom, etalons
 from gabes_ui.sabes.components import canvas as canvas_module
-from gabes_ui.sabes.render import build_spec, legend_rows
+from gabes_ui.sabes.render import build_spec, focus_text, legend_rows
+from sabes.beam_route import focus_markers
 from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
                             solve_seed_trim_deg, solve_split_angle_deg)
 from sabes.calibration import default_calibration
@@ -685,7 +686,7 @@ def _without_effect(etalon_model, eom_model):
         ("eom_rf_dbm",) if eom_model == "physical" else ())
 
 
-def _render_optic_panel(part, node_id, settings, detection):
+def _render_optic_panel(part, node_id, settings, detection, *, foci=()):
     """Summary of the selected optic, with a way into its editor."""
     try:
         node = part.node(node_id)
@@ -708,8 +709,13 @@ def _render_optic_panel(part, node_id, settings, detection):
              (f"{values[name]:.4g}" if values.get(name) is not None else "model default")
              + (f" {CONTROLS[name][1]}" if name in CONTROLS else ""))
             for name in node.params if name not in unused]
+    focus = next((item for item in foci if item.lens == node_id), None)
+    if focus is not None:
+        rows.append(("Focus", focus_text(focus)))
     if rows:
         st.markdown(_markdown_table(("Parameter", "Value"), rows))
+    if focus is not None and focus.reason:
+        st.caption(f"Not marked on the table: {focus.reason}.")
     if st.button("Edit…", key=f"edit_{part.key}_{node_id}",
                  use_container_width=True):
         st.session_state[_key("open_optic")] = node_id
@@ -1495,8 +1501,9 @@ def _render_table_tab(result, calibration, host, detection):
     else:
         st.caption("The order follows the setup drawing. Spacing is approximate.")
     probe = st.session_state.get(_probe_key(part.key))
+    foci = focus_markers(part, result.chain, settings, detection, calibration)
     spec = build_spec(part, result.chain, selected=selected,
-                             probe=probe, twin_states=twin)
+                             probe=probe, twin_states=twin, foci=foci)
     event = canvas_module.svg_canvas(spec, selected=selected,
                                      key=f"sabes_table_{part.key}")
     if _handle_canvas_event(event, part.key):
@@ -1529,7 +1536,7 @@ def _render_table_tab(result, calibration, host, detection):
                                       part.node(value).display_label or value))
         selected = inspected
         if selected:
-            _render_optic_panel(part, selected, settings, detection)
+            _render_optic_panel(part, selected, settings, detection, foci=foci)
         else:
             st.caption("Click an optic or choose hardware above to inspect its "
                        "settings.")

@@ -22,6 +22,8 @@ exist. Clicking follows `Node.clickable`, independently of this status.
 """
 import math
 
+from gabes_ui.format import display_number
+
 from .components import canvas as canvas_module
 from sabes.layout.table import (BEAM_COMMON, BEAM_CONJUGATE, BEAM_PROBE, BEAM_PUMP,
                     BEAM_REFERENCE, BEAM_SEED)
@@ -231,8 +233,25 @@ def _link_power(chain, link, twin_states, resolve):
     return state.total_power_w
 
 
-def build_spec(layout, chain, *, selected=None, probe=None, twin_states=None):
+def focus_text(focus):
+    """What a focus marker and the lens panel say about one focus."""
+    return (f"{display_number(focus.distance_m*1e3)} mm behind the lens, "
+            f"1/e² radius {display_number(focus.radius_m*1e6)} µm")
+
+
+def focus_shape(focus):
+    """A small open ring on the beam. It names itself on hover and takes no click."""
+    x, y = focus.drawn_at
+    return canvas_module.circle(
+        f"focus_{focus.lens}", x, y, 4.0, title=f"{focus.beam} focus: {focus_text(focus)}",
+        fill=TABLE_BG, stroke=INK, stroke_width=1.6, clickable=False)
+
+
+def build_spec(layout, chain, *, selected=None, probe=None, twin_states=None, foci=()):
     """A canvas spec for one layout, with beam widths from the live chain.
+
+    ``foci`` are the entries of ``sabes.beam_route.focus_markers``; those without a
+    place on the drawing are skipped here and explained in the lens panel.
 
     Beams are drawn first so optics sit on top of them. A single clean stroke
     keeps closely spaced routes distinct without adding glow or extra width.
@@ -260,6 +279,7 @@ def build_spec(layout, chain, *, selected=None, probe=None, twin_states=None):
     for node in layout.nodes:
         if node.kind != "plane":
             shapes.append(node_shape(node, selected=(node.id == selected)))
+    shapes.extend(focus_shape(focus) for focus in foci if focus.drawn_at is not None)
 
     spec = canvas_module.make_spec(
         shapes, width=layout.width, height=layout.height,
