@@ -9,12 +9,20 @@ import numpy as np
 from scipy.linalg import lu_factor, lu_solve
 
 
+def _working_array(value):
+    """Promote both factors before a product can overflow in integer arithmetic."""
+    array = np.asarray(value)
+    return array.astype(np.result_type(array.dtype, np.float64), copy=False)
+
+
 def feedback_matrix(first, second):
     """Form I - first @ second in the output space of first."""
-    first, second = np.asarray(first), np.asarray(second)
+    first, second = map(_working_array, (first, second))
     if first.ndim != 2 or second.shape != first.shape[::-1] or not first.size:
         raise ValueError("feedback maps must have shapes (n, m) and (m, n)")
-    return np.eye(first.shape[0], dtype=complex) - first @ second
+    system = np.eye(first.shape[0], dtype=np.result_type(first, second, complex))
+    system -= first @ second
+    return system
 
 
 class ProjectedFeedback:
@@ -54,7 +62,7 @@ class ProjectedFeedback:
             raise ValueError("low-rank updates require keep_system=True")
         if not np.isfinite(rtol) or not 0 < rtol < 1:
             raise ValueError("a relative residual tolerance in (0, 1) is required")
-        b, u, v = map(np.asarray, (rhs, left, right))
+        b, u, v = map(_working_array, (rhs, left, right))
         n = len(a)
         if (b.ndim not in (1, 2) or b.shape[0] != n or not b.size
                 or u.ndim != 2 or u.shape[0] != n or not 0 < u.shape[1] <= n

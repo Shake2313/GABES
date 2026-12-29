@@ -98,7 +98,8 @@ class TorusAtomicNoise:
         eye = np.eye(len(drift))
         # EXACT selected resolvent rows: A.T X=E.T -> X.T=E A^-1.
         # This avoids solving unused right-hand sides, without dropping modes.
-        resolvents = [np.linalg.solve((-1j*w*eye-drift).T, eye[ids].T).T for w in axis.omega_rad_s]
+        resolvents = [core.solve_projected_rows(-1j*w*eye-drift, eye[ids])
+                      for w in axis.omega_rad_s]
         greater, lesser = [], []
         for coefficients in self.diffusion_by_reservoir:
             pair = [lattice_matrix(self.state_labels, value, labels)

@@ -172,7 +172,8 @@ def psr_local_generator(pump_state, rf_hz, *, method="direct"):
                 continue
             # Four transpose solves give the rows C (-iΩ - L)^-1, without
             # forming the inverse or storing 255² noise entries per jump.
-            resolvent_rows = np.linalg.solve((-1j*omega*eye - atomic_drift).T, readout.T).T
+            resolvent_rows = core.solve_projected_rows(
+                -1j*omega*eye - atomic_drift, readout)
             field_drift[index] = line_coupling * (resolvent_rows @ drive)
             resolved = (resolvent_rows @ basis.T).reshape(4, *rho.shape)
             for source, group in enumerate(jumps):

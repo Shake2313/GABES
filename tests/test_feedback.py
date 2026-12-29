@@ -49,6 +49,17 @@ def test_cancellation_in_only_the_weak_column_requires_direct_replay():
         system.solve_updated(rhs, column, -column.T, rtol=1e-12)
 
 
+def test_integer_factors_promoted_before_assembly_and_full_replay():
+    column = np.array([[2**32]], dtype=np.int64)
+    np.testing.assert_array_equal(
+        feedback_matrix(column, column), [[1. - float(2**64)]])
+    # Woodbury loses the entire solution to cancellation. Reassembly of
+    # I + U V must also promote before multiplying the two integer maps.
+    system = ProjectedFeedback(np.zeros((1, 1)), np.eye(1))
+    value = system.solve_updated([1.], column, column, rtol=1e-12)
+    np.testing.assert_array_equal(value, [2.**-64])
+
+
 def test_incompatible_feedback_dimensions():
     with pytest.raises(ValueError):
         feedback_matrix(np.ones((2, 3)), np.ones((3, 4)))

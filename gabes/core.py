@@ -671,6 +671,20 @@ def floquet_linear_response_direct(
     return pump, response
 
 
+def solve_projected_rows(matrix, rows):
+    """Solve Y A = C for selected response rows without forming A^-1.
+
+    A is a single square matrix and C has one row per output. The transpose
+    is algebraic even for complex A. Callers supply the frequency convention
+    and remove any constrained null modes before this direct solve.
+    """
+    matrix, rows = np.asarray(matrix), np.asarray(rows)
+    if (matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]
+            or rows.ndim != 2 or rows.shape[1] != matrix.shape[0]):
+        raise ValueError("expected a square matrix and compatible output rows")
+    return np.linalg.solve(matrix.T, rows.T).T
+
+
 def trace_zero_liouvillian_response(
         liouvillian, sources, angular_frequency_rad_s, n_levels, *,
         trace_tolerance=1e-10):

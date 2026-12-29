@@ -135,7 +135,7 @@ class _FloquetResolvent:
         matrix = -1j*omega*self.identity-self.drift
         if projection is None:
             return np.linalg.solve(matrix, self.identity)
-        return np.linalg.solve(matrix.T, projection.T).T
+        return core.solve_projected_rows(matrix, projection)
 
     def sweep(self, omega, projection=None):
         projected_basis = (projection@self.basis
