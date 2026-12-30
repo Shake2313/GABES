@@ -138,9 +138,6 @@ def _relative(path: str, cwd: str | None = None) -> str:
     return "" if text == "." else text
 
 
-ACTION_KINDS = ("write", "shell", "other")
-
-
 def action_kind(name: str) -> str:
     """One action kind for the tool aliases of the three clients."""
     if name in WRITE_TOOLS:

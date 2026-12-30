@@ -91,8 +91,6 @@ RULES: list[tuple[str, str, str]] = [
     ("*", MAIN, "root files"),
 ]
 
-ARCHIVE_PREFIXES = sorted({p[:-3] for p, side, _ in RULES if side == ARCHIVE and p.endswith("/**")},
-                          key=len, reverse=True)
 PATH_TOKEN = re.compile(r"(?<![\w/.-])((?:analysis|docs|output|archive|tests/quantum|tools)/[\w ./()%,+-]*[\w)])")
 IMPORT = re.compile(r"^\s*(?:from|import)\s+((?:analysis|tools|tests)(?:\.\w+)*)", re.M)
 LINK = re.compile(r"(?:\]\(|href=\"|src=\")([^)\"#?\s]+)")

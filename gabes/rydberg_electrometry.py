@@ -48,7 +48,6 @@ from .detection import (
     BalancedDetector,
     DetectorNoiseBudget,
     PhotodiodeChannel,
-    _require_finite_nonnegative,
     _require_finite_positive,
     asd_to_rms,
     balanced_detector_noise,

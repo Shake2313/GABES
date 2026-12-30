@@ -3531,6 +3531,176 @@
       }
     },
     {
+      "id": "unused-names-retirement-2026-12-30",
+      "area": "공통 수학 엔진",
+      "title": "⟦AI⟧ 호출자 없는 import 14개와 상수 9개 삭제, 옛 로고·안내서 파일 6개 이관",
+      "origin": "user_request_2026_12_30",
+      "status": "done",
+      "priority": "P3",
+      "effort": "small",
+      "owner": "claude",
+      "scope": "사용자 승인 2026-12-30 Claude 채팅 “1~2 삭제하고, 3 아카이브로 보내겠습니다.” 1은 안 쓰는 import 14개, 2는 안 쓰는 상수 9개, 3은 옛 로고·안내서 파일 6개다.",
+      "retirement_manifest": {
+        "parent": "37fb2887be3767c47fcf00308312328ed63b9623",
+        "restore": "⟦AI⟧ 원본은 parent의 Git blob이다. git show <parent>:<path>로 읽고 file_sha256을 확인한 뒤 symbols의 줄만 되돌린다. SHA-256은 UTF-8 LF 기준이다. 후속 편집이 있으면 전체 파일을 덮어쓰지 않는다. 옮긴 파일은 parent 또는 아카이브 사본에서 복원한다.",
+        "files": [
+          {
+            "path": "gabes/fwm_literature_gain.py",
+            "symbols": [
+              "FEATURE_LIMIT"
+            ],
+            "file_sha256": "27eddfe994658183f6f775c1330e10e9ff38f54ac0b123cea99a25b9bf73962e",
+            "after_sha256": "f94c4dd97d908c0fdf70776d006aac9a3587032bbd488a25d2f7beaa20e4b9a3"
+          },
+          {
+            "path": "gabes/fwm_zeeman_scan.py",
+            "symbols": [
+              "MODE_SEEDED_LEGACY"
+            ],
+            "file_sha256": "5fe50bfd4a84b105126f47e5fac563553d4675576b8cebd351b4e959bd4cb391",
+            "after_sha256": "c97f227055a83938378d498584a5fd79a5fd248576919b18e7c856f0709e0ca7"
+          },
+          {
+            "path": "gabes/nonlinear_response.py",
+            "symbols": [
+              "_linear_coherence_per_half_rabi"
+            ],
+            "file_sha256": "3f27125ee03a06ae2c91b7e4365832b09dd7e013df98a3a06b556cd7385d3dca",
+            "after_sha256": "e6f1cd775e7cd654ecadbdda8c1bc6c88d417087298e13617793cd196988538a"
+          },
+          {
+            "path": "gabes/od_model.py",
+            "symbols": [
+              "BALLISTIC_ACCURACY",
+              "BALLISTIC_FAST_V2",
+              "GAUSSIAN_TRANSIT_ACCURACY",
+              "ODModel",
+              "_NTOTAL_MODEL_IDS"
+            ],
+            "file_sha256": "02390401b56d9795ada7d1613ce0797fb75ebb3c0c2f61af0f536450982e6423",
+            "after_sha256": "c3b872381fba04199886bf8ab4260227083160bab040e016d4ba814fd7956496"
+          },
+          {
+            "path": "gabes/rydberg_electrometry.py",
+            "symbols": [
+              "_require_finite_nonnegative"
+            ],
+            "file_sha256": "0f04b3ace29dc7eef629b1dbbf8c03202f24ffb4dc762a46847c2e5f87fe7b18",
+            "after_sha256": "ccfafb4bad64457411029a297f5540f4e880b718bc6a56ef828ee42ad25e210a"
+          },
+          {
+            "path": "gabes/schemes/sas.py",
+            "symbols": [
+              "RB_HISTORY_FAST_V1",
+              "RB_HISTORY_MODELS",
+              "TRANSIT_WEAK_MODEL_V3",
+              "GAMMA_MHZ",
+              "_trapz"
+            ],
+            "file_sha256": "5fa8263c5e3a418b1088e8e7da77fb8e05fa4cc064339df70ba29c7743563c3e",
+            "after_sha256": "fa23e940d8ea6604bb2683b31acb908441795f38d4ed8c65b0e0a590b090c947"
+          },
+          {
+            "path": "gabes/species.py",
+            "symbols": [
+              "ConstantRecord",
+              "OLDER_UNIDENTIFIED"
+            ],
+            "file_sha256": "717c8091329f1413536488a0d80c6cc980e7ddb26140613e86bf4c2d35449cd5",
+            "after_sha256": "29cb90a3037924c8451a2da12212e1e8e97dc520973956a834690729cbb09d33"
+          },
+          {
+            "path": "gabes/schemes/rydberg.py",
+            "symbols": [
+              "PROBE_RABI"
+            ],
+            "file_sha256": "925981132da1630919c8e449af32514b7056b86bf3a025815e8cbe35f7827e4c",
+            "after_sha256": "0671e96c196953419b0569fa81649224ec2779e12dcc21a67c35c137a4bd3ead"
+          },
+          {
+            "path": "gabes/fwm_quantum/inputs.py",
+            "symbols": [
+              "BETA_DATA_INPUTS"
+            ],
+            "file_sha256": "1bbc2f5d2508d956909b4b237fe98207a4f40c20630c4ab86276c434c4122cd2",
+            "after_sha256": "7ae98fd9323572c3791fb027339a9ced36d1c5aa13730bc62ef3c6d3d343dc2a"
+          },
+          {
+            "path": "sabes/beam_route.py",
+            "symbols": [
+              "SEED_ALONE"
+            ],
+            "file_sha256": "4aec19ddd7c0a2d49f60c84ea21212a3809514bef3a7450e9c8bf7740278fafb",
+            "after_sha256": "22b2dd9ccc8024412c45e07085b8b1c501a0fc1fbd3b637ec60f5fe98c4313a2"
+          },
+          {
+            "path": "gabes_lab/tools/agent_hooks.py",
+            "symbols": [
+              "ACTION_KINDS"
+            ],
+            "file_sha256": "4f61d0918de566cee7f131e093e60fc7b3ba5ee86bd533b54aba8d7553a6c192",
+            "after_sha256": "4c1013d20fc84a4edc3d83a03a2d1f3acbe55f84b5055596d1361df3c939f25b"
+          },
+          {
+            "path": "gabes_lab/tools/fwm_gate_l.py",
+            "symbols": [
+              "EXACT_KINDS"
+            ],
+            "file_sha256": "d741467cfc57ea6b68ff1bdc6ad1b6a1bce88a644e964b2fbbafcd8d890adf75",
+            "after_sha256": "ba4b8dbd0fd22bdae02717594776fad15dd188e072cfa6df34297e2d296e6c1e"
+          },
+          {
+            "path": "gabes_lab/tools/split_boundary.py",
+            "symbols": [
+              "ARCHIVE_PREFIXES"
+            ],
+            "file_sha256": "2ab742080ee15560de7376fa74bcca371180d71de731544467b18416a4983157",
+            "after_sha256": "fbc66f8b7848b8c27eaf3463940371d17d4cfef1a066640cc10377425dc8cb9b"
+          },
+          {
+            "path": "gabes_lab/pipelines/squeezing/resonant_hanle_squeezing_reference.py",
+            "symbols": [
+              "PLANCK"
+            ],
+            "file_sha256": "2becac2207487d98e8b31239e09c425f814834797f1c0065b33bc76c624415f6",
+            "after_sha256": "f55e25625df55e6f1ab4aa6ee5879b25f2d4d14601a7d65ae54f139f5c15d06a"
+          }
+        ],
+        "moved_to_archive": {
+          "repo": "GABES-archive",
+          "commit": "71021e55e97b39cd520a676a1cddb97f0b328110",
+          "path": "archive/ui_guide_retired_2026_12_30",
+          "files": [
+            {
+              "path": "gabes_ui/assets/gabes-logo-draft.svg",
+              "sha256": "eec52bbf83db6dd90b9bb3a9c9ac2b16fc57dd89153a3a02eb476da6bfa466de"
+            },
+            {
+              "path": "gabes_ui/assets/gabes-logo-v2.svg",
+              "sha256": "8241443cc2282162da5d12b085ee935a3024158a7b48775a09027b0815a5c860"
+            },
+            {
+              "path": "gabes_ui/assets/gabes-mark-v2.svg",
+              "sha256": "bb14bdc472f3938b688e1777c5ddd127c7beef1d47a5798cd4f3eb810a0bd936"
+            },
+            {
+              "path": "gabes_ui/assets/logo-preview.html",
+              "sha256": "bc5aa087c621d2d06d0a8b14664d0baff93f91f4cdc0394d4614439943fcfb72"
+            },
+            {
+              "path": "docs/Userguide/GABES_User_Guide_v1.html",
+              "sha256": "8df0d9b4d05425b39df82db94dd662d2ed137f76f6a4721647026b85ca26d9e9"
+            },
+            {
+              "path": "docs/Userguide/GABES_User_Guide_v1_GPT_alternative.html",
+              "sha256": "bf34e8e5b63238b836124b61ee63414259f0116f48a515785d92a9795b73ad0e"
+            }
+          ]
+        },
+        "retained": "⟦AI⟧ 호출자가 없는 SABES 공개 이름 15개와 experimental_csv 호환 이름 3개는 이번 승인 범위 밖이라 유지했다."
+      }
+    },
+    {
       "id": "math-composition-od",
       "area": "공통 수학 엔진 후속 작업",
       "title": "⟦AI⟧ OD 시범 두 정밀 통과 시간 모형에서 평균 상태와 순흡수량 계산 공유",

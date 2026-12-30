@@ -138,7 +138,6 @@ BETA_CONTRACT_COMPLETE = "CONTRACT_COMPLETE"
 BETA_CONTRACT_UNSUPPORTED = "UNSUPPORTED_INPUTS"
 SUPPORTED_GEOMETRY = "collinear"
 
-BETA_DATA_INPUTS = tuple(INPUT_UNITS)
 BETA_ASSUMPTIONS = (
     "single velocity class; no Doppler or thermal average",
     "uniform weak-field area shared by probe and conjugate (no Gaussian overlap)",

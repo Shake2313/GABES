@@ -33,7 +33,6 @@ from ..transit import gaussian_transit_rate_s
 from .base import ExtraView, ParamSpec, Scheme, beam_conditions
 
 MHZ = 2 * np.pi * 1e6
-PROBE_RABI = 1e-3
 BOHR_RADIUS_M = 5.291_772_109_03e-11
 # ARC 3.10.2 result for the stretched-state sigma+ matrix element
 # 85Rb 40D5/2,mJ=5/2 -> 39F7/2,mJ=7/2.  The actual warm-vapor ensemble can have

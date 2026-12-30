@@ -220,9 +220,6 @@ class Station:
     scope: str = ""
 
 
-SEED_ALONE = "isolated seed on the probe route; no FWM"
-
-
 def _drawn_link(layout, beam, link):
     """The link of the shown drawing with a length for the same stretch, else ``link``.
 

@@ -45,8 +45,7 @@ import numpy as np
 
 from . import beam, constants
 from .angular import clebsch_gordan, wigner3j, wigner6j
-from .line_data import (ConstantRecord, LINE_DATA_PROVENANCE,
-                        OLDER_UNIDENTIFIED, STECK_REV_234)
+from .line_data import LINE_DATA_PROVENANCE, STECK_REV_234
 
 MHZ = 2 * np.pi * 1e6          # MHz → rad/s
 _AMU = constants.ATOMIC_MASS_UNIT

@@ -17,7 +17,6 @@ from ._arrays import readonly_float_array
 from .psr_full_obe import solve_psr_pump
 from .optical_bloch import (
     _assemble_pi_mirror_generator,
-    _linear_coherence_per_half_rabi,
     _pi_mirror_model,
     _reduced_state_diagnostics,
     solve_optical_pump,

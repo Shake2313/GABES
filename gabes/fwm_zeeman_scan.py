@@ -18,7 +18,7 @@ from . import fwm_zeeman_response as atom
 from .schemes import fwm
 from .schemes.fwm import readout
 from .schemes.fwm.common import (
-    MODE_SEEDED, MODE_SEEDED_LEGACY, SCAN_START_STRIDE, SEEDED_GAIN_ZEEMAN24, supports_map,
+    MODE_SEEDED, SCAN_START_STRIDE, SEEDED_GAIN_ZEEMAN24, supports_map,
 )
 
 

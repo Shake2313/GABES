@@ -51,7 +51,6 @@ OUT_STEM = "resonant_hanle_squeezing_reference"
 RB85_REF = (species.RB85, 2, 3)       # GABES FWM frequency origin
 RB87_PROBE = (species.RB87, 2, 2)     # 87Rb D1 F=2 -> F'=2
 RB87_CONJ = (species.RB87, 1, 1)      # 87Rb D1 F=1 -> F'=1
-PLANCK = 2.0 * math.pi * constants.HBAR
 B_UNIT_TO_UT = {
     "ut": 1.0,
     "microtesla": 1.0,

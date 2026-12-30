@@ -297,9 +297,6 @@ def legacy_counted(kind, value):
     return isinstance(value, (float, np.floating)) and not isinstance(value, bool)
 
 
-EXACT_KINDS = ("str", "int", "bool", "none", "other")
-
-
 def exact_digest(lines, skip=()):
     """SHA-256 over sorted 'path, kind, dtype, sha256' lines, leaving out paths in skip."""
     skip = set(skip)

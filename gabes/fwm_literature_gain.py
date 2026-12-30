@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from .fwm_calibration_common import (
-    FEATURE_LIMIT, cached_profile_loader, calibration_axis, literature_domain, literature_features,
+    cached_profile_loader, calibration_axis, literature_domain, literature_features,
     LITERATURE_TRAINING_DIPOLES, reduced_literature_validation, sample_model_gain,
 )
 
