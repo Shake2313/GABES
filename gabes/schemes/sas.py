@@ -2299,14 +2299,18 @@ def _basis_reset_atom(atom, transit_rate, source_ground):
 def _basis_reset_pump_pops(man, pump_hamiltonian, deff_axis, transit_rate, *, pump_atom=None):
     """Pump populations conditioned on each incoming ground hyperfine state."""
     pump_atom = man.atom if pump_atom is None else pump_atom
-    conditioned = []
-    for source_ground in pump_atom.ground:
-        atom = _basis_reset_atom(pump_atom, transit_rate, source_ground)
-        L0 = core.build_liouvillian(pump_hamiltonian, atom)
-        conditioned.append(
-            _pump_pops(L0, deff_axis, atom.S_v, atom.n_levels)
-        )
-    return np.asarray(conditioned)
+    # Keep the original jump arithmetic for each injection. Only the
+    # detuning operator is common to all the incoming hyperfine states.
+    generators = np.stack([
+        core.build_liouvillian(pump_hamiltonian, _basis_reset_atom(pump_atom, transit_rate, g))
+        for g in pump_atom.ground
+    ])
+    try:
+        return _pump_pops(generators, deff_axis, pump_atom.S_v, pump_atom.n_levels)
+    except np.linalg.LinAlgError:
+        # Replay in source order to preserve the original failing scan coordinate.
+        return np.stack([_pump_pops(L, deff_axis, pump_atom.S_v, pump_atom.n_levels)
+                         for L in generators])
 
 
 def _ground_decay_branching(man):

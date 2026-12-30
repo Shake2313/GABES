@@ -8,11 +8,17 @@ from . import beam, constants, core, doppler, pole_doppler, species
 
 def steady_populations(L0, deff_axis, S_v, n, chunk=1500):
     """Diagonal populations ρ_ii(Δ_eff) on a fine axis, in memory-safe chunks."""
-    pops = np.empty((deff_axis.size, n))
+    # Bound the combined source and detuning batch by the original memory budget.
+    leading = np.shape(L0)[:-2]
+    if leading:
+        sources = max(1, int(np.prod(leading)))
+        # Round up on short scans so an odd length does not add a singleton solve.
+        chunk = max(1, min(chunk // sources, (deff_axis.size + sources - 1) // sources))
+    pops = np.empty((*leading, deff_axis.size, n))
     for s in range(0, deff_axis.size, chunk):
         sl = slice(s, s + chunk)
         rho = core.steady_state_batched(L0, deff_axis[sl], S_v, n)
-        pops[sl] = np.einsum("vii->vi", rho).real
+        pops[..., sl, :] = np.diagonal(rho, axis1=-2, axis2=-1).real
     return pops
 
 

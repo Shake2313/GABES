@@ -204,17 +204,14 @@ def _magnetic_generator(isotope, line, axis="z"):
     for gs, rs, gf in zip(atom.ground_slices, atom.reduced_slices, atom.ground_g):
         f = atom.ground[gs.start][0]
         hamiltonian = zeeman.zeeman_hamiltonian(f, gf, unit_field)
-        n = len(hamiltonian)
-        result[rs, rs] = -1j*(np.kron(hamiltonian, np.eye(n))
-                                    - np.kron(np.eye(n), hamiltonian.T))
+        result[rs, rs] = core.comm_super(hamiltonian)
     result.flags.writeable = False
     return result
 
 
 def _ground_generator(atom, b_ut, reset_rate, pure_dephasing_rate,
                       b_x_ut=0.0, b_y_ut=0.0):
-    M = atom.dimension
-    L = reset_rate*(np.outer(atom.thermal, atom.trace)-np.eye(M)).astype(complex)
+    L = reset_rate*core.reset_generator(atom.thermal, atom.trace).astype(complex)
     for gs, rs, gf in zip(atom.ground_slices, atom.reduced_slices, atom.ground_g):
         m = np.array([level[1] for level in atom.ground[gs]])
         L[rs, rs] -= np.diag(pure_dephasing_rate*(1-np.eye(len(m))).ravel())
@@ -252,7 +249,7 @@ def _reservoir_solution(light, dark, weights, gamma_out, gamma_in, mixing,
         # Conditional gamma_in -> 0+ limit: the reset dark reservoir is
         # thermal. It supplies a transit-reset source at gamma_out. Absolute
         # light-region occupation is not inferred from this conditional limit.
-        refill = gamma_out*(np.outer(thermal, trace)-eye)
+        refill = gamma_out*core.reset_generator(thermal, trace)
         states, factors = core.stationary_factored(light+refill, trace)
         response = (None if magnetic_generator is None else
                     core.stationary_response(factors, states@magnetic_generator.T))

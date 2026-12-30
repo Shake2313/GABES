@@ -264,6 +264,25 @@ def dissipator(L, *, block=None):
             - 0.5 * kron(eye, LdL.T))
 
 
+def reset_generator(target, trace, *, block=None):
+    """Unit-rate replacement in coordinates with trace row t: x -> b(t x) - x.
+
+    The caller supplies the normalized state b and the trace in the same
+    coordinates. A block selects entries of the full map after assembly
+    of the target and trace vectors.
+    """
+    size = np.size(target)
+    if np.size(trace) != size:
+        raise ValueError("replacement and trace dimensions must agree")
+    if block is None:
+        return np.outer(target, trace) - np.eye(size)
+    if block.n**2 != size:
+        raise ValueError("population dimension does not match the Liouville block")
+    # Match the floating identity of the full map even for integer inputs.
+    identity = (block.rows[:, None] == block.columns).astype(float)
+    return np.outer(np.ravel(target)[block.rows], np.ravel(trace)[block.columns]) - identity
+
+
 def thermal_reset_superoperator(rate, populations, *, block=None):
     """Closed-form sum of the reset jumps sqrt(rate*p_i) |i><j|.
 
@@ -274,12 +293,7 @@ def thermal_reset_superoperator(rate, populations, *, block=None):
     n = len(populations)
     target = np.diag(populations).reshape(-1)
     trace = np.eye(n).reshape(-1)
-    if block is not None:
-        if block.n != n:
-            raise ValueError("population dimension does not match the Liouville block")
-        identity = block.rows[:, None] == block.columns
-        return rate * (np.outer(target[block.rows], trace[block.columns]) - identity)
-    return rate * (np.outer(target, trace) - np.eye(n*n))
+    return rate * reset_generator(target, trace, block=block)
 
 
 def build_liouvillian(H, atom):
@@ -1268,7 +1282,8 @@ def steady_state_batched(L0_at_Deff_zero, Delta_eff_axis, S_v, n_levels):
     `to_real_liouvillian`, the batch is solved by `steady_state_from_liouvillian`
     in the complex form instead, with a `HermiticityPreservationWarning`.
 
-    Returns ρ reshaped to (N_deff, n_levels, n_levels).
+    Leading axes of L0 (e.g. different reset sources) are preserved.
+    Returns ρ shaped (..., N_deff, n_levels, n_levels).
     """
     n = Delta_eff_axis.size
     nl = n_levels
@@ -1282,14 +1297,14 @@ def steady_state_batched(L0_at_Deff_zero, Delta_eff_axis, S_v, n_levels):
         import warnings
         warnings.warn(f"steady_state_batched used the complex solver: {error}",
                       HermiticityPreservationWarning, stacklevel=2)
-        L_batch = (np.asarray(L0_at_Deff_zero)[None, :, :]
+        L_batch = (np.asarray(L0_at_Deff_zero)[..., None, :, :]
                    - np.asarray(Delta_eff_axis)[:, None, None] * np.asarray(S_v)[None, :, :])
         return steady_state_from_liouvillian(L_batch, nl)
-    A = (L0r[None, :, :] - Delta_eff_axis[:, None, None] * S_vr[None, :, :])
+    A = (L0r[..., None, :, :] - Delta_eff_axis[:, None, None] * S_vr[None, :, :])
     r = stationary_solve(A, population_trace(nl, "hermitian"),
                          overwrite_a=True)               # REAL batched solve
     rho_vec = r @ U.T                                   # back to complex vec(ρ)
-    return rho_vec.reshape(n, nl, nl)
+    return rho_vec.reshape(*L0r.shape[:-2], n, nl, nl)
 
 
 def steady_state_from_liouvillian(L_batch, n_levels, trace_row=0):
