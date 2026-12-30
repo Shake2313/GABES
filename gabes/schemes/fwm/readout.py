@@ -487,6 +487,13 @@ def _zeeman_reference_point(raw, reference, tpd):
     return dict({key: gain[key][0] for key in ("G_s", "G_c")}, coordinates="DIRECT_SELECTED_ROW")
 
 
+def _whole_beam_point(whole, tpd):
+    """Whole-beam gains that replace the plane-wave ones at the selected detuning."""
+    if whole["internal_delta_mhz"] != tpd:
+        raise ValueError("the whole-beam gain belongs to another two-photon detuning")
+    return dict(G_s=float(whole["G_s"]), G_c=float(whole["G_c"]), coordinates="WHOLE_BEAM_POINT")
+
+
 def _zeeman_jasperse(raw, params, gains):
     """Effective Jasperse noise on Zeeman24 gains; withheld rows stay NaN."""
     gs, gc = np.broadcast_arrays(np.asarray(gains["G_s"], float), np.asarray(gains["G_c"], float))
@@ -974,6 +981,8 @@ def seeded_operating_readout(raw, params):
     gains, experimental_noise, gain_reference = _seeded_gain_and_noise(
         noise_raw, params, displayed_gain if gain_active else None)
     displayed_gs, displayed_gc = gains["G_s"], gains["G_c"]
+    # A caller that knows the beams (SABES) may add the gain of the whole beam here.
+    whole = raw.get("seeded_whole_beam_gain") if gain_reference is not None else None
     if gain_reference is None:
         experimental_noise["internal_delta_mhz"] = gain_axis
         noise_point = _experimental_noise_selected(experimental_noise, raw, delta_mhz)
@@ -1000,7 +1009,9 @@ def seeded_operating_readout(raw, params):
                 }
     else:
         experimental_noise["internal_delta_mhz"] = gain_reference["internal_delta_mhz"]
-        point_gain = _zeeman_reference_point(raw, gain_reference, delta_mhz)
+        plane_wave = point_gain = _zeeman_reference_point(raw, gain_reference, delta_mhz)
+        if whole is not None and whole.get("refused") is None:
+            point_gain = _whole_beam_point(whole, delta_mhz)
         point_source = dict(raw)
         probe_ghz = raw["raman_center_minus_GHz"] + delta_mhz * 1e-3
         for key in ("omega_probe_rad_s", "omega_conjugate_rad_s"):
@@ -1037,6 +1048,11 @@ def seeded_operating_readout(raw, params):
                        if gain_active else "atomic-medium power gain"),
         "phase_independent": True,
     }
+    if whole is not None:
+        gain_point["plane_wave"] = {key: float(plane_wave[key]) for key in ("G_s", "G_c")}
+        gain_point["whole_beam"] = whole
+        if whole.get("refused") is None:
+            gain_point["gain_basis"] = "whole-beam power gain"
     if phase_view and not gain_axis[0]-1e-9 <= delta_mhz <= gain_axis[-1]+1e-9:
         gain_point.update(G_s=float("nan"), G_c=float("nan"))
     provenance = source.get("readout_source_provenance", {})

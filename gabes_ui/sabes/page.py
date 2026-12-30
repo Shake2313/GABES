@@ -63,6 +63,10 @@ FWM_READOUT_KEYS = (
     "jasperse_loss_pct", "seed_classical_rin_scaled",
 )
 
+#: Atoms behind the gain. This choice goes away together with the lumped model.
+GAIN_MODELS = {fwm.SEEDED_GAIN_LUMPED: "Lumped (legacy)",
+               fwm.SEEDED_GAIN_ZEEMAN24: "24-level"}
+
 #: Every knob, keyed by name. One definition serves the optic dialog and the
 #: sidebar, so the two cannot drift apart -- which matters now that almost
 #: everything lives behind a click on the drawing rather than in a fixed list.
@@ -249,6 +253,7 @@ def _defaults(profile=PAPER_PROFILE):
     values.update(eom.DEFAULTS)
     values.update(amplifier.DEFAULTS)
     values.update(balanced_detector.DEFAULTS)
+    values["seeded_gain_model"] = fwm.SEEDED_GAIN_LUMPED
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
@@ -462,6 +467,16 @@ def _render_sidebar(host):
     error = st.session_state.get(_key("_solver_error"))
     if error:
         st.sidebar.warning(error)
+
+    st.sidebar.divider()
+    with st.sidebar:
+        _render_mode_choice(
+            st.radio, "seeded_gain_model", "Gain model", tuple(GAIN_MODELS),
+            format_func=GAIN_MODELS.get, horizontal=True,
+            disabled=bool(_fwm_readout_settings().get("experimental_gain_calibration")),
+            help="24-level: Zeeman-resolved ⁸⁵Rb atoms at zero field. The operating point is "
+                 "the gain of the whole beams, the spectrum is that of plane waves. "
+                 "A gain calibration chosen in GABES replaces both models.")
 
     st.sidebar.divider()
     st.sidebar.caption(
@@ -822,7 +837,8 @@ def _scope_reading(signal, result, reading):
             power = np.full_like(axis, reading.beam.total_power_w, dtype=float)
         else:
             arm_index = 0 if beam_name == "probe" else 1
-            operating_gain = result.gains[arm_index]
+            # The trace is the curve, so its own value at the point sets the scale.
+            operating_gain = getattr(result, "curve_gains", result.gains)[arm_index]
             wanted_offset = (
                 -result.chain.seed_offset_hz
                 if beam_name == "conjugate"
@@ -1817,6 +1833,7 @@ def render(host=None):
 
     # ---- Tier A: optics ----
     result = bridge.run(settings, calibration, detection, solve=False,
+                        seeded_gain_model=st.session_state[_key("seeded_gain_model")],
                         **_fwm_readout_settings())
     params = result.params
     get = _section_session().get
@@ -1828,6 +1845,10 @@ def render(host=None):
 
     # ---- Tier B: the solve ----
     raw = _cached_solve(bridge.solve_key(params), fwm.FWMScheme().cache_version)
+    if bridge.uses_whole_beam(params) and "seeded_gain_reference" in raw:
+        with st.spinner("Calculating the gain of the whole beams…"):
+            raw = dict(raw, seeded_whole_beam_gain=calculated_beam.operating_gain(
+                result.chain, params, key=_key))
     result = replace(result, raw=raw,
                      observables=bridge.noise_observables(raw, params))
     readout = detection_model.readout(
@@ -1937,6 +1958,7 @@ def render(host=None):
             ("Noise model", result.noise_model),
             ("Noise evidence", noise["evidence_class"].replace("_", " ")),
             ("Noise status", noise["status"].replace("_", " ").lower()),
+            ("Gain model", gain["reference_model"]),
             ("Gain basis", gain["basis"]),
             ("Gain evidence", gain["evidence_class"].replace("_", " ")),
             ("Gain calibration", (f"{gain['calibration_model']} · "

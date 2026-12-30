@@ -18,7 +18,9 @@ Pipeline order matters and is not arbitrary: detection *geometry* is computed
 before the readout, while detector power needs the gains the solve produces.
 External optical loss and QE do not enter the atomic solve.
 
-The solver takes a radius for each beam and nothing else about its shape. The
+The solver takes a radius for each beam and nothing else about its shape. With the
+24-level atoms the selected point uses the gain of the whole beams, which
+``sabes.beam_picture.operating_gain`` calculates; the spectrum stays plane-wave. The
 wavefront curvature and the M^2 of the chain are left out; ``beam_shape_left_out``
 says what they are, and ``sabes.beam_picture`` calculates what a curvature does.
 
@@ -123,6 +125,13 @@ class SabesResult:
         index = _operating_index(self.raw, self.params)
         return (float(np.asarray(self.raw["G_s"])[index]),
                 float(np.asarray(self.raw["G_c"])[index]))
+
+    @property
+    def curve_gains(self):
+        """The gains of ``gain_curve`` at the selected point; ``gains`` may be whole-beam ones."""
+        point = (self.observables or {}).get("gain_operating_point", {})
+        plane = point.get("plane_wave")
+        return self.gains if plane is None else (plane["G_s"], plane["G_c"])
 
     @property
     def gain_curve(self):
@@ -333,6 +342,9 @@ class SabesResult:
     @property
     def warnings(self):
         parts = list(self.chain.warnings) + list(self.geometry.warnings)
+        refused = (self.raw or {}).get("seeded_whole_beam_gain", {}).get("refused")
+        if refused:
+            parts.append(f"The gain is the plane-wave value: no whole-beam gain ({refused}).")
         if self.readout is not None:
             parts += list(self.readout.warnings)
         return tuple(parts)
@@ -456,6 +468,13 @@ def noise_observables(raw, params):
     return fwm.seeded_operating_readout(raw, params)
 
 
+def uses_whole_beam(params):
+    """Whether the selected point takes the gain of the whole beams (24-level atoms)."""
+    return (params.get("seeded_gain_model") == fwm.SEEDED_GAIN_ZEEMAN24
+            and not params.get("experimental_gain_calibration", False)
+            and params["pump_mw"] > 0.0 and params["probe_uw"] > 0.0)
+
+
 def solve_key(params, scheme=None):
     """Cache key for the heavy solve: the recompute knobs and nothing else.
 
@@ -496,6 +515,9 @@ def run(settings=None, calibration=None, detection=None, *,
                            params=params)
 
     raw = scheme.compute(params)
+    if uses_whole_beam(params) and "seeded_gain_reference" in raw:
+        from .beam_picture import operating_gain      # it builds on this module
+        raw = dict(raw, seeded_whole_beam_gain=operating_gain(chain, params))
     observables = noise_observables(raw, params)
     result = SabesResult(settings=settings, chain=chain, geometry=geom,
                          params=params, raw=raw, observables=observables)

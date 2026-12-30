@@ -5,11 +5,14 @@ cell, which plane a click means, and what is written down about the result. The
 atoms, the light and the errors are calculated in ``gabes``.
 
 The beams start from the nominal cell-centre modes of the chain, as the solver
-parameters do, and with the powers that the solver gets. The gain of the FWM
-panel is not used here and not changed: it can come from another atomic model.
+parameters do, and with the powers that the solver gets. ``operating_gain`` is the
+gain of these beams. The FWM panel takes it at the selected point when its atoms are
+the same 24-level ones, and otherwise keeps its own.
 """
 from dataclasses import replace
 import math
+
+import numpy as np
 
 from gabes import beam_accuracy as accuracy
 from gabes import fwm_local_response as local
@@ -136,6 +139,27 @@ def gain_ratios(medium_, checked):
             for name, value in zip((BEAM_PROBE, BEAM_CONJUGATE), plane)}
 
 
+def operating_gain(chain, params, passage=through_cell, medium_=None):
+    """Whole-beam gains at the selected detuning for the FWM readout, with their record.
+
+    ``refused`` holds the reason when the local response does not apply or its error
+    bound is not met; the readout then keeps the plane-wave gain.
+    """
+    out = dict(internal_delta_mhz=float(params["tpd"]))
+    try:
+        checked = passage(entrance_beams(chain, params), medium_ or medium(params),
+                          cell_length_m(params))
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+        return dict(out, refused=str(error))
+    seed = checked.value.entrance[BEAM_SEED].power_w
+    out.update(G_s=checked.value.beams[BEAM_PROBE].power_w/seed,
+               G_c=checked.value.beams[BEAM_CONJUGATE].power_w/seed,
+               record=checked.record.as_dict())
+    if checked.record.status != accuracy.MET:
+        out["refused"] = f"error bound {100*checked.record.bound:.2g} %"
+    return out
+
+
 def curvature_effect(medium_, beams, length_m, inverse_curvature_per_m):
     """{beam: relative change of the whole-beam gain} by a wavefront at the cell centre.
 
@@ -188,7 +212,8 @@ def record(checked, medium_, *, beam=None, link=None, distance_m=None, plane_id=
         largest_twin_share=facts.get("largest_twin_share"),
         largest_twin_share_limit=local.TWIN_LIMIT,
         gain_whole_beam_over_plane_wave=gain_ratios(medium_, checked),
-        gain_scope=f"both gains from {medium_.model}; not the gain of the FWM panel",
+        gain_scope=(f"both gains from {medium_.model}; the FWM panel shows the whole-beam one "
+                    "only when 24-level atoms are selected there"),
         cell_exit={name: numbers(light, None) for name, light in checked.value.beams.items()})
     if beam is not None:
         out["plane"] = dict(beam=link.beam, a=link.a, b=link.b, plane_id=plane_id,

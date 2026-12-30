@@ -49,7 +49,7 @@ def test_every_output_number_has_its_model_and_its_bound(output):
     assert output["status"] == "calculated" and made["status"] == ba.MET
     assert made["bound"] <= made["tolerance"] == ba.OUTPUT_TOLERANCE
     assert made["model_error"] == ba.MODEL_NOT_ASSESSED and "24-level" in made["medium"]
-    assert "not the gain of the FWM panel" in output["gain_scope"]
+    assert "only when 24-level atoms are selected" in output["gain_scope"]
     ratio = output["gain_whole_beam_over_plane_wave"]
     assert ratio["probe"] == pytest.approx(.776, abs=.01) and ratio["conjugate"] == pytest.approx(.766, abs=.01)
     assert output["largest_twin_share"] < output["largest_twin_share_limit"]

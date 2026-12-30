@@ -35,6 +35,19 @@ def _passage(table, light, provisional, _medium, _beams, _length):
     return picture.through_cell(_beams, _medium, _length, provisional=provisional)
 
 
+def operating_gain(chain, params, *, key):
+    """The whole-beam gain of the page; a clicked picture then reuses the same run."""
+    table = picture.table_key(params)
+    medium = _medium(table, params)
+
+    def passage(beams, medium, length):
+        light = picture.beams_key(beams, length)
+        checked = _passage(table, light, False, medium, beams, length)
+        st.session_state[key("calculated_beam_done")] = (table, light)
+        return checked
+    return picture.operating_gain(chain, params, passage, medium)
+
+
 def render(layout, reading, chain, params, *, detection, calibration, key):
     """Calculated picture for a resolved click; nothing for other beams."""
     if not picture.shows(reading.link):

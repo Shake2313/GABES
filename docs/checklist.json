@@ -741,6 +741,20 @@
         ]
       },
       {
+        "id": "sabes-zeeman24-gain-selection",
+        "area": "gabes_ui/sabes/page.py + sabes/bridge.py + sabes/beam_picture.py + gabes/schemes/fwm/readout.py",
+        "title": "SABES: 24-level gain with the whole-beam operating point as a selection",
+        "problem": "⟦AI⟧ SABES could only use the lumped gain, which gives 1.06 / 0.12 at the condition of Sim et al. (measured 13.9 / 13.6). The whole-beam 24-level gain (14.04 / 13.31, numerical bound 3.5 %) was calculated for the beam picture only.",
+        "origin": "human_request",
+        "priority": "P1",
+        "effort": "medium",
+        "status": "done",
+        "user_decision": "User in the Claude coordinator chat, 2026-12-30 KST: \"이득 모델 선택지(이건 lumped 퇴역하면 선택지 없어지는 거겠죠? 전 불필요한 선택지는 적은 쪽이 좋다는 마인드임)와 공통화를 병렬로 진행하면 좋겠는데\".",
+        "progress_2026_12_30": "⟦AI⟧ Default unchanged (lumped). Two choices only; the whole beam is not a choice of its own. One condition agrees with one paper; the conditions of Kim et al. are not reproduced.",
+        "retirement_criteria": ["⟦AI⟧ Remove the selection together with the lumped model (fwm-zeeman24-b0-default-reference). Changing the SABES default before that is a value decision of the user."],
+        "decision_required": ["⟦AI⟧ When the SABES default moves to 24-level."]
+      },
+      {
         "id": "sabes-bpd-default-conventions",
         "area": "sabes/calibration_sim2025.json + sabes/detection.py + sabes/instruments/electrical.py + gabes/schemes/fwm/readout.py",
         "title": "⟦AI⟧ Choose the default detector conventions (BD10)",

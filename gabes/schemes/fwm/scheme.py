@@ -1069,29 +1069,39 @@ class FWMScheme(Scheme):
             for ax in (axG, axS):
                 ax.grid(alpha=0.3)
             plot_gain_axis, plot_gs, plot_gc = gain_axis, displayed_gs, displayed_gc
+            # The curves are plane-wave gains; a whole-beam point is not one of their samples.
+            curve_point = gain_point.get("plane_wave", gain_point)
+            whole_beam = gain_point["gain_basis"] == "whole-beam power gain"
             if zeeman_reference and gain_axis[0] <= delta_mhz <= gain_axis[-1]:
                 i = int(np.searchsorted(gain_axis, delta_mhz))
                 if gain_axis[i] != delta_mhz:
                     plot_gain_axis = np.insert(gain_axis, i, delta_mhz)
-                    plot_gs = np.insert(displayed_gs, i, gain_point["G_s"])
-                    plot_gc = np.insert(displayed_gc, i, gain_point["G_c"])
+                    plot_gs = np.insert(displayed_gs, i, curve_point["G_s"])
+                    plot_gc = np.insert(displayed_gc, i, curve_point["G_c"])
             # Sort the lab axis and its rows together after interpolation.
             lab_gain_axis = FREQUENCY.lab_tpd_mhz_from_delta_mhz(plot_gain_axis[::-1])
             axG.plot(lab_gain_axis, plot_gs[::-1], color="#1f77b4", lw=1.8,
-                     label="Calibrated probe" if gain_active else "Probe")
+                     label="Calibrated probe" if gain_active else
+                           "Probe, plane wave" if whole_beam else "Probe")
             axG.axvline(lab_tpd, color="crimson", ls="--", lw=1.2)
             _plot_reference(axG, 1.0, "G = 1 (unity gain)")
             axG.plot(lab_gain_axis, plot_gc[::-1], color="#ff7f0e", lw=1.4,
                      ls="-" if gain_active else "--",
-                     label="Calibrated conjugate" if gain_active else "Conjugate")
+                     label="Calibrated conjugate" if gain_active else
+                           "Conjugate, plane wave" if whole_beam else "Conjugate")
             if gain_active and not literature_gain:
                 bounds = sorted(FREQUENCY.lab_tpd_mhz_from_eom_mhz(
                     np.array(fwm_measured_gain.EOM_SUPPORT_MHZ)))
                 axG.axvspan(*bounds, facecolor=(1.0, .75, .28, .12),
                             edgecolor="#8a5d21", linestyle="--", linewidth=.9,
                             label="Measured RF interval; outside: gain extrapolation")
-            axG.legend(fontsize=8)
-            axG.scatter([lab_tpd], [gain_point["G_s"]], color="crimson", zorder=5)
+            if whole_beam:
+                axG.scatter([lab_tpd], [gain_point["G_s"]], color="crimson", zorder=5,
+                            label="Probe, whole beam")
+                axG.legend(fontsize=8)
+            else:
+                axG.legend(fontsize=8)
+                axG.scatter([lab_tpd], [gain_point["G_s"]], color="crimson", zorder=5)
             axG.set_ylabel("Zeeman pump + chi propagation gain" if gain_active and zeeman_gain else
                            "Stark + chi propagation gain" if gain_active and stark_gain else
                            "Chi-corrected propagation gain" if gain_active and chi_gain else
@@ -1106,7 +1116,7 @@ class FWMScheme(Scheme):
             # Include the exact selected point so marker, curve and metric
             # share log10 of the selected linearly interpolated NF.
             idx = int(np.searchsorted(noise_axis, delta_mhz))
-            if idx == noise_axis.size or not np.isclose(noise_axis[idx], delta_mhz, rtol=0.0, atol=1e-9):
+            if not whole_beam and (idx == noise_axis.size or not np.isclose(noise_axis[idx], delta_mhz, rtol=0.0, atol=1e-9)):
                 noise_axis = np.insert(noise_axis, idx, delta_mhz)
                 plot_noise = np.insert(noise_db, idx, selected_noise_db)
             lab_noise_axis = FREQUENCY.lab_tpd_mhz_from_delta_mhz(noise_axis[::-1])

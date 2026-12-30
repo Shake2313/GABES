@@ -171,7 +171,7 @@ Rays through real glass (Snell's law at surfaces, spherical aberration, coma), c
 1. Start of implementation: approved 2026-12-29 for RT01–RT06 and RT08–RT11.
 2. The default tolerances of section 5. Proposed: 5 % on the screen, 1 % on output.
 3. RT12, the live Gaussian as the only display before the cell (this is R18d), and RT14, the calculated picture after the cell as the default. Two decisions, because the first is checked optics and the second depends on an atomic model whose error is not assessed.
-4. RT13, whether whole-beam gain or curvature may ever become the default input or output of the FWM result. Closed until a camera and gain data set exists.
+4. RT13, whether whole-beam gain or curvature may ever become the default input or output of the FWM result. Closed until a camera and gain data set exists. This is about the default: since 2026-12-30 SABES offers a selection with 24-level atoms whose operating point is the whole-beam gain.
 5. Who writes RT06: claude-duet, decided 2026-12-29.
 
 Decisions 1, 2 and 5 were taken on 2026-12-29: start as proposed, 5 % and 1 %, and claude-duet writes RT06 for a weak seed. Decisions 3 and 4 are open.
@@ -182,7 +182,7 @@ RT01 adds the evidence. RT02 freezes today's outputs and adds the light core wit
 
 ### 13. What was built
 
-RT01–RT06 and RT08–RT11 are done. RT07 waits for a beam with M² above 1 at the cell. RT12, RT13 and RT14 wait for dated user decisions. Every present number of SABES is the default as before.
+RT01–RT06 and RT08–RT11 are done. RT07 waits for a beam with M² above 1 at the cell. RT12, RT13 and RT14 wait for dated user decisions. Every present number of SABES is the default as before. With *Gain model: 24-level* the gain, the noise estimate and the detector powers at the operating point come from the whole beams (`beam_picture.operating_gain`), while the spectrum keeps the plane-wave gain of the same atoms. Without a met error bound the plane-wave gain stays and a warning says why. The selection disappears when the lumped model retires.
 
 | Part | Where |
 |---|---|
