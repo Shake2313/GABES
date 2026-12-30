@@ -207,3 +207,95 @@ def test_angle_and_theory_replay_solver_options(monkeypatch):
     assert new["S_ideal_dB"] == observables.gain_referred_noise_dB(3.0, 2.0, 1.0)
     assert replay["objective"] == theory.OBJECTIVE_IDEAL
     assert replay["S_ideal_dB"] == replay["objective_dB"] == observables.gain_referred_noise_dB(3.0, 2.0, 1.0)
+
+
+def test_angle_reuses_only_the_historical_atomic_grid(monkeypatch):
+    config = angle.ScanConfig("v6", np.array([-1.5]), np.array([110.]), np.array([.32, .4]),
+                              np.array([-300., -280., -260.]), -1.5, 110.,
+                              *angle.HISTORICAL_VELOCITY_GRID, historical_replay=True)
+    calculate = fwm.chi_matrix_table
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs["n_f"])
+        return calculate(*args, **kwargs)
+
+    monkeypatch.setattr(fwm, "chi_matrix_table", counted)
+    with angle.blas_single_thread():
+        independent = angle._compute_one(config, 0, 0, 1)
+        one_angle = calls.copy()
+        calls.clear()
+        with angle._reuse_atomic_tables():
+            rows = angle._compute_delta_temperature(config, 0, 0)
+    assert calls == one_angle and calls
+    for key in ("xi", "Gs", "Gc", "delta_k_z"):
+        np.testing.assert_array_equal(rows[1][key], independent[key])
+
+
+def test_angle_lab_plot_and_summary_share_original_indices(monkeypatch, tmp_path):
+    import matplotlib.pyplot as plt
+
+    internal = np.array([-300., -290., -280., -270., -260.])
+    config = angle.ScanConfig("v6", np.array([-1.5, -1.4]), np.array([108., 110.]),
+                              np.array([.32, .4]), internal, -1.5, 110.)
+    noise = np.array([[-13., -14., -15., -16., -17.], [-17., -18., -15., -14., -13.]])
+
+    def spectrum(_d, **kw):
+        axis = np.linspace(kw["scan_min"], kw["scan_max"], kw["coarse_points"])
+        i = int(kw["pump_probe_angle_deg"] > .32)
+        return dict(probe_axis_GHz=axis, gain_referred_noise_dB=noise[i],
+                    G_s=np.full(5, 3.), G_c=np.full(5, 2.), delta_k_z=np.zeros(5), hardened_noise=None)
+
+    monkeypatch.setattr(fwm, "compute_spectrum", spectrum)
+    monkeypatch.setattr(plt.Figure, "savefig", lambda *_a, **_kw: None)
+    angle.run(config, out=tmp_path / "angle")
+    with np.load(tmp_path / "angle" / "squeezing_tpd_angle_detail.npz") as scan:
+        np.testing.assert_array_equal(scan["tpd_mhz"], internal)
+        np.testing.assert_array_equal(scan["lab_tpd_mhz"], -internal)
+        np.testing.assert_allclose(scan["f_eom_mhz"], 3035.732439 - internal, rtol=0, atol=1e-12)
+        np.testing.assert_array_equal(scan["xi_dB"][0, 0], noise)
+        assert scan["summary_values"].shape == (3, 11)
+        np.testing.assert_array_equal(scan["summary_values"][:, 3], [-290., -270., -290.])
+        np.testing.assert_array_equal(scan["summary_lab_tpd_mhz"], [290., 270., 290.])
+        np.testing.assert_array_equal(scan["summary_f_eom_mhz"], scan["f_eom_mhz"][[1, 3, 1]])
+    fig = plt.gcf()
+    try:
+        image = fig.axes[0].images[0]
+        assert list(image.get_extent()[2:]) == [260., 300.]
+        np.testing.assert_array_equal(image.get_array()[1:-1], noise[:, -2:0:-1].T)
+        assert fig.axes[0].collections[0].get_offsets()[0, 1] == 290.
+        assert [t.get_text() for t in fig.axes[1].texts] == ["270", "290"]
+    finally:
+        plt.close(fig)
+
+
+def test_v6_asymmetric_lab_drift_preserves_saved_order(monkeypatch, tmp_path):
+    internal = np.array([-300., -290., -280., -270., -260.])
+    xi = np.array([0., -1., -3., -2., 0.])
+    gap = np.array([.25, .75, 1., 1.25, 1.5])
+    record = v6.start_run
+    monkeypatch.setattr(v6, "start_run", lambda *a, **kw: record(*a, out=tmp_path / "v6", **kw))
+    monkeypatch.setattr(sys, "argv", ["scan_squeezing_v6_tolerance.py"])
+    for key in ("OPD_AXIS_GHZ", "TEMP_AXIS_C", "PPROBE_FACTORS"):
+        monkeypatch.setattr(v6, key, getattr(v6, key)[:1])
+    monkeypatch.setattr(v6, "_solve", lambda *a, **kw: dict(
+        tpd_mhz=internal, xi=xi, Gs=2.+gap, Gc=np.full(5, 2.), pump_scatter=0.))
+
+    def check_plot(_, scans, table, plotted_gap, trust, *args):
+        name, axis, y, center, _unit = scans[1]
+        assert name == "Lab TPD [MHz]" and center == 280.
+        np.testing.assert_array_equal(axis, -internal[::-1])
+        np.testing.assert_array_equal(y, xi[::-1])
+        np.testing.assert_array_equal(plotted_gap, gap[::-1])
+        np.testing.assert_array_equal(trust[name], [True, True, True, True, False])
+        assert table[name][.5] == (275., 282.5)
+
+    monkeypatch.setattr(v6, "_plot", check_plot)
+    v6.main()
+    with np.load(tmp_path / "v6" / "squeezing_v6_tolerance.npz") as scan:
+        assert scan["center"][2] == -280.
+        np.testing.assert_array_equal(scan["tpd_mhz"], internal)
+        np.testing.assert_array_equal(scan["xi_tpd"], xi)
+        np.testing.assert_array_equal(scan["gap_tpd"], gap)
+        np.testing.assert_array_equal(scan["lab_tpd_mhz"], -internal)
+        np.testing.assert_allclose(scan["f_eom_mhz"], 3035.732439 - internal, rtol=0, atol=1e-12)

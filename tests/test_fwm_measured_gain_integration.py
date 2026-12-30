@@ -154,7 +154,12 @@ def test_focused_headless_both_arms_use_exact_selected_rf_and_keep_atomic_nf():
         assert "Atomic probe gain G_s" in labels
         assert "Atomic conjugate gain G_c" in labels
         assert "does not recalibrate squeezing" in view["metrics"][0]["delta"]
-        np.testing.assert_array_equal(view["figure"].axes[0].lines[0].get_ydata(), raw["G_s"])
+        line = view["figure"].axes[0].lines[0]
+        np.testing.assert_allclose(line.get_xdata(), observed["eom_MHz"][order] - 3035.732439,
+                                   rtol=0, atol=1e-12)
+        np.testing.assert_array_equal(line.get_ydata(), raw["G_s"][order])
+        assert view["figure"].axes[0].collections[0].get_offsets()[0, 0] == pytest.approx(
+            3037.25 - 3035.732439, abs=1e-12)
         table = view["tables"][0]["markdown"]
         assert "pump-off seed detector output" in table
         assert "vapor input not independently measured" in table

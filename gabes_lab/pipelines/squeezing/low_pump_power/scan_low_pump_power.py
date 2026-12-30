@@ -90,6 +90,7 @@ from gabes_lab.blocks.runner import start_run  # noqa: E402
 
 from gabes import beam, constants, hyperfine, observables             # noqa: E402
 from gabes.core import blas_single_thread                       # noqa: E402
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP as FREQUENCY  # noqa: E402
 from gabes.schemes import fwm                                   # noqa: E402
 
 # --------------------------------------------------------------------------
@@ -377,6 +378,7 @@ def sec_power_scan(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
                              Omega_2pi_MHz=Om / (2 * math.pi) / 1e6,
                              Omega_over_Gamma=Om / constants.GAMMA,
                              G_ss=r["G_ss"], delta_mhz=r["delta_mhz"],
+                             lab_tpd_mhz=FREQUENCY.lab_tpd_mhz_from_delta_mhz(r["delta_mhz"]),
                              xi_law_dB=r["xi_law_db"],
                              no_resonance=r["no_resonance"]))
         # local log-slope dln(G-1)/dlnP
@@ -658,7 +660,7 @@ def write_markdown(res, path):
       "대역폭 또는 SQL 상하를 독립적으로 예측하지 않는다.\n")
     a(f"검출 효율 η = {ETA_EXT:.4f} (v2 문서 η_ext), 검출 바닥 "
       f"10·log₁₀(1−η) = {10*math.log10(1-ETA_EXT):.3f} dB. "
-      f"평균장 이득은 GABES 전체 모델의 `G_s_smallsignal` (δ 최대점), "
+      f"평균장 이득은 GABES 전체 모델의 `G_s_smallsignal` (내부 δ 스캔의 최댓값), "
       f"잡음은 폐형식 twin-beam 법칙.\n")
 
     a("\n## 1. 발표된 동작점은 모두 같은 펌프 세기에 있다\n")
@@ -732,15 +734,17 @@ def write_markdown(res, path):
     ps = res["power_scan"]
     a("\n## 4. 이득은 펌프 파워에 대해 깊게 포화되어 있다\n")
     a(f"Jain 기하 (w=300 µm, T={JAIN['T']-273.15:.0f} °C, L={JAIN['L']*1e3:.0f} mm, "
-      f"Δ=+{JAIN['D_GHz']:.1f} GHz, θ={JAIN['angle']:.2f}°):\n")
-    a("| P [mW] | I [W/cm²] | Ω/Γ | G | δ* [MHz] | ξ(법칙) [dB] | dln(G−1)/dlnP |")
-    a("|---:|---:|---:|---:|---:|---:|---:|")
+      f"Δ=+{JAIN['D_GHz']:.1f} GHz, θ={JAIN['angle']:.2f}°). "
+      "시드 주파수가 펌프보다 낮은 가지에서 Lab TPD = f_EOM − ν_HF = −δ.\n")
+    a("| P [mW] | I [W/cm²] | Ω/Γ | G | 내부 δ* [MHz] | Lab TPD [MHz] | ξ(법칙) [dB] | dln(G−1)/dlnP |")
+    a("|---:|---:|---:|---:|---:|---:|---:|---:|")
     for r in ps["jain_geometry"]:
         s = r.get("dlnG1_dlnP")
         flag = " *" if r.get("no_resonance") else ""
         a(f"| {r['P_mW']:.0f}{flag} | {r['I_W_cm2']:.1f} | "
           f"{r['Omega_over_Gamma']:.0f} | {r['G_ss']:.3f} | "
-          f"{r['delta_mhz']:+.1f} | {r['xi_law_dB']:.2f} | "
+          f"{r['delta_mhz']:+.1f} | {FREQUENCY.lab_tpd_mhz_from_delta_mhz(r['delta_mhz']):+.1f} | "
+          f"{r['xi_law_dB']:.2f} | "
           + ("—" if s is None else f"{s:.3f}") + " |")
     a("\n`*` = 스캔 창 안에 FWM 공명이 서지 않은 점(이득 없음). 그 아래로는 "
       "이득이 끊긴다.")

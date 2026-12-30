@@ -61,6 +61,7 @@ from gabes_lab.pipelines.squeezing._selection import (  # noqa: E402
 )
 from gabes.lineshape import level_crossing  # noqa: E402
 from gabes.core import blas_single_thread  # noqa: E402
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP  # noqa: E402
 from gabes.schemes import fwm  # noqa: E402
 
 # Probe responses as exact pole–residue Maxwell sums on the same velocity nodes
@@ -70,13 +71,14 @@ RESPONSE_METHOD = os.environ.get("GABES_FWM_RESPONSE", fwm.RESPONSE_POLE)
 # ---- v6 finite-loss optimum (center point) ---------------------------------
 D0_GHZ = -1.50
 T0_C = 110.0
-TPD0_MHZ = -280.0
+TPD0_MHZ = -280.0  # Historical tpd_* fields and center[2] use internal delta.
 P_PUMP = 0.6
 P_PROBE0 = 8e-6
 LINE_STRENGTH = 0.74
 LOSS0 = 0.055
 QE = fwm.QE_DETECTOR          # 0.92
 BRANCH = -1
+LAB_AXIS = "Lab TPD [MHz]"
 
 # Same delta window as the v6 frontier scan, but a 5 MHz delta grid throughout:
 # the frontier's 17.5 MHz spacing misses valid-gap delta points next to the dip
@@ -207,11 +209,13 @@ def main():
     sol_c = _solve(D0_GHZ, T0_C, P_PROBE0, coarse=COARSE_FINE, vstep=vstep, vcut=vcut)
     fixed_c, best_c = _readouts(sol_c)
     xi_c = fixed_c["xi"]
-    print(f"  v6 center: xi(fixed delta -280 MHz) = {xi_c:.4f} dB, "
+    lab_center = RB85_D1_SEEDED_MAP.lab_tpd_mhz_from_delta_mhz(TPD0_MHZ, BRANCH)
+    lab_best = RB85_D1_SEEDED_MAP.lab_tpd_mhz_from_delta_mhz(best_c["tpd"], BRANCH)
+    print(f"  v6 center: xi(lab TPD {lab_center:+g} MHz) = {xi_c:.4f} dB, "
           f"gap = {fixed_c['gap']:.3f}")
     print(f"  re-tuned-δ readout: xi = {best_c['xi']:.4f} dB @ "
-          f"δ = {best_c['tpd']:.1f} MHz, gap = {best_c['gap']:.3f} "
-          f"(v6 report: -8.102 dB @ -280.0 MHz, gap 0.623)")
+          f"lab TPD = {lab_best:+.1f} MHz, gap = {best_c['gap']:.3f} "
+          f"(v6 report: -8.102 dB @ internal delta -280.0 MHz, gap 0.623)")
     # The engine remap reproduces the solved readout at the reference loss.
     xi_remap_ref = _xi_of_loss(sol_c, fixed_c["idx"], np.array([LOSS0]),
                                historical_replay=args.historical_replay)[0]
@@ -260,16 +264,19 @@ def main():
     xi_loss = _xi_of_loss(sol_c, fixed_c["idx"], LOSS_AXIS,
                           historical_replay=args.historical_replay)
 
+    # The saved arrays stay in solver order. Compute drift bounds in ascending lab TPD.
+    lab_tpd = RB85_D1_SEEDED_MAP.lab_tpd_mhz_from_delta_mhz(tpd_axis, BRANCH)
+    order = np.argsort(lab_tpd)
     # ---- tolerance table ----------------------------------------------------
     scans = [
         ("one-photon detuning Δ [GHz]", OPD_AXIS_GHZ, xi_opd_f, D0_GHZ, " GHz"),
-        ("two-photon detuning δ [MHz]", tpd_axis, xi_tpd, TPD0_MHZ, " MHz"),
+        (LAB_AXIS, lab_tpd[order], xi_tpd[order], lab_center, " MHz"),
         ("T [C]", TEMP_AXIS_C, xi_t_f, T0_C, " C"),
         ("P_probe [x ref]", PPROBE_FACTORS, xi_p_f, 1.0, " x"),
         ("loss [frac]", LOSS_AXIS, xi_loss, LOSS0, ""),
     ]
     gate_trust = {"one-photon detuning Δ [GHz]": ftr_opd,
-                  "two-photon detuning δ [MHz]": gap_in_range(gap_tpd),
+                  LAB_AXIS: gap_in_range(gap_tpd[order]),
                   "T [C]": ftr_t, "P_probe [x ref]": ftr_p, "loss [frac]": None}
     table = {}
     print("\n================  TOLERANCE (fixed-delta readout)  ================")
@@ -327,6 +334,8 @@ def main():
         xi_pprobe_best=xi_p_b, gap_pprobe=gap_p, trust_pprobe_fixed=ftr_p,
         trust_pprobe_best=tr_p,
         tpd_mhz=tpd_axis, xi_tpd=xi_tpd, gap_tpd=gap_tpd,
+        lab_tpd_mhz=lab_tpd,
+        f_eom_mhz=RB85_D1_SEEDED_MAP.eom_mhz_from_delta_mhz(tpd_axis, BRANCH),
         loss_frac=LOSS_AXIS, xi_loss=xi_loss,
         qe=QE, loss0=LOSS0, p_pump=P_PUMP, p_probe0=P_PROBE0,
         line_strength=LINE_STRENGTH, coarse=COARSE, coarse_fine=COARSE_FINE,
@@ -336,7 +345,7 @@ def main():
     )
     print(f"\nsaved {run.dir / 'squeezing_v6_tolerance.npz'}")
 
-    _plot(xi_c, scans, table, gap_tpd, gate_trust,
+    _plot(xi_c, scans, table, gap_tpd[order], gate_trust,
           (xi_opd_b, tr_opd), (xi_t_b, tr_t), (xi_p_b, tr_p),
           run.dir / "squeezing_v6_tolerance.png")
     print(f"total {time.time() - t0:.0f}s")
@@ -374,13 +383,13 @@ def _plot(xi_c, scans, table, gap_tpd, gate_trust, opd_b, t_b, p_b, path):
         ax.scatter([xc], [xi_c], color="gold", edgecolor="k", s=70, zorder=5)
         if name.startswith("P_probe"):
             ax.set_xscale("log", base=2)
-        if name.startswith("two-photon"):
+        if name == LAB_AXIS:
             ax2 = ax.twinx()
             ax2.plot(x, gap_tpd, "-", color="0.6", lw=0.8, alpha=0.7)
             ax2.axhspan(GAP_MIN, GAP_MAX, color="0.85", alpha=0.3)
             ax2.set_ylabel("G_s - G_c (gray)", color="0.45", fontsize=8)
             ax2.tick_params(axis="y", labelcolor="0.45", labelsize=7)
-            ax.set_xlim(-450, -100)
+            ax.set_xlim(100, 450)
         ax.set_xlabel(name)
         ax.set_ylabel("xi [dB]")
         ax.set_title(f"xi vs {name.split(' [')[0]}")

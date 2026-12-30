@@ -100,7 +100,12 @@ def test_focused_plot_marker_headless_and_strict_export_agree(experimental_case,
     headless = scheme.headless_observables(raw, params)
     try:
         assert rendered["metrics"] == headless["metrics"]
+        lab_tpd = -params["tpd"]
         gain_axis = rendered["figure"].axes[0]
+        assert gain_axis.collections[0].get_offsets()[0, 0] == lab_tpd
+        for panel in rendered["figure"].axes:
+            np.testing.assert_array_equal(panel.lines[1].get_xdata(), [lab_tpd, lab_tpd])
+            assert np.all(np.diff(panel.lines[0].get_xdata()) > 0)
         labels = [line.get_label() for line in gain_axis.lines]
         conjugate_label = "Calibrated conjugate" if calibrated else "Conjugate"
         conjugate = gain_axis.lines[labels.index(conjugate_label)]
@@ -108,17 +113,28 @@ def test_focused_plot_marker_headless_and_strict_export_agree(experimental_case,
         if zeeman:
             reference = raw["seeded_gain_reference"]
             coords, values = conjugate.get_data()
-            indices = np.searchsorted(coords, reference["internal_delta_mhz"])
-            np.testing.assert_array_equal(values[indices], reference["G_c"])
-            assert np.interp(params["tpd"], coords, values) == pytest.approx(
+            lab_grid = -reference["internal_delta_mhz"][::-1]
+            indices = np.searchsorted(coords, lab_grid)
+            np.testing.assert_array_equal(coords[indices], lab_grid)
+            np.testing.assert_array_equal(values[indices], reference["G_c"][::-1])
+            assert np.interp(lab_tpd, coords, values) == pytest.approx(
                 headless["gain_operating_point"]["G_c"])
             assert "Zeeman24" in headless["gain_reference_model"]
-        elif not calibrated:
-            np.testing.assert_array_equal(conjugate.get_ydata(), raw["G_c"])
+        elif calibrated:
+            band, = gain_axis.patches
+            bounds = band.get_path().transformed(band.get_patch_transform()).get_extents()
+            np.testing.assert_allclose(bounds.intervalx, np.array([3022., 3044.]) - 3035.732439,
+                                       rtol=0, atol=1e-12)
+            curve = headless["experimental_jasperse_readout"]
+            np.testing.assert_array_equal(conjugate.get_xdata(), -curve["internal_delta_mhz"][::-1])
+            np.testing.assert_array_equal(conjugate.get_ydata(), curve["input_G_c"][::-1])
+        else:
+            np.testing.assert_array_equal(conjugate.get_ydata(), raw["G_c"][::-1])
         point = rendered["noise_operating_point"]
         axis = rendered["figure"].axes[1]
         assert float(axis.collections[0].get_offsets()[0, 1]) == pytest.approx(point["NF_dB"])
-        assert np.interp(params["tpd"], *axis.lines[0].get_data()) == pytest.approx(point["NF_dB"])
+        assert axis.collections[0].get_offsets()[0, 0] == lab_tpd
+        assert np.interp(lab_tpd, *axis.lines[0].get_data()) == pytest.approx(point["NF_dB"])
         payload = build_export_payload(
             scheme=scheme, raw=raw, params=params, view=rendered,
             plot_payloads=[], comparison_payload=None,
@@ -173,10 +189,11 @@ def test_live_cursor_uses_calibrated_gain_and_committed_nf(experimental_case):
     try:
         figure = view["figure"]
         data, moving = preview_data(figure, "fwm", canonical_noise=True)
-        assert data["original"]["tpd"] == pytest.approx(params["tpd"])
+        lab_tpd = -params["tpd"]
+        assert data["original"]["tpd"] == pytest.approx(lab_tpd)
         gain_point = view["experimental_gain_calibration"]["selected_point"]
         gain_curve = data["curves"][0]
-        assert np.interp(params["tpd"], gain_curve["x"], gain_curve["y"]) == pytest.approx(gain_point["G_s"])
+        assert np.interp(lab_tpd, gain_curve["x"], gain_curve["y"]) == pytest.approx(gain_point["G_s"])
         assert float(figure.axes[0].collections[0].get_offsets()[0, 1]) == pytest.approx(gain_point["G_s"])
         for axis in figure.axes:
             assert axis.lines[1] in moving

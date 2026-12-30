@@ -110,7 +110,7 @@ or **Kim & Marino 2018 — singly resonant conjugate**. Both generate twin beams
 | Conjugate, F=1→F′=1 | −1.13258 GHz | 3.8 | −5.0 dB | −6.2 dB |
 
 The paper references the pump to F′=2 (−687 and −771 MHz). Its pump–probe
-spacing gives δ=+16 MHz in the paper and δ=−16 MHz on the GABES seeded branch.
+spacing gives lab TPD = +16 MHz in the paper and in the focused view. The solver uses internal δ = −16 MHz.
 The 1 W pump and the seed cross at 0.45°, with 1/e² radii of 950 and 300 µm.
 The paper gives no seed power, so both presets assume an 8 µW shot-noise-limited seed.
 They use the midpoint of the 98–99% exit-window transmission and 96% optical
@@ -424,10 +424,12 @@ export the same aligned data shown on the graph with correction provenance.
 
 In seeded FWM, edit **Temperature (°C)** beside **Atom** under **Conditions**.
 Changing the temperature recalculates the vapor density, Doppler width and spectrum.
-Dragging **Two-photon Detuning** previews the cursor and selected
-gain/noise locally on the cached curves. Clicking or dragging directly on the
-plot also selects δ. Release commits the operating point and updates the result
-strip and exports. The preview interpolates the linear Jasperse NF before taking its dB log.
+**Two-photon Detuning** uses lab TPD. Type `−8 MHz` or enter the equivalent
+optical spacing as `f_EOM=3027.732439 MHz`. The Detunings group shows the
+spacing. The plain slider fallback accepts lab TPD only.
+Dragging the control or the plot cursor previews gain and noise on the cached
+curves. Release commits the selected point and updates the readout and exports.
+The preview interpolates the linear Jasperse NF before taking its dB log.
 
 **Squeezing view → Quadrature phase scan** holds the selected two-photon detuning
 fixed and rotates both homodyne local-oscillator phases together from 0 to 180°.
@@ -613,8 +615,19 @@ sidebar controls and the plots follow `param_schema()` and the observables dict.
 
 - Levels: g₁=F=2, g₂=F=3, e₂=F'=2, e₃=F'=3.
 - One-photon detuning Δ: ω_pump = ω(F=2→F'=3) + Δ.
-- Two-photon detuning δ: ω_seed = ω_pump − ν_HF + δ.   ν_HF = 3.0357 GHz.
-- Plot x-axis ref = **F=2→F'=3** line. (−) Raman branch = standard FWM seed, at Δ − ν_HF.
+- On the red seed branch, **lab TPD = f_EOM − ν_HF = −δ**. All three
+  frequencies are in cycles per second. For ⁸⁵Rb, ν_HF = 3035.732439 MHz.
+  The net optical spacing f_EOM = |ν_pump − ν_seed| includes all AOM passes
+  or the chosen EOM sideband order. Keep the branch separately.
+- The focused plot, phase operating point and Zeeman map use lab TPD.
+  The wide plot keeps both branches on the probe axis relative to
+  **F=2→F′=3**. Internally ν_seed = ν_pump − ν_HF + δ on the red branch.
+- In Python use `scheme.with_frequency(params, f_eom_mhz=3034.0)` or
+  `scheme.with_frequency(params, lab_tpd_mhz=-8.0)` to replace a preset point.
+  Read `view["seeded_frequency"]` for the spacing, lab TPD, internal δ and branch.
+  The legacy `params["tpd"]`, gain-point and peak `two_photon_detuning_mhz`,
+  and historical V6 `TPD_MHz` columns store internal δ. Sim Gold therefore
+  still stores +8 MHz and displays −8 MHz. Biphoton controls are independent.
 - Seed power and small-signal gains refer to the atomic-medium entrance/exit,
   after/before the cell windows. Comparing with pump-on/pump-off output ratios
   requires the atomic pump-off transmission and output throughputs; total-cell
@@ -817,7 +830,7 @@ Floquet scan remains a separate diagnostic.
    `branch=+1` independently; do not add their χ matrices into one 2×2 propagation
    matrix. Both signed one-dimensional frames reproduce the static pump state.
    The two-dimensional Doppler reference covers `branch=-1`. The old branch-summed model created artificial high-gain extrema
-   (for example near +70 MHz two-photon detuning).
+   (for example near internal δ = +70 MHz, or lab TPD = −70 MHz on the red branch).
 3. **Rb is very absorbing — absorption schemes use short cells.** ls=1.0 is the
    true cross-section, so on-resonance OD saturates in a cm-scale cell; the
    OD/EIT/AT/CPT defaults use mm-scale cells / moderate T to keep features visible.

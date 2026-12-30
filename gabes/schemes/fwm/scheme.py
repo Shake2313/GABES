@@ -1,4 +1,5 @@
 """Streamlit-facing FWM scheme, controls, plots and extra views."""
+from .frequency import FREQUENCY, lab_tpd_from_spacing, resolve_frequency_params, seeded_frequency
 from .common import (
     BIPHOTON_MODELS, BIPHOTON_MODEL_LABELS, BIPHOTON_PREDICTIVE, CS_CHANNEL_795, CS_CHANNEL_917,
     CS_CHANNEL_LABELS, DEFAULT_BRANCH, FIDELITY_BALANCED, FIDELITY_FAST,
@@ -185,6 +186,7 @@ class FWMScheme(Scheme):
     cluster = "D — Wave mixing"
     title = "Four-wave mixing (Squeezing / Biphoton)"
     cache_version = "fwm-v37-diamond-carriers"
+    readout_cache_version = "v20-fwm-lab-tpd-20261230"
     defaults_version = "fwm-experimental-jasperse-v4"
     cache_observables = True
     supports_headless_observables = True
@@ -242,12 +244,15 @@ class FWMScheme(Scheme):
                      advanced=True),
             )
 
+        point = seeded_frequency(params)
         return (
             beam_conditions("Pump Beam", "pump_mw", waist="pump_waist_um"),
             beam_conditions("Seed Beam", "probe_uw", waist="probe_waist_um"),
             dict(title="Crossing angle", fields=("seeded_angle_deg",), summary=("seeded_angle_deg",)),
             dict(title="Detunings", fields=("opd", "tpd"), summary=("opd", "tpd"),
-                 summary_labels={"opd": "Δ ", "tpd": "δ "}, preview_scrub=("tpd",)),
+                 summary_text=f"Δ {params['opd']:g} GHz · TPD {point['lab_tpd_mhz']:.9g} MHz",
+                 note=f"f_EOM = {point['f_eom_mhz']:.6f} MHz · pump–seed spacing",
+                 preview_scrub=("tpd",)),
             dict(title="Gain", fields=("experimental_gain_calibration", "gain_calibration_model",
                                        "seeded_gain_model"),
                  summary_text=("Calibrated" if params["experimental_gain_calibration"] else
@@ -264,7 +269,27 @@ class FWMScheme(Scheme):
 
     retired_squeezing_controls = frozenset(("velocity_measure", "noise_model"))
 
+    # Widget and cursor values are lab coordinates. The session key is v1.
+    resolve_input_aliases = staticmethod(resolve_frequency_params)
+    named_inputs = {"tpd": {"f_eom": lab_tpd_from_spacing}}
+    control_coordinates = {
+        "tpd": (FREQUENCY.lab_tpd_mhz_from_delta_mhz, FREQUENCY.delta_mhz_from_lab_tpd_mhz),
+    }
+
+    @staticmethod
+    def with_frequency(params, *, f_eom_mhz=None, lab_tpd_mhz=None):
+        """Set the focused operating point on a copy of defaults or a preset."""
+        if (f_eom_mhz is None) == (lab_tpd_mhz is None):
+            raise ValueError("Set exactly one of f_eom_mhz or lab_tpd_mhz.")
+        updated = {k: v for k, v in params.items() if k not in ("tpd", "f_eom_mhz", "lab_tpd_mhz")}
+        if f_eom_mhz is not None:
+            updated["f_eom_mhz"] = f_eom_mhz
+        else:
+            updated["lab_tpd_mhz"] = lab_tpd_mhz
+        return resolve_frequency_params(updated)
+
     def normalize_params(self, params):
+        params = resolve_frequency_params(params)
         model = params.get("seeded_gain_model", SEEDED_GAIN_LUMPED)
         if model not in SEEDED_GAIN_MODELS:
             raise ValueError(f"Unknown uncalibrated FWM gain model: {model!r}")
@@ -353,7 +378,8 @@ class FWMScheme(Scheme):
             ParamSpec("tpd", "Two-photon Detuning", "Detunings", 8.0,
                       -TPD_LIMIT_MHZ, TPD_LIMIT_MHZ, 1.0, "MHz", recompute=False,
                       visible_if=seeded,
-                      help="Selects the operating point on the cached curve."),
+                      help=("Enter lab TPD or type f_EOM=3034 MHz for the net pump–seed "
+                            "optical spacing with any modulator. Lab TPD = f_EOM − 3035.732439 MHz.")),
             ParamSpec("temp_c", "Temperature", "Cell", 107.0,
                       60.0, 150.0, 1.0, "°C", visible_if=seeded),
             ParamSpec("cell_mm", "Cell length", "Cell", 12.5,
@@ -829,7 +855,7 @@ class FWMScheme(Scheme):
             params = self._biphoton_runtime_params(params)
             return _solver_from_topology_key(
                 _topology_cache_key(params)).compute_biphoton(params)
-        inputs = self._seeded_compute_inputs(params)
+        inputs = self._seeded_compute_inputs(resolve_frequency_params(params))
         detuning = inputs.pop("D_GHz")
         raw = fwm.compute_spectrum(detuning, **inputs)
         if "stark_recompute_context" in raw:
@@ -908,6 +934,7 @@ class FWMScheme(Scheme):
             params = self._biphoton_runtime_params(params)
             return self._biphoton_observables(
                 raw, params, include_figures=include_figures)
+        params = resolve_frequency_params(params)
         view = self._seeded_observables(raw, params, include_figures=include_figures)
         if self.retired_squeezing_controls.intersection(params):
             view["export_params"] = {k: v for k, v in params.items()
@@ -923,19 +950,21 @@ class FWMScheme(Scheme):
             _power_gain_metric, _seeded_noise_caption, _seeded_sidebar_readouts,
         )
 
-        tpd = params["tpd"]
+        selected = fwm.seeded_operating_readout(raw, params)
+        frequency = selected["seeded_frequency"]
+        delta_mhz = frequency["internal_delta_mhz"]
+        lab_tpd = frequency["lab_tpd_mhz"]
         squeezing_view = params.get("squeezing_view", SQUEEZING_INTENSITY_DIFFERENCE)
         phase_view = squeezing_view == SQUEEZING_QUADRATURE_PHASE
         measured_reference = fwm._measured_gain_reference_readout(
             raw, enabled=params.get("measured_gain_calibration", False),
             seed_input_assumption=params.get("seed_input_assumption", ""),
-            selected_delta_mhz=tpd)
+            selected_delta_mhz=delta_mhz)
         gain_model = normalize_model(params.get("gain_calibration_model", MODEL_LAB_CURRENT))
         literature_gain = gain_model in (MODEL_LITERATURE, MODEL_CHI, MODEL_STARK, MODEL_ZEEMAN)
         chi_gain = gain_model in (MODEL_CHI, MODEL_STARK, MODEL_ZEEMAN)
         stark_gain = gain_model == MODEL_STARK
         zeeman_gain = gain_model == MODEL_ZEEMAN
-        selected = fwm.seeded_operating_readout(raw, params)
         op = selected["atomic_operating_point"]
         gain_point = selected["gain_operating_point"]
         experimental_gain = selected["experimental_gain_calibration"]
@@ -1008,13 +1037,13 @@ class FWMScheme(Scheme):
         elif selected["phase_readout_input"] is None:
             from ...fwm_quadrature import excluded_quadrature_phase_scan
             phase_scan = (excluded_quadrature_phase_scan(
-                tpd, status=fwm.NO_PHASE_COVARIANCE_BETA,
+                delta_mhz, status=fwm.NO_PHASE_COVARIANCE_BETA,
                 reason="The microscopic beta point record has no phase covariance.")
                 if beta_selected else excluded_quadrature_phase_scan(
-                tpd, status=fwm.NO_PHASE_COVARIANCE,
+                delta_mhz, status=fwm.NO_PHASE_COVARIANCE,
                 reason="The matched channel record has no phase covariance."))
         else:
-            phase_scan = experimental_quadrature_phase_scan(*selected["phase_readout_input"], tpd)
+            phase_scan = experimental_quadrature_phase_scan(*selected["phase_readout_input"], delta_mhz)
         fig = None
         if include_figures and phase_view:
             from ...plot_style import PALETTE
@@ -1040,27 +1069,29 @@ class FWMScheme(Scheme):
             for ax in (axG, axS):
                 ax.grid(alpha=0.3)
             plot_gain_axis, plot_gs, plot_gc = gain_axis, displayed_gs, displayed_gc
-            if zeeman_reference and gain_axis[0] <= tpd <= gain_axis[-1]:
-                i = int(np.searchsorted(gain_axis, tpd))
-                if gain_axis[i] != tpd:
-                    plot_gain_axis = np.insert(gain_axis, i, tpd)
+            if zeeman_reference and gain_axis[0] <= delta_mhz <= gain_axis[-1]:
+                i = int(np.searchsorted(gain_axis, delta_mhz))
+                if gain_axis[i] != delta_mhz:
+                    plot_gain_axis = np.insert(gain_axis, i, delta_mhz)
                     plot_gs = np.insert(displayed_gs, i, gain_point["G_s"])
                     plot_gc = np.insert(displayed_gc, i, gain_point["G_c"])
-            axG.plot(plot_gain_axis, plot_gs, color="#1f77b4", lw=1.8,
+            # Sort the lab axis and its rows together after interpolation.
+            lab_gain_axis = FREQUENCY.lab_tpd_mhz_from_delta_mhz(plot_gain_axis[::-1])
+            axG.plot(lab_gain_axis, plot_gs[::-1], color="#1f77b4", lw=1.8,
                      label="Calibrated probe" if gain_active else "Probe")
-            axG.axvline(tpd, color="crimson", ls="--", lw=1.2)
+            axG.axvline(lab_tpd, color="crimson", ls="--", lw=1.2)
             _plot_reference(axG, 1.0, "G = 1 (unity gain)")
-            axG.plot(plot_gain_axis, plot_gc, color="#ff7f0e", lw=1.4,
+            axG.plot(lab_gain_axis, plot_gc[::-1], color="#ff7f0e", lw=1.4,
                      ls="-" if gain_active else "--",
                      label="Calibrated conjugate" if gain_active else "Conjugate")
             if gain_active and not literature_gain:
-                bounds = sorted(fwm_measured_gain.internal_delta_mhz_from_eom(
+                bounds = sorted(FREQUENCY.lab_tpd_mhz_from_eom_mhz(
                     np.array(fwm_measured_gain.EOM_SUPPORT_MHZ)))
                 axG.axvspan(*bounds, facecolor=(1.0, .75, .28, .12),
                             edgecolor="#8a5d21", linestyle="--", linewidth=.9,
                             label="Measured RF interval; outside: gain extrapolation")
             axG.legend(fontsize=8)
-            axG.scatter([tpd], [gain_point["G_s"]], color="crimson", zorder=5)
+            axG.scatter([lab_tpd], [gain_point["G_s"]], color="crimson", zorder=5)
             axG.set_ylabel("Zeeman pump + chi propagation gain" if gain_active and zeeman_gain else
                            "Stark + chi propagation gain" if gain_active and stark_gain else
                            "Chi-corrected propagation gain" if gain_active and chi_gain else
@@ -1074,16 +1105,17 @@ class FWMScheme(Scheme):
             plot_noise = noise_db
             # Include the exact selected point so marker, curve and metric
             # share log10 of the selected linearly interpolated NF.
-            idx = int(np.searchsorted(noise_axis, tpd))
-            if idx == noise_axis.size or not np.isclose(noise_axis[idx], tpd, rtol=0.0, atol=1e-9):
-                noise_axis = np.insert(noise_axis, idx, tpd)
+            idx = int(np.searchsorted(noise_axis, delta_mhz))
+            if idx == noise_axis.size or not np.isclose(noise_axis[idx], delta_mhz, rtol=0.0, atol=1e-9):
+                noise_axis = np.insert(noise_axis, idx, delta_mhz)
                 plot_noise = np.insert(noise_db, idx, selected_noise_db)
-            axS.plot(noise_axis, plot_noise, color="#2ca02c", lw=1.8)
-            axS.axvline(tpd, color="crimson", ls="--", lw=1.2)
+            lab_noise_axis = FREQUENCY.lab_tpd_mhz_from_delta_mhz(noise_axis[::-1])
+            axS.plot(lab_noise_axis, plot_noise[::-1], color="#2ca02c", lw=1.8)
+            axS.axvline(lab_tpd, color="crimson", ls="--", lw=1.2)
             _label_noise_axis(axS)
-            axS.scatter([tpd], [selected_noise_db],
+            axS.scatter([lab_tpd], [selected_noise_db],
                         color="crimson", zorder=5)
-            axS.set_xlabel("Two-photon Detuning [MHz]")
+            axS.set_xlabel("Lab TPD [MHz]")
             axS.set_xlim(-TPD_LIMIT_MHZ, TPD_LIMIT_MHZ)
             fig.tight_layout()
 
@@ -1303,8 +1335,8 @@ class FWMScheme(Scheme):
                 quadrature_metric("Minimum quadrature noise", "minimum_db"),
                 quadrature_metric("Maximum quadrature noise", "maximum_db"),
                 *gain_metrics,
-                dict(label="Operating detuning", value=f"{tpd:.3f} MHz", tier="secondary",
-                     help="Fixed two-photon detuning during the common LO phase scan."),
+                dict(label="Operating detuning", value=f"{lab_tpd:.3f} MHz", tier="secondary",
+                     help="Fixed lab TPD during the common LO phase scan."),
                 *[dict(metric, tier="secondary") for metric in metrics[3:]],
             ]
         budget = op.get("gain_budget", {})
@@ -1416,6 +1448,8 @@ class FWMScheme(Scheme):
                 gain_budget_rows += f"| {label} G_s / G_c | {gains['G_s']:.6g} / {gains['G_c']:.6g} |\n"
         operating_table = (
             f"| Quantity | Value |\n|---|---|\n"
+            f"| Lab TPD | {lab_tpd:+.6f} MHz |\n"
+            f"| f_EOM (pump–seed spacing) | {frequency['f_eom_mhz']:.6f} MHz |\n"
             f"| ⁸⁵Rb density | {raw['N_atoms']:.3e} /m³ |\n"
             f"| Thermal velocity σ_v | {raw['sigma_v']:.1f} m/s |\n"
             f"| Velocity classes | {raw['n_velocity']} |\n"
@@ -1504,7 +1538,8 @@ class FWMScheme(Scheme):
             f"| Atomic readout source coordinates | {selected['readout_coordinate_status']} |\n"
             f"| Gain reference | {reference_model} |\n"
             f"| Gain model transition | {transition_text} |\n"
-            + (f"| Probe gain peak | {gain_peak['G_s']:.4g} at {gain_peak['two_photon_detuning_mhz']:+.4g} MHz |\n"
+            + (f"| Probe gain peak | {gain_peak['G_s']:.4g} at lab TPD "
+               f"{FREQUENCY.lab_tpd_mhz_from_delta_mhz(gain_peak['two_photon_detuning_mhz']):+.4g} MHz |\n"
                if gain_peak is not None else "")
             + f"| Legacy noise/source coordinate scope | {certification} |\n"
             + readout_audit
@@ -1525,6 +1560,7 @@ class FWMScheme(Scheme):
             "figure": fig,
             "squeezing_view": squeezing_view,
             "quadrature_phase_scan": phase_scan,
+            "seeded_frequency": frequency,
             "gain_operating_point": gain_point,
             "gain_reference_model": reference_model,
             "model_transition": transition,
@@ -2032,13 +2068,14 @@ class FWMScheme(Scheme):
 
         def render(data):
             fig, ax = _figure_subplots(figsize=(8.5, 4.5))
+            lab_axis = FREQUENCY.lab_tpd_mhz_from_delta_mhz(data["delta_mhz"][::-1])
             for arm, label, color in (("G_s", "Probe", "#1f77b4"),
                                       ("G_c", "Conjugate", "#d64771")):
-                ax.plot(data["delta_mhz"], data["angular"][arm], color=color,
+                ax.plot(lab_axis, data["angular"][arm][::-1], color=color,
                         label=f"{label}, angular reference")
-                ax.plot(data["delta_mhz"], data["collinear_atomic_model"][arm], color=color,
+                ax.plot(lab_axis, data["collinear_atomic_model"][arm][::-1], color=color,
                         linestyle="--", label=f"{label}, current atomic model")
-            ax.set(xlabel="Two-photon detuning [MHz]", ylabel="Atomic-medium power gain")
+            ax.set(xlabel="Lab TPD [MHz]", ylabel="Atomic-medium power gain")
             errors = data["quadrature_delta"]
             max_order = max(errors["transverse_18_to_24"].values())
             max_tail = max(errors["cutoff_5_to_5p5_sigma"].values())

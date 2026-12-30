@@ -2057,6 +2057,22 @@
   ],
   "items": [
     {
+      "id": "fwm-seeded-lab-tpd-frequency",
+      "area": "FWM · Squeezing / SABES",
+      "title": "실험실 TPD 부호와 펌프–시드 광주파수 차이 f_EOM 통일",
+      "origin": "user_request_2026_12_30",
+      "status": "done",
+      "priority": "P1",
+      "effort": "medium",
+      "source": "2026-12-30 KST Codex 대화. 사용자 “예컨대 스퀴징 TPD가 일반적인 관례랑 우리 관례랑 부호가 반대거든요? 그래서 이거 지금 바로잡고 이 변수에 의존하는 다른 분석 등이 있으면 다 오류 안 나도록 변경해주면 좋겠네요. 그리고 TPD는 전면에 내세우는 변수고, f_EOM을 더 근간적인 변수로 쓰면 좋겠습니다. 저거 용어는 편의상 EOM이라 부르지만 AOM 등 다른 모듈레이터로 바꾸는 주파수도 다 저걸로 부르면 되고, 저 변수는 3.036을 빼지 않은 값이라 부호를 따질 필요가 없게 되어 더 편할 것 같습니다.”",
+      "related": [
+        "fwm-sim-gold-tpd-sign-zeeman24-label-and-noise-2026-12-11"
+      ],
+      "result_ai": "⟦AI⟧ ⁸⁵Rb D₁ 적색 시드에서 f_EOM = |ν_pump − ν_seed|, 실험실 TPD = f_EOM − 3035.732439 MHz = −δ. 입력칸은 실험실 TPD 또는 f_EOM=3034 MHz 형식을 받는다. 변조기 차수와 통과 횟수를 반영한 광주파수 차이를 쓴다. 넓은 스캔의 분기와 biphoton 규약은 유지한다.",
+      "compatibility_ai": "⟦AI⟧ 기존 params.tpd, gain_operating_point·gain_peak의 two_photon_detuning_mhz, V6의 TPD_MHz는 내부 δ다. 실험실 좌표를 왕복 변환해 기존 값을 덮어쓰지 않는다. 새 API와 JSON은 f_eom_mhz, lab_tpd_mhz와 내부 δ를 구분한다. SABES의 하드웨어 Hz와 1 kHz 모델 격자는 구별한다. V6의 기준점 내부 −280 MHz는 실험실 +280 MHz이다.",
+      "verification_ai": "⟦AI⟧ a91799c 기준. Sim −8 MHz, Kim +16 MHz, 실험 3034 MHz ↔ −1.732439 MHz, 경계·오류·저장·커서·내보내기, 보정·잡음·β·V6 판독 및 기존 기준선 검사. 실험실 부호를 쓰던 지도는 그대로다. 실제 데스크톱 입력과 휴대전화 너비 초기 화면을 확인했다."
+    },
+    {
       "id": "math-irreducible-tensor-block-schur",
       "area": "공통 수학 엔진",
       "title": "기약 편극 텐서와 블록 Schur 소거를 다음 목표로 준비",

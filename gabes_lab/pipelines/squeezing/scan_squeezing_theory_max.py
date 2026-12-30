@@ -49,6 +49,7 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
 )
 from gabes_lab.blocks.runner import start_run  # noqa: E402
 
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP as FREQUENCY  # noqa: E402
 from gabes.schemes import fwm                       # noqa: E402
 from gabes.core import blas_single_thread           # noqa: E402
 from gabes import observables as ob                 # noqa: E402
@@ -220,6 +221,11 @@ def run_grid(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fal
     return Obj, Sid, Gs, Gc, Dlt, Edge
 
 
+def _detuning_text(delta_mhz):
+    tpd = FREQUENCY.lab_tpd_mhz_from_delta_mhz(delta_mhz, BRANCH)
+    return f"internal δ = {delta_mhz:.1f} MHz, lab TPD = {tpd:+.1f} MHz"
+
+
 def report_eta_matched(name, eta, grids, *, historical_replay=False):
     """Report the objective at η re-minimized over δ (selection = report)."""
     S = grids["objective_eta_dB"]
@@ -230,7 +236,7 @@ def report_eta_matched(name, eta, grids, *, historical_replay=False):
         return S
     iD, iT = np.unravel_index(int(np.nanargmin(S)), S.shape)
     print(f"  minimum objective = {S[iD, iT]:8.3f} dB at Δ = {DELTA_GHZ[iD]:+.2f} GHz, "
-          f"T = {TEMP_C[iT]:.0f} °C, δ = {grids['delta_mhz'][iD, iT]:.1f} MHz")
+          f"T = {TEMP_C[iT]:.0f} °C, {_detuning_text(grids['delta_mhz'][iD, iT])}")
     best_by_temperature = np.array([np.nanmin(S[:, j]) if np.isfinite(S[:, j]).any() else np.nan
                                     for j in range(S.shape[1])])
     order = [f"{TEMP_C[j]:.0f}" for j in np.argsort(np.where(np.isnan(best_by_temperature),
@@ -261,7 +267,7 @@ def report_eta(name, eta, Gs, Gc, Dlt):
           if eta < 1 else "  detection-loss asymptote = -inf")
     print(f"  minimum gain diagnostic  = {S[iD,iT]:8.3f} dB")
     print(f"    at Δ = {DELTA_GHZ[iD]:+.2f} GHz, T = {TEMP_C[iT]:.0f} °C, "
-          f"δ = {Dlt[iD,iT]:.1f} MHz")
+          f"{_detuning_text(Dlt[iD, iT])}")
     print(f"    G_s = {Gs[iD,iT]:.3e}, G_c = {Gc[iD,iT]:.3e}")
     if eta < 1:
         n_floor = int(np.sum(S < fl + 0.01))
@@ -274,7 +280,7 @@ def report_eta(name, eta, Gs, Gc, Dlt):
             iD_best = int(np.nanargmin(S[:, jT]))
             print(f"  asymptote first reached at "
                   f"T = {TEMP_C[jT]:.0f} °C, Δ = {DELTA_GHZ[iD_best]:+.2f} GHz "
-                  f"(G_s = {Gs[iD_best,jT]:.1f})")
+                  f"(G_s = {Gs[iD_best,jT]:.1f}), {_detuning_text(Dlt[iD_best, jT])}")
     return S
 
 
@@ -300,7 +306,8 @@ def cap_sweep(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fa
     print(f"  objective: {objective_name(historical_replay)}; "
           "η=1 ideal = (G_s−G_c)²/(G_s+G_c) at the selected δ")
     print(f"  {'P_pump[W]':>9} {'P_seed[uW]':>10} {'cap':>12} {'G_s':>12} "
-          f"{'gap Gs-Gc':>10} {'objective[dB]':>13} {'η=1 ideal[dB]':>13} {'1/(2G-1)[dB]':>13}")
+          f"{'gap Gs-Gc':>10} {'objective[dB]':>13} {'η=1 ideal[dB]':>13} {'1/(2G-1)[dB]':>13} "
+          f"{'lab TPD[MHz]':>12}")
     combos = [
         (0.6, 8e-6), (0.6, 1e-6), (1.2, 1e-6),
         (1.2, 1e-7), (2.0, 1e-8),
@@ -316,7 +323,8 @@ def cap_sweep(vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF, *, historical_replay=Fa
             pred = 10.0 * np.log10(1.0 / (2.0 * r["G_s"] - 1.0))
         print(f"  {P_pump:9.2f} {P_seed*1e6:10.4g} {cap:12.3e} "
               f"{r['G_s']:12.3e} {gap:10.3f} {r['objective_dB']:13.3f} "
-              f"{r['S_ideal_dB']:13.3f} {pred:13.3f}")
+              f"{r['S_ideal_dB']:13.3f} {pred:13.3f} "
+              f"{FREQUENCY.lab_tpd_mhz_from_delta_mhz(r['delta_mhz'], BRANCH):+12.1f}")
         rows.append((cap, r["G_s"], r["objective_dB"], r["S_ideal_dB"]))
     print("  (gap Gs-Gc → 1 in the lossless limit; gap < 1 flags collisional "
           "absorption\n   breaking the twin-beam relation, so the η=1 diagnostic is below "
@@ -348,6 +356,7 @@ def main():
           f"x {TEMP_C.size} T ({TEMP_C[0]}..{TEMP_C[-1]} °C) "
           f"= {DELTA_GHZ.size*TEMP_C.size} points")
     measure = velocity_measure(RESPONSE_METHOD, vstep, vcut)
+    print("  Red seed convention (internal δ, lab TPD = −δ)")
     print(f"  δ window ±{WINDOW_GHZ} GHz, coarse={COARSE_POINTS}, "
           f"Maxwell measure={measure}, velocity_step={vstep} m/s, cutoff={vcut} sigma\n")
 
@@ -374,7 +383,7 @@ def main():
         iD, iT = np.unravel_index(flat, Sid.shape)
         print(f"  minimum diagnostic = {Sid[iD,iT]:.3f} dB at "
               f"Δ = {DELTA_GHZ[iD]:+.2f} GHz, T = {TEMP_C[iT]:.0f} °C "
-              f"(objective there {Obj[iD,iT]:.3f} dB)")
+              f"(objective there {Obj[iD,iT]:.3f} dB), {_detuning_text(Dlt[iD, iT])}")
         print(f"    G_s = {Gs[iD,iT]:.3e} (cap-limited); "
               "the η=1 diagnostic follows 1/(2G-1) and is bounded by the gain ceiling.")
 
@@ -383,6 +392,8 @@ def main():
         if float(eta) in matched:
             grids = matched[float(eta)]
             report_eta_matched(label, eta, grids, historical_replay=args.historical_replay)
+            matched_arrays[f"matched_{label}_lab_tpd_mhz"] = FREQUENCY.lab_tpd_mhz_from_delta_mhz(
+                grids["delta_mhz"], BRANCH)
             for key, value in grids.items():
                 matched_arrays[f"matched_{label}_{key}"] = value
 
@@ -393,6 +404,7 @@ def main():
              delta_ghz=DELTA_GHZ, temp_c=TEMP_C, S_ideal_dB=Sid,
              objective_dB=Obj, objective=objective_name(args.historical_replay),
              G_s=Gs, G_c=Gc, delta_mhz=Dlt,
+             lab_tpd_mhz=FREQUENCY.lab_tpd_mhz_from_delta_mhz(Dlt, BRANCH),
              S_qe_dB=S_qe, S_ref_dB=S_ref,
              eta_qe=ETA_QE, eta_ref=ETA_REF,
              cap_sweep=np.array(rows), **matched_arrays)

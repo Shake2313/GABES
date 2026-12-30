@@ -278,7 +278,7 @@ def test_out_of_order_gesture_does_not_replace_newer_committed_value(monkeypatch
         state["live-plot-fwm"] = {"gesture": json.dumps(dict(
             n=sequence, context="curve-A", values=dict(tpd=value)))}
         liveplot._commit("live-plot-fwm", "fwm", "curve-A")
-        assert state["fwm__tpd"] == (21 if sequence == 4 else 12)
+        assert state["fwm__tpd"] == (-21 if sequence == 4 else -12)  # stored delta = −lab TPD
     assert state["live-plot-fwm-ack"] == {"context": "curve-A", "n": 4}
 
 
@@ -314,14 +314,16 @@ def test_older_graph_request_cannot_overwrite_newer_typed_edit(monkeypatch):
 
 def test_graph_after_newer_scrub_callback_keeps_typed_value(monkeypatch):
     from gabes_ui import scrub
-    state = {"fwm__tpd": -8,
+    from gabes.schemes.fwm import FWMScheme
+    state = {"fwm__tpd": 8,
              "scrub-fwm-tpd": {"value": json.dumps(dict(n=1, intent=101, t="4.5 MHz"))},
              "live-plot-fwm": {"gesture": json.dumps(dict(
                  n=1, context="curve-A", intent=100, values=dict(tpd=-30)))}}
     monkeypatch.setattr(liveplot.st, "session_state", state)
-    scrub._commit("fwm__tpd", "scrub-fwm-tpd", "MHz", -500, 500, False, -8, None)
+    scrub._commit("fwm__tpd", "scrub-fwm-tpd", "MHz", -500, 500, False, -8, None,
+                  FWMScheme.control_coordinates["tpd"][1])
     liveplot._commit("live-plot-fwm", "fwm", "curve-A")
-    assert state["fwm__tpd"] == 4.5
+    assert state["fwm__tpd"] == -4.5
     assert state["live-plot-fwm-ack"]["n"] == 1
 
 

@@ -122,6 +122,39 @@ def test_two_photon_detuning_needs_no_calibration_coefficient():
             eom_frequency_hz=constants.NU_GROUND_HF - tpd_mhz * 1e6)
         result = bridge.run(settings, solve=False)
         assert result.params["tpd"] == pytest.approx(tpd_mhz, abs=1e-6)
+        assert settings.f_eom_mhz == settings.eom_frequency_hz / 1e6
+        assert settings.internal_delta_mhz == settings.tpd_mhz == tpd_mhz
+        assert settings.lab_tpd_mhz == -tpd_mhz
+        assert result.chain.seed_offset_hz == -settings.eom_frequency_hz
+        lab = bridge.derived_table(result)[0]
+        assert lab[2:] == ("Lab TPD", f"{-tpd_mhz or 0.0:+.3f} MHz")
+
+
+def test_raw_generator_and_solver_grid_remain_distinct():
+    settings = SetupSettings(eom_frequency_hz=3_034_000_000.125)
+    result = bridge.run(settings, solve=False)
+    assert settings.lab_tpd_mhz == -1_732_438.875 / 1e6
+    assert SetupSettings.eom_hz_from_lab_tpd_mhz(settings.lab_tpd_mhz) == settings.eom_frequency_hz
+    assert result.params["tpd"] == 1.732
+    assert bridge.derived_table(result)[0] == (
+        "Signal generator", "3034.000000 MHz", "Lab TPD", "-1.732 MHz")
+    exact = bridge.to_gabes_params(result.chain, settings, result.geometry, quantize=False)
+    assert exact["tpd"] == settings.internal_delta_mhz
+
+
+def test_model_coordinate_overrides_do_not_reconfigure_the_modulator():
+    default = bridge.run(solve=False)
+    expected = bridge.run(solve=False, tpd=1.732439)
+    for alternative in (dict(f_eom_mhz=3034.), dict(lab_tpd_mhz=-1.732439)):
+        result = bridge.run(solve=False, **alternative)
+        assert result.params == expected.params
+        assert not {"f_eom_mhz", "lab_tpd_mhz", "internal_delta_mhz"} & result.params.keys()
+        assert bridge.solve_key(result.params) == bridge.solve_key(default.params)
+        assert result.chain.seed_offset_hz == default.chain.seed_offset_hz
+        assert bridge.derived_table(result)[0][1:] == (
+            "3027.732439 MHz", "Lab TPD", "-1.732 MHz")
+    with pytest.raises(ValueError, match="Conflicting"):
+        bridge.run(solve=False, tpd=1., lab_tpd_mhz=1.)
 
 
 def test_crossing_angle_comes_from_millimetres_at_the_mirrors():

@@ -123,6 +123,12 @@ def test_selected_gain_noise_and_evidence_match_fwm_headless(calibrated, monkeyp
     assert selected["raw_atomic_gains"] == [4.0, 3.0]
     assert selected["physical_squeezing_dB"] is None
     assert selected["evidence"]["provenance"] == "computed"
+    frequency = selected["evidence"]["seeded_frequency"]
+    assert frequency == expected["seeded_frequency"]
+    assert frequency["internal_delta_mhz"] == payload["derived_parameters"]["tpd"] == -1.
+    assert frequency["lab_tpd_mhz"] == 1.
+    assert frequency["f_eom_mhz"] == pytest.approx(3036.732439, abs=1e-9)
+    assert payload["settings"]["eom_frequency_hz"] == result.settings.eom_frequency_hz
     assert selected["evidence"]["gain"]["calibration_applied"] is calibrated
     assert selected["evidence"]["noise"]["operating_point"]["NF"] == current.noise_factor
 

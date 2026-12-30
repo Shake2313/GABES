@@ -178,7 +178,8 @@ def test_literature_focus_cursor_export_and_source_labels_agree(case, literature
         assert not figure.axes[0].patches  # The 10/13 RF support is not this model's data.
         assert len(figure.axes[0].lines[0].get_xdata()) == len(raw["G_s"]) + 1
         data, _ = preview_data(figure, "fwm", canonical_noise=True)
-        assert np.interp(params["tpd"], data["curves"][0]["x"], data["curves"][0]["y"]) == pytest.approx(point["G_s"])
+        assert data["original"]["tpd"] == pytest.approx(-params["tpd"])
+        assert np.interp(-params["tpd"], data["curves"][0]["x"], data["curves"][0]["y"]) == pytest.approx(point["G_s"])
         assert float(figure.axes[0].collections[0].get_offsets()[0, 1]) == pytest.approx(point["G_s"])
         assert "Multiple 85Rb D1 experimental papers" in view["tables"][0]["markdown"]
         assert "2026-10-13 measurements, 23 points" not in view["tables"][0]["markdown"]
@@ -255,9 +256,10 @@ def test_actual_literature_runtime_focus_domain_cursor_and_json(case):
         assert "gain validation does not validate noise" in view["metrics"][0]["delta"]
         data, _ = preview_data(view["figure"], "fwm", canonical_noise=True)
         probe_curve = data["curves"][0]
-        assert np.interp(params["tpd"], probe_curve["x"], probe_curve["y"]) == pytest.approx(point["G_s"])
+        assert data["original"]["tpd"] == pytest.approx(-params["tpd"])
+        assert np.interp(-params["tpd"], probe_curve["x"], probe_curve["y"]) == pytest.approx(point["G_s"])
         conjugate_curve = view["figure"].axes[0].lines[3]
-        assert np.interp(params["tpd"], conjugate_curve.get_xdata(), conjugate_curve.get_ydata()) == pytest.approx(point["G_c"])
+        assert np.interp(-params["tpd"], conjugate_curve.get_xdata(), conjugate_curve.get_ydata()) == pytest.approx(point["G_c"])
         marker = view["figure"].axes[0].collections[0].get_offsets()[0, 1]
         assert float(marker) == pytest.approx(point["G_s"])
         assert not view["figure"].axes[0].patches

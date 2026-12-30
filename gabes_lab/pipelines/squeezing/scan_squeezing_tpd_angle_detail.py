@@ -2,6 +2,9 @@
 
 Each scan writes squeezing_tpd_angle_detail.npz and its figure into a new run
 folder under runs/squeezing/tpd_angle_detail/<version>/ (or `out`).
+The historical tpd_mhz axis and TPD_MHz summary column retain internal delta.
+At each index lab_tpd_mhz = -delta and f_eom_mhz = pump minus probe.
+The EOM frequency is inferred from the simulated red seed.
 """
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ from gabes_lab.pipelines.squeezing._selection import (  # noqa: E402
     GAP_MAX, GAP_MIN, select_detuning,
 )
 from gabes.core import blas_single_thread  # noqa: E402
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP  # noqa: E402
 from gabes.schemes import fwm  # noqa: E402
 
 
@@ -55,6 +59,14 @@ class ScanConfig:
     velocity_step: float = VELOCITY_STEP
     velocity_cutoff: float = VELOCITY_CUTOFF
     historical_replay: bool = False
+
+    @property
+    def lab_tpd_mhz(self):
+        return RB85_D1_SEEDED_MAP.lab_tpd_mhz_from_delta_mhz(self.two_photon_axis_mhz, BRANCH)
+
+    @property
+    def f_eom_mhz(self):
+        return RB85_D1_SEEDED_MAP.eom_mhz_from_delta_mhz(self.two_photon_axis_mhz, BRANCH)
 
     @property
     def response_method(self):
@@ -172,7 +184,7 @@ def _nanmin(array: np.ndarray, axis=None) -> np.ndarray:
 
 
 _ROW_FIELDS = ("Delta_GHz", "T_C", "angle_deg", "TPD_MHz", "xi_dB", "G_s", "G_c", "gap",
-               "od_conj", "od_probe", "delta_k_z")
+               "od_conj", "od_probe", "delta_k_z", "lab_tpd_mhz", "f_eom_mhz")
 
 
 def _row(config, label, idx, xi, Gs, Gc, od_conj, od_probe, delta_k_z):
@@ -186,6 +198,8 @@ def _row(config, label, idx, xi, Gs, Gc, od_conj, od_probe, delta_k_z):
         "T_C": float(config.temperature_axis_c[i_temp]),
         "angle_deg": float(config.angle_axis_deg[i_angle]),
         "TPD_MHz": float(config.two_photon_axis_mhz[i_two_photon]),
+        "lab_tpd_mhz": float(config.lab_tpd_mhz[i_two_photon]),
+        "f_eom_mhz": float(config.f_eom_mhz[i_two_photon]),
         "xi_dB": float(xi[idx]),
         "G_s": float(Gs[idx]),
         "G_c": float(Gc[idx]),
@@ -203,7 +217,8 @@ def _print_row(row: dict) -> None:
     print(
         f"{row['label']}: diagnostic={row['xi_dB']:.4f} dB, "
         f"Δ={row['Delta_GHz']:+.3f} GHz, T={row['T_C']:.1f} C, "
-        f"δ={row['TPD_MHz']:+.1f} MHz, angle={row['angle_deg']:.3f} deg, "
+        f"lab TPD={row['lab_tpd_mhz']:+.3f} MHz, f_EOM={row['f_eom_mhz']:.6f} MHz, "
+        f"angle={row['angle_deg']:.3f} deg, "
         f"Gs={row['G_s']:.2f}, gap={row['gap']:.3f}, "
         f"od_c={row['od_conj']:.4f}, od_p={row['od_probe']:.4f}, "
         f"dkz={row['delta_k_z']:.2e} 1/m")
@@ -235,21 +250,24 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
     cmap_dt = plt.get_cmap("viridis_r").copy()
     cmap_dt.set_bad("#eeeeee")
 
+    # Keep all saved indices in solver order. Only the figure uses ascending lab TPD.
+    lab = config.lab_tpd_mhz
+    order = np.argsort(lab)
     im0 = axes[0].imshow(
-        angle_detuning.T, origin="lower", aspect="auto",
+        angle_detuning.T[order], origin="lower", aspect="auto",
         extent=[config.angle_axis_deg[0], config.angle_axis_deg[-1],
-                config.two_photon_axis_mhz[0], config.two_photon_axis_mhz[-1]],
+                lab[order[0]], lab[order[-1]]],
         cmap=cmap_angle, vmin=np.nanmin(angle_detuning) if any_trusted else None,
         vmax=min(-13.0, np.nanmax(angle_detuning)) if any_trusted else None)
     fig.colorbar(im0, ax=axes[0], label="best gain-derived diagnostic [dB]")
-    mark(axes[0], best, "angle_deg", "TPD_MHz", s=70, c="cyan", edgecolor="k", zorder=5)
-    mark(axes[0], default, "angle_deg", "TPD_MHz", s=55, c="white", edgecolor="k", zorder=5)
+    mark(axes[0], best, "angle_deg", "lab_tpd_mhz", s=70, c="cyan", edgecolor="k", zorder=5)
+    mark(axes[0], default, "angle_deg", "lab_tpd_mhz", s=55, c="white", edgecolor="k", zorder=5)
     if not any_trusted:
         axes[0].text(0.5, 0.5, "no trusted point", transform=axes[0].transAxes,
                      ha="center", va="center")
     axes[0].axvline(fwm.SEEDED_PHASE_ANGLE_DEG, color="white", ls=":", lw=1.0)
     axes[0].set_xlabel("pump-probe angle [deg]")
-    axes[0].set_ylabel("two-photon detuning δ [MHz]")
+    axes[0].set_ylabel("Lab TPD [MHz]")
     axes[0].set_title("minimum over one-photon detuning and T")
 
     axes[1].plot(config.angle_axis_deg, best_vs_angle, "o-",
@@ -260,7 +278,7 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
     mark(axes[1], default, "angle_deg", "xi_dB", c="white", edgecolor="k", zorder=5,
          label="default-angle best")
     for angle, detuning, labelled in zip(
-            config.angle_axis_deg, config.two_photon_axis_mhz[best_detuning_idx], has_detuning):
+            config.angle_axis_deg, lab[best_detuning_idx], has_detuning):
         if labelled and int(round(angle * 100)) % 4 == 0:
             index = int(np.argmin(np.abs(config.angle_axis_deg - angle)))
             axes[1].annotate(f"{detuning:.0f}", (angle, best_vs_angle[index]),
@@ -268,7 +286,7 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
                              ha="center", fontsize=6)
     axes[1].set_xlabel("pump-probe angle [deg]")
     axes[1].set_ylabel("best gain-derived diagnostic [dB]")
-    axes[1].set_title("angle sensitivity; labels show δ [MHz]")
+    axes[1].set_title("Labels show optimal lab TPD [MHz]")
     axes[1].grid(alpha=0.3)
     axes[1].legend(fontsize=7)
 
@@ -284,7 +302,7 @@ def _plot(config: ScanConfig, xi, trusted, summary_rows, path: Path) -> None:
                     label=f"coarse {config.version} diagnostic")
     axes[2].set_xlabel("T [C]")
     axes[2].set_ylabel("one-photon detuning Δ [GHz]")
-    axes[2].set_title("minimum over δ and angle")
+    axes[2].set_title("minimum over lab TPD and angle")
     axes[2].legend(fontsize=7)
 
     fig.tight_layout()
@@ -387,6 +405,8 @@ def run(config: ScanConfig, out: str | Path | None = None) -> Path:
         temp_c=config.temperature_axis_c,
         angle_deg=config.angle_axis_deg,
         tpd_mhz=config.two_photon_axis_mhz,
+        lab_tpd_mhz=config.lab_tpd_mhz,
+        f_eom_mhz=config.f_eom_mhz,
         xi_dB=xi,
         G_s=Gs,
         G_c=Gc,
@@ -407,6 +427,8 @@ def run(config: ScanConfig, out: str | Path | None = None) -> Path:
         raw_idx=_index_array(raw_idx),
         summary_available=np.array([row["available"] for row in rows]),
         summary_labels=np.array([row["label"] for row in rows]),
+        summary_lab_tpd_mhz=np.array([row["lab_tpd_mhz"] for row in rows]),
+        summary_f_eom_mhz=np.array([row["f_eom_mhz"] for row in rows]),
         summary_values=np.array([
             [row["Delta_GHz"], row["T_C"], row["angle_deg"], row["TPD_MHz"],
              row["xi_dB"], row["G_s"], row["G_c"], row["gap"], row["od_conj"],

@@ -849,8 +849,11 @@ def _plot_description(fig, scheme, selected, caption, params, metrics):
         if params.get("mode") == "Biphoton":
             parts.append(str(params.get("topology", "Biphoton")))
         else:
-            if "tpd" in params:
-                parts.append(f"Selected two-photon detuning {params['tpd']:g} MHz")
+            if any(k in params for k in ("tpd", "lab_tpd_mhz", "f_eom_mhz")):
+                from gabes.schemes.fwm.frequency import seeded_frequency
+                point = seeded_frequency(params)
+                parts.append(f"Lab TPD {point['lab_tpd_mhz']:g} MHz, "
+                             f"f_EOM {point['f_eom_mhz']:.6f} MHz")
             if "pump_mw" in params:
                 parts.append(f"Pump {params['pump_mw']:g} mW")
     if scheme.name == "sas" and params:
@@ -892,7 +895,9 @@ def render_plot_card(view, scheme, spec_by_name, raw=None, params=None):
     interaction_context = None
     if scheme.name == "fwm" and params is not None:
         interaction_context = dict(
-            params=ui_export.to_json_primitive({k: v for k, v in params.items() if k != "tpd"}),
+            cursor_coordinate="lab_tpd_mhz",
+            params=ui_export.to_json_primitive({
+                k: v for k, v in params.items() if k not in ("tpd", "f_eom_mhz", "lab_tpd_mhz")}),
             cache_version=getattr(scheme, "cache_version", "1"))
     card = st.container(border=True, key="gabes_plotcard")
     with card:

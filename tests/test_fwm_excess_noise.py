@@ -135,7 +135,9 @@ def test_current_a_b_nf_follow_ideal_photon_statistics_without_mutating_cache(se
         assert view["metrics"][0]["label"] == "Squeezing [dB]"
         assert view["metrics"][0]["value"] == f"{10*np.log10(nf[1]):.2f} dB"
         axis = view["figure"].axes[1]
-        np.testing.assert_allclose(axis.lines[0].get_ydata(), 10*np.log10(nf))
+        assert axis.get_xlabel() == "Lab TPD [MHz]"
+        np.testing.assert_allclose(axis.lines[0].get_xdata(), [-8., 0., 8.], atol=1e-12)
+        np.testing.assert_allclose(axis.lines[0].get_ydata(), 10*np.log10(nf[::-1]))
         assert axis.get_ylabel() == "Intensity-difference noise [dB]"
         assert "0 dB (shot noise)" in {label.get_text() for label in axis.texts}
         headless = scheme.headless_observables(seeded_spectrum, params)
@@ -173,7 +175,9 @@ def test_off_grid_marker_uses_log_of_interpolated_nf_and_lies_on_curve(seeded_sp
         axis = view["figure"].axes[1]
         assert axis.collections[0].get_offsets()[0, 1] == pytest.approx(point["NF_dB"])
         line = axis.lines[0]
-        assert np.interp(4.0, line.get_xdata(), line.get_ydata()) == pytest.approx(point["NF_dB"])
+        assert axis.collections[0].get_offsets()[0, 0] == -4.0
+        np.testing.assert_allclose(line.get_xdata(), [-8., -4., 0., 8.], atol=1e-12)
+        assert np.interp(-4.0, line.get_xdata(), line.get_ydata()) == pytest.approx(point["NF_dB"])
     finally:
         plt.close(view["figure"])
 

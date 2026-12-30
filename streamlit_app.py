@@ -216,7 +216,9 @@ else:
 # Reserve the main instrument above saved settings, but mount the defaults
 # store before any editable parameter widgets so preset callbacks stay atomic.
 is_sas = scheme.name == "sas"
-READOUT_CACHE_VERSION = "v19-od-sas-unified-workspace-20261124" if is_sas else "v17-rydberg-workspace-20261105"
+READOUT_CACHE_VERSION = getattr(
+    scheme, "readout_cache_version",
+    "v19-od-sas-unified-workspace-20261124" if is_sas else "v17-rydberg-workspace-20261105")
 if is_sas:
     from gabes_ui import od_fit_panel
 measurement_open = is_sas and od_fit_panel.has_csv()

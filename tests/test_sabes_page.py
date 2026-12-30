@@ -27,6 +27,18 @@ from gabes_ui.sabes import page as sabes_page  # noqa: E402
 
 # ------------------------------------------------------------------ controls
 
+@pytest.mark.parametrize("lab_tpd", [-200., -8., 0., 16., 200.])
+def test_signal_generator_control_uses_the_lab_sign(monkeypatch, lab_tpd):
+    state = {sabes_page._key(k): v for k, v in sabes_page._defaults().items()}
+    state[sabes_page._key("eom_offset_mhz")] = lab_tpd
+    monkeypatch.setattr(sabes_page.st, "session_state", state)
+    settings, _ = sabes_page._current()
+    assert "Lab TPD" in sabes_page.CONTROLS["eom_offset_mhz"][0]
+    assert settings.eom_frequency_hz == 3_035_732_439. + lab_tpd * 1e6
+    assert settings.lab_tpd_mhz == lab_tpd
+    assert settings.tpd_mhz == -lab_tpd
+
+
 def test_every_control_names_a_real_setting_field():
     known = {f.name for f in fields(SetupSettings)}
     known |= {f.name for f in fields(DetectionSettings)}

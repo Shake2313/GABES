@@ -115,7 +115,8 @@ def test_actual_stark_helper_focus_cursor_export_and_raw_nonmutation(case, respo
         assert not ax.patches
         cursor, _ = preview_data(view["figure"], "fwm", canonical_noise=True)
         point_gain = direct["selected_point"]["G_s"]
-        assert np.interp(params["tpd"], cursor["curves"][0]["x"], cursor["curves"][0]["y"]) == pytest.approx(point_gain)
+        assert cursor["original"]["tpd"] == -params["tpd"] == 16.0
+        assert np.interp(-params["tpd"], cursor["curves"][0]["x"], cursor["curves"][0]["y"]) == pytest.approx(point_gain)
         assert float(ax.collections[0].get_offsets()[0, 1]) == pytest.approx(point_gain)
         table = view["tables"][0]["markdown"]
         for label in ("Pump/Stark self-energy fraction", "Pump self-energy counterterm [MHz]",

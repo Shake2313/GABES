@@ -27,7 +27,6 @@ from html import escape
 import numpy as np
 import streamlit as st
 
-from gabes import constants
 from gabes.core import blas_single_thread
 from gabes.plot_style import LINE_CYCLE
 from gabes.schemes import fwm
@@ -83,11 +82,10 @@ CONTROLS = {
                            "Holds the fiber EOM below its optical rating. "
                            "Independent of the split, because the split alone "
                            "cannot satisfy both constraints."),
-    "eom_offset_mhz": ("Generator offset from ν_HF", "MHz", -200.0, 200.0, 0.1,
-                       "Signal-generator frequency relative to the 3.0357324 "
-                       "GHz ground hyperfine splitting. This IS the two-photon "
-                       "detuning, with the sign flipped and no calibration "
-                       "coefficient in between."),
+    "eom_offset_mhz": ("Lab TPD (EOM offset)", "MHz", -200.0, 200.0, 0.1,
+                       "EOM frequency minus the ⁸⁵Rb ground-state hyperfine "
+                       "splitting. Negative values mean a smaller pump–seed "
+                       "frequency separation."),
     "eom_rf_dbm": ("Effective EOM RF input (model)", "dBm", 0.0, 30.0, 0.5,
                    "Sets β = π V_peak / V_π with the nominal V_π. A generator "
                    "display is not this number: cable loss and the V_π of the "
@@ -239,10 +237,7 @@ def _defaults(profile=PAPER_PROFILE):
     base, detection = profile_settings(profile)
     values = {f.name: getattr(base, f.name) for f in fields(base)}
     values.update({f.name: getattr(detection, f.name) for f in fields(detection)})
-    # The generator is exposed as an offset from the hyperfine splitting, because
-    # "3.0437 GHz" is nine digits of which only the last three ever move.
-    values["eom_offset_mhz"] = (base.eom_frequency_hz
-                                - constants.NU_GROUND_HF) / 1e6
+    values["eom_offset_mhz"] = base.lab_tpd_mhz
     for index, name in enumerate(ETALON_KEYS):
         values[name] = float(base.etalon_detune_ghz[index])
     values.pop("etalon_detune_ghz", None)
@@ -352,8 +347,7 @@ def _current():
         hwp_split_deg=get("hwp_split_deg"),
         seed_polarizer_deg=get("seed_polarizer_deg"),
         hwp_eom_deg=get("hwp_eom_deg"),
-        eom_frequency_hz=(constants.NU_GROUND_HF
-                          + get("eom_offset_mhz") * 1e6),
+        eom_frequency_hz=SetupSettings.eom_hz_from_lab_tpd_mhz(get("eom_offset_mhz")),
         eom_rf_dbm=get("eom_rf_dbm"),
         etalon_detune_ghz=tuple(float(get(name)) for name in ETALON_KEYS),
         seed_trim_qwp_deg=get("seed_trim_qwp_deg"),
@@ -694,8 +688,7 @@ def _render_optic_panel(part, node_id, settings, detection, *, foci=()):
         return
     values = {f.name: getattr(settings, f.name) for f in fields(settings)}
     values.update({f.name: getattr(detection, f.name) for f in fields(detection)})
-    values["eom_offset_mhz"] = (settings.eom_frequency_hz
-                                - constants.NU_GROUND_HF) / 1e6
+    values["eom_offset_mhz"] = settings.lab_tpd_mhz
     for index, name in enumerate(ETALON_KEYS):
         values[name] = settings.etalon_detune_ghz[index]
 
@@ -1875,11 +1868,10 @@ def render(host=None):
         _render_table_tab(result, calibration, host, detection)
 
     with tabs[1]:
-        st.caption("Gain and noise model versus two-photon detuning. "
-                   "The analyser uses RF frequency.")
+        st.caption("Gain and noise versus lab TPD. The analyser uses RF frequency.")
         observables = _cached_observables(
             raw, tuple(sorted(params.items(), key=lambda kv: kv[0])),
-            fwm.FWMScheme().cache_version)
+            (fwm.FWMScheme.cache_version, fwm.FWMScheme.readout_cache_version))
         figure = observables.get("figure")
         if figure is not None:
             if host is None:

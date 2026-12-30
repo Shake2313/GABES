@@ -202,7 +202,7 @@ export default function(component) {
         c.point.style.display=Number.isFinite(y)?'':'none';
       });
       const noise=Number.isFinite(ys[1])?`${ys[1]>0?'+':''}${fmt(ys[1])} dB`:'unavailable';
-      text=`δ ${fmt(values.tpd)} MHz · Probe gain ${d.gain_digits===3?'≈ ':''}${fmt(ys[0],d.gain_digits||6)} · ${d.noise_label} ${noise}`;
+      text=`Lab TPD ${fmt(values.tpd)} MHz · Probe gain ${d.gain_digits===3?'≈ ':''}${fmt(ys[0],d.gain_digits||6)} · ${d.noise_label} ${noise}`;
     }
     const prefix=phase==='preview'?'Preview · ':phase==='syncing'?'Updating · ':'';
     status.textContent=d.kind==='cursor'&&phase==='ready'?'':

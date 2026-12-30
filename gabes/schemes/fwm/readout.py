@@ -4,6 +4,7 @@ from ...fwm_gain_calibration import (
     MODEL_LAB_CURRENT, MODEL_ZEEMAN, normalize_model, calibrate_spectrum as calibrate_experimental_gain, evaluate as
     evaluate_experimental_gain,
 )
+from .frequency import resolve_frequency_params, seeded_frequency
 from .common import (
     FIDELITY_BALANCED, FIDELITY_FAST, FIDELITY_ULTRA, NOISE_CONSTANT, NOISE_GAIN_PROPORTIONAL,
     PUMP_OVERLAP_EXCLUSION_MHZ,
@@ -130,6 +131,9 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
     from ...fwm_quantum.inputs import ReducedPowerInputs, beta_contract, signed_rf_axis
     from ...quantum.contracts import AnalysisFrequencyAxis
 
+    params = resolve_frequency_params(params)
+    frequency = seeded_frequency(params)
+    delta_mhz = frequency["internal_delta_mhz"]
     detector_axis = AnalysisFrequencyAxis.from_hz(np.sort(np.asarray(rf_frequencies_hz, float)))
     analysis_axis = signed_rf_axis(rf_frequencies_hz)
     detector = _beta_detector(params, detector_axis)
@@ -139,7 +143,7 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
         uniform_area_m2=float(observables.gaussian_mode_area(raw["w_probe_m"])),
         length_m=raw["cell_length_m"], seed_power_W=raw["input_seed_power_W"],
         one_photon_rad_s=2*np.pi*float(raw["D_GHz"])*1e9,
-        two_photon_rad_s=2*np.pi*float(params["tpd"])*1e6,
+        two_photon_rad_s=2*np.pi*delta_mhz*1e6,
         transit_rate_s_inverse=raw.get("transit_reset_rate_rad_s", constants.GAMMA_GG))
     unsupported = []
     if float(params.get("seed_classical_rin_scaled", 0.0)) != 0.0:
@@ -171,12 +175,11 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
         "seed_phase_rad": "not mapped: 0 (reference phase)",
         "detector_transmissions": "after-cell transmission x QE, both arms",
     }
-    delta_mhz = float(params["tpd"])
     contract["two_photon_sign"] = {
         "source_control": "tpd",
         "gabes_delta_mhz": delta_mhz,
-        "lab_tpd_mhz": -delta_mhz,
-        "lab_eom_mhz": float(fwm_measured_gain.eom_mhz_from_internal_delta(delta_mhz)),
+        "lab_tpd_mhz": frequency["lab_tpd_mhz"],
+        "lab_eom_mhz": frequency["f_eom_mhz"],
         "relation": "lab TPD = f_EOM - nu_HF = -delta; beta consumes 2 pi x delta",
     }
     return contract
@@ -913,7 +916,9 @@ def _active_or_refuse(source, params, probe_GHz, record, refuse, passive):
 
 def seeded_operating_readout(raw, params):
     """Resolve FWM gain and NF selections without figures or absorption solves."""
-    tpd = params["tpd"]
+    params = resolve_frequency_params(params)
+    frequency = seeded_frequency(params)
+    delta_mhz = frequency["internal_delta_mhz"]
     phase_view = params.get("squeezing_view") == SQUEEZING_QUADRATURE_PHASE
     gain_model = normalize_model(params.get("gain_calibration_model", MODEL_LAB_CURRENT))
     gain_requested = params.get("experimental_gain_calibration", False)
@@ -923,7 +928,7 @@ def seeded_operating_readout(raw, params):
         support = sorted(fwm_measured_gain.internal_delta_mhz_from_eom(
             np.array(fwm_measured_gain.EOM_SUPPORT_MHZ)))
         stable_gain_axis = np.unique(np.r_[stable_gain_axis, np.linspace(*support, 221)])
-    gain_axis = np.unique(np.r_[stable_gain_axis, tpd]) if gain_requested else stable_gain_axis
+    gain_axis = np.unique(np.r_[stable_gain_axis, delta_mhz]) if gain_requested else stable_gain_axis
     automatic_coordinates = (
         raw.get("model_fidelity") in (FIDELITY_FAST, FIDELITY_BALANCED, FIDELITY_ULTRA)
         and (not gain_requested or lab_calibration))
@@ -931,15 +936,15 @@ def seeded_operating_readout(raw, params):
     coordinate_status = "CACHED_GRID_INTERPOLATION"
     if automatic_coordinates or params.get("exact_readout_coordinates", False):
         source, coordinate_status = _focused_readout_source(
-            raw, tpd, gain_axis, lab_calibration=lab_calibration,
+            raw, delta_mhz, gain_axis, lab_calibration=lab_calibration,
             stable_gain_axis=stable_gain_axis if automatic_coordinates else None)
-    op = fwm.operating_point(source, tpd, branch=-1)
+    op = fwm.operating_point(source, delta_mhz, branch=-1)
     native_indices = np.searchsorted(source["probe_axis_GHz"], raw["probe_axis_GHz"])
     experimental_gain = calibrate_experimental_gain(
-        raw, enabled=gain_requested, selected_delta_mhz=tpd, model=gain_model)
+        raw, enabled=gain_requested, selected_delta_mhz=delta_mhz, model=gain_model)
     if lab_calibration and source is not raw:
         exact_gain = calibrate_experimental_gain(
-            source, enabled=True, selected_delta_mhz=tpd, model=gain_model)
+            source, enabled=True, selected_delta_mhz=delta_mhz, model=gain_model)
         exact_gain = _seeded_readout_rows(exact_gain, native_indices,
                                          source["probe_axis_GHz"].size)
         exact_gain["exact_nominal_node_deviation"] = exact_gain["nominal_node_deviation"]
@@ -948,7 +953,7 @@ def seeded_operating_readout(raw, params):
     gain_active = experimental_gain["applied"]
     if lab_calibration and gain_active:
         experimental_gain["calibration_disclosure"] = _lab_calibration_disclosure(
-            raw, tpd, experimental_gain, coordinate_status)
+            raw, delta_mhz, experimental_gain, coordinate_status)
     displayed_gain = experimental_gain
     noise_raw = raw
     if gain_active:
@@ -966,7 +971,7 @@ def seeded_operating_readout(raw, params):
     displayed_gs, displayed_gc = gains["G_s"], gains["G_c"]
     if gain_reference is None:
         experimental_noise["internal_delta_mhz"] = gain_axis
-        noise_point = _experimental_noise_selected(experimental_noise, raw, tpd)
+        noise_point = _experimental_noise_selected(experimental_noise, raw, delta_mhz)
         phase_noise, phase_axis = experimental_noise, gain_axis
         if not gain_active and source is not raw:
             selected_idx = np.searchsorted(source["probe_axis_GHz"], op["probe_GHz"])
@@ -978,7 +983,7 @@ def seeded_operating_readout(raw, params):
                         point_source[key] = source[key][selected_idx]
                 point_gain = {key: source[key][selected_idx] for key in ("G_s", "G_c")}
                 point_noise = fwm.experimental_jasperse_readout(point_source, params, gains=point_gain)
-                phase_noise, phase_axis = point_noise, np.array([tpd])
+                phase_noise, phase_axis = point_noise, np.array([delta_mhz])
                 noise_point = {
                     "NF": float(point_noise["NF"]), "NF_dB": float(point_noise["NF_dB"]),
                     "available": bool(np.isfinite(point_noise["NF"])),
@@ -990,14 +995,14 @@ def seeded_operating_readout(raw, params):
                 }
     else:
         experimental_noise["internal_delta_mhz"] = gain_reference["internal_delta_mhz"]
-        point_gain = _zeeman_reference_point(raw, gain_reference, tpd)
+        point_gain = _zeeman_reference_point(raw, gain_reference, delta_mhz)
         point_source = dict(raw)
-        probe_ghz = raw["raman_center_minus_GHz"] + tpd * 1e-3
+        probe_ghz = raw["raman_center_minus_GHz"] + delta_mhz * 1e-3
         for key in ("omega_probe_rad_s", "omega_conjugate_rad_s"):
             if key in raw and np.ndim(raw[key]):
                 point_source[key] = np.interp(probe_ghz, raw["probe_axis_GHz"], raw[key])
         point_noise = _zeeman_jasperse(point_source, params, point_gain)
-        phase_noise, phase_axis = point_noise, np.array([tpd])
+        phase_noise, phase_axis = point_noise, np.array([delta_mhz])
         noise_point = {
             "NF": float(point_noise["NF"]), "NF_dB": float(point_noise["NF_dB"]),
             "available": bool(np.isfinite(point_noise["NF"])),
@@ -1021,13 +1026,13 @@ def seeded_operating_readout(raw, params):
     gain_point = {
         "G_s": float(displayed_point["G_s"]),
         "G_c": float(displayed_point["G_c"]),
-        "two_photon_detuning_mhz": float(tpd),
+        "two_photon_detuning_mhz": float(delta_mhz),
         "model": gain_model_name,
         "gain_basis": (experimental_gain.get("gain_quantity", "effective source power gain")
                        if gain_active else "atomic-medium power gain"),
         "phase_independent": True,
     }
-    if phase_view and not gain_axis[0]-1e-9 <= tpd <= gain_axis[-1]+1e-9:
+    if phase_view and not gain_axis[0]-1e-9 <= delta_mhz <= gain_axis[-1]+1e-9:
         gain_point.update(G_s=float("nan"), G_c=float("nan"))
     provenance = source.get("readout_source_provenance", {})
     statuses = {entry["floquet_status"] for entry in provenance.values()}
@@ -1060,6 +1065,7 @@ def seeded_operating_readout(raw, params):
         peak = {"G_s": float(displayed_gs[i]), "two_photon_detuning_mhz": float(gain_axis[i])}
     selection = noise_channel_selection(params)
     result = {
+        "seeded_frequency": frequency,
         "phase_readout_input": (phase_noise, phase_axis),
         "atomic_operating_point": op,
         "gain_operating_point": gain_point,

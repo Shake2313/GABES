@@ -10,7 +10,7 @@ one is derived:
     probe_uw         <- modulator drive, etalon chain, trim waveplates
     pump/probe waist <- collimator diameter x telescope magnification
     seeded_angle_deg <- millimetres of separation at the D-shaped mirrors
-    tpd              <- signal-generator frequency (exactly, no coefficient)
+    tpd              <- internal detuning from the generator, opposite to lab TPD
     after_cell_eff_pct <- iris clipping and post-cell optics
     qe_pct           <- photodiode responsivity
 
@@ -31,6 +31,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP
 from gabes.schemes import fwm
 
 from . import detection as detection_module
@@ -175,6 +176,7 @@ class SabesResult:
             noise_class = "unavailable"
         return {
             "provenance": "computed",
+            "seeded_frequency": view.get("seeded_frequency"),
             "noise": {
                 "evidence_class": noise_class, "status": status, "scope": noise_scope,
                 "common_cell_loss_pct": (self.params.get("jasperse_loss_pct", 0.0)
@@ -351,11 +353,14 @@ def to_gabes_params(chain, settings, geometry, *, base=None, quantize=True,
     are not used by the reduced atomic solve. Detector readout applies their RIN.
     """
     params = dict(base if base is not None else fwm.FWMScheme().defaults())
+    # The hardware setting supersedes any frequency input from the base model.
+    params.pop("f_eom_mhz", None)
+    params.pop("lab_tpd_mhz", None)
     wanted_seed_uw = chain.wanted_seed_sideband_power_w * 1e6
     params.update({
         "mode": fwm.MODE_SEEDED,
         "opd": settings.opd_ghz,
-        "tpd": settings.tpd_mhz,
+        "tpd": settings.internal_delta_mhz,
         "temp_c": settings.cell_temp_c,
         "pump_mw": chain.pump_power_w * 1e3,
         "probe_uw": wanted_seed_uw,
@@ -402,6 +407,10 @@ def to_gabes_params(chain, settings, geometry, *, base=None, quantize=True,
         overrides["probe_uw"] = overrides["seed_wanted_sideband_uw"]
     if "loss_pct" in overrides and "after_cell_eff_pct" not in overrides:
         overrides["after_cell_eff_pct"] = 100.0 - float(overrides["loss_pct"])
+    if "f_eom_mhz" in overrides or "lab_tpd_mhz" in overrides:
+        # As for a legacy tpd override, change the model point only. Normalize
+        # the supplied coordinates together before rounding the internal value.
+        params.pop("tpd")
     params = fwm.FWMScheme().normalize_params({**params, **overrides})
     for key in fwm.FWMScheme.retired_squeezing_controls:
         params.pop(key, None)
@@ -501,9 +510,10 @@ def derived_table(result):
     against a hand-driven GABES run instead of being taken on faith.
     """
     settings, params, chain = result.settings, result.params, result.chain
+    lab_tpd = RB85_D1_SEEDED_MAP.lab_tpd_mhz_from_delta_mhz(params["tpd"]) or 0.0
     return (
-        ("Signal generator", f"{settings.eom_frequency_hz / 1e9:.6f} GHz",
-         "TPD δ", f"{params['tpd']:+.3f} MHz"),
+        ("Signal generator", f"{settings.f_eom_mhz:.6f} MHz",
+         "Lab TPD", f"{lab_tpd:+.3f} MHz"),
         ("Split HWP", f"{settings.hwp_split_deg:.3f}°",
          "Pump power", f"{params['pump_mw']:.1f} mW"),
         ("Seed trim HWP", f"{settings.seed_trim_hwp_deg:.3f}°",

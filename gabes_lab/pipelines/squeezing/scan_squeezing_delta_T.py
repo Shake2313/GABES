@@ -44,6 +44,7 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
 )
 from gabes_lab.blocks.runner import start_run  # noqa: E402
 
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP as FREQUENCY  # noqa: E402
 from gabes.schemes import fwm  # noqa: E402
 from gabes.core import blas_single_thread  # noqa: E402
 
@@ -153,12 +154,14 @@ def main():
     iD, iT = np.unravel_index(flat, Xi.shape)
     Dbest, Tbest = DELTA_GHZ[iD], TEMP_C[iT]
     Sbest = Xi[iD, iT]
+    lab_tpd = FREQUENCY.lab_tpd_mhz_from_delta_mhz(Dlt, BRANCH)
 
     print("\n================  RESULT  ================")
+    print("Red seed convention (internal δ, lab TPD = −δ)")
     print(f"Best squeezing  ξ_max = {Sbest:.4f} dB")
     print(f"  at  Δ = {Dbest:.2f} GHz,  T = {Tbest:.0f} °C")
     print(f"  G_s = {Gs[iD,iT]:.2f},  G_c = {Gc[iD,iT]:.2f},  "
-          f"δ = {Dlt[iD,iT]:.1f} MHz")
+          f"internal δ = {Dlt[iD,iT]:.1f} MHz, lab TPD = {lab_tpd[iD,iT]:+.1f} MHz")
     print(f"Theoretical floor      = {S_FLOOR_DB:.4f} dB")
     print(f"Gap to floor           = {Sbest - S_FLOOR_DB:+.4f} dB")
     below_floor = Xi[np.isfinite(Xi)] < S_FLOOR_DB - 1e-6
@@ -167,12 +170,13 @@ def main():
     # Sim reference point for context.
     sim = best_squeezing(0.9, 394.15, coarse=121, vstep=sim_vstep, vcut=sim_vcut)
     print(f"\nSim optimum (Δ=0.9 GHz, T=121 °C): "
-          f"ξ = {sim['S_dB']:.4f} dB,  G_s = {sim['G_s']:.2f}")
+          f"ξ = {sim['S_dB']:.4f} dB,  G_s = {sim['G_s']:.2f}, "
+          f"lab TPD = {FREQUENCY.lab_tpd_mhz_from_delta_mhz(sim['delta_mhz'], BRANCH):+.1f} MHz")
 
     out = run.dir
     np.savez(out / "squeezing_map.npz",
              delta_ghz=DELTA_GHZ, temp_c=TEMP_C, xi_dB=Xi,
-             G_s=Gs, G_c=Gc, delta_mhz=Dlt, eta=ETA, floor_dB=S_FLOOR_DB)
+             G_s=Gs, G_c=Gc, delta_mhz=Dlt, lab_tpd_mhz=lab_tpd, eta=ETA, floor_dB=S_FLOOR_DB)
 
     _plot(Xi, Gs, Dbest, Tbest, Sbest, out)
     print(f"\nsaved: {out/'squeezing_map.npz'}  and  squeezing_map.png")
@@ -199,7 +203,7 @@ def _plot(Xi, Gs, Dbest, Tbest, Sbest, out):
                 edgecolor="k", zorder=5, label="Sim optimum")
     axM.set_xlabel("Temperature T  [°C]")
     axM.set_ylabel("One-photon detuning Δ  [GHz]")
-    axM.set_title("ξ(Δ, T)  (min over δ, − branch)")
+    axM.set_title("ξ(Δ, T)  (min over lab TPD, red branch)")
     axM.legend(loc="upper left", fontsize=8)
 
     # Slice vs T at the best Δ -> approach to the η floor.

@@ -306,7 +306,7 @@ def build_export_payload(*, scheme, raw, params, view, plot_payloads,
             "experimental_gain_calibration": to_json_primitive(view.get("experimental_gain_calibration")),
             **{key: to_json_primitive(view[key]) for key in (
                 "readout_coordinate_status", "readout_certification_scope",
-                "gain_reference_model", "gain_peak") if key in view},
+                "gain_reference_model", "gain_peak", "seeded_frequency") if key in view},
             "noise_operating_point": to_json_primitive(view.get("noise_operating_point")),
             # One record of the NF source (model, planes, assumptions, status).
             "noise_source": to_json_primitive(

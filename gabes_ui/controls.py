@@ -225,6 +225,8 @@ def render_param(container, scheme_name, sp, scheme_obj=None):
         live=not getattr(sp, "recompute", True),
         preview_key=key if scheme_name == "fwm" and sp.name == "tpd" else None,
         integer=integer_input(sp), on_change=on_change,
+        coordinate=getattr(scheme_obj, "control_coordinates", {}).get(sp.name),
+        named_inputs=getattr(scheme_obj, "named_inputs", {}).get(sp.name),
     )
 
 

@@ -430,7 +430,7 @@ export default function (component) {
     S.previewPending = e.detail.phase !== "ready";
     const value = e.detail.values?.tpd;
     if (Number.isFinite(value) && !(S.editing || S.drag || S.track || S.pending || S.keyDeadline))
-      paint(value);
+      paint(value, value === data.value ? data.text : undefined);
   };
   window.addEventListener("gabes-plot-status", onPlot);
   const app = data.previewKey ? document.querySelector('[data-testid="stApp"]') : null;
@@ -512,7 +512,7 @@ def decode_gesture(raw):
     return raw if isinstance(raw, dict) else None
 
 
-def resolve_gesture(payload, *, unit, vmin, vmax, integer, default):
+def resolve_gesture(payload, *, unit, vmin, vmax, integer, default, named_inputs=None):
     """What one gesture means for the knob: ``(value, note)``.
 
     ``value`` is None when the entry could not be trusted — the knob keeps
@@ -524,9 +524,23 @@ def resolve_gesture(payload, *, unit, vmin, vmax, integer, default):
     if payload.get("r"):
         value = default
     elif "t" in payload:
-        value, error = parse_entry(payload.get("t"), unit)
+        text = payload.get("t") or ""
+        convert = None
+        if named_inputs and "=" in text:
+            name, text = text.split("=", 1)
+            convert = named_inputs.get(name.strip().casefold())
+            if convert is None:
+                return None, "unknown input name"
+        value, error = parse_entry(text, unit)
         if error:
             return None, error
+        if convert:
+            try:
+                value = convert(value)
+            except ValueError as exc:
+                return None, str(exc)
+            if not vmin <= value <= vmax:
+                return None, f"outside {vmin:g} to {vmax:g} {unit}"
     else:
         try:
             value = float(payload.get("v"))
@@ -540,7 +554,8 @@ def resolve_gesture(payload, *, unit, vmin, vmax, integer, default):
     return value, note
 
 
-def _commit(key, comp_key, unit, vmin, vmax, integer, default, on_change):
+def _commit(key, comp_key, unit, vmin, vmax, integer, default, on_change,
+            from_display=None, named_inputs=None):
     """Turn one gesture into the knob's value. Runs before the script rerun."""
     state = st.session_state.get(comp_key)
     raw = None
@@ -565,12 +580,12 @@ def _commit(key, comp_key, unit, vmin, vmax, integer, default, on_change):
             return
         st.session_state[intent_key] = intent
     value, note = resolve_gesture(payload, unit=unit, vmin=vmin, vmax=vmax,
-                                  integer=integer, default=default)
+                                  integer=integer, default=default, named_inputs=named_inputs)
     if value is None:
         if note:
             st.session_state[key + NOTE_SUFFIX] = note
         return
-    st.session_state[key] = value
+    st.session_state[key] = from_display(value) if from_display else value
     st.session_state[key + NOTE_SUFFIX] = note or ""
     if on_change is not None:
         on_change()
@@ -594,7 +609,7 @@ def _fallback(container, key, label, unit, vmin, vmax, step, fmt, help_, endpoin
 
 def scrub_field(container, *, key, label, value, vmin, vmax, step, unit="",
                 default=None, fmt=None, help=None, endpoints=None, live=False,
-                integer=False, on_change=None, preview_key=None):
+                integer=False, on_change=None, preview_key=None, coordinate=None, named_inputs=None):
     """Render one precise numeric knob and return its value.
 
     `st.session_state[key]` is the value — a plain entry, not widget state, so
@@ -604,9 +619,31 @@ def scrub_field(container, *, key, label, value, vmin, vmax, step, unit="",
     if key not in st.session_state:
         st.session_state[key] = value
     current = st.session_state[key]
+    # The scheme owns the coordinate and the display range. Only committed
+    # values go back into the session coordinate used by saved presets.
+    from_display = None
+    if coordinate:
+        to_display, from_display = coordinate
+        current, default = to_display(current), to_display(default)
+
+    def fallback():
+        if not from_display:
+            return _fallback(container, key, label, unit, vmin, vmax, step, fmt, help,
+                             endpoints, on_change)
+        widget_key = key + "-display"
+        st.session_state[widget_key] = current
+
+        def changed():
+            st.session_state[key] = from_display(st.session_state[widget_key])
+            if on_change:
+                on_change()
+
+        _fallback(container, widget_key, label, unit, vmin, vmax, step, fmt, help,
+                  endpoints, changed)
+        return st.session_state[key]
+
     if not available():
-        return _fallback(container, key, label, unit, vmin, vmax, step, fmt, help,
-                         endpoints, on_change)
+        return fallback()
     # Read and clear: a notice explains the gesture that just happened, and
     # would be stale by the next one.
     note = st.session_state.pop(key + NOTE_SUFFIX, "") or ""
@@ -638,13 +675,12 @@ def scrub_field(container, *, key, label, value, vmin, vmax, step, unit="",
                 width="stretch",
                 on_value_change=lambda: _commit(
                     key, comp_key, unit, vmin, vmax, integer, default,
-                    on_change),
+                    on_change, from_display, named_inputs),
             )
     except Exception as error:
         # The failure settles it for this session only (AppTest stubs the
         # component manager for its own session); other sessions keep the
         # component. The exception is recorded and logged, not swallowed.
         record_component_mount_failure(COMPONENT_NAME, error, logger=_LOG)
-        return _fallback(container, key, label, unit, vmin, vmax, step, fmt, help,
-                         endpoints, on_change)
+        return fallback()
     return st.session_state[key]

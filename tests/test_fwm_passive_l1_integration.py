@@ -59,7 +59,8 @@ def test_focused_headless_jasperse_includes_points_without_a_passive_completion(
         curve = rendered["figure"].axes[1].lines[0].get_ydata()
         line = rendered["figure"].axes[1].lines[0]
         delta = (passive_spectrum["probe_axis_GHz"]-passive_spectrum["raman_center_minus_GHz"])*1e3
-        np.testing.assert_allclose(np.interp(delta, line.get_xdata(), curve),
+        assert np.all(np.diff(line.get_xdata()) > 0)
+        np.testing.assert_allclose(np.interp(-delta, line.get_xdata(), curve),
                                    expected["NF_dB"], equal_nan=True)
         assert np.isfinite(np.interp(0.0, line.get_xdata(), curve))
         assert rendered["metrics"][0]["label"] == "Squeezing [dB]"
@@ -149,7 +150,8 @@ def test_selected_nf_uses_displayed_gains_and_interpolates_linear_noise(passive_
         assert point["NF"] == pytest.approx(expected_nf)
         assert point["NF_dB"] == pytest.approx(10*np.log10(expected_nf))
         axis = rendered["figure"].axes[1]
-        assert np.interp(-4.0, *axis.lines[0].get_data()) == pytest.approx(point["NF_dB"])
+        assert axis.collections[0].get_offsets()[0, 0] == 4.0
+        assert np.interp(4.0, *axis.lines[0].get_data()) == pytest.approx(point["NF_dB"])
         assert axis.collections[0].get_offsets()[0, 1] == pytest.approx(point["NF_dB"])
         changed = dict(raw, G_s=100*raw["G_s"], G_c=100*raw["G_c"])
         second = fwm.FWMScheme().headless_observables(changed, params)

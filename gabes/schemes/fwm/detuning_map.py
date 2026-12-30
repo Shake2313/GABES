@@ -3,6 +3,7 @@ import numpy as np
 
 from ...model_comparison import SPECTRAL_SCHEMA, numeric_series_id, sample_values
 from ..base import ExtraView
+from .frequency import FREQUENCY, seeded_frequency
 
 MAP_KEY = "TPD × OPD map"
 _OPD_REFINED_GHZ = np.arange(200, 2001, 25, dtype=float) / 1000.0
@@ -45,13 +46,14 @@ def _compute(params):
 def _inspect_point(params, lab_tpd_mhz, opd_ghz):
     from ...fwm_zeeman_scan import map_scan
 
-    point = map_scan(params, opd_ghz=[opd_ghz], delta_mhz=[-lab_tpd_mhz], exact=True)
+    point = map_scan(params, opd_ghz=[opd_ghz],
+                     delta_mhz=[FREQUENCY.delta_mhz_from_lab_tpd_mhz(lab_tpd_mhz)], exact=True)
     return {key: float(point[key][0, 0]) for key, _, _ in _QUANTITIES}
 
 
 def _dataset(data, params):
     # Lab TPD = f_EOM - nu_HF = -delta. Keep x and every row in ascending order.
-    tpd = -np.asarray(data["delta_mhz"])
+    tpd = FREQUENCY.lab_tpd_mhz_from_delta_mhz(np.asarray(data["delta_mhz"]))
     order = np.argsort(tpd)
     x = tpd[order].tolist()
     varied = dict(key="opd", label="OPD", unit="GHz")
@@ -72,7 +74,7 @@ def _dataset(data, params):
         axis=dict(label="Lab TPD", unit="MHz", reference="Lab TPD = −δ"),
         varied=varied, series=rows, panels=panels,
         display=dict(inspection_only=True, default_mode="map", all_map_panels=True,
-                     x=-float(params["tpd"]), y=float(params["opd"])),
+                     x=seeded_frequency(params)["lab_tpd_mhz"], y=float(params["opd"])),
     )
 
 

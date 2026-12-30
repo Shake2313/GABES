@@ -124,7 +124,8 @@ def test_actual_zeeman_helper_focus_cursor_export_and_raw_provenance(case, atomi
         assert not ax.patches
         cursor, _ = preview_data(view["figure"], "fwm", canonical_noise=True)
         gain = direct["selected_point"]["G_s"]
-        assert np.interp(params["tpd"], cursor["curves"][0]["x"], cursor["curves"][0]["y"]) == pytest.approx(gain)
+        assert cursor["original"]["tpd"] == -params["tpd"] == 16.0
+        assert np.interp(-params["tpd"], cursor["curves"][0]["x"], cursor["curves"][0]["y"]) == pytest.approx(gain)
         assert float(ax.collections[0].get_offsets()[0, 1]) == pytest.approx(gain)
         table = view["tables"][0]["markdown"]
         for term in ("Zeeman atomic response", "Conditional zero field", "Pump populations Fg2 / Fg3",

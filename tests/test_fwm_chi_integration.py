@@ -85,9 +85,10 @@ def test_actual_chi_focus_cursor_formula_and_strict_json(case):
         assert figure.axes[0].get_ylabel() == "Chi-corrected propagation gain"
         assert not figure.axes[0].patches
         expected_axis = np.unique(np.r_[chi._axis(raw), params["tpd"]])
-        np.testing.assert_array_equal(figure.axes[0].lines[0].get_xdata(), expected_axis)
+        np.testing.assert_array_equal(figure.axes[0].lines[0].get_xdata(), -expected_axis[::-1])
         cursor, _ = preview_data(figure, "fwm", canonical_noise=True)
-        assert np.interp(params["tpd"], cursor["curves"][0]["x"], cursor["curves"][0]["y"]) == pytest.approx(direct["selected_point"]["G_s"])
+        assert cursor["original"]["tpd"] == pytest.approx(-params["tpd"])
+        assert np.interp(-params["tpd"], cursor["curves"][0]["x"], cursor["curves"][0]["y"]) == pytest.approx(direct["selected_point"]["G_s"])
         assert float(figure.axes[0].collections[0].get_offsets()[0, 1]) == pytest.approx(direct["selected_point"]["G_s"])
         table = view["tables"][0]["markdown"]
         assert result["display_name"] in table

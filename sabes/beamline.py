@@ -30,7 +30,7 @@ from typing import Tuple
 import math
 
 from gabes import constants
-from gabes.optical_frequency import RbOpticalFrequency
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP, RbOpticalFrequency
 
 from .beamstate import (BeamState, JONES_H, JONES_V, SpectralLine, linear_jones,
                         monochromatic)
@@ -140,16 +140,32 @@ class SetupSettings:
             raise ValueError("the physical amplifier model needs ta_physical")
 
     @property
-    def tpd_mhz(self):
-        """Two-photon detuning implied by the modulator setting.
+    def f_eom_mhz(self):
+        """Generator frequency and pump-to-seed spacing for the -1 sideband."""
+        return self.eom_frequency_hz / 1e6
 
-        The -1 sideband sits at -f_EOM, and the GABES convention is
-        omega_seed = omega_pump - nu_HF + delta, so delta = nu_HF - f_EOM.
-        Exact, with no calibration coefficient: the signal generator sets this
-        to sub-Hz precision, which makes it the one primary variable that needs
-        no tuning factor at all -- and the most sensitive one.
-        """
-        return (NU_HF_HZ - self.eom_frequency_hz) / 1e6
+    @property
+    def internal_delta_mhz(self):
+        """Signed solver coordinate before the bridge rounds to its grid."""
+        delta = RB85_D1_SEEDED_MAP.delta_hz_from_sideband_beat_hz(
+            self.eom_frequency_hz, branch=-1)
+        return delta / 1e6 or 0.0
+
+    @property
+    def lab_tpd_mhz(self):
+        """Generator offset from the ground-state splitting, in MHz."""
+        return RB85_D1_SEEDED_MAP.lab_tpd_mhz_from_delta_mhz(self.internal_delta_mhz) or 0.0
+
+    @property
+    def tpd_mhz(self):
+        """Legacy alias for the internal detuning, opposite to lab TPD."""
+        return self.internal_delta_mhz
+
+    @staticmethod
+    def eom_hz_from_lab_tpd_mhz(lab_tpd_mhz):
+        """Convert the dial to hardware Hz before adding the hyperfine splitting."""
+        delta = RB85_D1_SEEDED_MAP.delta_hz_from_lab_tpd_hz(lab_tpd_mhz * 1e6)
+        return RB85_D1_SEEDED_MAP.sideband_beat_hz(delta, branch=-1)
 
     @property
     def crossing_angle_deg(self):

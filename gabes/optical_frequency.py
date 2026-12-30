@@ -445,6 +445,15 @@ class SeededFrequencyMap:
         eom_arr = np.asarray(eom_mhz, dtype=float)
         return origin - eom_arr
 
+    def lab_tpd_mhz_from_eom_mhz(self, eom_mhz, branch=-1):
+        """Red seed. f_EOM is the net optical spacing, including all passes."""
+        delta = self.delta_mhz_from_eom_mhz(eom_mhz, branch)
+        return self.lab_tpd_mhz_from_delta_mhz(delta, branch)
+
+    def eom_mhz_from_lab_tpd_mhz(self, lab_tpd_mhz, branch=-1):
+        delta = self.delta_mhz_from_lab_tpd_mhz(np.asarray(lab_tpd_mhz, dtype=float), branch)
+        return self.eom_mhz_from_delta_mhz(delta, branch)
+
     # --- Carrier offsets: forward & inverse (cycles and angular) ---
     def _build_offsets(self, unit, opd, branch, delta, ground_hf, ref_from_centroid):
         branch = _validate_branch(branch)

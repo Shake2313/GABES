@@ -87,6 +87,13 @@ def _parameter_value(spec, value):
 def _params(scheme, values):
     if not isinstance(values, dict):
         raise DefaultValidationError("Default parameters must be a JSON object.")
+    # Resolve alternate coordinates before a default could supply the same knob.
+    resolve = getattr(scheme, "resolve_input_aliases", None)
+    if resolve:
+        try:
+            values = resolve(values)
+        except ValueError as exc:
+            raise DefaultValidationError(str(exc)) from exc
     specs = [spec for spec in scheme.param_schema()
              if spec.control != "derived_slider"]
     allowed = {spec.name for spec in specs}

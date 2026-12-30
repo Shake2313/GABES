@@ -202,8 +202,10 @@ def _commit(component_key, scheme_name, context):
                 st.session_state[f"sas__{names[name]}"] = value
         st.session_state.pop("sas___csv_alignment_fit", None)
     elif scheme_name == "fwm" and "tpd" in values:
-        from gabes.schemes.fwm import TPD_LIMIT_MHZ
-        st.session_state["fwm__tpd"] = float(np.clip(values["tpd"], -TPD_LIMIT_MHZ, TPD_LIMIT_MHZ))
+        from gabes.schemes.fwm import FWMScheme, TPD_LIMIT_MHZ
+        _, from_display = FWMScheme.control_coordinates["tpd"]
+        displayed = float(np.clip(values["tpd"], -TPD_LIMIT_MHZ, TPD_LIMIT_MHZ))
+        st.session_state["fwm__tpd"] = from_display(displayed)
     else:
         return
     st.session_state[component_key + "-ack"] = {"context": context, "n": sequence}
