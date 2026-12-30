@@ -8,6 +8,7 @@ they do not derive the driven atom's microscopic Langevin noise.
 import numpy as np
 from scipy.special import gammainc
 
+from . import _phase_projection as projection
 from .quantum.channels import (
     GaussianChannel, compose_channels, covariance_uncertainty_minimum,
 )
@@ -51,17 +52,8 @@ def _distributed_channel(shear, optical_depth, excess_noise_per_od):
 
 
 def _principal_axes(covariance):
-    eigenvalues, eigenvectors = np.linalg.eigh(covariance)
-    if not np.all(np.isfinite(eigenvalues)) or np.any(eigenvalues <= 0):
-        raise ValueError("PSR readout has nonpositive or unrepresentable variance; no repair applied")
-    return eigenvalues, eigenvectors
-
-
-def _phase_noise(covariance, phase, *, orthogonal):
-    theta = np.deg2rad(phase)
-    c, s = np.cos(theta), np.sin(theta)
-    rows = np.column_stack((-s, c) if orthogonal else (c, s))
-    return np.einsum("ni,...ij,nj->...n", rows, covariance, rows)
+    return projection.principal_axes(
+        covariance, invalid="PSR readout has nonpositive or unrepresentable variance; no repair applied")
 
 
 def psr_excess_noise_plane(shear, optical_depth, *, excess_noise_per_od,
@@ -86,7 +78,7 @@ def psr_excess_noise_plane(shear, optical_depth, *, excess_noise_per_od,
     if phase_degrees is None:
         variance = eigenvalues[..., int(second)]
     else:
-        variance = _phase_noise(covariance, phase_degrees, orthogonal=second)
+        variance = projection.phase_variances(covariance, phase_degrees, orthogonal=bool(second))
         if not np.isfinite(variance).all() or np.any(variance <= 0):
             raise ValueError("PSR phase projection has unrepresentable variance")
     return 10*np.log10(variance)
@@ -123,10 +115,7 @@ def psr_gaussian_readout(
         raise ValueError("optical_depth and excess_noise_per_od must be nonnegative")
     if np.any((eta < 0) | (eta > 1)):
         raise ValueError("detection_efficiency must be in [0,1]")
-    phase = (np.linspace(0.0, 180.0, 361) if phase_degrees is None
-             else np.asarray(phase_degrees, dtype=float))
-    if phase.ndim != 1 or not phase.size or not np.all(np.isfinite(phase)):
-        raise ValueError("phase_degrees must be a nonempty finite vector")
+    phase = projection.phase_axis(phase_degrees)
 
     shape = k.shape
     source_covariance = np.empty(shape+(2, 2))
@@ -157,9 +146,8 @@ def psr_gaussian_readout(
 
     eigenvalues, eigenvectors = _principal_axes(covariance)
     minimum, maximum = eigenvalues[..., 0], eigenvalues[..., 1]
-    min_angle = np.degrees(np.arctan2(eigenvectors[..., 1, 0], eigenvectors[..., 0, 0])) % 180
-    noise_a = _phase_noise(covariance, phase, orthogonal=False)
-    noise_b = _phase_noise(covariance, phase, orthogonal=True)
+    min_angle = projection.minimum_angle_deg(eigenvectors)
+    noise_a, noise_b = projection.phase_variances(covariance, phase)
     crossing = (minimum+maximum)/2
     return {
         "model_id": _MODEL_ID,

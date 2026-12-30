@@ -1,6 +1,7 @@
 """Narrowband, balanced homodyne spectra of the orthogonal PSR polarization."""
 import numpy as np
 
+from . import _phase_projection as projection
 from .psr_conventions import _unit_jones
 from .psr_spectrum import PSR_NAMBU_MODES, PSR_RF_FRAME
 from .quantum.channels import GaussianChannel
@@ -63,9 +64,7 @@ def psr_homodyne_readout(transfer, *, detection_efficiency=1.0,
     efficiency, carrier_phase = float(detection_efficiency), float(carrier_phase_rad)
     if not np.isfinite(carrier_phase) or not 0 <= efficiency <= 1:
         raise ValueError("finite carrier phase and external efficiency in [0,1] required")
-    phase = np.linspace(0., 180., 361) if phase_degrees is None else np.asarray(phase_degrees, dtype=float)
-    if phase.ndim != 1 or not phase.size or not np.isfinite(phase).all():
-        raise ValueError("phase_degrees must be a nonempty finite vector")
+    phase = projection.phase_axis(phase_degrees)
 
     greater, lesser = transfer.vacuum_output()  # includes the transfer commutator/PSD audit
     ordered_sym = (greater[positive] + lesser[positive])/2
@@ -88,24 +87,18 @@ def psr_homodyne_readout(transfer, *, detection_efficiency=1.0,
     # A normalized cosine temporal mode is (a+ + a−)/sqrt(2). Multiplication
     # of its canonical covariance by 2 for SQL units cancels both sqrt(2)s.
     c, s = np.cos(carrier_phase), np.sin(carrier_phase)
-    projection = np.array([[c, s, c, s], [-s, c, -s, c]])
-    source_sql = projection @ source_v @ projection.T
-    detected_sql = projection @ detected_v @ projection.T
-    eigenvalues, eigenvectors = np.linalg.eigh(detected_sql)
-    if not np.isfinite(eigenvalues).all() or np.any(eigenvalues <= 0):
-        raise ValueError("nonpositive or nonfinite PSR homodyne spectral variance")
+    temporal_mode = np.array([[c, s, c, s], [-s, c, -s, c]])
+    source_sql = temporal_mode @ source_v @ temporal_mode.T
+    detected_sql = temporal_mode @ detected_v @ temporal_mode.T
+    eigenvalues, eigenvectors = projection.principal_axes(
+        detected_sql, invalid="nonpositive or nonfinite PSR homodyne spectral variance")
     minimum, maximum = eigenvalues.T
     if np.any(minimum <= 64*np.finfo(float).eps*maximum):
         raise ValueError("PSR minimum detected variance is unresolved at float64 precision")
     angle_defined = maximum - minimum > 64*np.finfo(float).eps*maximum
-    min_angle = np.degrees(np.arctan2(eigenvectors[:, 1, 0], eigenvectors[:, 0, 0])) % 180
+    min_angle = projection.minimum_angle_deg(eigenvectors)
     min_angle[~angle_defined] = np.nan
-    theta = np.deg2rad(phase)
-    cos_theta, sin_theta = np.cos(theta), np.sin(theta)
-    rows_a = np.column_stack((cos_theta, sin_theta))
-    rows_b = np.column_stack((-sin_theta, cos_theta))
-    noise_a = np.einsum("pi,fij,pj->fp", rows_a, detected_sql, rows_a)
-    noise_b = np.einsum("pi,fij,pj->fp", rows_b, detected_sql, rows_b)
+    noise_a, noise_b = projection.phase_variances(detected_sql, phase)
     if np.any(noise_a <= 0) or np.any(noise_b <= 0):
         raise ValueError("homodyne phase projection has unrepresentable variance")
     return {

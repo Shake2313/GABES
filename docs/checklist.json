@@ -4442,7 +4442,7 @@
       "area": "공통 수학 엔진의 표현과 부분공간",
       "title": "⟦AI⟧ F · PSR과 RF 호모다인에서 공분산의 주축과 위상별 잡음 판독",
       "origin": "user_request_2026_12_30",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -4486,7 +4486,11 @@
       ],
       "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다.",
       "start_request": "사용자, 2026-12-30 KST Codex 메인 채팅 “좋습니다. 이대로 /goal 진행해주세요.”",
-      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다."
+      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다.",
+      "implementation": "⟦AI⟧ 채택. gabes/_phase_projection.py에서 PSR 두 검출 경로의 위상축·주축·직교 판독 행·분산을 조립한다. 위상별 교차항을 유지한다. 열잡음·손실·반송파 위상, RF의 64ε와 등방 각도 판정은 각 호출자에 남겼다. FWM의 차동 축에 교차항이 있는 회전 반례를 검사했다. FWM 모형은 그대로 유지한다.",
+      "evidence": "⟦AI⟧ 9c03228b 원본과 26개 그룹 11,376개 출력 일치. 41점 조건부 지도, RF 25×361 주파수·위상, 효율 양끝, 캐시 적중·미스, 격자 밖 요청과 거부, 모형 비교·표·그림 RGBA·JSON·CSV를 대조했다. 열평균과 전파 조합의 전체 대조는 G가 맡는다.",
+      "benchmark": "⟦AI⟧ 단일 스레드 15쌍 교대 측정에서 2×2 단건 44.4→39.5 µs, 조건부 위상 지도 3.780→3.865 ms, 디튜닝 지도 75.98→74.98 ms, RF 위상 지도 13.724→13.622 ms였다. 위상 지도 추적 최대 메모리 1,491,954 B 동일, RF 561,392→540,540 B. 9개 경로 모두 사전 기준 안에 있었다. 전체 가속을 주장하지 않는다.",
+      "test_result": "⟦AI⟧ tests/test_phase_projection.py 6건, 기존 8개 파일 135건 통과. 내보내기 경고 5건. 자료는 runs/rep-f/20261230T015704Z-41c49bb/checks.json에 있다."
     },
     {
       "id": "math-representation-validation",
