@@ -64,6 +64,14 @@ def companion_transfer(main, analysis_axis):
                          main.noise_lesser[mirror].conj(), main.noise_greater[mirror].conj())
 
 
+def _quadrature_transfer(u, v):
+    """Real transfer of u a + v a^dagger for interleaved a = (x + i p)/sqrt(2)."""
+    x = np.empty((2*len(u), 2*len(u)))
+    x[::2, ::2], x[::2, 1::2] = (u+v).real, -(u-v).imag
+    x[1::2, ::2], x[1::2, 1::2] = (u+v).imag, (u-v).real
+    return x
+
+
 def _pair_channel(main, companion, index, mirror, modes):
     for left, right in ((main.transfer[index], companion.transfer[mirror].conj()),
                         (main.noise_greater[index], companion.noise_lesser[mirror].conj()),
@@ -74,9 +82,7 @@ def _pair_channel(main, companion, index, mirror, modes):
     t = main.transfer[index]
     u = np.diag([t[0, 0], t[1, 1].conjugate()])
     v = np.array([[0., t[0, 1]], [t[1, 0].conjugate(), 0.]])
-    x = np.zeros((4, 4))
-    x[::2, ::2], x[::2, 1::2] = (u+v).real, -(u-v).imag
-    x[1::2, ::2], x[1::2, 1::2] = (u+v).imag, (u-v).real
+    x = _quadrature_transfer(u, v)
     ordered_sym = (main.noise_greater[index]+main.noise_lesser[index])/2
     if np.linalg.norm(ordered_sym-ordered_sym.conj().T) > 1e-10*max(1., np.linalg.norm(ordered_sym)):
         raise ValueError("added ordered noise is not Hermitian")

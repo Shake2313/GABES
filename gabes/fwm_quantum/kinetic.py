@@ -266,9 +266,7 @@ def thermal_pump_cell(inputs, geometry, quadrature, detector, *, convention='uni
     The seeded coherent mean is linear in the input because the reference atom
     is pump-only. This does not replace the finite-seed nonlinear kinetic path.
     """
-    from ..quantum.periodic_field import paired_frequency_channel
-    from ..quantum.readout import intensity_difference_spectrum
-    from ..quantum.sidebands import SIDEBAND_MODES
+    from ..quantum.readout import _paired_vacuum_spectrum
     from ..quantum.traveling import constant_segment
     rf = detector.analysis_axis.omega_rad_s
     axis = AnalysisFrequencyAxis(np.unique(np.r_[-rf, 0., rf]))
@@ -277,19 +275,10 @@ def thermal_pump_cell(inputs, geometry, quadrature, detector, *, convention='uni
     beta_in = np.array([seed_amplitude(inputs), 0.])
     index = np.flatnonzero(axis.omega_rad_s == 0)[0]
     beta = (transfer.transfer[index]@np.r_[beta_in, beta_in.conj()])[:2]
-    perm = [0, 1, 6, 7, 4, 5, 2, 3]
-    covariances, channel_audits = [], []
-    for w in rf:
-        index, mirror = [np.flatnonzero(axis.omega_rad_s == sign*w)[0] for sign in (1, -1)]
-        channel = paired_frequency_channel(transfer, ('probe', 'conjugate'), index, mirror)
-        covariance = channel.apply_covariance(np.eye(8)/2)
-        covariances.append(covariance[perm][:, perm])
-        channel_audits.append(channel.audit())
-    spectrum = intensity_difference_spectrum(covariances, beta, detector,
-        mode_labels=SIDEBAND_MODES, analysis_axis=detector.analysis_axis)
+    spectrum, _, _, minimum_cp = _paired_vacuum_spectrum(transfer, ('probe', 'conjugate'), beta, detector)
     return {'local': local, 'transfer': transfer, 'spectrum': spectrum,
         'output_carriers_sqrt_flux': readonly_array(beta), **carrier_powers(inputs, beta),
-        'minimum_channel_cp_eigenvalue': min(a.minimum_cp_eigenvalue for a in channel_audits),
+        'minimum_channel_cp_eigenvalue': minimum_cp,
         'scope': 'uniform classical pump, thermal pump-state weak-field mean, bright detector, closed carrier wavevectors'}
 
 

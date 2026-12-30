@@ -54,10 +54,19 @@ def _operators(value, n):
     return operators
 
 
+def jump_commutator(operators, jump):
+    """Return [U,J] on the last two axes, broadcasting leading dimensions.
+
+    The observables can be non-Hermitian after projection onto optical ports.
+    A single J keeps the port axis. Use J[:, None] for a group of jumps.
+    """
+    return operators @ jump - jump @ operators
+
+
 def _jump_commutators(reservoirs, operators):
     """Yield K_ri = [F_i, L_r] in source order, including vanishing jumps."""
     for channel in reservoirs.channels:
-        yield operators@channel.operator - channel.operator@operators
+        yield jump_commutator(operators, channel.operator)
 
 
 def _harmonic_jump_diffusion(reservoirs, operators, states):
@@ -193,17 +202,30 @@ class AtomicNoiseModel:
         d = self.ordered_diffusion
         return (d+d.T)/2
 
+    def _response_pairs(self, frequency_axis, *, readout=None):
+        """Yield R and its adjoint for the two diffusion contractions at each RF.
+
+        Keep the full identity solve before any port projection. Solving only
+        the selected rows changes weak components of individual reservoirs.
+        """
+        eye = np.eye(len(self.operators))
+        decay = -self.drift
+        for omega in frequency_axis.omega_rad_s:
+            response = np.linalg.solve(decay-1j*omega*eye, eye)
+            if readout is not None:
+                response = readout @ response
+            yield response, response.conj().T
+
     def spectrum(self, frequency_axis):
         if not isinstance(frequency_axis, GeneratorFrequencyAxis):
             raise TypeError("explicit generator-frame frequencies required")
         d = self.ordered_diffusion
         sym = (d+d.T)/2
-        eye = np.eye(len(self.operators))
-        ordered, symmetrized = [], []
-        for omega in frequency_axis.omega_rad_s:
-            response = np.linalg.solve(-self.drift-1j*omega*eye, eye)
-            ordered.append(response@d@response.conj().T)
-            symmetrized.append(response@sym@response.conj().T)
+        ordered = np.empty((len(frequency_axis.omega_rad_s), *d.shape), complex)
+        symmetrized = np.empty_like(ordered)
+        for i, (response, adjoint) in enumerate(self._response_pairs(frequency_axis)):
+            ordered[i] = response@d@adjoint
+            symmetrized[i] = response@sym@adjoint
         result = AtomicSpectrum(frequency_axis, ordered, symmetrized)
         if not result.audit().get("passed"):
             raise ValueError("atomic spectrum failed numerical PSD/Hermiticity audit")

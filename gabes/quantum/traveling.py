@@ -21,12 +21,18 @@ def _signs(value):
     return signs
 
 
-def _matrix_audit(matrices, rtol, ordering_scale):
-    own_scale = np.linalg.norm(matrices, axis=(-2, -1))
-    scales = np.maximum(np.maximum(own_scale, ordering_scale), np.finfo(float).tiny)
+def _hermitian_metrics(matrices):
+    """Frobenius norm, absolute Hermiticity defect and least eigenvalue of the Hermitian part."""
     adjoint = matrices.conj().swapaxes(-1, -2)
-    hp_absolute = np.linalg.norm(matrices-adjoint, axis=(-2, -1))
-    eig = np.linalg.eigvalsh((matrices+adjoint)/2)[..., 0]
+    norm = np.linalg.norm(matrices, axis=(-2, -1))
+    defect = np.linalg.norm(matrices-adjoint, axis=(-2, -1))
+    minimum = np.linalg.eigvalsh((matrices+adjoint)/2)[..., 0]
+    return norm, defect, minimum
+
+
+def _matrix_audit(matrices, rtol, ordering_scale):
+    own_scale, hp_absolute, eig = _hermitian_metrics(matrices)
+    scales = np.maximum(np.maximum(own_scale, ordering_scale), np.finfo(float).tiny)
     # Vacuum can annihilate one ordering exactly. Its tiny projected roundoff
     # must be compared to the paired reservoir scale, not divided by itself.
     tolerance = rtol*own_scale+64*np.finfo(float).eps*ordering_scale
@@ -206,12 +212,10 @@ def eliminate_atomic_noise(atom, readout_operators, coupling_s_inverse_sqrt_flux
     drift = np.zeros(shape, complex)
     greater = np.zeros((len(atom.reservoir_names),)+shape, complex)
     lesser = np.zeros_like(greater)
-    eye = np.eye(len(f))
-    for idx, omega in enumerate(frequency_axis.omega_rad_s):
-        cr = c0@np.linalg.solve(-atom.drift-1j*omega*eye, eye)
+    for idx, (cr, adjoint) in enumerate(atom._response_pairs(frequency_axis, readout=c0)):
         drift[idx] = density*cr@sources
-        greater[:, idx] = density*(cr@atom.channel_diffusion@cr.conj().T)
-        lesser[:, idx] = density*(cr@atom.channel_diffusion.swapaxes(-1, -2)@cr.conj().T)
+        greater[:, idx] = density*(cr@atom.channel_diffusion@adjoint)
+        lesser[:, idx] = density*(cr@atom.channel_diffusion.swapaxes(-1, -2)@adjoint)
     result = LocalNambuGenerator(frequency_axis, signs, mode_labels, drift, greater, lesser, atom.reservoir_names)
     if not result.audit()["passed"]:
         raise ValueError("microscopic field generator failed commutator/PSD audit")

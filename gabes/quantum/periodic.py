@@ -17,6 +17,7 @@ from .contracts import GeneratorFrequencyAxis, readonly_array
 from ._harmonics import harmonic_matrix
 from .diffusion import _harmonic_jump_diffusion, traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
+from .traveling import _hermitian_metrics
 
 
 def _order(value, name, minimum=0):
@@ -37,11 +38,9 @@ def _toeplitz(coefficients, harmonics):
 
 
 def _psd(matrices, rtol=1e-9):
-    a = np.asarray(matrices)
-    adj = a.conj().swapaxes(-1, -2)
-    scale = np.maximum(np.linalg.norm(a, axis=(-2, -1)), np.finfo(float).tiny)
-    herm = np.linalg.norm(a-adj, axis=(-2, -1))/scale
-    minimum = np.linalg.eigvalsh((a+adj)/2)[..., 0]
+    norm, defect, minimum = _hermitian_metrics(np.asarray(matrices))
+    scale = np.maximum(norm, np.finfo(float).tiny)
+    herm = defect/scale
     return {"passed": bool(np.all(herm <= rtol) and np.all(minimum >= -rtol*scale)),
             "minimum_eigenvalue": float(np.min(minimum)),
             "minimum_relative_eigenvalue": float(np.min(minimum/scale)),

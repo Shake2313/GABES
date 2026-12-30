@@ -13,14 +13,12 @@ from .contracts import readonly_array
 from .diffusion import _state, traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
 from .transport import _jump_products, _moments
+from .traveling import _hermitian_metrics
 
 
 def _ordered_audit(value, absolute_floor):
-    adj = value.conj().swapaxes(-1, -2)
-    scale = np.linalg.norm(value, axis=(-2, -1))
+    scale, herm, minimum = _hermitian_metrics(value)
     tolerance = absolute_floor+2e-7*scale
-    minimum = np.linalg.eigvalsh((value+adj)/2)[..., 0]
-    herm = np.linalg.norm(value-adj, axis=(-2, -1))
     return {'passed': bool(np.all(minimum >= -tolerance) and np.all(herm <= tolerance)),
         'minimum_eigenvalue': float(minimum.min()), 'absolute_roundoff_floor_s2': float(absolute_floor),
         'maximum_hermiticity_tolerance_ratio': float(np.max(herm/tolerance)),

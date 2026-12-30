@@ -15,7 +15,7 @@ from . import constants, core, species
 from .psr_conventions import jones_to_circular
 from .psr_full_obe import MODEL_ID as PUMP_MODEL_ID
 from .quantum.contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis
-from .quantum.diffusion import traceless_hermitian_basis
+from .quantum.diffusion import jump_commutator, traceless_hermitian_basis
 from .quantum.traveling import LocalNambuGenerator, constant_segment
 
 
@@ -47,8 +47,8 @@ def _jump_gram(jumps, observables, rho):
     Intermediate storage scales with the four optical ports, independent of
     the number of traceless atomic coordinate pairs.
     """
-    left = observables[None, ...] @ jumps[:, None, ...]
-    commutators = left - jumps[:, None, ...] @ observables[None, ...]
+    # Keep one contraction per jump family. Summing per-jump Grams rounds differently.
+    commutators = jump_commutator(observables, jumps[:, None])
     return np.einsum("kiab,kjab->ij", commutators.conj(), commutators @ rho)
 
 

@@ -208,6 +208,37 @@ def intensity_difference_spectrum(sideband_covariances, output_carrier_amplitude
         flux, float(min(uncertainty)), float(max(commutators)), detector.source)
 
 
+def _paired_vacuum_spectrum(transfer, mode_labels, carriers, detector, *, keep_channels=False):
+    """Bright two-band readout of a full Nambu transfer sampled at laboratory RF."""
+    from .periodic_field import _paired_frequency_channels
+
+    axis = transfer.frequency_axis.omega_rad_s
+
+    def index(w):
+        i = axis.searchsorted(w)
+        if i < len(axis) and axis[i] == w:
+            return i
+        # Preserve the exact-sample lookup failure, including for a missing mirror.
+        return np.flatnonzero(axis == w)[0]
+
+    pairs = ((index(w), index(-w)) for w in detector.analysis_axis.omega_rad_s)
+    vacuum = np.eye(8)/2
+    covariances, channels = [], []
+    minimum_cp = np.inf
+    for channel, cp in _paired_frequency_channels(transfer, mode_labels, pairs):
+        if not covariances:
+            slots = [channel.output_modes.index(label) for label in SIDEBAND_MODES]
+            order = [j for i in slots for j in (2*i, 2*i+1)]
+        value = channel.apply_covariance(vacuum)
+        covariances.append(value[order][:, order])
+        minimum_cp = min(minimum_cp, cp)
+        if keep_channels:
+            channels.append(channel)
+    spectrum = intensity_difference_spectrum(
+        covariances, carriers, detector, mode_labels=SIDEBAND_MODES, analysis_axis=detector.analysis_axis)
+    return spectrum, covariances, tuple(channels), minimum_cp
+
+
 STATIC_SIDEBAND_FRAME = "static transfer sampled unchanged at +/-RF (narrowband limit)"
 # Accepted labels of the same (a, b^dagger) coordinates; the pair is relabelled
 # to the sideband convention ("probe", "conjugate").

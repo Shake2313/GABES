@@ -14,6 +14,7 @@ from .. import core
 from .channels import GaussianChannel
 from .contracts import GeneratorFrequencyAxis, readonly_array
 from .periodic import PeriodicAtomicNoise, _FloquetResolvent
+from .sidebands import _quadrature_transfer
 from .traveling import LocalNambuGenerator, NambuTransfer, _same_coordinates
 
 
@@ -129,40 +130,46 @@ def paired_frequency_channel(transfer, mode_labels, index, mirror):
     Retains inter-sector normal and anomalous correlations. Point samples mean
     the narrow normalized spectral-mode limit; DC is not two independent modes.
     """
-    if not isinstance(transfer, NambuTransfer) or not transfer.audit()['passed']:
-        raise ValueError('valid Nambu transfer required')
-    labels = tuple(mode_labels)
-    n = len(labels)
-    if (not np.array_equal(transfer.signs, np.repeat([1., -1.], n))
-            or transfer.mode_labels != tuple(s+suffix for suffix in (':a', ':adag') for s in labels)):
-        raise ValueError('complete annihilator/creator ordering and matched labels required')
-    w = transfer.frequency_axis.omega_rad_s
-    if w[index] <= 0 or not np.isclose(w[index], -w[mirror], rtol=1e-13, atol=1e-12):
-        raise ValueError('strictly positive RF and its unique negative partner required')
-    flip = np.r_[np.arange(n, 2*n), np.arange(n)]
-    for a, b in ((transfer.transfer, transfer.transfer), (transfer.noise_greater, transfer.noise_lesser)):
-        left, right = a[index], b[mirror].conj()[flip][:, flip]
-        if np.linalg.norm(left-right) > 1e-8*max(np.linalg.norm(left), np.linalg.norm(right), np.finfo(float).tiny):
-            raise ValueError('full Nambu frequency reflection failed')
-    tp, tm = transfer.transfer[index], transfer.transfer[mirror]
-    u, v = np.zeros((2*n, 2*n), complex), np.zeros((2*n, 2*n), complex)
-    u[:n, :n], u[n:, n:] = tp[:n, :n], tm[:n, :n]
-    v[:n, n:], v[n:, :n] = tp[:n, n:], tm[:n, n:]
-    x = np.zeros((4*n, 4*n))
-    x[::2, ::2], x[::2, 1::2] = (u+v).real, -(u-v).imag
-    x[1::2, ::2], x[1::2, 1::2] = (u+v).imag, (u-v).real
-    np_, nm = [(transfer.noise_greater[i]+transfer.noise_lesser[i])/2 for i in (index, mirror)]
-    k, anomalous = np.zeros_like(u), np.zeros_like(u)
-    k[:n, :n], k[n:, n:] = np_[:n, :n], nm[:n, :n]
-    anomalous[:n, n:], anomalous[n:, :n] = np_[:n, n:], nm[:n, n:]
-    y = np.zeros_like(x)
-    y[::2, ::2], y[1::2, 1::2] = (k+anomalous).real, (k-anomalous).real
-    y[::2, 1::2], y[1::2, ::2] = (anomalous-k).imag, (anomalous+k).imag
-    modes = tuple(s+suffix for suffix in (':+', ':-') for s in labels)
-    result = GaussianChannel(x, y, modes, modes, 'full Floquet Nambu paired narrowband modes')
-    if not result.audit().passed:
-        raise ValueError('full paired-frequency quantum channel failed CP')
-    return result
+    return next(_paired_frequency_channels(transfer, mode_labels, [(index, mirror)]))[0]
+
+
+def _paired_frequency_channels(transfer, mode_labels, pairs):
+    """Audit one immutable transfer per sweep and each physical channel at its own RF."""
+    for position, (index, mirror) in enumerate(pairs):
+        if position == 0:
+            if not isinstance(transfer, NambuTransfer) or not transfer.audit()['passed']:
+                raise ValueError('valid Nambu transfer required')
+            labels = tuple(mode_labels)
+            n = len(labels)
+            if (not np.array_equal(transfer.signs, np.repeat([1., -1.], n))
+                    or transfer.mode_labels != tuple(s+suffix for suffix in (':a', ':adag') for s in labels)):
+                raise ValueError('complete annihilator/creator ordering and matched labels required')
+            w = transfer.frequency_axis.omega_rad_s
+            flip = np.r_[np.arange(n, 2*n), np.arange(n)]
+            modes = tuple(s+suffix for suffix in (':+', ':-') for s in labels)
+        if w[index] <= 0 or not np.isclose(w[index], -w[mirror], rtol=1e-13, atol=1e-12):
+            raise ValueError('strictly positive RF and its unique negative partner required')
+        for a, b in ((transfer.transfer, transfer.transfer), (transfer.noise_greater, transfer.noise_lesser)):
+            left, right = a[index], b[mirror].conj()[flip][:, flip]
+            if np.linalg.norm(left-right) > 1e-8*max(np.linalg.norm(left), np.linalg.norm(right), np.finfo(float).tiny):
+                raise ValueError('full Nambu frequency reflection failed')
+        tp, tm = transfer.transfer[index], transfer.transfer[mirror]
+        u, v = np.zeros((2*n, 2*n), complex), np.zeros((2*n, 2*n), complex)
+        u[:n, :n], u[n:, n:] = tp[:n, :n], tm[:n, :n]
+        v[:n, n:], v[n:, :n] = tp[:n, n:], tm[:n, n:]
+        x = _quadrature_transfer(u, v)
+        np_, nm = [(transfer.noise_greater[i]+transfer.noise_lesser[i])/2 for i in (index, mirror)]
+        k, anomalous = np.zeros_like(u), np.zeros_like(u)
+        k[:n, :n], k[n:, n:] = np_[:n, :n], nm[:n, :n]
+        anomalous[:n, n:], anomalous[n:, :n] = np_[:n, n:], nm[:n, n:]
+        y = np.zeros_like(x)
+        y[::2, ::2], y[1::2, 1::2] = (k+anomalous).real, (k-anomalous).real
+        y[::2, 1::2], y[1::2, ::2] = (anomalous-k).imag, (anomalous+k).imag
+        result = GaussianChannel(x, y, modes, modes, 'full Floquet Nambu paired narrowband modes')
+        audit = result.audit()
+        if not audit.passed:
+            raise ValueError('full paired-frequency quantum channel failed CP')
+        yield result, audit.minimum_cp_eigenvalue
 
 
 def adaptive_field_propagation(local_at_z, length_m, *, rtol=2e-10, atol=2e-12):

@@ -10,9 +10,8 @@ from scipy.integrate import solve_ivp
 from .. import core, constants as c
 from ..quantum.contracts import GeneratorFrequencyAxis, readonly_array
 from ..quantum.periodic import periodic_atomic_noise
-from ..quantum.periodic_field import PeriodicFieldPorts, eliminate_periodic_atom, paired_frequency_channel, adaptive_field_propagation
-from ..quantum.readout import intensity_difference_spectrum
-from ..quantum.sidebands import SIDEBAND_MODES
+from ..quantum.periodic_field import PeriodicFieldPorts, eliminate_periodic_atom, adaptive_field_propagation
+from ..quantum.readout import _paired_vacuum_spectrum
 from ..quantum.spatial_modes import TransverseModeGrid, project_local_generator
 from ..quantum.traveling import LocalNambuGenerator
 from .inputs import ReducedPowerInputs
@@ -161,24 +160,16 @@ def stationary_spatial_cell(medium, detector, *, propagation_rtol=2e-9):
     total, propagation = adaptive_field_propagation(
         lambda z: medium.local_field(z, trajectory.sol(z)*scale, axis), medium.inputs.length_m,
         rtol=propagation_rtol, atol=propagation_rtol/100)
-    covariance, cp = [], []
-    for w in rf:
-        i, j = [int(np.flatnonzero(axis.omega_rad_s == s*w)[0]) for s in (1, -1)]
-        channel = paired_frequency_channel(total, medium.ports.mode_labels, i, j)
-        value = channel.apply_covariance(np.eye(8)/2)
-        perm = [0, 1, 6, 7, 4, 5, 2, 3]
-        covariance.append(value[perm][:, perm])
-        cp.append(channel.audit().minimum_cp_eigenvalue)
     beta = trajectory.y[:, -1]*scale
-    spectrum = intensity_difference_spectrum(covariance, beta, detector,
-        mode_labels=SIDEBAND_MODES, analysis_axis=detector.analysis_axis)
+    spectrum, covariance, _, minimum_cp = _paired_vacuum_spectrum(
+        total, medium.ports.mode_labels, beta, detector)
     powers = c.HBAR*optical_carriers(medium.inputs.detunings)[1:]*abs(beta)**2
     return {'transfer': total, 'spectrum': spectrum, 'output_carriers_sqrt_flux': readonly_array(beta),
         'output_powers_W': readonly_array(powers, real=True),
         'probe_power_gain': float(powers[0]/medium.inputs.seed_power_W),
         'conjugate_power_gain': float(powers[1]/medium.inputs.seed_power_W),
         'sideband_covariances': readonly_array(covariance, real=True),
-        'minimum_channel_cp_eigenvalue': min(cp), 'quantum_propagation': propagation,
+        'minimum_channel_cp_eigenvalue': minimum_cp, 'quantum_propagation': propagation,
         'mean_ode_evaluations': trajectory.nfev,
         'scope': 'conditional stationary atomic centers, fixed pump and two normalized transverse profiles; no thermal transport or mode-completeness claim'}
 

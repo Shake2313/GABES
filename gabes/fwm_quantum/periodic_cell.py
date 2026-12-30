@@ -10,9 +10,8 @@ from scipy.integrate import solve_ivp
 
 from .. import constants as c, core, observables
 from ..quantum.contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis, readonly_array
-from ..quantum.periodic_field import PeriodicFieldPorts, eliminate_periodic_atom, paired_frequency_channel, adaptive_field_propagation
-from ..quantum.readout import intensity_difference_spectrum
-from ..quantum.sidebands import SIDEBAND_MODES
+from ..quantum.periodic_field import PeriodicFieldPorts, eliminate_periodic_atom, adaptive_field_propagation
+from ..quantum.readout import _paired_vacuum_spectrum
 from ..quantum.traveling import constant_segment, compose_segments
 from .field import reduced_readout_operators
 from .inputs import ReducedPowerInputs
@@ -112,21 +111,11 @@ def reduced_periodic_cell(inputs, detector, *, segments=8, mean_order=4, respons
                 linear_density_m_inverse=inputs.number_density_m3*inputs.uniform_area_m2)
         total, propagation = adaptive_field_propagation(local_at_z, inputs.length_m,
             rtol=propagation_rtol, atol=propagation_rtol/100)
-    channels, covariances = [], []
-    # General converter orders p+,c+,p-,c-; existing detector uses p+,c-,p-,c+.
-    permutation = np.array([0, 1, 6, 7, 4, 5, 2, 3])
-    for w in rf:
-        idx = int(np.flatnonzero(axis.omega_rad_s == w)[0])
-        mirror = int(np.flatnonzero(axis.omega_rad_s == -w)[0])
-        channel = paired_frequency_channel(total, ports.mode_labels, idx, mirror)
-        covariance = channel.apply_covariance(np.eye(8)/2)
-        covariances.append(covariance[permutation][:, permutation])
-        channels.append(channel)
     beta_out = trajectory.y[:, -1]*scale
-    spectrum = intensity_difference_spectrum(covariances, beta_out, detector,
-        mode_labels=SIDEBAND_MODES, analysis_axis=detector.analysis_axis)
+    spectrum, covariances, channels, _ = _paired_vacuum_spectrum(
+        total, ports.mode_labels, beta_out, detector, keep_channels=True)
     powers = c.HBAR*optical_carriers(inputs.detunings)[1:]*abs(beta_out)**2
-    return {'transfer': total, 'channels': tuple(channels), 'spectrum': spectrum,
+    return {'transfer': total, 'channels': channels, 'spectrum': spectrum,
         'output_carrier_amplitudes_sqrt_flux': readonly_array(beta_out),
         'output_coherent_powers_W': readonly_array(powers, real=True),
         'probe_power_gain': float(powers[0]/inputs.seed_power_W),
