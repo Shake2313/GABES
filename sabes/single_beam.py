@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 import math
 
-from gabes import species
+from gabes import beam_transport, species
 from gabes.optical_frequency import RbOpticalFrequency
 from gabes.psr_conventions import jones_polarization_angles
 
@@ -69,8 +69,7 @@ def _spectral_power(beam):
 
 
 def _curvature_radius(mode):
-    inverse_radius = (1. / mode.q).real
-    return math.inf if inverse_radius == 0. else 1. / inverse_radius
+    return beam_transport.curvature_radius_m(mode.q)
 
 
 def cell_beam_input(chain, arm, cell_length_m, *, offset_hz=None):

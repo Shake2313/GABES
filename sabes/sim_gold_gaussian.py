@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 
+from gabes import beam_transport
 from gabes.schemes.fwm.common import W_PROBE, W_PUMP
 
 from .beamline import WAVELENGTH_M
@@ -47,7 +48,7 @@ class GaussianPlaneSample:
     @property
     def inverse_curvature_per_m(self):
         """Negative for convergence, zero for a planar wavefront."""
-        return (1.0 / self.mode.q).real
+        return beam_transport.inverse_curvature_per_m(self.mode.q)
 
     @property
     def curvature_m(self):

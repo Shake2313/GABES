@@ -60,6 +60,27 @@ def train(*elements):
     return total
 
 
+def q_through(q, matrix):
+    """Beam parameter behind one ray matrix: q' = (A q + B)/(C q + D).
+
+    The one law for q in GABES and SABES (``Frame.through``,
+    ``sabes.beamstate.GaussianMode``). ``matrix`` is not checked here.
+    """
+    (a, b), (c, d) = matrix
+    return (a*q+b)/(c*q+d)
+
+
+def inverse_curvature_per_m(q):
+    """Wavefront 1/R = Re(1/q) of one axis; negative converges, zero is planar."""
+    return (1/q).real
+
+
+def curvature_radius_m(q):
+    """Wavefront radius R of one axis; infinite only where 1/R is exactly zero."""
+    inverse = inverse_curvature_per_m(q)
+    return math.inf if inverse == 0. else 1./inverse
+
+
 def _matrix(value):
     m = np.asarray(value, float)
     if m.shape != (2, 2) or not np.isfinite(m).all():
@@ -122,7 +143,7 @@ class Frame:
     @property
     def inverse_curvature_per_m(self):
         """Wavefront 1/R of (x, y); negative converges."""
-        return self._pair(lambda q: (1/q).real)
+        return self._pair(inverse_curvature_per_m)
 
     @property
     def distance_to_waist_m(self):
@@ -143,7 +164,7 @@ class Frame:
         my = mx if matrix_y is None else _matrix(matrix_y)
         out, angles = [], []
         for q, ((a, b), (c, d)) in ((self.q_x, mx), (self.q_y, my)):
-            out.append((a*q+b)/(c*q+d))
+            out.append(q_through(q, ((a, b), (c, d))))
             angles.append(-float(np.angle(a+b/q)))
         return replace(self, q_x=out[0], q_y=out[1]), tuple(angles)
 
