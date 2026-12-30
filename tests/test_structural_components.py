@@ -110,3 +110,50 @@ def test_psr_trace_row_and_transposed_port_blocks_reconstruct_full_solves():
         for port, row in enumerate(readout):
             np.testing.assert_array_equal(np.flatnonzero(covered[port]), _closure(row != 0, drift))
         np.testing.assert_allclose(rows, expected, rtol=2e-11, atol=1e-12*np.max(abs(expected)))
+
+
+def test_partition_key_covers_exact_union_shape_and_sentinel():
+    cache = pole_doppler._small_partition
+    partition = pole_doppler._connected_blocks
+    cache.cache_clear()
+    try:
+        # Both zero masks pack to the same byte. Only one is connected.
+        assert partition(np.zeros((1, 1))) is None
+        counts, columns = partition(np.zeros((2, 2)))
+        np.testing.assert_array_equal(counts, [1, 1])
+        np.testing.assert_array_equal(columns, [[0], [1]])
+        edge = np.array([[0., np.nextafter(0., 1.)], [0., 0.]])
+        assert partition(np.zeros_like(edge), edge) is None
+        assert partition(-edge, edge) is None
+        info = cache.cache_info()
+        assert (info.hits, info.misses) == (1, 3)
+        counts, columns = partition(sparse.eye(2, format="csr"))
+        np.testing.assert_array_equal(counts, [1, 1])
+        np.testing.assert_array_equal(columns, [[0], [1]])
+        partition(np.eye(129))
+        assert cache.cache_info() == info
+    finally:
+        cache.cache_clear()
+
+
+def test_concurrent_partitions_keep_writable_arrays_private():
+    from concurrent.futures import ThreadPoolExecutor
+
+    base = np.eye(4)
+    base[3, 0] = 1
+    edge = np.zeros_like(base)
+    edge[1, 2] = 1
+
+    def check(i):
+        drive = edge if i % 2 else 0*edge
+        counts, columns = pole_doppler._connected_blocks(base, drive)
+        np.testing.assert_array_equal(counts, [2, 2] if i % 2 else [2, 1, 1])
+        np.testing.assert_array_equal(columns, [[0, 3], [1, 2]] if i % 2
+                                      else [[0, 3], [1, 0], [2, 0]])
+        counts.fill(-1)
+        columns.fill(-1)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(check, range(24)))
+    check(0)
+    check(1)

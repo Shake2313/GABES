@@ -44,7 +44,7 @@ import numpy as np
 from scipy.linalg import lu_factor, lu_solve, schur as _scipy_schur, solve_triangular
 
 from . import core, doppler, kernels
-from ._structural_components import structural_components
+from ._structural_components import structural_components, structural_support
 
 _POOL = None
 _POOL_LOCK = threading.Lock()
@@ -147,12 +147,28 @@ def _row_nonzeros(nonzero):
     return counts, columns
 
 
-def _connected_blocks(base, *terms):
-    """Pack sorted row indices of disconnected components of an affine block."""
-    components, labels = structural_components(base, *terms)
+def _pack_components(support):
+    components, labels = structural_components(support)
     if components < 2:
         return None
     return _row_nonzeros(labels[None, :] == np.arange(components)[:, None])
+
+
+@functools.lru_cache(maxsize=16)
+def _small_partition(n, bits):
+    mask = np.unpackbits(np.frombuffer(bits, np.uint8), count=n*n).reshape(n, n)
+    return _pack_components(mask)
+
+
+def _connected_blocks(base, *terms):
+    """Pack the same graph once across seed systems, independent of coefficients."""
+    support = structural_support(base, *terms)
+    n = support.shape[0]
+    if n > 128 or not isinstance(support, np.ndarray):  # At most 2 KiB per dense mask.
+        return _pack_components(support)
+    blocks = _small_partition(n, np.packbits(support).tobytes())
+    # Kernels receive their own writable indices, never the cached arrays.
+    return None if blocks is None else tuple(a.copy() for a in blocks)
 
 
 def _shift_inputs(A00, A01, S, rhs, readouts):
