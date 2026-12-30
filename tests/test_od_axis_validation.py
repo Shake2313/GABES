@@ -6,8 +6,8 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from gabes import _field_axis as axis, beam, core, field_ballistic as fb, field_history, field_spectrum as fs, od_model, species
-from gabes_lab.tools import od_axis_diagnostic as audit, od_axis_validation as trial
+from gabes import beam, core, field_ballistic as fb, field_history, field_spectrum as fs, od_model, species
+from gabes_lab.tools import _field_axis as axis, od_axis_diagnostic as audit, od_axis_validation as trial
 
 
 def test_crossing_plateau_and_missed_classification():
@@ -96,8 +96,9 @@ def _production_row(c):
             tuple(c.probe_jones), nodes[0], tuple(intensities), fs._path_grid(fs._REFERENCE))
 
 
-def test_retries_are_decided_by_k_and_cached_apart_from_the_trial(monkeypatch):
-    args = _production_row(od_model.ODConditions.from_params(audit.scan_case()[1]))
+def test_retries_are_decided_by_k_and_trial_bypasses_row_cache(monkeypatch):
+    c = od_model.ODConditions.from_params(audit.scan_case()[1])
+    args = _production_row(c)
     calls = []
 
     def attempt(self, frequencies, intensities, waist, *, grid, accelerated, checkpoint, trial_e=False):
@@ -111,11 +112,11 @@ def test_retries_are_decided_by_k_and_cached_apart_from_the_trial(monkeypatch):
     try:
         initial, grid = fs._rest_row(*args)
         assert calls == [(False, 96), (False, 192)]
-        with axis.checked_e_axis():
-            observed, accepted = fs._rest_row(*args, axis_policy=axis.axis_policy())
-            assert accepted == grid and np.all(observed > initial)
-            assert calls[2:] == [(False, 96), (False, 192), (True, 192)]
-        assert axis.axis_policy() == "k"
+        before = fs._rest_row.cache_info()
+        observed, accepted = axis.checked_e_axis(c)(*args)
+        assert accepted == grid and np.all(observed > initial)
+        assert calls[2:] == [(False, 96), (False, 192), (True, 192)]
+        assert fs._rest_row.cache_info() == before
         assert fs._rest_row(*args)[0] is initial and len(calls) == 5
     finally:
         fs._rest_row.cache_clear()
@@ -131,12 +132,13 @@ def test_lost_condition_returns_k_without_trying_sparse_e(monkeypatch):
 
     monkeypatch.setattr(fb, "_fixed_steps", fixed)
     with patch.object(fb, "_direct", side_effect=AssertionError("Unexpected sparse solve")):
-        values, _ = fs._rest_row.__wrapped__(*_production_row(c), axis_policy="checked-E")
+        values, _ = axis.checked_e_axis(c)(*_production_row(c))
     assert dimensions == [288, 88] and np.all(values > 0.)
 
 
 def test_whole_row_fallback_and_cancellation(monkeypatch):
-    args = _production_row(od_model.ODConditions.from_params(audit.scan_case()[1]))
+    c = od_model.ODConditions.from_params(audit.scan_case()[1])
+    args = _production_row(c)
     original = np.ones((len(args[-2]), 1))
     original[0] = 1e-30
 
@@ -150,14 +152,14 @@ def test_whole_row_fallback_and_cancellation(monkeypatch):
     monkeypatch.setattr(fb.FieldBallisticProbe, "_cross_sections", attempt)
     inaccurate = original.copy()
     inaccurate[0] *= 1. + 2e-12
+    solve = axis.checked_e_axis(c)
     for candidate in (inaccurate, original[:-1], original * np.nan, ArithmeticError("E stage")):
-        values, grid = fs._rest_row.__wrapped__(*args, axis_policy="checked-E")
+        values, grid = solve(*args)
         np.testing.assert_array_equal(values, original[:, 0])
         assert grid == args[-1]
     candidate = CancelledError()
-    with pytest.raises(CancelledError), axis.checked_e_axis():
-        fs._rest_row.__wrapped__(*args, axis_policy=axis.axis_policy())
-    assert axis.axis_policy() == "k"
+    with pytest.raises(CancelledError):
+        solve(*args)
 
 
 def test_unverified_flights_and_incident_power(monkeypatch):
@@ -183,14 +185,27 @@ def test_unverified_flights_and_incident_power(monkeypatch):
     # selection at the spectrum entrance before the row key loses that input.
     adjacent = replace(c, probe_power_uw=np.nextafter(100., np.inf))
     assert _production_row(c)[-2] == _production_row(adjacent)[-2]
-    policies = []
+    mixture = replace(c, species="Rb (natural)", rb_composition="Custom", rb85_fraction=.375)
+    calls = []
 
-    def record(*args, policy):
-        policies.append(policy)
+    def record(*args, trial_e=False, **kwargs):
+        calls.append(trial_e)
+        return np.ones((len(levels), 1))
+
+    monkeypatch.setattr(fb.FieldBallisticProbe, "_cross_sections", record)
+    # Reuse identical Rb85 rows to isolate the gate on the original conditions.
+    for case in (c, adjacent, replace(c, probe_power_uw=2000.), mixture):
+        axis.checked_e_axis(case)(*args)
+    assert calls == [False, True, False, False, False]
+
+
+def test_saved_replays_cannot_read_or_write_production_tables(monkeypatch):
+    def compare(folder):
+        assert fs._field_table.entry(None, (), (), None, (), (), ()) is None
         raise CancelledError()
 
-    monkeypatch.setattr(fs, "_isotope_table", record)
-    for case in (c, adjacent, replace(c, probe_power_uw=2000.)):
-        with pytest.raises(CancelledError), axis.checked_e_axis():
-            fs.evaluate_field_ballistic_spectrum(case, [0.])
-    assert policies == ["checked-E", "k", "k"]
+    monkeypatch.setattr(trial, "_compare_saved", compare)
+    with patch.object(fs._field_table, "entry", side_effect=AssertionError("Disk table accessed")) as entry:
+        with pytest.raises(CancelledError):
+            trial._finite(None)
+        assert fs._field_table.entry is entry

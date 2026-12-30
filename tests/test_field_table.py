@@ -105,7 +105,7 @@ def test_key_and_retry_ledger_are_exact(tmp_path):
     part = fs._rb_components(c)[0][0]
     grid = fs._path_grid(_Resolution())
     args = dict(part=part, field=c.field_ut, jones=c.probe_jones, grid=grid,
-                nodes=(1., 2.), weights=(3., 4.), intensities=(1., 5.), policy="k")
+                nodes=(1., 2.), weights=(3., 4.), intensities=(1., 5.))
     assert tables.entry(**args) is None
     with fs.field_table_cache(tmp_path) as cache:
         entry = tables.entry(**args)
@@ -117,9 +117,9 @@ def test_key_and_retry_ledger_are_exact(tmp_path):
             assert tables.entry(**dict(args, grid=new)).key != entry.key
         for key in ("nodes", "weights", "intensities"):
             assert tables.entry(**dict(args, **{key: (2., 1.)})).key != entry.key
-        for changes in (dict(field=(1.e-15, 0, 0)), dict(jones=(1j, 0)), dict(policy="checked-E")):
+        for changes in (dict(field=(1.e-15, 0, 0)), dict(jones=(1j, 0))):
             assert tables.entry(**dict(args, **changes)) is None
-        assert cache.bypassed == 3
+        assert cache.bypassed == 2
 
         entry.save(np.ones((2, 2)), [grid.nx, 2*grid.nx])
         rest, steps = entry.load()

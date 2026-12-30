@@ -22,7 +22,7 @@ from gabes import beam, core, field_ballistic as fb, field_spectrum as fs, od_mo
 from gabes.lineshape import level_crossing
 from gabes_lab.blocks import io, provenance
 from gabes_lab.blocks.runner import start_run
-from gabes_lab.tools import od_axis_diagnostic as audit
+from gabes_lab.tools import _field_axis, od_axis_diagnostic as audit
 
 
 POWERS_UW = (0., .1, 100., 2000.)
@@ -188,8 +188,6 @@ def _checked_replay(c, saved, rejected, levels):
     Neither the rejected controls nor the accepted rows enter the live LRU.
     A request for a mesh absent from the source scans invalidates the replay.
     """
-    from gabes import _field_axis
-
     original = saved["k"]
     calls = {m: [] for m in AXES}
     table = np.empty_like(original["cross_sections"])
@@ -207,7 +205,7 @@ def _checked_replay(c, saved, rejected, levels):
             raise ValueError("Unverified time mesh")
         return saved[mode]["cross_sections"][:, i, None]
 
-    solve = fs._rest_row.__wrapped__
+    solve = _field_axis.checked_e_axis(c)
 
     def observe(*args, **kwargs):
         _, i, _ = fs._current_row.get()
@@ -217,7 +215,7 @@ def _checked_replay(c, saved, rejected, levels):
         table[:, i] = values
         return values, mesh
 
-    with (_field_axis.checked_e_axis(), patch.object(fs, "_rest_row", observe),
+    with (patch.object(fs, "_rest_row", observe),
           patch.object(fb.FieldBallisticProbe, "_cross_sections", lookup)):
         value = fs.evaluate_field_ballistic_spectrum(c, original["scan"])
     accepted = list(enumerate(original["nx"]))
@@ -232,6 +230,13 @@ def _checked_replay(c, saved, rejected, levels):
 
 
 def _finite(folder):
+    # Neither replayed values nor E results belong in the k-only disk cache.
+    # This covers the original and refined reassemblies as well as the trial.
+    with patch.object(fs._field_table, "entry", return_value=None):
+        return _compare_saved(folder)
+
+
+def _compare_saved(folder):
     c = od_model.ODConditions.from_params(audit.scan_case()[1])
     (part, _, _), = fs._rb_components(c)
     nodes, weights = fs._field_panels(part, c.field_ut, c.probe_jones, fs._REFERENCE)
@@ -326,6 +331,7 @@ def main():
     if args.study == "readout" and not args.m3:
         parser.error("readout needs a complete --m3 directory")
     config = dict(tool=provenance.sha256_file(__file__), diagnostic=provenance.sha256_file(audit.__file__),
+                  axis=provenance.sha256_file(_field_axis.__file__),
                   powers_uw=POWERS_UW, grids=GRIDS, m3=args.m3)
     with start_run("od_axis/" + args.study, out=args.out, config=config) as run, core.blas_single_thread():
         if args.study == "local":

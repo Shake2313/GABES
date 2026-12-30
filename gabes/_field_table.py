@@ -49,7 +49,7 @@ def field_table_cache(directory, *, read_only=False):
 
 
 _MODULES = """
-        _field_table _field_axis field_spectrum field_weak field_ballistic field_history
+        _field_table field_spectrum field_weak field_ballistic field_history
         _arrays hyperfine magneto_coordinates magneto_optical quantum/__init__
         _field_sdirk _sdirk _structural_components ballistic_atom ballistic_pumping
         ballistic_spectrum magneto_multilevel optical_bloch quantum/reservoirs quantum/contracts
@@ -150,11 +150,11 @@ def _publish(path, data):
         temporary.unlink(missing_ok=True)
 
 
-def entry(part, field, jones, grid, nodes, weights, intensities, policy):
+def entry(part, field, jones, grid, nodes, weights, intensities):
     cache = _current.get()
     if cache is None:
         return None
-    if any(field) or tuple(jones) != (1, 0) or policy != "k":
+    if any(field) or tuple(jones) != (1, 0):
         cache.bypassed += 1
         cache.reason = "Requires zero field, x polarization and k axis"
         return None
