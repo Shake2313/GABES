@@ -418,22 +418,10 @@ def fit_effective_temperature_calibration(
     ):
         raise ValueError("Temperature calibration needs two equal finite 1-D arrays.")
     design = np.column_stack((np.ones_like(setpoint), setpoint))
-    if effective_temp_std_c is None:
-        weighted_design = design
-        weighted_y = effective
-        sigma = None
-    else:
-        sigma = np.asarray(effective_temp_std_c, dtype=float)
-        if (
-            sigma.shape != effective.shape
-            or not np.all(np.isfinite(sigma))
-            or np.any(sigma <= 0.0)
-        ):
-            raise ValueError("effective_temp_std_c must be finite, positive, and match data.")
-        weighted_design = design / sigma[:, None]
-        weighted_y = effective / sigma
-    coefficients, _, rank, _ = np.linalg.lstsq(
-        weighted_design, weighted_y, rcond=None
+    sigma = None if effective_temp_std_c is None else np.asarray(effective_temp_std_c, dtype=float)
+    weighted_design, coefficients, rank, _ = fit_covariance.weighted_linear_solution(
+        design, effective, sigma,
+        sigma_error="effective_temp_std_c must be finite, positive, and match data.",
     )
     if rank < 2:
         raise ValueError("Heater set points must contain at least two distinct values.")

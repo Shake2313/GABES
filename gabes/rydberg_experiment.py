@@ -22,7 +22,7 @@ from typing import Sequence
 
 import numpy as np
 
-from . import constants
+from . import constants, fit_covariance
 from .vapor_cell import (
     AxialCellProfile,
     CellTemperatureState,
@@ -424,25 +424,10 @@ def fit_temperature_density_dephasing(
         names.append("density_slope_mhz_per_1e16_m3")
     design = np.column_stack(columns)
 
-    if dephasing_std_mhz is None:
-        sigma = None
-        weighted_design = design
-        weighted_y = measured
-    else:
-        sigma = np.asarray(dephasing_std_mhz, dtype=float)
-        if (
-            sigma.shape != measured.shape
-            or not np.all(np.isfinite(sigma))
-            or np.any(sigma <= 0.0)
-        ):
-            raise ValueError(
-                "dephasing_std_mhz must be finite, positive, and match the data."
-            )
-        weighted_design = design / sigma[:, None]
-        weighted_y = measured / sigma
-
-    coefficients, _, rank, singular_values = np.linalg.lstsq(
-        weighted_design, weighted_y, rcond=None
+    sigma = None if dephasing_std_mhz is None else np.asarray(dephasing_std_mhz, dtype=float)
+    weighted_design, coefficients, rank, singular_values = fit_covariance.weighted_linear_solution(
+        design, measured, sigma,
+        sigma_error="dephasing_std_mhz must be finite, positive, and match the data.",
     )
     fitted = design @ coefficients
     residuals = measured - fitted

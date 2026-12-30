@@ -27,6 +27,23 @@ def normal_covariance(jacobian):
     return np.linalg.inv(normal_matrix(jacobian))
 
 
+def weighted_linear_solution(design, values, sigma, *, sigma_error):
+    """Scale each row by its uncertainty and fit one vector of measurements.
+
+    Return the weighted design along with the coefficients, rank and singular
+    values. Callers decide whether the rank permits a fit before computing
+    covariance. The pseudoinverse has a separate singular-value cutoff.
+    """
+    if sigma is not None:
+        if (sigma.shape != values.shape or not np.all(np.isfinite(sigma))
+                or np.any(sigma <= 0.0)):
+            raise ValueError(sigma_error)
+        design = design / sigma[:, None]
+        values = values / sigma
+    coefficients, _, rank, singular_values = np.linalg.lstsq(design, values, rcond=None)
+    return design, coefficients, rank, singular_values
+
+
 def pseudo_inverse_covariance(weighted_design):
     """pinv(A) pinv(A)^T, also defined when A has dependent columns."""
     inverse_design = np.linalg.pinv(weighted_design)
