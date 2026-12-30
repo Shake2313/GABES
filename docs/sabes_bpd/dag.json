@@ -1,0 +1,194 @@
+{
+ "_proposal": "⟦AI⟧ 2026-12-30 KST · design only, version 2 after one review round · origin/main 2bad02d. No values, calibrations or default switches approved.",
+ "_rules": "needs lists local predecessors. external_requires adds outside gates. Constraint IDs C01-C22 and C04b are in design.md section 4. Values read off a plot by claude-coord (C04b poles, C21 noise peak) are not used as exit thresholds. Any number from a source marked online_extraction is checked against the original document before a node relies on it; no exit check rests on a value read off a plot. Files held by Codex for goal 1 (docs/checklist.json, docs/common_math_engine.md, gabes/core.py, gabes/block_solve.py, gabes/kernels.py, gabes/ballistic_spectrum.py, gabes/field_spectrum.py, gabes/fwm_zeeman_response.py, gabes/fwm_zeeman_noise.py) are not edited by any node. sabes/detection.py, sabes/instruments/electrical.py, sabes/bridge.py and gabes_ui/sabes/page.py are shared with other SABES work, SA02F among it: announce BD07 and BD08 on the hub and serialise with their owner. BD10 is a dormant switch outside the 10 work nodes.",
+ "_legend": {
+  "impact": "P preserves results, M changes API, display or support, V adds calculation, D changes default, R requires shared FWM regression",
+  "size": "S 1 commit, M 2, L 3"
+ },
+ "conditional_switch": {
+  "id": "BD10",
+  "needs": [
+   "BD06",
+   "BD09"
+  ],
+  "type": "switch",
+  "files": [
+   "sabes/calibration_sim2025.json",
+   "sabes/detection.py",
+   "sabes/instruments/electrical.py",
+   "gabes/schemes/fwm/readout.py",
+   "tests/test_sabes_bpd_defaults.py"
+  ],
+  "work": "⟦AI⟧ Change detector defaults only on the user's word: D1 current-noise convention, D2 one detector for all callers, D3 measured traces in place of data-sheet values. Each is its own commit with a before/after table.",
+  "exit_check": "Before/after table at the default point and 2 more: clearance, SA trace levels, bridge budget, FWM squeezing in the product path. Rollback restores the BD02 snapshot exactly.",
+  "impact": "D V R",
+  "size": "S",
+  "decision_required": [
+   "D1: NEP x 0.53 or x 0.58.",
+   "D2: one detector convention for all callers or keep each.",
+   "D3: which bench traces replace data-sheet values, whether the installed unit is DC- or AC-coupled, and whether the traces may be public."
+  ],
+  "external_requires": [
+   "Dark spectra per gain and one-arm power sweeps with Monitor readings of the installed unit (sabes-balanced-detection-and-sql-calibration)."
+  ]
+ },
+ "nodes": [
+  {
+   "id": "BD01",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "references/balanced_detectors/",
+    ".gitattributes",
+    ".gitignore",
+    "README.md"
+   ],
+   "work": "⟦AI⟧ Add the balanced-detector evidence database: 26 records, reference values, long-term notes. Track it like the other databases (one line each in .gitattributes and .gitignore). Link it from the root README.",
+   "exit_check": "build_db.py --check PASS, verify_db.py 35 of 35, no repository-size or reference-generator test regresses. No unpublished laboratory number present.",
+   "impact": "P",
+   "size": "S"
+  },
+  {
+   "id": "BD02",
+   "needs": [],
+   "type": "plan",
+   "files": [
+    "tests/test_sabes_bpd_snapshot.py"
+   ],
+   "work": "⟦AI⟧ Freeze every detector caller as exact floats: sabes.detection.readout clearance and warnings, power_for_clearance, electrical Photodiode and spectrum-analyser trace levels, bridge.sa_bench_reference, the FWM product detector and fwm_experiment_noise unit detector. Default point and 2 more, gain 1e5.",
+   "exit_check": "C17 baseline. Test passes on 2bad02d unchanged.",
+   "impact": "P",
+   "size": "S"
+  },
+  {
+   "id": "BD03",
+   "needs": [
+    "BD01",
+    "BD02"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes/detection.py",
+    "tests/test_detection_bpd.py"
+   ],
+   "work": "⟦AI⟧ Shared operations in gabes/detection.py: second-order transimpedance transfer from (R_F, f*, p) or from (GBW, C_in, C_F); A and B from (i_A, e_A, R_F, T, C_in, C_F) feeding amplifier_noise_psd; arm response h_j(f) with RC and delay, reusing delayed_arm_response; compression law with DC and small-signal responsivity; CMRR(f) from h and currents; 50:50 reference factor for referenced_ratio. No SABES import.",
+   "exit_check": "C01, C04, C04b, C05, C09, C10, C12, C14 against reference_values.json within 1e-12 relative. CMRR uses one arm as the reference. C11: equal arms give identical ratio floats for flat and second-order Z. delayed_arm_response and amplifier_noise_psd outputs unchanged bit for bit.",
+   "impact": "M V",
+   "size": "M"
+  },
+  {
+   "id": "BD04",
+   "needs": [
+    "BD03"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/balanced_detector.py",
+    "sabes/devices.py",
+    "tests/test_sabes_bpd.py"
+   ],
+   "work": "⟦AI⟧ Device: PDB450A gain table (5 settings, data sheet), S3883 diode, spot clipping through sabes/beamstate.clipping_transmission. One class, no route selector: each quantity takes the most specific source given (datasheet, declared, measured) and the record names it. Returns DetectorResponse, |Z(f)|^2, dark PSD and the route record. DetectionSettings.bpd_gain_v_per_a drives the gain.",
+   "exit_check": "C02 both conventions available, default reproduces today's 1.914 pA/rtHz. C06, C07 in both directions, C08 both optima through gabes.detection.squeezing_ratio. C18, C21 (B bound reported, not imposed), C22. Every power at the window plane; no post-cell transmission applied twice. Datasheet route at 1e5 reproduces BD02 bit for bit.",
+   "impact": "M V",
+   "size": "M"
+  },
+  {
+   "id": "BD05",
+   "needs": [
+    "BD04"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/balanced_detector.py",
+    "gabes/spectrum_analyzer.py",
+    "tests/test_sabes_bpd_limits.py"
+   ],
+   "work": "⟦AI⟧ Limit map per gain against power and imbalance: RF swing from DC difference plus noise rms over the band (DC part only for the DC-coupled version), Monitor, damage, density, compression, clearance floor; dormant slew check. Reuse check_rf_saturation and check_monitor_saturation; no second copy.",
+   "exit_check": "C13, C15, C16. The limit met first is named for each gain at the published 111/109 uW. Existing warnings and their wording unchanged at the default.",
+   "impact": "M V",
+   "size": "S"
+  },
+  {
+   "id": "BD06",
+   "needs": [
+    "BD04"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/bpd_calibration.py",
+    "tests/test_sabes_bpd_calibration.py"
+   ],
+   "work": "⟦AI⟧ Inversion of bench traces (section 6): dark, one-arm sweeps with Monitor, balanced sweep, common-mode modulation, delay step, swapped arms. Returns the fixed parameters, their uncertainties and the list of what stays mixed. Output feeds the measured route; tables never extrapolate.",
+   "exit_check": "C19 on synthetic traces, C20. Each row of design.md section 6 has a test that shows what is fixed and what is not.",
+   "impact": "M V",
+   "size": "M"
+  },
+  {
+   "id": "BD07",
+   "needs": [
+    "BD05",
+    "BD06"
+   ],
+   "type": "plan",
+   "files": [
+    "sabes/detection.py",
+    "sabes/instruments/electrical.py",
+    "sabes/bridge.py",
+    "gabes/schemes/fwm/readout.py",
+    "gabes/fwm_experiment_noise.py",
+    "tests/test_sabes_bpd_snapshot.py"
+   ],
+   "work": "⟦AI⟧ Route the four copies of R x NEP and the two unit detectors through the module, defaults unchanged. The FWM product path gains an optional detector argument; its default stays the unit detector. Announce on the hub before starting.",
+   "exit_check": "C17: BD02 snapshot identical bit for bit. Grep finds one product of responsivity and NEP in the code. FWM regression files pass unchanged.",
+   "impact": "P M R",
+   "size": "M"
+  },
+  {
+   "id": "BD08",
+   "needs": [
+    "BD07"
+   ],
+   "type": "plan",
+   "files": [
+    "gabes_ui/sabes/balanced_detector.py",
+    "gabes_ui/sabes/page.py",
+    "tests/test_sabes_bpd_ui.py"
+   ],
+   "work": "⟦AI⟧ Screen for the BPD optic: gain setting, response and dark spectrum, power window and the limit met first, one route label. No caveat text. Announce on the hub before starting.",
+   "exit_check": "AppTest at 1400 and 390 px. Changing the gain changes the window and the label; the default page shows today's numbers.",
+   "impact": "M",
+   "size": "S"
+  },
+  {
+   "id": "BD09",
+   "needs": [
+    "BD07"
+   ],
+   "type": "verify",
+   "files": [
+    "tests/test_sabes_bpd_published.py"
+   ],
+   "work": "⟦AI⟧ Published checks: Jasperse 2011 Eq. (5), Hobbs 1997 delay, Appel 2007 equivalent loss, Sim 2025 operating point (gain usable range, 220 uW clearance in both conventions), Thorlabs CMRR bound.",
+   "exit_check": "C03, C06, C10 (Hobbs and the 2019 manual figure), C12, C15 as named tests with their sources. No exit check rests on an online_extraction number that was not checked against the original.",
+   "impact": "P",
+   "size": "S"
+  },
+  {
+   "id": "BD11",
+   "needs": [
+    "BD08",
+    "BD09"
+   ],
+   "type": "plan",
+   "files": [
+    "docs/sabes_bpd/design.md",
+    "docs/Userguide/",
+    "README.md"
+   ],
+   "work": "⟦AI⟧ Documentation: user guide section, bench procedure of section 6, record of what was built, physics atlas entry. The two calibration notes of design.md section 8 go to their owner; values unchanged. Checklist entries through claude-coord.",
+   "exit_check": "Every constraint of section 4 maps to at least 1 named test. Full suite passes with 0 changed frozen FWM values and 0 changed calibration values.",
+   "impact": "P",
+   "size": "S"
+  }
+ ]
+}
