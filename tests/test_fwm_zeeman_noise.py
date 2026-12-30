@@ -141,3 +141,83 @@ def test_unconverged_and_invalid_requests_are_refused(coarse):
                                   velocity_weights=[1.], transit_rate=0.)
     with pytest.raises(ValueError, match="transit"):
         zn.atomic_port_kernels(still, 0., axis, temperature_K=394.15)
+
+
+@pytest.mark.parametrize("branch,delta_mhz", [(-1, 8.), (1, -12.)])
+def test_reflected_adjoint_diagnostic(coarse, branch, delta_mhz):
+    """Check the sector equations and contractions separately from replay eligibility."""
+    from gabes_lab.tools.fwm_zeeman_reflection import reflection_trial
+
+    raw, p = coarse
+    axis = AnalysisFrequencyAxis(RF)
+    options = dict(temperature_K=raw["temperature_K"], branch=branch,
+                   probe_angle_rad=np.radians(.32), transverse_order=3)
+
+    def solve():
+        return zn.atomic_port_kernels(p, TWO_PI*delta_mhz*1e6, axis, **options)
+
+    direct = solve()
+    with reflection_trial() as checks:
+        paired = solve()
+    check, = checks
+    assert check["replay"] is None and set(check["ports"]) == {-1, 1}
+    for residuals in check["ports"].values():
+        assert len(residuals) == 2 and max(residuals) < 1e-12
+    np.testing.assert_array_equal(paired.mean_pump_state, direct.mean_pump_state)
+    assert paired.velocity_classes == direct.velocity_classes
+    for name in ("commutator", "greater", "lesser"):
+        a, b = (getattr(k.kernels, name) for k in (direct, paired))
+        np.testing.assert_allclose(b, a, rtol=1e-12, atol=0.)
+        nonzero = a != 0.
+        np.testing.assert_allclose(np.angle(b[nonzero]/a[nonzero]), 0., atol=1e-12)
+
+    def detected(kernel):
+        local, _ = zn.local_field(dict(raw, branch=branch), delta_mhz, kernel)
+        result = zn.bright_seed_cell(local, axis, raw["cell_length_m"], 1e6,
+                                     _detector((1e6, 5e6), 3.5e-9), seed_fano=1.25)
+        return result["spectrum"].quantum_db
+
+    np.testing.assert_allclose(detected(paired), detected(direct), rtol=1e-12, atol=0.)
+
+
+@pytest.mark.parametrize("change", ["readouts", "response_bases", "sources", "velocity_diagonals",
+                                    "phase", "pivot", "residual"])
+def test_reflection_trial_replays_both_sectors(coarse, monkeypatch, change):
+    from dataclasses import replace
+
+    from gabes_lab.blocks import snapshot
+    from gabes_lab.tools.fwm_zeeman_reflection import reflection_trial
+
+    raw, p = coarse
+    reason = "structure"
+    if change == "phase":
+        perm, sign = p.model.weak_mirror
+        p = replace(p, model=replace(p.model, weak_mirror=(perm, -sign)))
+    elif change in ("pivot", "residual"):
+        reason = change
+        original = zn.adjoint_port_solutions
+
+        def fault(*args, **kwargs):
+            if kwargs.get("return_residual"):
+                return original(*args, **kwargs)
+            if change == "pivot":
+                raise np.linalg.LinAlgError
+            trial = original(*args, **kwargs)
+            trial[..., 1, :] = 0.
+            return trial
+
+        monkeypatch.setattr(zn, "adjoint_port_solutions", fault)
+    else:
+        values = dict(getattr(p, change))
+        values[1] = 1.01*values[1]
+        p = replace(p, **{change: values})
+
+    def solve():
+        return zn.atomic_port_kernels(p, TWO_PI*8e6, AnalysisFrequencyAxis([0.]),
+                                      temperature_K=raw["temperature_K"], transverse_order=1)
+
+    direct = solve()
+    with reflection_trial() as checks:
+        replay = solve()
+    assert [check["replay"] for check in checks] == [reason]
+    assert snapshot.compare(snapshot.capture(direct), snapshot.capture(replay)).identical
