@@ -472,3 +472,29 @@ K ≤ 2만 남긴 20좌표의 식 Ax = f를 풀면 88성분 기준 펌프 판독
 일부 속도군의 상태와 감수율은 텐서 풀이와 88성분 풀이 사이의 상대차가 10⁻¹²를 넘었다.
 기본 펌프 풀이는 유지한다. 측정 조건과 오차는 [체크리스트](checklist.json)의
 `math-irreducible-tensor-block-schur`에 기록한다.
+
+## ⟦AI⟧ 2026-12-30 Fast OD의 반복 계산
+
+같은 원자 응답표에서 여러 스펙트럼을 읽거나 반복 피팅할 때 다음 범위 안에서만
+[두 반복문](../gabes/_ballistic_fast.py)을 Numba로 실행할 수 있다.
+`conditions`는 현재 Fast 이력 모델의 `ODConditions`이고 `axes`의 각 축은
+SAS 표시 기준의 각주파수(rad/s) 배열이다.
+
+```python
+from gabes.ballistic_spectrum import compiled_readout
+from gabes.od_model import evaluate_od_display
+
+with compiled_readout():
+    spectra = [evaluate_od_display(conditions, axis) for axis in axes]
+```
+
+열평균은 512점씩 가우스 가중치를 만든 뒤 원래 순서대로 초과 흡수와 행렬곱한다.
+혼합물은 동위원소별 흡수를 합친 다음 하나의 빔을 전파한다.
+축 방향 적분은 같은 세기 구간에서 `log1p`와 `expm1`을 쓰고 남은 원자 기둥밀도가
+0인 주파수를 건너뛴다. 표의 계수와 약한 빛 극한, 보간, 물리 모형은 유지한다.
+
+첫 호출에는 컴파일 비용이 든다. 기본 호출, 이전 모델 재생, 표가 없는 직접 풀이,
+`kernels.numpy_only()`와 Numba 미설치 환경은 기존 NumPy 계산을 쓴다.
+NumPy에 언더플로 보고나 예외 발생을 요청한 경우에도 원래 연산으로 돌아간다.
+[비교 도구](../gabes_lab/tools/bench_ballistic_readout.py)는 두 단계의 개별 비용과
+결합 비용, 첫 호출과 반복 호출, 캐시 기록 실패 시의 비용을 나누어 측정한다.
