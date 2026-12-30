@@ -162,6 +162,15 @@ def amplifier_noise_psd(frequency_hz, white_a2_per_hz, quadratic_a2_per_hz3=0.0)
     return white + quadratic * frequency ** 2
 
 
+def noise_equivalent_current(nep_w_per_rthz, responsivity_a_per_w):
+    """Amplifier current noise ``R NEP`` [A/sqrt(Hz)] of a noise-equivalent power.
+
+    A data-sheet NEP belongs to the responsivity it was stated with. The caller
+    says which responsivity that is.
+    """
+    return responsivity_a_per_w * nep_w_per_rthz
+
+
 def delayed_arm_response(frequency_hz, delays_s, gains=(1.0, 1.0)):
     """Arm responses ``g_j exp(2 pi i f tau_j)``, shape ``(frequency, 2)``.
 
@@ -177,15 +186,163 @@ def delayed_arm_response(frequency_hz, delays_s, gains=(1.0, 1.0)):
     return gain * np.exp(2j * np.pi * frequency[:, None] * delays)
 
 
-def referenced_ratio(ratio, signal_shot_psd, *, in_reference_psd=0.0, outside_psd=0.0):
+def photodiode_arm_response(frequency_hz, delays_s=(0.0, 0.0), time_constants_s=(0.0, 0.0),
+                            gains=(1.0, 1.0)):
+    """Arm responses ``g_j exp(2 pi i f tau_j)/(1 - 2 pi i f R_j C_j)``, shape ``(frequency, 2)``.
+
+    ``R_j C_j`` is the series resistance times the junction capacitance of photodiode
+    ``j`` into a shared input node. Same spectral sign as delayed_arm_response. The
+    response is an electronic weight: it adds no vacuum noise, unlike a loss.
+    """
+    constants_s = np.asarray(time_constants_s, dtype=float)
+    if constants_s.shape != (2,) or not np.isfinite(constants_s).all() or np.any(constants_s < 0.0):
+        raise ValueError("one finite non-negative time constant per arm required")
+    response = delayed_arm_response(frequency_hz, delays_s, gains)
+    if not constants_s.any():
+        return response
+    frequency = np.atleast_1d(np.asarray(frequency_hz, dtype=float))
+    return response / (1.0 - 2j * np.pi * frequency[:, None] * constants_s)
+
+
+def common_mode_rejection(current_response, currents_a, balance=1.0):
+    """``|h_p I_p| / |h_p I_p - g h_c I_c|``: common-mode rejection, the probe arm as reference.
+
+    An amplitude ratio per frequency (``20 log10`` for dB), infinite for an exact match.
+    One blocked arm against the balanced output, as detector data sheets define it.
+    """
+    h, current, weight = _two_arm_currents(current_response, currents_a, balance)
+    arm = np.abs(h[..., 0] * current[0])
+    if np.any(arm <= 0.0):
+        raise ValueError("the reference arm carries no signal")
+    difference = np.abs(h[..., 0] * current[0] - weight * h[..., 1] * current[1])
+    out = np.full(arm.shape, np.inf)
+    np.divide(arm, difference, out=out, where=difference > 0.0)
+    return out
+
+
+def split_reference_factor(current_response, currents_a, balance=1.0):
+    """Shot noise of two arms over that of the same total current split 50:50.
+
+    One when both arms respond equally, whatever the two currents. referenced_ratio
+    takes it as ``signal_over_reference``.
+    """
+    h, current, weight = _two_arm_currents(current_response, currents_a, balance)
+    if current.sum() <= 0.0:
+        raise ValueError("no current; the shot-noise reference is undefined")
+    squared = np.abs(h) ** 2 * np.array([1.0, weight ** 2])
+    reference = squared.sum(axis=-1) * (current.sum() / 2.0)
+    if np.any(reference <= 0.0):
+        raise ValueError("no response; the shot-noise reference is undefined")
+    # Written as one plus the mismatch term, so equal responses give exactly one.
+    return 1.0 + (squared[..., 0] - squared[..., 1]) * (current[0] - current[1]) / 2.0 / reference
+
+
+def _two_arm_currents(current_response, currents_a, balance):
+    h, current = np.asarray(current_response, dtype=complex), np.asarray(currents_a, dtype=float)
+    weight = _require_finite_nonnegative("balance", balance)
+    if h.shape[-1:] != (2,) or current.shape != (2,) or not (
+            np.isfinite(h).all() and np.isfinite(current).all()) or np.any(current < 0.0):
+        raise ValueError("two finite arm responses and two finite non-negative currents required")
+    return h, current, weight
+
+
+def transimpedance_shape(frequency_hz, natural_frequency_hz, damping):
+    """``G(f) = 1/(1 - f^2/f*^2 - i p f/f*)`` of a second-order transimpedance stage.
+
+    The output voltage is ``R_F G(f)`` times the input current. ``p = sqrt(2)`` is
+    maximally flat, a smaller ``p`` peaks and a larger one is overdamped.
+    """
+    frequency = np.asarray(frequency_hz, dtype=float)
+    if not np.isfinite(frequency).all():
+        raise ValueError("finite frequencies required")
+    x = frequency / _require_finite_positive("natural_frequency_hz", natural_frequency_hz)
+    return 1.0 / (1.0 - x ** 2 - 1j * _require_finite_positive("damping", damping) * x)
+
+
+def transimpedance_parameters(feedback_ohm, gain_bandwidth_hz, input_capacitance_f,
+                              feedback_capacitance_f):
+    """``(f*, p)`` of the stage from its components (Masalov 2017).
+
+    ``f* = sqrt(GBW/(2 pi R_F (C_in + C_F)))`` and ``p = (2 pi R_F C_F + 1/GBW) f*``.
+    ``C_in`` is all capacitance on the input node: photodiodes, wiring and amplifier.
+    """
+    feedback = _require_finite_positive("feedback_ohm", feedback_ohm)
+    bandwidth = _require_finite_positive("gain_bandwidth_hz", gain_bandwidth_hz)
+    input_c = _require_finite_nonnegative("input_capacitance_f", input_capacitance_f)
+    feedback_c = _require_finite_nonnegative("feedback_capacitance_f", feedback_capacitance_f)
+    total = _require_finite_positive("total capacitance", input_c + feedback_c)
+    natural = np.sqrt(bandwidth / (2.0 * np.pi * feedback * total))
+    return float(natural), float((2.0 * np.pi * feedback * feedback_c + 1.0 / bandwidth) * natural)
+
+
+def transimpedance_figures(natural_frequency_hz, damping):
+    """``(-3 dB frequency, peak of |G|, peak frequency)`` in closed form; no peak is ``1, 0``."""
+    natural = _require_finite_positive("natural_frequency_hz", natural_frequency_hz)
+    p2 = _require_finite_positive("damping", damping) ** 2
+    half = 1.0 - p2 / 2.0
+    # Positive root y of y^2 - 2 h y - 1 = 0; the second form avoids cancellation for h < 0.
+    root = np.hypot(half, 1.0)
+    y = half + root if half >= 0.0 else 1.0 / (root - half)
+    corner = float(natural * np.sqrt(y))
+    if half <= 0.0:
+        return corner, 1.0, 0.0
+    return corner, float(1.0 / np.sqrt(p2 * (1.0 - p2 / 4.0))), float(natural * np.sqrt(half))
+
+
+def transimpedance_band_integrals(natural_frequency_hz, damping):
+    """``(int |G|^2 df, int f^2 |G|^2 df)`` over all positive frequencies, [Hz] and [Hz^3].
+
+    The mean square output voltage of ``A + B f^2`` is ``R_F^2`` times ``A`` and ``B``
+    contracted with these. Any narrower band gives less.
+    """
+    natural = _require_finite_positive("natural_frequency_hz", natural_frequency_hz)
+    flat = 0.5 * np.pi * natural / _require_finite_positive("damping", damping)
+    return flat, flat * natural ** 2
+
+
+def transimpedance_noise_coefficients(feedback_ohm, temperature_k, *, current_noise_a_per_rthz=0.0,
+                                      voltage_noise_v_per_rthz=0.0, input_capacitance_f=0.0,
+                                      feedback_capacitance_f=0.0):
+    """``(A, B)`` of amplifier_noise_psd from the components of the stage.
+
+    ``A = i_A^2 + 4 k T/R_F + e_A^2/R_F^2`` and ``B = (2 pi (C_in + C_F) e_A)^2``.
+    """
+    feedback = _require_finite_positive("feedback_ohm", feedback_ohm)
+    temperature = _require_finite_nonnegative("temperature_k", temperature_k)
+    current = _require_finite_nonnegative("current_noise_a_per_rthz", current_noise_a_per_rthz)
+    voltage = _require_finite_nonnegative("voltage_noise_v_per_rthz", voltage_noise_v_per_rthz)
+    capacitance = (_require_finite_nonnegative("input_capacitance_f", input_capacitance_f)
+                   + _require_finite_nonnegative("feedback_capacitance_f", feedback_capacitance_f))
+    white = current ** 2 + 4.0 * constants.KB * temperature / feedback + (voltage / feedback) ** 2
+    return white, (2.0 * np.pi * capacitance * voltage) ** 2
+
+
+def photodiode_compression(power_w, saturation_power_w, exponent=1.0):
+    """``(DC loss, small-signal loss)`` of the law ``I = R P (1 - (P/P_s)^n)``.
+
+    The small-signal loss ``(n + 1) (P/P_s)^n`` comes first. Lost carriers are neither
+    an electronic weight nor one efficiency, so this belongs in a limit, not in a readout.
+    """
+    power = np.asarray(power_w, dtype=float)
+    if not np.isfinite(power).all() or np.any(power < 0.0):
+        raise ValueError("power_w must be finite and non-negative")
+    order = _require_finite_positive("exponent", exponent)
+    loss = (power / _require_finite_positive("saturation_power_w", saturation_power_w)) ** order
+    return loss, (order + 1.0) * loss
+
+
+def referenced_ratio(ratio, signal_shot_psd, *, in_reference_psd=0.0, outside_psd=0.0,
+                     signal_over_reference=1.0):
     """Reading of ``S`` against a reference that holds more than the signal shot noise.
 
     ``in_reference_psd`` is added noise present in the signal and in the
     reference trace (for example the shot noise of unpaired light);
     ``outside_psd`` is present in the signal only.  With ``eps`` in units of the
     signal shot noise this is ``(S + eps)/(1 + eps_in_reference)``.
+    ``signal_over_reference`` is the signal shot noise over that of the coherent
+    reference light when the two differ (split_reference_factor).
     """
-    reference = signal_shot_psd + in_reference_psd
+    reference = signal_shot_psd / signal_over_reference + in_reference_psd
     return (ratio * signal_shot_psd + in_reference_psd) / reference + outside_psd / reference
 
 
