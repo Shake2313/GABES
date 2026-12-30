@@ -115,7 +115,7 @@ BETA_DEFAULT_CONVENTION = "uniform-zeeman-rms"
 
 
 def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
-                              convention=BETA_DEFAULT_CONVENTION):
+                              convention=BETA_DEFAULT_CONVENTION, detector=None):
     """Map a solved FWM result to the opt-in microscopic (beta) input contract.
 
     Contract only: no beta solve, selector or default. SI conversions use the
@@ -125,7 +125,8 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
     TPD has the opposite sign (lab TPD = f_EOM - nu_HF = -delta); the contract
     records both in ``two_photon_sign`` and never flips the consumed value. The
     detector is the product's after-cell transmission x QE on both arms with
-    a flat unit response and no electronics. Product controls without a beta
+    a flat unit response and no electronics, or the given ``detector``, a
+    DetectorResponse on the same RF axis. Product controls without a beta
     counterpart are listed as unsupported, never mapped.
     """
     from ...fwm_quantum.inputs import ReducedPowerInputs, beta_contract, signed_rf_axis
@@ -136,7 +137,8 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
     delta_mhz = frequency["internal_delta_mhz"]
     detector_axis = AnalysisFrequencyAxis.from_hz(np.sort(np.asarray(rf_frequencies_hz, float)))
     analysis_axis = signed_rf_axis(rf_frequencies_hz)
-    detector = _beta_detector(params, detector_axis)
+    given = detector is not None
+    detector = _beta_detector(params, detector_axis, detector)
     inputs = ReducedPowerInputs(
         pump_power_W=raw["input_pump_power_W"], pump_waist_m=raw["w_pump_m"],
         number_density_m3=raw["N_atoms"],
@@ -173,7 +175,8 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
         "transit_rate_s_inverse": "solved transit reset rate (rad/s value used as s^-1)",
         "phase_mismatch_rad_m": "not mapped: 0 (product mismatch belongs to its own geometry)",
         "seed_phase_rad": "not mapped: 0 (reference phase)",
-        "detector_transmissions": "after-cell transmission x QE, both arms",
+        "detector_transmissions": (detector.source if given
+                                   else "after-cell transmission x QE, both arms"),
     }
     contract["two_photon_sign"] = {
         "source_control": "tpd",
@@ -185,15 +188,14 @@ def microscopic_beta_contract(raw, params, rf_frequencies_hz, *,
     return contract
 
 
-def _beta_detector(params, detector_axis):
+def _beta_detector(params, detector_axis, detector=None):
     """The declared product detector of the beta contract on the positive RF axis."""
-    from ...quantum.readout import DetectorResponse
+    from ...fwm_experiment_noise import product_detector
 
-    eta = _detection_efficiency_from_params(params)
-    return DetectorResponse(
-        detector_axis, (eta, eta), np.ones((detector_axis.omega_rad_s.size, 2), complex), 1.0,
-        np.zeros(detector_axis.omega_rad_s.size),
-        "declared: product after-cell transmission x QE per arm, flat unit response, no electronics")
+    return product_detector(
+        detector_axis, _detection_efficiency_from_params(params),
+        "declared: product after-cell transmission x QE per arm, flat unit response, no electronics",
+        detector)
 
 
 def post_cell_loss_pct(params):
@@ -696,7 +698,7 @@ def beta_option_selection(params):
 
 
 def microscopic_beta_readout(raw, params, *, option=BETA_OPTION_UNIFORM, rf_hz=BETA_RF_HZ,
-                             convention=BETA_DEFAULT_CONVENTION):
+                             convention=BETA_DEFAULT_CONVENTION, detector=None):
     """The selected microscopic (beta) point with its model, RF, geometry and exclusions.
 
     Maps the solved row through :func:`microscopic_beta_contract`, then runs
@@ -705,6 +707,8 @@ def microscopic_beta_readout(raw, params, *, option=BETA_OPTION_UNIFORM, rf_hz=B
     is mapped to probe +theta, conjugate -theta and must pass vector momentum
     closure). Any other unsupported product control refuses the point. A
     refusal is returned with its reasons; nothing else is solved instead.
+    ``detector`` replaces the unit detector of the product; the NF stays the
+    quantum ratio and the detection record adds the electronics.
     """
     from ...fwm_quantum.readout import (
         inputs_from_beta_contract, selected_point_detection, selected_point_thermal_detection)
@@ -712,8 +716,9 @@ def microscopic_beta_readout(raw, params, *, option=BETA_OPTION_UNIFORM, rf_hz=B
 
     if option not in BETA_OPTIONS:
         raise ValueError(f"Unknown FWM beta option: {option!r}")
-    contract = microscopic_beta_contract(raw, params, rf_hz, convention=convention)
-    detector = _beta_detector(params, AnalysisFrequencyAxis.from_hz(np.sort(np.asarray(rf_hz, float))))
+    contract = microscopic_beta_contract(raw, params, rf_hz, convention=convention, detector=detector)
+    detector = _beta_detector(
+        params, AnalysisFrequencyAxis.from_hz(np.sort(np.asarray(rf_hz, float))), detector)
     inputs = inputs_from_beta_contract(contract)
     angle_deg = float(contract["geometry"]["angle_deg"])
     others = [key for key in contract["unsupported_controls"] if key != "noncollinear_geometry"]

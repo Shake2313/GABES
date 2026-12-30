@@ -10,6 +10,7 @@ import math
 import numpy as np
 from scipy.signal import lfilter
 
+from gabes.detection import noise_equivalent_current
 from gabes.spectrum_analyzer import (
     DSA875_DANL_BANDS_DBM_PER_HZ,
     PDB450A_MONITOR_BANDWIDTH_HZ,
@@ -41,6 +42,10 @@ class Photodiode:
     monitor_bandwidth_hz: float = PDB450A_MONITOR_BANDWIDTH_HZ
     monitor_noise_rms_v: float = PDB450A_MONITOR_NOISE_RMS_V
 
+    @property
+    def electronic_noise_a_per_rthz(self):
+        return noise_equivalent_current(self.nep_w_per_rthz, self.responsivity_a_per_w)
+
     def convert(self, beam) -> PhotocurrentSignal:
         power = beam.total_power_w
         current = self.responsivity_a_per_w * power
@@ -50,8 +55,7 @@ class Photodiode:
             dc_current_a=current,
             shot_noise_a_per_rthz=shot_noise_a_per_rthz(
                 self.responsivity_a_per_w, power),
-            electronic_noise_a_per_rthz=(self.responsivity_a_per_w
-                                         * self.nep_w_per_rthz),
+            electronic_noise_a_per_rthz=self.electronic_noise_a_per_rthz,
             transimpedance_v_per_a=self.transimpedance_v_per_a,
             bandwidth_hz=self.bandwidth_hz,
             label=self.name,

@@ -37,6 +37,7 @@ import math
 
 from gabes import beam, constants, detection as photodetection
 
+from .balanced_detector import BalancedPhotodetector
 from .calibration import default_calibration
 from .layout import parts as layout_parts
 from .noise import EOMNoiseBudget, build_eom_noise_budget
@@ -293,28 +294,16 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
     """Return photodiode powers, linearity, and shot-noise clearance."""
     detection = detection or DetectionSettings()
     calibration = calibration or default_calibration()
-    c = calibration.value
 
     seed_w = chain.seed_power_w
-    density_limit = c("pd_max_power_density_w_per_cm2")
-    active_radius = 0.5 * c("pd_active_diameter_mm") * 1e-3
     # Keep the photocurrent/noise conversion consistent with an independently
     # supplied QE. With no override this reconstructs the calibration exactly.
     from gabes import spectrum_analyzer as sa
 
+    detector = BalancedPhotodetector.from_calibration(calibration, detection, geom)
+    density_limit = detector.density_limit_w_per_cm2
+    active_radius = detector.active_radius_m
     responsivity = geom.responsivity_a_per_w
-    nep = c("bpd_nep_w_per_rthz")
-    transimpedance = c("bpd_transimpedance_v_per_a")
-    rf_swing = sa.rf_output_max_swing_v(
-        transimpedance,
-        low_gain_swing_v=c("bpd_rf_max_swing_v"),
-        high_gain_swing_v=c("bpd_rf_max_swing_1e7_v"),
-    )
-    mon_gain = (
-        c("bpd_monitor_conversion_v_per_w")
-        / c("bpd_stock_peak_responsivity_a_per_w")
-    )
-    mon_max = c("bpd_monitor_max_v")
 
     eom_noise = build_eom_noise_budget(
         chain=chain,
@@ -374,9 +363,9 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
     rf_sat, _, _, rf_msg = sa.check_rf_saturation(
         arm_currents.get("probe", 0.0),
         arm_currents.get("conjugate", 0.0),
-        transimpedance_v_per_a=transimpedance,
+        transimpedance_v_per_a=detector.setting.gain_v_per_a,
         balanced=True,
-        max_swing_v=rf_swing,
+        max_swing_v=detector.setting.rf_swing_v,
     )
     if rf_sat and rf_msg is not None:
         warnings.append(rf_msg)
@@ -384,15 +373,15 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
         mon_sat, _, mon_msg = sa.check_monitor_saturation(
             arm.name,
             arm_currents[arm.name],
-            monitor_gain_v_per_a=mon_gain,
-            monitor_max_v=mon_max,
+            monitor_gain_v_per_a=detector.monitor_gain_v_per_a,
+            monitor_max_v=detector.monitor_max_v,
         )
         if mon_sat and mon_msg is not None:
             warnings.append(mon_msg)
 
     bandwidth = 1.0
     shot = math.sqrt(photodetection.shot_noise_current_psd(responsivity * total) * bandwidth)
-    electronic = responsivity * nep
+    electronic = detector.amplifier_noise_a_per_rthz
     if shot <= 0.0:
         clearance = -math.inf
         warnings.append(
@@ -417,11 +406,11 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
 def power_for_clearance(target_db, calibration=None):
     """Total optical power giving a target shot-noise-to-electronic clearance."""
     calibration = calibration or default_calibration()
-    responsivity = calibration.value("pd_responsivity_a_per_w")
-    nep = calibration.value("bpd_nep_w_per_rthz")
+    detector = BalancedPhotodetector.from_calibration(calibration)
+    responsivity = detector.responsivity_a_per_w
     ratio_sq = 10.0 ** (float(target_db) / 10.0)
     # Shot PSD is linear in power: per watt it is the PSD of the responsivity current.
-    return ratio_sq * (responsivity * nep) ** 2 / photodetection.shot_noise_current_psd(responsivity)
+    return ratio_sq * detector.amplifier_noise_a_per_rthz ** 2 / photodetection.shot_noise_current_psd(responsivity)
 
 
 def focal_length_for_density(target_w_per_cm2, power_w, radius_at_lens_m,
@@ -449,20 +438,9 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
 
     detection = detection or DetectionSettings()
     calibration = calibration or default_calibration()
-    c = calibration.value
+    detector = BalancedPhotodetector.from_calibration(calibration, detection, geom)
     responsivity = geom.responsivity_a_per_w
-    density_limit = c("pd_max_power_density_w_per_cm2")
-    transimpedance = c("bpd_transimpedance_v_per_a")
-    rf_swing = sa.rf_output_max_swing_v(
-        transimpedance,
-        low_gain_swing_v=c("bpd_rf_max_swing_v"),
-        high_gain_swing_v=c("bpd_rf_max_swing_1e7_v"),
-    )
-    mon_gain = (
-        c("bpd_monitor_conversion_v_per_w")
-        / c("bpd_stock_peak_responsivity_a_per_w")
-    )
-    mon_max = c("bpd_monitor_max_v")
+    density_limit = detector.density_limit_w_per_cm2
 
     eom = getattr(detector_readout, "eom_noise", None)
     unwanted_eom_w = (float(eom.unwanted_detector_power_w)
@@ -513,8 +491,8 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
         mode="balanced",
         plane="photodiode_current",
         bypass_available_w=bypass_available_w,
-        rf_transimpedance_v_per_a=transimpedance,
-        rf_max_swing_v=rf_swing,
-        monitor_gain_v_per_a=mon_gain,
-        monitor_max_v=mon_max,
+        rf_transimpedance_v_per_a=detector.setting.gain_v_per_a,
+        rf_max_swing_v=detector.setting.rf_swing_v,
+        monitor_gain_v_per_a=detector.monitor_gain_v_per_a,
+        monitor_max_v=detector.monitor_max_v,
     )

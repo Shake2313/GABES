@@ -42,6 +42,7 @@ from gabes_ui.readout import strip_html
 from gabes_ui.sabes import amplifier, calculated_beam, eom, etalons
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, focus_text, legend_rows
+from sabes.balanced_detector import BalancedPhotodetector
 from sabes.beam_route import focus_markers
 from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
                             solve_seed_trim_deg, solve_split_angle_deg)
@@ -733,27 +734,17 @@ INSTRUMENTS = ("Power meter", "Beam profiler", "Wavemeter", "Photodiode",
                "Oscilloscope", "Spectrum analyser")
 
 
-def _detector_from_calibration(calibration, geometry=None):
-    from gabes import spectrum_analyzer as sa
-
+def _detector_from_calibration(calibration, geometry=None, detection=None):
+    own = BalancedPhotodetector.from_calibration(calibration, detection, geometry)
     c = calibration.value
-    z = c("bpd_transimpedance_v_per_a")
     return instruments.Photodiode(
-        responsivity_a_per_w=getattr(geometry, "responsivity_a_per_w",
-                                     c("pd_responsivity_a_per_w")),
-        transimpedance_v_per_a=z,
-        bandwidth_hz=c("bpd_bandwidth_hz"),
-        nep_w_per_rthz=c("bpd_nep_w_per_rthz"),
-        rf_max_swing_v=sa.rf_output_max_swing_v(
-            z,
-            low_gain_swing_v=c("bpd_rf_max_swing_v"),
-            high_gain_swing_v=c("bpd_rf_max_swing_1e7_v"),
-        ),
-        monitor_gain_v_per_a=(
-            c("bpd_monitor_conversion_v_per_w")
-            / c("bpd_stock_peak_responsivity_a_per_w")
-        ),
-        monitor_max_v=c("bpd_monitor_max_v"),
+        responsivity_a_per_w=own.responsivity_a_per_w,
+        transimpedance_v_per_a=own.setting.gain_v_per_a,
+        bandwidth_hz=own.setting.bandwidth_hz,
+        nep_w_per_rthz=own.setting.nep_w_per_rthz,
+        rf_max_swing_v=own.setting.rf_swing_v,
+        monitor_gain_v_per_a=own.monitor_gain_v_per_a,
+        monitor_max_v=own.monitor_max_v,
         monitor_bandwidth_hz=c("bpd_monitor_bandwidth_hz"),
         monitor_noise_rms_v=c("bpd_monitor_noise_rms_v"),
     )
@@ -785,7 +776,7 @@ def _read_instrument(choice, reading, result, calibration, detection):
     if choice == "Wavemeter":
         return instruments.Wavemeter(wanted_offset_hz=wanted).measure(beam)
 
-    detector = _detector_from_calibration(calibration, result.geometry)
+    detector = _detector_from_calibration(calibration, result.geometry, detection)
     if choice == "Photodiode":
         ref_i = None
         if reading.link.beam in ("probe", "conjugate") and result.readout is not None:
@@ -1121,8 +1112,8 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                     float(np.clip(st.session_state[_key("sa_bench_marker_mhz")],
                                   start_mhz, stop_mhz))))
 
-    det_obj = _detector_from_calibration(calibration, result.geometry)
-    elec_asd = det_obj.responsivity_a_per_w * det_obj.nep_w_per_rthz
+    det_obj = _detector_from_calibration(calibration, result.geometry, det_settings)
+    elec_asd = det_obj.electronic_noise_a_per_rthz
     elec_psd = elec_asd * elec_asd
 
     if bench_scope == "Local beam tap":

@@ -651,17 +651,37 @@ def _row_scalar(value, index):
     return float(array.reshape(-1)[0 if index is None else int(index)])
 
 
-def passive_bright_seed_readout(passive, raw, params, *, rf_hz=(1e6,)):
+def product_detector(axis, efficiency, source, detector=None):
+    """The detector of the product path on a positive RF axis.
+
+    Without ``detector``: equal arms of the given efficiency, flat response, no
+    electronics. A given DetectorResponse is used as it stands. Its transmissions then
+    hold everything after the cell, so ``efficiency`` is not applied on top.
+    """
+    from .quantum.readout import DetectorResponse
+
+    if detector is None:
+        count = axis.omega_rad_s.size
+        return DetectorResponse(axis, (efficiency, efficiency), np.ones((count, 2), complex), 1.0,
+                                np.zeros(count), source)
+    if not isinstance(detector, DetectorResponse) or not np.array_equal(
+            detector.analysis_axis.omega_rad_s, axis.omega_rad_s):
+        raise ValueError("a DetectorResponse on the same RF axis is required")
+    return detector
+
+
+def passive_bright_seed_readout(passive, raw, params, *, rf_hz=(1e6,), detector=None):
     """Detected NF of a bright seed through an ordered passive channel (A06).
 
     See :func:`ordered_channel_bright_seed_readout`; model ID
     ``ordered_passive_vacuum_bright_seed_v1``.
     """
     return ordered_channel_bright_seed_readout(passive, raw, params, model_id=PASSIVE_MODEL_ID,
-                                               rf_hz=rf_hz)
+                                               rf_hz=rf_hz, detector=detector)
 
 
-def ordered_channel_bright_seed_readout(passive, raw, params, *, model_id, rf_hz=(1e6,)):
+def ordered_channel_bright_seed_readout(passive, raw, params, *, model_id, rf_hz=(1e6,),
+                                        detector=None):
     """Detected intensity-difference NF of a bright seed through an ordered channel.
 
     ``passive`` is the record of
@@ -675,9 +695,13 @@ def ordered_channel_bright_seed_readout(passive, raw, params, *, model_id, rf_hz
     difference PSD over the detected two-arm shot PSD (unit balance, no
     electronics), as in the Jasperse reference. Unavailable rows carry a reason
     and no values.
+
+    ``detector`` replaces that unit detector by a DetectorResponse on the same RF
+    axis. Its transmissions are the external efficiencies of the two arms. NF stays
+    the quantum ratio; the detection record adds the electronics.
     """
     from .quantum.contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis
-    from .quantum.readout import DetectorResponse, bright_seed_intensity_difference
+    from .quantum.readout import bright_seed_intensity_difference
     from .quantum.traveling import NambuTransfer
 
     base = {"model_id": str(model_id), "detection_plane": DETECTION_PLANE,
@@ -695,10 +719,15 @@ def ordered_channel_bright_seed_readout(passive, raw, params, *, model_id, rf_hz
     seed = seed_noise_components(
         power, omega, classical_rin_per_Hz=float(params.get("seed_classical_rin_scaled", 0.0)) * 1e-14)
     eta, optical_transmission, qe, efficiency_mode = _external_efficiency_inputs(raw, params)
+    arms = (float(eta), float(eta))
+    if detector is not None:
+        arms = tuple(float(value) for value in detector.transmissions)
+        optical_transmission, qe, efficiency_mode = None, None, "given_detector"
+        eta = 0.5 * sum(arms)
     ledger = {
         "location": "one thinning operation per arm at the detector, after the ordered cell channel",
         "mode": efficiency_mode,
-        "effective_arm_efficiencies": (float(eta), float(eta)),
+        "effective_arm_efficiencies": arms,
         "optical_transmission_applied_in_product": optical_transmission,
         "quantum_efficiency_applied_in_product": qe,
         "in_cell_absorption": "inside the channel; not applied again",
@@ -715,9 +744,9 @@ def ordered_channel_bright_seed_readout(passive, raw, params, *, model_id, rf_hz
             np.asarray(passive["flux_transfer"], complex)[None],
             np.asarray(passive["noise_greater"], complex)[None],
             np.asarray(passive["noise_lesser"], complex)[None])
-        detector = DetectorResponse(AnalysisFrequencyAxis.from_hz(rf), np.array([eta, eta], float),
-                                    np.ones((rf.size, 2), complex), 1.0, np.zeros(rf.size),
-                                    "unit-response balanced detector; external efficiency ledger")
+        detector = product_detector(
+            AnalysisFrequencyAxis.from_hz(rf), eta,
+            "unit-response balanced detector; external efficiency ledger", detector)
         alpha = math.sqrt(power / (constants.HBAR * omega))
         spectrum, carriers = bright_seed_intensity_difference(
             static, alpha, detector, seed_fano=float(seed["seed_fano"]))
@@ -732,7 +761,7 @@ def ordered_channel_bright_seed_readout(passive, raw, params, *, model_id, rf_hz
         base, available=True, status="PASSIVE_VACUUM_BRIGHT_SEED", reason=None,
         rf_hz=rf, NF=nf, NF_dB=10.0 * np.log10(nf),
         probe_photon_flux_gain=float(gains[0]), conjugate_photon_flux_gain=float(gains[1]),
-        detected_probe_gain=float(eta * gains[0]), detected_conjugate_gain=float(eta * gains[1]),
+        detected_probe_gain=float(arms[0] * gains[0]), detected_conjugate_gain=float(arms[1] * gains[1]),
         flux_transfer=np.asarray(passive["flux_transfer"]),
         minimum_covariance_uncertainty_eigenvalue=spectrum.minimum_covariance_uncertainty_eigenvalue,
         maximum_readout_commutator_absolute=spectrum.maximum_readout_commutator_absolute,

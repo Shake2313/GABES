@@ -35,6 +35,7 @@ from gabes.optical_frequency import RB85_D1_SEEDED_MAP
 from gabes.schemes import fwm
 
 from . import detection as detection_module
+from .balanced_detector import BalancedPhotodetector
 from .beamline import SetupSettings, build_source_chain
 from .calibration import default_calibration
 from .detection import DetectionSettings
@@ -555,8 +556,8 @@ def sa_bench_reference(result, detection=None, calibration=None, *,
     calibration = calibration or default_calibration()
     if result.readout is None:
         from gabes import spectrum_analyzer as sa
-        elec_asd = calibration.value("pd_responsivity_a_per_w") * calibration.value(
-            "bpd_nep_w_per_rthz")
+        elec_asd = BalancedPhotodetector.from_calibration(
+            calibration, detection).amplifier_noise_a_per_rthz
         return sa.compute_reference_budget(
             sa.ArmOperatingState("probe", 0.0, optical_power_w=0.0),
             sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0),
