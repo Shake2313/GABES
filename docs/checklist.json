@@ -2307,8 +2307,8 @@
       "owner": "⟦AI⟧ 통합 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [],
@@ -2319,10 +2319,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#p0",
       "activation_trigger": "⟦AI⟧ 사용자가 공통화 구현 착수를 지시하면 기준을 고정한다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 각 후보의 실제 중복 호출자나 병목, 기준 커밋, 파일 인계 조건과 출력별 한계를 비교 전에 기록한다. 보류 과제를 분리한다."
-      ]
+      ],
+      "start_request": "2026-12-30 KST · 사용자와 Codex 대화 · “좋습니다. 이대로 /goal 시작해주세요.”",
+      "result_ai": "⟦AI⟧ 계획 8e2a520을 포함한 cebd8e8에서 기준과 호출자를 고정했다. Codex는 독립 작업본에서 연산과 검산을, Claude는 통합을 맡았다. 이득 모델과 Duet A~D를 인계받은 93e0e5fd에서 A5와 A6의 비교를 새로 시작했다.",
+      "verification_ai": "⟦AI⟧ 선택한 성분의 부호, 영점, 저장고 순서, 반환 상태와 예외까지 바이트 대조. 허용치와 고정 자료는 유지했다. 비교 명령과 최종 범위는 Z0에 기록했다."
     },
     {
       "id": "math12-20261230-a1",
@@ -2331,8 +2334,8 @@
       "owner": "⟦AI⟧ 원자 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -2344,10 +2347,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#a1",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 두 수송 경로의 교환자와 각 양자 도약의 소산자를 기존 순서로 구성한다. 복소 입력의 부호·전치·단위와 개별 원천을 보존한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 구간별 수송과 연속 수송에서 같은 교환자를 사용한다. 저장고별로 J†J를 먼저 계산하고 기존 순서로 소산자를 더한다.",
+      "verification_ai": "⟦AI⟧ 복소 구동과 바닥 상태로의 손실을 직접 작용과 대조했다. 두 수송의 시간 외 31개와 44개 항목이 각각 일치했다. test_math12_blocks, test_quantum_transport, test_jump_diffusion.",
+      "benchmark_ai": "⟦AI⟧ 한 코어에서 구간별 수송 17쌍 중앙값 3.88 → 3.84 ms, 연속 수송 13쌍 19.49 → 19.23 ms. 최악은 각각 7.06 → 9.42 ms와 28.60 → 29.38 ms였다."
     },
     {
       "id": "math12-20261230-b1",
@@ -2356,8 +2362,8 @@
       "owner": "⟦AI⟧ 원자 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2371,10 +2377,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#b1",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ ⁸⁵Rb·⁸⁷Rb D₁·D₂에서 선택 조립과 전체 조립 후 선택을 대조한다. 대칭이 깨지면 기존 일반 풀이로 복귀한다. 준비와 전체 호출 비용을 분리한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 행과 열을 따로 지정하는 LiouvilleBlock으로 펌프 거울대칭, Zeeman 섹터, 공간 FWM의 직사각형 구동을 조립한다. 닫히지 않는 타원 편광은 일반 경로를 유지했다.",
+      "verification_ai": "⟦AI⟧ ⁸⁵Rb와 ⁸⁷Rb의 D₁과 D₂에서 전체 조립 후 선택과 비교했다. 독립 구동, 도약 합, 영광장, 복원한 해, 두 방출 모델을 확인했다. test_math12_blocks, test_subspace_restriction, test_optical_bloch, test_fwm_zeeman_response. 여섯 생성자 항을 원래 행렬에 직접 작용시킨 24건에서 최대 상대 잔차는 1.74×10⁻¹⁶이었다. 복원 상태 16개의 최대 자취 오차는 1.39×10⁻¹⁵ 미만이고 최소 고윳값은 −3.49×10⁻¹⁸ 이상이었다.",
+      "benchmark_ai": "⟦AI⟧ ⁸⁵Rb D₂ 준비 5쌍에서 중앙값 543.45 → 13.35 ms, 최악 551.17 → 17.62 ms, 추적 최대 103.16 → 3.06 MiB. 원자 데이터 적중, 생성자 미적중 조건이다. 원자 상태를 저장하지 않은 101점 첫 호출은 1,318 → 737 ms였다. 캐시 적중과 타원 편광의 시간 차이는 13쌍 역순 반복에서도 방향이 일정하지 않았다."
     },
     {
       "id": "math12-20261230-a2",
@@ -2383,8 +2392,8 @@
       "owner": "⟦AI⟧ 수송 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -2397,10 +2406,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#a2",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 두 공간 적분의 절점·가중치·정수 검증을 대조한다. 플럭스와 체류 시간, 경계, 절단 및 기존 OD 표 서명을 보존한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 원판과 원통 입사 경로에서 양의 정수 차수, 구간 구적 및 횡속도 규칙을 공유한다. 경계 입사와 플럭스, 체류 시간은 각 모형에 남겼다.",
+      "verification_ai": "⟦AI⟧ 속도 상한 7의 질량과 1차 모멘트, 잘못된 차수와 이중 속도 가중을 검산했다. A2와 A3 공동 비교에서 경로 84,688개를 포함한 99개 해시가 일치했다. OD 계산표 6개의 서명을 확인했다.",
+      "benchmark_ai": "⟦AI⟧ 960개 경로 16쌍에서 최초 중앙값 17.106 → 17.070 ms, 최악 21.559 → 20.171 ms, 반복 중앙값 15.459 → 15.267 ms."
     },
     {
       "id": "math12-20261230-a3",
@@ -2409,8 +2421,8 @@
       "owner": "⟦AI⟧ 파동광학 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -2421,10 +2433,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#a3",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 평면과 축대칭 전파가 같은 중간 강도의 물질 작용을 사용한다. 복소 광학장과 전력, 진공 분기와 실패 조건이 유지된다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ FFT와 축대칭 Hankel 전파에서 중간 강도를 쓰는 국소 물질 작용을 공유한다. 회절 반 단계, 격자 가중과 오류 판정은 각각 유지했다.",
+      "verification_ai": "⟦AI⟧ test_math12_optics와 test_paraxial에서 진공, 흡수, 순수 위상, 혼합 감수율, 반환 모양, ln I + I 수렴을 대조했다. 셀과 카메라의 광학장, 전력, 내보내기를 비교했다.",
+      "benchmark_ai": "⟦AI⟧ 반복 16쌍에서 축대칭 64점 8단계 중앙값 0.504 → 0.509 ms, 평면 64²점 8단계 3.374 → 3.430 ms. 순서 반전과 기준끼리의 대조에서 일관된 차이는 확인되지 않았다."
     },
     {
       "id": "math12-20261230-a6",
@@ -2433,8 +2448,8 @@
       "owner": "⟦AI⟧ 보정 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -2447,10 +2462,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#a6",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. Duet 가중 적합 묶음 C 인계 후 남은 중복만 검토한다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ Duet C의 공분산 구현을 인계받아 중복이 남는 경우에만 행 척도와 선형 풀이를 공유한다. 랭크·자유도·공분산과 식별 실패 규약을 보존한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ Duet C가 공분산을 모은 뒤에도 남은 셀 온도와 Rydberg 탈위상 적합의 불확도 검증, 행 척도와 최소제곱 풀이를 공유한다. 정규행렬, 유사역, QR 방식과 식별 판정, BPD의 상대 잔차는 유지한다.",
+      "verification_ai": "⟦AI⟧ test_math12_fit과 보정 검사 55건 통과. 93e0e5fd 대비 780회 호출의 결과 5,499개가 일치했다. 무가중, 자유도 0, 열 종속, 조건수 경계, 절단 차이, 잘못된 표준편차와 BPD 암잡음 포함.",
+      "benchmark_ai": "⟦AI⟧ 100회씩 11쌍에서 가중 셀 온도 중앙값 89.24 → 86.01 µs, Rydberg 133.90 → 128.83 µs. 잘못된 입력을 거절할 때 호출 단계가 늘어 추적 최대 메모리가 각각 328 B와 320 B 증가했다."
     },
     {
       "id": "math12-20261230-b3",
@@ -2459,8 +2477,8 @@
       "owner": "⟦AI⟧ 양자 검증 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -2472,10 +2490,12 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#b3",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 세 경로의 노름·에르미트 결함·최소 고윳값만 공유한다. 각자의 척도·하한·반환 단위와 독립적인 채널 검사를 보존한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 노름, 에르미트 결함, 에르미트 부분의 최소 고윳값을 한 번에 구한다. 자기 척도, 짝 척도, 절대 하한과 채널 판정은 호출자가 정한다.",
+      "verification_ai": "⟦AI⟧ −2×10⁻¹⁵ 반례에서 기존 거절·통과·거절 유지. 영행렬과 비에르미트 사례를 포함한 진단 항목 2,262개 일치. test_math12_rf와 기존 주기·수송 검사. 비용은 A4에 포함했다."
     },
     {
       "id": "math12-20261230-b4",
@@ -2484,8 +2504,8 @@
       "owner": "⟦AI⟧ 양자 광학 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2498,10 +2518,12 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#b4",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 실수 전달 블록의 모드 순서와 역변환, 가산 잡음의 정상·이상 상관을 확인한다. 양쪽 섹터의 교차항을 지우는 축약을 배제한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 복소 전달의 실수 직교위상 블록 X만 공유한다. 두 경로의 가산 잡음 Y와 섹터 간 상관은 유지한다.",
+      "verification_ai": "⟦AI⟧ 독립 복소 변환과 역변환, 진공, 교차항과 유한 시드를 검산했다. 약 0.006615 dB 차이를 내는 교차항 제거는 배제했다. 상관이 사라지는 물리적 조건을 입증해야 다시 검토할 수 있다. 비용은 A4에 포함했다."
     },
     {
       "id": "math12-20261230-a4",
@@ -2510,8 +2532,8 @@
       "owner": "⟦AI⟧ FWM 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2524,10 +2546,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#a4",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 세 호출자의 불변 전달행렬만 전역 검사를 재사용한다. 모든 쌍의 검사와 기존 순서, 전력 스펙트럼·샷잡음 기준·상태·거부가 유지된다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 열평균, 주기 및 공간 FWM에서 부호가 반대인 RF 쌍과 진공 전파, 세기차 검출을 공유한다. 불변 전달행렬만 한 번 검사한다. 각 쌍의 반사, 완전 양성, 불확정성 검사를 유지했다.",
+      "verification_ai": "⟦AI⟧ B3·B4 포함 5,009개 항목과 오류·경계 사례 14개 일치. DC 손상, 누락, 중복, 극소 RF의 기존 판정 포함. test_math12_rf와 기존 열평균·선택 검출 검사.",
+      "benchmark_ai": "⟦AI⟧ 3, 31, 101점 전역 검사 행 수 21 → 7, 1,953 → 63, 20,503 → 203. 검출만 15쌍에서 101점 중앙값 296.54 → 156.78 ms, 최악 395.20 → 228.27 ms, 추적 최대 0.400 → 0.307 MiB. 전체 계산 7쌍의 최악 시간은 일부 증가해 전체 가속은 확정하지 않았다."
     },
     {
       "id": "math12-20261230-a5",
@@ -2536,8 +2561,8 @@
       "owner": "⟦AI⟧ 공간 광학 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2551,10 +2576,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#a5",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. Duet 검출기 작업과 Claude 이득 모델의 FWM 파일 인계 후 통합본 기준을 갱신한다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 공간 두 풀이에서 수반과 검출 가중치를 대조한다. 검출기와 이득 변경을 인계받은 뒤 단위·공액·광손실·효율과 유한 시드 항을 보존한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 공간 FWM 두 풀이가 모드 구동과 수반, 픽셀별 전류 가중과 샷잡음 기준을 공유한다. 각자의 광자율 단위와 음의 RF 공액, 유한 시드 항을 유지했다.",
+      "verification_ai": "⟦AI⟧ 24준위, 약한 시드와 8 µW, 0.1·1 MHz, 지연 응답, 픽셀별 손실과 추가 잡음에서 47개 항목과 거부 10건이 일치했다. 두 계산 모두 8개 경로의 거친 격자에서 UNRESOLVED였다. 수반 잔차 8.01×10⁻¹⁸. test_math12_space에서 단측 전류 잡음과 손실 진공도 검산했다.",
+      "benchmark_ai": "⟦AI⟧ 약한 시드 반복 6쌍 중앙값 1.866 → 1.816 s, 최악 2.161 → 1.966 s, 추적 최대 10,748,204 → 10,739,942 B. 유한 시드 전체는 1쌍으로 컴파일 여부가 달라 속도를 비교하지 않았다. 구동과 수반만 16쌍 중앙값 31.92 → 31.89 µs, 픽셀 판독 87.72 → 87.14 µs. 픽셀 판독의 추적 최대는 395,488 B로 같았다. 유한 시드 전체의 최대 메모리는 별도로 측정하지 않았다."
     },
     {
       "id": "math12-20261230-b2",
@@ -2563,8 +2591,8 @@
       "owner": "⟦AI⟧ 양자 잡음 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2576,10 +2604,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#b2",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ PSR과 FWM에서 도약 교환자를 공유한다. 저장고별 이름과 두 연산자 순서, 묶음별 합산 방식과 임시 메모리 한도를 유지한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ PSR과 FWM에서 [U,J]를 공유한다. 도약족별 및 저장고별 합산 순서, 두 연산자 순서와 원천 이름을 유지했다.",
+      "verification_ai": "⟦AI⟧ 합산 순서를 바꾸면 4,608개 중 864개가 보존 한계를 넘었다. 재검토하려면 원천별 약한 성분도 보존해야 한다. 비에르미트 포트, 특이 상태와 부호 있는 RF를 직접 계산과 대조했다. test_math12_noise, test_jump_diffusion, test_psr_spectrum.",
+      "benchmark_ai": "⟦AI⟧ 직접 PSR 9쌍에서 중앙값 84.39 → 77.61 ms, 추적 최대 10.65 → 8.55 MB."
     },
     {
       "id": "math12-20261230-c1",
@@ -2588,8 +2619,8 @@
       "owner": "⟦AI⟧ 정상상태 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2604,10 +2635,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#c1",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. 단일 분해와 보정값 전환은 R1에서 결정한다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 원천별 재주입과 임의의 기저 열을 다른 입력으로 처리한다. 기존 산술에서 모집단·미분·실패 분기를 모두 보존한다. 단일 분해 전환은 R1에 남긴다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 열적 재설정과 자기광학에서 b tᵀ − I를 공유한다. SAS는 원천별 도약을 그대로 조립해 함께 푼다. 특이해는 원래 원천 순서로 다시 푼다. 자취 0 응답 열과 유입률 0의 조건부 해는 별도로 유지한다.",
+      "verification_ai": "⟦AI⟧ 두 동위원소와 두 선의 SAS 모집단 6,480개와 자기광학 512개 항목 일치. 추가 탈위상, 속도 혼합, 자기장 미분, 긴 격자 경계, 정수·논리형 선택 블록 검사. test_math12_reset, test_sas, test_magneto_multilevel. 단일 분해와 값 보정은 R1에서만 검토한다.",
+      "benchmark_ai": "⟦AI⟧ 6,000점 5쌍에서 SAS 중앙값 31.73 → 28.56 ms, 최악 32.16 → 29.70 ms, 추적 최대 6.78 → 5.32 MiB. 자기광학 8조건 중앙값 150.92 → 149.32 ms."
     },
     {
       "id": "math12-20261230-c2",
@@ -2616,8 +2650,8 @@
       "owner": "⟦AI⟧ 원자 응답 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2632,10 +2666,13 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#c2",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. 보정한 관측 행과 잡음값 전환은 R2에서 결정한다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 같은 관측 행 연산을 쓰는 두 경로에서 전치·영모드와 저장고 구분을 유지한다. 전체 우변 해와 이름별 잡음 보존을 확인하고 개선 계산은 R2로 분리한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 원자 스펙트럼과 광장 잡음에서 전체 단위행렬을 우변으로 푼 뒤 관측 행에 투영하는 순서를 공유한다. 평형화한 수반 풀이와 통합 저장고는 각각 유지한다.",
+      "verification_ai": "⟦AI⟧ 관측 행만 풀면 25,200개 중 969개가 한계를 넘었다. 보정은 R2로 분리한다. B2와 함께 비교한 736,383개 중 계산·표시 736,315개와 별도 표본 2,232개가 일치했다. 나머지 68개는 실행 커밋 식별자로 각각 cebd8e8과 7a6fbc3의 전체 해시에 일치했다. 두 표본은 일부 겹친다. test_math12_noise, test_quantum_adjoint_noise, test_fwm_selected_detection.",
+      "benchmark_ai": "⟦AI⟧ 14개 RF에서 11쌍의 중앙값은 광장 1.524 → 1.458 ms, 원자 1.089 → 1.019 ms. 전체 우변은 그대로 유지한다."
     },
     {
       "id": "math12-20261230-z0",
@@ -2644,8 +2681,8 @@
       "owner": "⟦AI⟧ 통합 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_common_math_plan_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2666,10 +2703,16 @@
       ],
       "implementation_dag": "docs/common_math_plan.md#z0",
       "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
-      "last_reviewed_at": "2026-12-30",
+      "last_reviewed_at": "2026-12-31",
       "acceptance_criteria": [
         "⟦AI⟧ 12개 각각에 채택 범위 또는 미채택 사유·재개 조건을 기록한다. 합친 결과를 다시 검증하고 공유 파일과 대조 경로의 용도를 인계한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ Codex와 Claude가 12개 후보의 공통 연산을 통합했다. Claude 통합 커밋 2bb8b7a6과 Codex 61da948은 같은 파일 트리 72a5268c다. 적용 경계는 docs/common_math_engine.md에 정리했다. 계산값, 기본값, 허용치와 고정본을 바꾸지 않았다. Q0, R1, R2 및 GC는 열지 않았다.",
+      "verification_ai": "⟦AI⟧ cebd8e8 대비 6개 스킴 기본값, 6개 추가 판독, Zeeman24와 코팅 셀, 유효한 수치형 재계산 조절값의 양 끝을 포함한 212건에서 897,016개 항목 일치. 같은 오류를 낸 3건 포함. 실행 커밋, 생성 시각과 소요 시간은 분리했다. 점검용 FWM 격자 지도는 화면의 내보내기 대상에서 제외되므로 원시 격자와 그림만 대조했다. Gate L은 같은 기기에서 49건의 47,889개 항목이 비트 일치했다. FWM 이득 보정 5종의 기본값과 외삽을 포함한 12건의 설정 복원 36회와 CSV 84개도 일치했다.",
+      "benchmark_ai": "⟦AI⟧ Windows, Python 3.14.2, NumPy 2.4.1, SciPy 1.17.0, Numba 0.65.1. 한 프로세스와 BLAS 한 스레드에서 교대 측정했다. 같은 기기에서 다른 작업도 실행돼 짧은 시간 차이는 해석에 주의한다. 국소 대조 결과로 전체 프로그램의 가속이나 실험 정합성을 추정하지 않았다.",
+      "comparison_ai": "⟦AI⟧ 검증 당시 로컬 runs/math12에서 python -B로 group1.py, fullpump.py, warm.py, checkc.py와 optics, noise, rf 비교를 실행했다. 통합본에서 closure.py, space/a5.py, space/helper.py, fit/capture.py, fit/bench.py, fit/bench_failure.py를 실행했다. 공간과 보정의 기준은 93e0e5fd다. views.py는 양쪽에서 defaults, extra, zfwm, fwm, psr, sas, coatsas, magneto, rydberg_eit, lambda 순으로 실행했다. Gate L과 저장 복원에는 gatel/gate.py와 gatel/ui.py를 사용했다. 이 임시 비교 자료는 제품에 포함하지 않았다.",
+      "regression_ai": "⟦AI⟧ 공간 FWM 병렬 집중 검사에서 54건 통과. Windows 드라이브에서 한 Numba 캐시 파일의 교체가 실패해 준비 단계에서 5건 중단. python -B -m pytest -q tests/test_fwm_spatial_noise_solve.py로 단독 재실행한 11건은 모두 통과했다. Claude가 동일한 구현 트리 72a5268c에서 BLAS 한 스레드로 python -X utf8 -m pytest -q -n 4 --dist loadgroup --durations=5 -p no:cacheprovider를 실행했다. 6,527건 통과, 8건 건너뜀, 실패 0건, 1,136.81초. 이후 변경은 문서와 체크리스트에 한정했다.",
+      "handoff_ai": "⟦AI⟧ GC 고정본 6d2e85e와 같은 경로 22개가 바뀌었다. gabes 아래 core, fwm_quantum/{kinetic,periodic_cell,spatial_cell}, fwm_zeeman_response, magneto_multilevel, optical_bloch, optical_pumping, paraxial, psr_spectrum, quantum/{diffusion,periodic,periodic_field,readout,reservoirs,segmented_transport,sidebands,smooth_transport,traveling}, schemes/sas, rydberg_experiment, vapor_cell이다. 고정본 이후의 경로는 fwm_spatial_{atom,beams,chords,noise_solve,seeded_solve}와 fit_covariance다. 실제 사용과 고정본 갱신은 별도 검토 사항이다."
     },
     {
       "id": "math12-20261230-q0",

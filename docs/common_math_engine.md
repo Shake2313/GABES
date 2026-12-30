@@ -535,3 +535,20 @@ with compiled_readout():
 | q의 광선행렬 법칙과 파면 곡률 | [`gabes.beam_transport`](../gabes/beam_transport.py)의 `q_through`, `curvature_radius_m` | `GaussianMode`의 얇은 렌즈는 1/q′ = 1/q − 1/f를 유지한다. 복소수 q로는 5e−15 이내로 같지만, 설계상 0인 반올림 잔차(가정한 셀 중심 허리의 Re q, 망원경 출구 허리 위치)의 부호와 크기가 바뀐다. 사용자 결정 사항이다. |
 | 가중 맞춤의 공분산 (JᵀJ)⁻¹ | [`gabes.fit_covariance`](../gabes/fit_covariance.py) | 정규행렬 역(에탈론·EOM·TA), 유사역(셀 온도), QR(BPD) 세 방법을 그대로 둔다. 정규행렬 방법은 cond(J)²만큼 자릿수를 잃는다. 셀 온도 보정에서 다른 방법과 7e−12 차이가 난다. 한 방법으로 정하면 값이 바뀌므로 사용자 결정 사항이다. |
 | Jones 벡터와 파장판 행렬 | [`gabes.jones`](../gabes/jones.py) | 손잡이 규약은 [`psr_conventions`](../gabes/psr_conventions.py)와 같다. 자기광학 풀이기의 `_polarization`은 아직 별도 사본이다. |
+
+## ⟦AI⟧ 2026-12-31 모델이 달라도 같은 연산을 쓰는 곳
+
+[12개 후보의 판정 조건](common_math_plan.md)에서 각 물리 모형의 입력을 정한 뒤
+아래 연산을 조합한다. 검증한 입력 범위와 성분별 대조 결과는
+[체크리스트](checklist.json)의 `math12-20261230-` 항목에 기록한다.
+
+| 물리적 질문 | 공통 연산 | 호출자가 지킬 조건 |
+|---|---|---|
+| 펌프와 수송에서 어떤 밀도행렬 성분이 변하는가? (A1·B1) | [`core`](../gabes/core.py)의 `comm_super`와 `dissipator`가 전체 또는 `LiouvilleBlock`에 지정한 행·열을 조립한다. 행 우선 순서에서 (A⊗B)ᵢⱼ,ₖₗ = Aᵢₖ Bⱼₗ이다. | J†J는 전체 준위에서 만든다. 거울대칭 공간은 생성자의 닫힘을 확인한다. 다른 섹터로 가는 직사각형 구동에는 역변환을 가정할 수 없다. |
+| 빔과 셀에 어떤 속도의 원자가 들어오는가? (A2) | [`_transverse_speed_rule`](../gabes/fwm_spatial_beams.py)이 두 경로에 동일한 절점과 횡속도 가중치를 준다. | 입사면의 방향과 체류 시간을 따로 계산한다. 속도가 이미 들어간 플럭스에 같은 속도를 다시 곱하면 모멘트가 달라진다. |
+| 흡수와 위상이 한 걸음 동안 어떻게 변하는가? (A3) | [`_material_step`](../gabes/paraxial.py)이 중간 강도에서 복소 감수율을 다시 평가한다. | 평면 FFT와 축대칭 Hankel 변환은 각각의 회절, 면적 가중과 축 경계를 쓴다. |
+| 두 검출기에 도달한 잡음은 얼마인가? (B3·B4·A4) | [`_hermitian_metrics`](../gabes/quantum/traveling.py)가 노름, 에르미트 결함, 최소 고윳값을 구한다. [`_quadrature_transfer`](../gabes/quantum/sidebands.py)가 실수 전달 X를 만들고 [`_paired_vacuum_spectrum`](../gabes/quantum/readout.py)이 부호가 반대인 RF 쌍을 검출한다. | 척도와 허용치는 호출자가 정한다. V′ = XVXᵀ + Y에서 X가 같아도 Y는 다를 수 있다. 진공 V = I/2와 두 섹터 사이의 교차 상관을 유지한다. 같은 전달행렬로 한 번 훑을 때만 전역 검사를 재사용한다. |
+| 검출 모드에서 셀 내부로 거슬러 가면 어떤 원천이 보이는가? (A5) | [`_modal_drive_pair`](../gabes/fwm_spatial_noise_solve.py)가 실수 대각 R, C와 복소 모드 응답 A에 대해 P = iRAC와 P† = −iCA†R를 만든다. `_pixel_current`가 각 픽셀에서 검출 효율 η를 한 번 곱해 샷잡음 기준을 더한다. | 약한 시드는 입구 플럭스에 대한 비를, 유한 시드는 초당 광자 수를 쓴다. 픽셀 면적은 광장 진폭의 제곱에 들어 있다. 절대 광자율 단위의 기준 S를 단측 전류 잡음으로 바꾸면 2e²S A²/Hz이다. |
+| PSR과 FWM에서 어느 도약이 잡음을 만드는가? (B2·C2) | [`jump_commutator`와 `AtomicNoiseModel._response_pairs`](../gabes/quantum/diffusion.py)가 각각 [U,J]와 주파수별 응답·수반을 계산한다. | PSR의 도약족별 합과 FWM의 개별 저장고를 구분한다. 전체 우변을 먼저 풀던 경로는 투영 순서를 유지한다. 평균을 제거하고 행 척도를 조정하는 수반 풀이는 그대로 쓴다. |
+| 원자가 돌아올 때 무엇을 보존하는가? (C1) | [`reset_generator`](../gabes/core.py)는 정규화한 주입 상태 b와 자취 행 tᵀ로 x ↦ b(tᵀx) − x를 만든다. [`steady_populations`](../gabes/optical_pumping.py)는 여러 원천의 생성자를 함께 받는다. | SAS는 각 원천의 도약을 별도로 만든다. 자기광학의 자취 0인 변분 열은 자취 1인 상태로 정규화하지 않는다. |
+| 측정 불확도를 어떻게 선형 적합에 넣는가? (A6) | [`weighted_linear_solution`](../gabes/fit_covariance.py)이 셀 온도와 Rydberg 탈위상 적합의 설계행과 측정값을 같은 표준편차로 나누고 최소제곱을 푼다. | 식별 가능성, 자유도와 공분산 방식은 각 모형이 결정한다. BPD 암잡음의 상대 잔차 척도를 측정 표준편차로 해석하지 않는다. |
