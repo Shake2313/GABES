@@ -1,0 +1,1138 @@
+{
+ "default": {
+  "arms": [
+   [
+    "probe",
+    0.00010585945565348406,
+    9.85017803465647,
+    2.6156693875259484e-05,
+    false
+   ],
+   [
+    "conjugate",
+    9.828003600233526e-05,
+    4.900022727147296,
+    3.5733344615051344e-05,
+    false
+   ]
+  ],
+  "readout": [
+   0.00020413949165581932,
+   6.159531860334894e-12,
+   1.914e-12,
+   10.152115450448736
+  ],
+  "warnings": [
+   "probe: 9.9 W/cm^2 on the diode exceeds the 4 W/cm^2 linearity limit -- use a longer focal length or move the diode off focus",
+   "conjugate: 4.9 W/cm^2 on the diode exceeds the 4 W/cm^2 linearity limit -- use a longer focal length or move the diode off focus",
+   "shot noise is only 10.2 dB above the amplifier noise; precision noise readout would sit close to the electronic floor. This is a detector-headroom warning, not a source-noise prediction"
+  ],
+  "photodiode": {
+   "quantities": [
+    [
+     "Optical power",
+     112.28765898227964,
+     "\u00b5W"
+    ],
+    [
+     "Photocurrent",
+     65.1268422097222,
+     "\u00b5A"
+    ],
+    [
+     "Monitor output",
+     1.228808343579664,
+     "V"
+    ],
+    [
+     "RF output",
+     4.6,
+     "V"
+    ],
+    [
+     "Shot noise",
+     4.568253601424111,
+     "pA/\u221aHz"
+    ],
+    [
+     "Amplifier noise",
+     1.9140000000000001,
+     "pA/\u221aHz"
+    ],
+    [
+     "Clearance",
+     7.5561654366484134,
+     "dB"
+    ]
+   ],
+   "warnings": [
+    "RF output saturation: balanced current difference 55.1 \u00b5A exceeds 46 \u00b5A limit (\u00b14.6 V at 1e+05 V/A)"
+   ],
+   "trace": null
+  },
+  "analyser": {
+   "quantities": [
+    [
+     "Shot-noise level",
+     -72.45082550846568,
+     "dBm"
+    ],
+    [
+     "Gain-diagnostic level",
+     -77.44988641444807,
+     "dBm"
+    ],
+    [
+     "Noise floor",
+     -82.60296223326044,
+     "dBm"
+    ],
+    [
+     "Total clearance (all-light / dark)",
+     10.152136724794756,
+     "dB"
+    ],
+    [
+     "Resolution bandwidth",
+     30.0,
+     "kHz"
+    ],
+    [
+     "Wanted / background contrast",
+     10.14705315408299,
+     "dB"
+    ],
+    [
+     "Background (dark + leak)",
+     -82.60274151250695,
+     "dBm"
+    ],
+    [
+     "Pump leakage",
+     -60.0,
+     "dBm"
+    ],
+    [
+     "Pump RIN",
+     -120.0,
+     "dBc/Hz"
+    ],
+    [
+     "Diagnostic after electronics",
+     -3.8410016752968232,
+     "dB"
+    ],
+    [
+     "EOM unwanted-mode RIN",
+     -100.0,
+     "dBc/Hz"
+    ],
+    [
+     "EOM fractional intensity RMS",
+     0.31622776601683794,
+     "%"
+    ],
+    [
+     "Unwanted EOM power",
+     19.416881738410623,
+     "nW"
+    ],
+    [
+     "Classical EOM RIN excess",
+     9.851485166419259e-05,
+     "\u00d7SQL"
+    ],
+    [
+     "RIN-loaded diagnostic",
+     -4.99770845243367,
+     "dB"
+    ]
+   ],
+   "warnings": [
+    "the diagnostic overlay sits 5.2 dB above the noise floor; electronics dominate below about 6 dB"
+   ],
+   "trace": {
+    "shot-noise level": [
+     -72.45082550846568,
+     -72.54158504519025,
+     -72.75370446874349,
+     -73.07038178920452,
+     -73.4697896628023,
+     -73.92921989300433,
+     -74.42808099180328,
+     -74.94939848296534,
+     -75.48012660642752,
+     -76.01077336984272,
+     -76.53475075647005
+    ],
+    "noise floor": [
+     -82.60296223326044,
+     -82.693721769985,
+     -82.90584119353825,
+     -83.22251851399928,
+     -83.62192638759706,
+     -84.08135661779909,
+     -84.58021771659804,
+     -85.10153520776008,
+     -85.63226333122228,
+     -86.16291009463748,
+     -86.68688748126479
+    ],
+    "background": [
+     -82.60274151250695,
+     -82.6935010492315,
+     -82.90562047278473,
+     -83.22229779324576,
+     -83.62170566684355,
+     -84.08113589704558,
+     -84.57999699584455,
+     -85.10131448700659,
+     -85.63204261046876,
+     -86.16268937388396,
+     -86.6866667605113
+    ],
+    "gain diagnostic": [
+     -77.44988641444807,
+     -77.54064595117264,
+     -77.75276537472588,
+     -78.06944269518691,
+     -78.46885056878469,
+     -78.92828079898672,
+     -79.42714189778569,
+     -79.94845938894771,
+     -80.47918751240991,
+     -81.00983427582511,
+     -81.53381166245242
+    ],
+    "diagnostic + electronics": [
+     -76.2918271837625,
+     -76.38258672048707,
+     -76.59470614404032,
+     -76.91138346450134,
+     -77.31079133809912,
+     -77.77022156830115,
+     -78.26908266710012,
+     -78.79040015826216,
+     -79.32112828172434,
+     -79.85177504513955,
+     -80.37575243176687
+    ],
+    "EOM shot-noise-only": [
+     -77.44988641444807,
+     -77.54064595117264,
+     -77.75276537472588,
+     -78.06944269518691,
+     -78.46885056878469,
+     -78.92828079898672,
+     -79.42714189778569,
+     -79.94845938894771,
+     -80.47918751240991,
+     -81.00983427582511,
+     -81.53381166245242
+    ],
+    "EOM RIN-loaded": [
+     -77.44853396089935,
+     -77.53929349762392,
+     -77.75141292117716,
+     -78.06809024163819,
+     -78.46749811523597,
+     -78.926928345438,
+     -79.42578944423697,
+     -79.947106935399,
+     -80.47783505886117,
+     -81.00848182227638,
+     -81.53245920890372
+    ]
+   }
+  },
+  "bench": {
+   "mode": "balanced",
+   "plane": "photodiode_current",
+   "probe_light_current_a": 6.138722248761248e-05,
+   "conjugate_light_current_a": 5.7002420881354454e-05,
+   "weight_abs": 1.0,
+   "wanted_shot_psd_a2_per_hz": 3.793622406267037e-23,
+   "probe_shot_psd_a2_per_hz": 1.9674243374972676e-23,
+   "conjugate_shot_psd_a2_per_hz": 1.826558936350796e-23,
+   "extra_arm_shot_psd_a2_per_hz": 3.608675810265045e-27,
+   "leakage_shot_psd_a2_per_hz": 1.85852489544e-28,
+   "all_light_shot_psd_a2_per_hz": 3.794001859097018e-23,
+   "background_rin_psd_a2_per_hz": 3.737636994395698e-27,
+   "dark_current_shot_psd_a2_per_hz": 0.0,
+   "electronic_dark_psd_a2_per_hz": 3.663396000000001e-24,
+   "dark_total_psd_a2_per_hz": 3.663396000000001e-24,
+   "clearance_db": 10.152136724794756,
+   "wanted_over_background_db": 10.14705355245749,
+   "overloaded": true,
+   "monitor_overloaded": false,
+   "ratio_eligible": false,
+   "valid": false,
+   "reasons": [
+    "probe: power density 9.85 W/cm^2 exceeds linearity limit 4 W/cm^2",
+    "conjugate: power density 4.9 W/cm^2 exceeds linearity limit 4 W/cm^2"
+   ],
+   "bypass": null,
+   "ledger": [
+    {
+     "operation_id": "pd_qe",
+     "kind": "quantum_efficiency",
+     "input_plane": "detector_incident",
+     "output_plane": "photodiode_current",
+     "modes": [
+      "probe",
+      "conjugate"
+     ],
+     "unit": "1",
+     "evidence_id": "sa02_reference",
+     "correlation_group": ""
+    }
+   ]
+  },
+  "bench_dark": {
+   "mode": "dark",
+   "plane": "photodiode_current",
+   "probe_light_current_a": 0.0,
+   "conjugate_light_current_a": 0.0,
+   "weight_abs": 1.0,
+   "wanted_shot_psd_a2_per_hz": 0.0,
+   "probe_shot_psd_a2_per_hz": 0.0,
+   "conjugate_shot_psd_a2_per_hz": 0.0,
+   "extra_arm_shot_psd_a2_per_hz": 0.0,
+   "leakage_shot_psd_a2_per_hz": 0.0,
+   "all_light_shot_psd_a2_per_hz": 0.0,
+   "background_rin_psd_a2_per_hz": 0.0,
+   "dark_current_shot_psd_a2_per_hz": 0.0,
+   "electronic_dark_psd_a2_per_hz": 3.663395999999999e-24,
+   "dark_total_psd_a2_per_hz": 3.663395999999999e-24,
+   "clearance_db": null,
+   "wanted_over_background_db": null,
+   "overloaded": false,
+   "monitor_overloaded": false,
+   "ratio_eligible": false,
+   "valid": true,
+   "reasons": [
+    "no optical current (both arms dark); ratio withheld"
+   ],
+   "bypass": null,
+   "ledger": [
+    {
+     "operation_id": "pd_qe",
+     "kind": "quantum_efficiency",
+     "input_plane": "detector_incident",
+     "output_plane": "photodiode_current",
+     "modes": [
+      "probe",
+      "conjugate"
+     ],
+     "unit": "1",
+     "evidence_id": "sa02_reference",
+     "correlation_group": ""
+    }
+   ]
+  }
+ },
+ "recorded": {
+  "arms": [
+   [
+    "probe",
+    4.6818492920506324e-05,
+    0.035099097590228126,
+    0.0002914075509194173,
+    true
+   ],
+   [
+    "conjugate",
+    3.744000052695833e-05,
+    0.05135625999689319,
+    0.0002154325341642177,
+    true
+   ]
+  ],
+  "readout": [
+   8.425849344746466e-05,
+   4.0554517355114306e-12,
+   2.0101956793653875e-12,
+   6.0960180394326455
+  ],
+  "warnings": [
+   "shot noise is only 6.1 dB above the amplifier noise; precision noise readout would sit close to the electronic floor. This is a detector-headroom warning, not a source-noise prediction"
+  ],
+  "photodiode": {
+   "quantities": [
+    [
+     "Optical power",
+     52.13355595605841,
+     "\u00b5W"
+    ],
+    [
+     "Photocurrent",
+     31.757166343279476,
+     "\u00b5A"
+    ],
+    [
+     "Monitor output",
+     0.599191817797726,
+     "V"
+    ],
+    [
+     "RF output",
+     2.175716634327948,
+     "V"
+    ],
+    [
+     "Shot noise",
+     3.1900028174675206,
+     "pA/\u221aHz"
+    ],
+    [
+     "Amplifier noise",
+     2.0101956793653875,
+     "pA/\u221aHz"
+    ],
+    [
+     "Clearance",
+     4.0110546287256446,
+     "dB"
+    ]
+   ],
+   "warnings": [],
+   "trace": null
+  },
+  "analyser": {
+   "quantities": [
+    [
+     "Shot-noise level",
+     -76.0777652253466,
+     "dBm"
+    ],
+    [
+     "Gain-diagnostic level",
+     -81.06868849692228,
+     "dBm"
+    ],
+    [
+     "Noise floor",
+     -82.17703419812256,
+     "dBm"
+    ],
+    [
+     "Total clearance (all-light / dark)",
+     6.099268972775961,
+     "dB"
+    ],
+    [
+     "Resolution bandwidth",
+     30.0,
+     "kHz"
+    ],
+    [
+     "Wanted / background contrast",
+     6.040396122881707,
+     "dB"
+    ],
+    [
+     "Background (dark + leak)",
+     -82.16223530734005,
+     "dBm"
+    ],
+    [
+     "Pump leakage",
+     -42.0,
+     "dBm"
+    ],
+    [
+     "Pump RIN",
+     -120.0,
+     "dBc/Hz"
+    ],
+    [
+     "Diagnostic after electronics",
+     -2.4813350748147087,
+     "dB"
+    ],
+    [
+     "EOM unwanted-mode RIN",
+     -90.0,
+     "dBc/Hz"
+    ],
+    [
+     "EOM fractional intensity RMS",
+     1.0,
+     "%"
+    ],
+    [
+     "Unwanted EOM power",
+     18.49226180840806,
+     "nW"
+    ],
+    [
+     "Classical EOM RIN excess",
+     0.0022736967696043706,
+     "\u00d7SQL"
+    ],
+    [
+     "RIN-loaded diagnostic",
+     -4.959896838894693,
+     "dB"
+    ]
+   ],
+   "warnings": [
+    "the diagnostic overlay sits 1.1 dB above the noise floor; electronics dominate below about 6 dB"
+   ],
+   "trace": {
+    "shot-noise level": [
+     -76.0777652253466,
+     -76.16852476207116,
+     -76.38064418562439,
+     -76.69732150608542,
+     -77.09672937968321,
+     -77.55615960988524,
+     -78.0550207086842,
+     -78.57633819984623,
+     -79.10706632330842,
+     -79.63771308672362,
+     -80.16169047335096
+    ],
+    "noise floor": [
+     -82.17703419812256,
+     -82.26779373484712,
+     -82.47991315840036,
+     -82.79659047886139,
+     -83.19599835245917,
+     -83.65542858266122,
+     -84.15428968146017,
+     -84.6756071726222,
+     -85.20633529608438,
+     -85.73698205949958,
+     -86.26095944612692
+    ],
+    "background": [
+     -82.16223530734005,
+     -82.25299484406462,
+     -82.46511426761786,
+     -82.78179158807889,
+     -83.18119946167668,
+     -83.6406296918787,
+     -84.13949079067766,
+     -84.6608082818397,
+     -85.19153640530189,
+     -85.7221831687171,
+     -86.24616055534443
+    ],
+    "gain diagnostic": [
+     -81.06868849692228,
+     -81.15944803364684,
+     -81.37156745720009,
+     -81.68824477766111,
+     -82.08765265125889,
+     -82.54708288146092,
+     -83.04594398025989,
+     -83.56726147142192,
+     -84.09798959488411,
+     -84.62863635829932,
+     -85.15261374492664
+    ],
+    "diagnostic + electronics": [
+     -78.5591003001613,
+     -78.64985983688587,
+     -78.86197926043911,
+     -79.17865658090014,
+     -79.57806445449792,
+     -80.03749468469994,
+     -80.5363557834989,
+     -81.05767327466096,
+     -81.58840139812312,
+     -82.11904816153833,
+     -82.64302554816567
+    ],
+    "EOM shot-noise-only": [
+     -81.06868849692228,
+     -81.15944803364684,
+     -81.37156745720009,
+     -81.68824477766111,
+     -82.08765265125889,
+     -82.54708288146092,
+     -83.04594398025989,
+     -83.56726147142192,
+     -84.09798959488411,
+     -84.62863635829932,
+     -85.15261374492664
+    ],
+    "EOM RIN-loaded": [
+     -81.03766206424129,
+     -81.12842160096585,
+     -81.3405410245191,
+     -81.65721834498012,
+     -82.0566262185779,
+     -82.51605644877995,
+     -83.0149175475789,
+     -83.53623503874093,
+     -84.06696316220311,
+     -84.59760992561831,
+     -85.12158731224565
+    ]
+   }
+  },
+  "bench": {
+   "mode": "balanced",
+   "plane": "photodiode_current",
+   "probe_light_current_a": 2.8508230035882377e-05,
+   "conjugate_light_current_a": 2.28065840287059e-05,
+   "weight_abs": 1.0,
+   "wanted_shot_psd_a2_per_hz": 1.644307921446758e-23,
+   "probe_shot_psd_a2_per_hz": 9.138653572632637e-24,
+   "conjugate_shot_psd_a2_per_hz": 7.308035206430035e-24,
+   "extra_arm_shot_psd_a2_per_hz": 3.609564595092882e-27,
+   "leakage_shot_psd_a2_per_hz": 1.2315861170719545e-26,
+   "all_light_shot_psd_a2_per_hz": 1.6459004640233392e-23,
+   "background_rin_psd_a2_per_hz": 3.7394783147643253e-26,
+   "dark_current_shot_psd_a2_per_hz": 0.0,
+   "electronic_dark_psd_a2_per_hz": 4.040886669339272e-24,
+   "dark_total_psd_a2_per_hz": 4.040886669339272e-24,
+   "clearance_db": 6.099268972775961,
+   "wanted_over_background_db": 6.041964201983204,
+   "overloaded": false,
+   "monitor_overloaded": false,
+   "ratio_eligible": true,
+   "valid": true,
+   "reasons": [],
+   "bypass": null,
+   "ledger": [
+    {
+     "operation_id": "pd_qe",
+     "kind": "quantum_efficiency",
+     "input_plane": "detector_incident",
+     "output_plane": "photodiode_current",
+     "modes": [
+      "probe",
+      "conjugate"
+     ],
+     "unit": "1",
+     "evidence_id": "sa02_reference",
+     "correlation_group": ""
+    }
+   ]
+  },
+  "bench_dark": {
+   "mode": "dark",
+   "plane": "photodiode_current",
+   "probe_light_current_a": 0.0,
+   "conjugate_light_current_a": 0.0,
+   "weight_abs": 1.0,
+   "wanted_shot_psd_a2_per_hz": 0.0,
+   "probe_shot_psd_a2_per_hz": 0.0,
+   "conjugate_shot_psd_a2_per_hz": 0.0,
+   "extra_arm_shot_psd_a2_per_hz": 0.0,
+   "leakage_shot_psd_a2_per_hz": 0.0,
+   "all_light_shot_psd_a2_per_hz": 0.0,
+   "background_rin_psd_a2_per_hz": 0.0,
+   "dark_current_shot_psd_a2_per_hz": 0.0,
+   "electronic_dark_psd_a2_per_hz": 3.663395999999999e-24,
+   "dark_total_psd_a2_per_hz": 3.663395999999999e-24,
+   "clearance_db": null,
+   "wanted_over_background_db": null,
+   "overloaded": false,
+   "monitor_overloaded": false,
+   "ratio_eligible": false,
+   "valid": true,
+   "reasons": [
+    "no optical current (both arms dark); ratio withheld"
+   ],
+   "bypass": null,
+   "ledger": [
+    {
+     "operation_id": "pd_qe",
+     "kind": "quantum_efficiency",
+     "input_plane": "detector_incident",
+     "output_plane": "photodiode_current",
+     "modes": [
+      "probe",
+      "conjugate"
+     ],
+     "unit": "1",
+     "evidence_id": "sa02_reference",
+     "correlation_group": ""
+    }
+   ]
+  }
+ },
+ "overload": {
+  "arms": [
+   [
+    "probe",
+    0.001134019832293299,
+    718.214414794701,
+    1.0025899056885363e-05,
+    false
+   ],
+   [
+    "conjugate",
+    0.0001512000553882081,
+    7.538496503303533,
+    3.5733344615051344e-05,
+    false
+   ]
+  ],
+  "readout": [
+   0.001285219887681507,
+   1.5455138813257814e-11,
+   1.914e-12,
+   18.142619533483987
+  ],
+  "warnings": [
+   "probe: 718.2 W/cm^2 on the diode exceeds the 4 W/cm^2 linearity limit -- use a longer focal length or move the diode off focus",
+   "conjugate: 7.5 W/cm^2 on the diode exceeds the 4 W/cm^2 linearity limit -- use a longer focal length or move the diode off focus",
+   "conjugate: residual pump is 6.6 % of the signal; pump scatter will dominate the noise floor",
+   "RF output saturation: balanced current difference 570 \u00b5A exceeds 46 \u00b5A limit (\u00b14.6 V at 1e+05 V/A)",
+   "probe: Monitor output 12.4 V exceeds 10 V saturation limit"
+  ],
+  "photodiode": {
+   "quantities": [
+    [
+     "Optical power",
+     1203.0820605244248,
+     "\u00b5W"
+    ],
+    [
+     "Photocurrent",
+     697.7875951041664,
+     "\u00b5A"
+    ],
+    [
+     "Monitor output",
+     10.0,
+     "V"
+    ],
+    [
+     "RF output",
+     4.6,
+     "V"
+    ],
+    [
+     "Shot noise",
+     14.953119944486156,
+     "pA/\u221aHz"
+    ],
+    [
+     "Amplifier noise",
+     1.9140000000000001,
+     "pA/\u221aHz"
+    ],
+    [
+     "Clearance",
+     17.855797670422845,
+     "dB"
+    ]
+   ],
+   "warnings": [
+    "RF output saturation: balanced current difference 688 \u00b5A exceeds 46 \u00b5A limit (\u00b14.6 V at 1e+05 V/A)",
+    "Photodiode: Monitor output 13.2 V exceeds 10 V saturation limit"
+   ],
+   "trace": null
+  },
+  "analyser": {
+   "quantities": [
+    [
+     "Shot-noise level",
+     -64.4266820299829,
+     "dBm"
+    ],
+    [
+     "Gain-diagnostic level",
+     -69.35463972153856,
+     "dBm"
+    ],
+    [
+     "Noise floor",
+     -82.60296223326044,
+     "dBm"
+    ],
+    [
+     "Total clearance (all-light / dark)",
+     18.17628020327754,
+     "dB"
+    ],
+    [
+     "Resolution bandwidth",
+     30.0,
+     "kHz"
+    ],
+    [
+     "Wanted / background contrast",
+     7.852338257548041,
+     "dB"
+    ],
+    [
+     "Background (dark + leak)",
+     -72.31316104374092,
+     "dBm"
+    ],
+    [
+     "Pump leakage",
+     -20.0,
+     "dBm"
+    ],
+    [
+     "Pump RIN",
+     -120.0,
+     "dBc/Hz"
+    ],
+    [
+     "Diagnostic after electronics",
+     -3.219382223960025,
+     "dB"
+    ],
+    [
+     "EOM unwanted-mode RIN",
+     -100.0,
+     "dBc/Hz"
+    ],
+    [
+     "EOM fractional intensity RMS",
+     0.31622776601683794,
+     "%"
+    ],
+    [
+     "Unwanted EOM power",
+     19.416881738410623,
+     "nW"
+    ],
+    [
+     "Classical EOM RIN excess",
+     1.5647728401990316e-05,
+     "\u00d7SQL"
+    ],
+    [
+     "RIN-loaded diagnostic",
+     -4.927747964322947,
+     "dB"
+    ]
+   ],
+   "warnings": [
+    "the diagnostic overlay sits 2.9 dB above the noise floor; electronics dominate below about 6 dB"
+   ],
+   "trace": {
+    "shot-noise level": [
+     -64.4266820299829,
+     -64.51744156670746,
+     -64.72956099026071,
+     -65.04623831072173,
+     -65.44564618431951,
+     -65.90507641452155,
+     -66.40393751332051,
+     -66.92525500448254,
+     -67.45598312794472,
+     -67.98662989135993,
+     -68.51060727798726
+    ],
+    "noise floor": [
+     -82.60296223326044,
+     -82.693721769985,
+     -82.90584119353825,
+     -83.22251851399928,
+     -83.62192638759706,
+     -84.08135661779909,
+     -84.58021771659804,
+     -85.10153520776008,
+     -85.63226333122228,
+     -86.16291009463748,
+     -86.68688748126479
+    ],
+    "background": [
+     -72.31316104374092,
+     -72.40392058046548,
+     -72.61604000401873,
+     -72.93271732447975,
+     -73.33212519807753,
+     -73.79155542827957,
+     -74.29041652707853,
+     -74.81173401824057,
+     -75.34246214170275,
+     -75.87310890511796,
+     -76.39708629174528
+    ],
+    "gain diagnostic": [
+     -69.35463972153856,
+     -69.44539925826312,
+     -69.65751868181638,
+     -69.97419600227741,
+     -70.37360387587518,
+     -70.83303410607722,
+     -71.33189520487618,
+     -71.85321269603821,
+     -72.3839408195004,
+     -72.9145875829156,
+     -73.43856496954292
+    ],
+    "diagnostic + electronics": [
+     -67.64606425394292,
+     -67.73682379066747,
+     -67.94894321422072,
+     -68.26562053468174,
+     -68.66502840827953,
+     -69.12445863848157,
+     -69.62331973728053,
+     -70.14463722844256,
+     -70.67536535190473,
+     -71.20601211531994,
+     -71.72998950194727
+    ],
+    "EOM shot-noise-only": [
+     -69.35463972153856,
+     -69.44539925826312,
+     -69.65751868181638,
+     -69.97419600227741,
+     -70.37360387587518,
+     -70.83303410607722,
+     -71.33189520487618,
+     -71.85321269603821,
+     -72.3839408195004,
+     -72.9145875829156,
+     -73.43856496954292
+    ],
+    "EOM RIN-loaded": [
+     -69.35442999430585,
+     -69.44518953103041,
+     -69.65730895458366,
+     -69.97398627504468,
+     -70.37339414864246,
+     -70.83282437884449,
+     -71.33168547764345,
+     -71.8530029688055,
+     -72.38373109226767,
+     -72.91437785568289,
+     -73.43835524231021
+    ]
+   }
+  },
+  "bench": {
+   "mode": "balanced",
+   "plane": "photodiode_current",
+   "probe_light_current_a": 0.0006577202409387053,
+   "conjugate_light_current_a": 8.769603212516071e-05,
+   "weight_abs": 1.0,
+   "wanted_shot_psd_a2_per_hz": 2.388577070612579e-22,
+   "probe_shot_psd_a2_per_hz": 2.10760409023979e-22,
+   "conjugate_shot_psd_a2_per_hz": 2.810090671308917e-23,
+   "extra_arm_shot_psd_a2_per_hz": 3.608675810265045e-27,
+   "leakage_shot_psd_a2_per_hz": 1.8585248954400004e-24,
+   "all_light_shot_psd_a2_per_hz": 2.407198406325081e-22,
+   "background_rin_psd_a2_per_hz": 3.737636994395698e-27,
+   "dark_current_shot_psd_a2_per_hz": 0.0,
+   "electronic_dark_psd_a2_per_hz": 3.663396000000001e-24,
+   "dark_total_psd_a2_per_hz": 3.663396000000001e-24,
+   "clearance_db": 18.17628020327754,
+   "wanted_over_background_db": 16.35755215498098,
+   "overloaded": true,
+   "monitor_overloaded": true,
+   "ratio_eligible": false,
+   "valid": false,
+   "reasons": [
+    "probe: power density 718.2 W/cm^2 exceeds linearity limit 4 W/cm^2",
+    "conjugate: power density 7.538 W/cm^2 exceeds linearity limit 4 W/cm^2",
+    "RF output saturation: balanced current difference 570 \u00b5A exceeds 46 \u00b5A limit (\u00b14.6 V at 1e+05 V/A)",
+    "probe: Monitor output 12.4 V exceeds 10 V saturation limit"
+   ],
+   "bypass": null,
+   "ledger": [
+    {
+     "operation_id": "pd_qe",
+     "kind": "quantum_efficiency",
+     "input_plane": "detector_incident",
+     "output_plane": "photodiode_current",
+     "modes": [
+      "probe",
+      "conjugate"
+     ],
+     "unit": "1",
+     "evidence_id": "sa02_reference",
+     "correlation_group": ""
+    }
+   ]
+  },
+  "bench_dark": {
+   "mode": "dark",
+   "plane": "photodiode_current",
+   "probe_light_current_a": 0.0,
+   "conjugate_light_current_a": 0.0,
+   "weight_abs": 1.0,
+   "wanted_shot_psd_a2_per_hz": 0.0,
+   "probe_shot_psd_a2_per_hz": 0.0,
+   "conjugate_shot_psd_a2_per_hz": 0.0,
+   "extra_arm_shot_psd_a2_per_hz": 0.0,
+   "leakage_shot_psd_a2_per_hz": 0.0,
+   "all_light_shot_psd_a2_per_hz": 0.0,
+   "background_rin_psd_a2_per_hz": 0.0,
+   "dark_current_shot_psd_a2_per_hz": 0.0,
+   "electronic_dark_psd_a2_per_hz": 3.663395999999999e-24,
+   "dark_total_psd_a2_per_hz": 3.663395999999999e-24,
+   "clearance_db": null,
+   "wanted_over_background_db": null,
+   "overloaded": false,
+   "monitor_overloaded": false,
+   "ratio_eligible": false,
+   "valid": true,
+   "reasons": [
+    "no optical current (both arms dark); ratio withheld"
+   ],
+   "bypass": null,
+   "ledger": [
+    {
+     "operation_id": "pd_qe",
+     "kind": "quantum_efficiency",
+     "input_plane": "detector_incident",
+     "output_plane": "photodiode_current",
+     "modes": [
+      "probe",
+      "conjugate"
+     ],
+     "unit": "1",
+     "evidence_id": "sa02_reference",
+     "correlation_group": ""
+    }
+   ]
+  }
+ },
+ "power_for_clearance": [
+  1.971130980805453e-05,
+  0.00019711309808054532,
+  0.0006233263465866872
+ ],
+ "fwm": {
+  "default": {
+   "transmissions": [
+    0.8694,
+    0.8694
+   ],
+   "response": [
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ]
+   ],
+   "electronics": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "balance": 1.0,
+   "source": "declared: product after-cell transmission x QE per arm, flat unit response, no electronics",
+   "efficiency": 1.0,
+   "noise": [
+    0.03703703703703702,
+    0.12791322376338354,
+    0.6009524738291944
+   ]
+  },
+  "direct": {
+   "transmissions": [
+    0.865,
+    0.865
+   ],
+   "response": [
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ]
+   ],
+   "electronics": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "balance": 1.0,
+   "source": "declared: product after-cell transmission x QE per arm, flat unit response, no electronics",
+   "efficiency": 0.865,
+   "noise": [
+    0.16703703703703704,
+    0.2456449385553267,
+    0.6548238898622533
+   ]
+  },
+  "separate": {
+   "transmissions": [
+    0.8370000000000001,
+    0.8370000000000001
+   ],
+   "response": [
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ]
+   ],
+   "electronics": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "balance": 1.0,
+   "source": "declared: product after-cell transmission x QE per arm, flat unit response, no electronics",
+   "efficiency": 0.8370000000000001,
+   "noise": [
+    0.20392500223421578,
+    0.3006351709463495,
+    0.8107037531688699
+   ]
+  }
+ }
+}
