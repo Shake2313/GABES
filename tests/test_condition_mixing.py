@@ -114,7 +114,7 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
                 for widget in [*buttons, *app.slider, *app.selectbox]]
         assert keys.count("fwm___mode_control") == 1
         assert not app.sidebar.selectbox and not app.sidebar.get("button_group")
-        assert keys.count("conditions-fwm-squeezing_view") == keys.count("fwm__tpd") == int(seeded)
+        assert keys.count("conditions-fwm-squeezing_view") == keys.count("fwm__tpd-display") == int(seeded)
         assert keys.count("fwm__phase_detail") == keys.count("fwm__topology") == int(not seeded)
         rows = [item.value for item in app.main.markdown if "class='g-derived-value'" in item.value]
         assert len(rows) == (3 if seeded else 0)
@@ -144,7 +144,10 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
     assert all(a != b for a, b in zip(original, inspect()))
     assert calibration().value
     assert not any(w.label == "Uncalibrated gain model" for w in app.selectbox)
-    assert app.slider(key="fwm__tpd").value == fwm.FWMScheme().presets()[0].values["tpd"]
+    # Red branch. The saved v1 key holds internal delta, the slider shows lab TPD.
+    delta = fwm.FWMScheme().presets()[0].values["tpd"]
+    assert app.session_state["fwm__tpd"] == delta
+    assert app.slider(key="fwm__tpd-display").value == -delta
 
     calibration().uncheck().run()
     inspect()
