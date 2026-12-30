@@ -55,7 +55,7 @@ def _engine():
         _field_table _field_axis field_spectrum field_weak field_ballistic field_history
         _arrays hyperfine magneto_coordinates magneto_optical
         _field_sdirk _sdirk _structural_components ballistic_atom ballistic_pumping
-        ballistic_spectrum magneto_multilevel optical_bloch quantum/reservoirs
+        ballistic_spectrum magneto_multilevel optical_bloch quantum/reservoirs quantum/contracts
         core species atoms constants angular line_data beam zeeman psr_conventions
         linear_hyperfine doppler collisions optical_pumping kernels probe_saturation
         _ballistic_kernel _magnetic_symmetry

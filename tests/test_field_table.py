@@ -130,3 +130,21 @@ def test_key_and_retry_ledger_are_exact(tmp_path):
             entry.path.write_bytes(sha256(entry.key + payload).digest() + payload)
             assert entry.load() is None
         assert cache.invalid == 2
+
+
+def test_engine_binds_the_reservoir_array_contract(monkeypatch):
+    read = tables.Path.read_bytes
+
+    def changed(path):
+        data = read(path)
+        if path.parts[-2:] == ("quantum", "contracts.py"):
+            return data + b"\n# different reservoir conversion"
+        return data
+
+    original = tables._engine()
+    try:
+        monkeypatch.setattr(tables.Path, "read_bytes", changed)
+        tables._engine.cache_clear()
+        assert tables._engine() != original
+    finally:
+        tables._engine.cache_clear()
