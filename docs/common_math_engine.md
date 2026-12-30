@@ -521,3 +521,17 @@ with compiled_readout():
 (여섯 번 합계 중앙값 3.67 s와 3.35 s). 반복 횟수의 경계는 장비와
 모델 호출 수에 따라 달라진다. 측정 환경과 조건은 [체크리스트](checklist.json)의
 `roadmap-20261230-m5`에 기록했다.
+
+## ⟦AI⟧ 2026-12-30 SABES에서 두 벌로 있던 계산
+
+`da33057`에서 SABES와 `gabes`가 같은 계산을 따로 갖고 있던 다섯 곳을 한 구현으로
+모았다. 모든 호출자의 값은 비트 단위로 같다
+([고정 시험](../tests/test_sabes_shared_math_snapshot.py)).
+
+| 연산 | 한 곳 | 남은 선택 |
+|---|---|---|
+| dB, dBm과 그 역변환 | [`gabes.decibel`](../gabes/decibel.py) | 스칼라는 `math.log10`, 배열은 `numpy.log10`을 쓴다. 두 함수는 반올림이 다를 수 있다. 하한과 NaN 처리는 호출자에 둔다. |
+| 광검출기 값 | `BalancedPhotodetector.from_calibration()`, `Photodiode.from_detector()` | 없음 |
+| q의 광선행렬 법칙과 파면 곡률 | [`gabes.beam_transport`](../gabes/beam_transport.py)의 `q_through`, `curvature_radius_m` | `GaussianMode`의 얇은 렌즈는 1/q′ = 1/q − 1/f를 유지한다. 복소수 q로는 5e−15 이내로 같지만, 설계상 0인 반올림 잔차(가정한 셀 중심 허리의 Re q, 망원경 출구 허리 위치)의 부호와 크기가 바뀐다. 사용자 결정 사항이다. |
+| 가중 맞춤의 공분산 (JᵀJ)⁻¹ | [`gabes.fit_covariance`](../gabes/fit_covariance.py) | 정규행렬 역(에탈론·EOM·TA), 유사역(셀 온도), QR(BPD) 세 방법을 그대로 둔다. 정규행렬 방법은 cond(J)²만큼 자릿수를 잃는다. 셀 온도 보정에서 다른 방법과 7e−12 차이가 난다. 한 방법으로 정하면 값이 바뀌므로 사용자 결정 사항이다. |
+| Jones 벡터와 파장판 행렬 | [`gabes.jones`](../gabes/jones.py) | 손잡이 규약은 [`psr_conventions`](../gabes/psr_conventions.py)와 같다. 자기광학 풀이기의 `_polarization`은 아직 별도 사본이다. |
