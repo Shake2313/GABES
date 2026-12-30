@@ -11,7 +11,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import beam
+from . import _field_axis, beam
 from .ballistic_spectrum import (
     BallisticSpectrum, _REFERENCE, _intensity_nodes, _maxwell_excess,
     _optical_depths, _panels, _path_grid, _rb_components, _resonance_panels,
@@ -69,13 +69,15 @@ def _atom(isotope, line, temperature, width, field, jones):
 
 
 @lru_cache(maxsize=2048)
-def _rest_row(isotope, line, temperature, width, waist, field, jones, frequency, intensities, grid):
+def _rest_row(isotope, line, temperature, width, waist, field, jones, frequency, intensities, grid, *,
+              axis_policy="k"):
     atom = _atom(isotope, line, temperature, width, field, jones)
     mesh = grid
     while True:
         try:
-            values = atom.cross_sections([frequency], intensities, waist, grid=mesh,
-                                         checkpoint=_checkpoint)[:, 0]
+            values = _field_axis.cross_sections(
+                atom, frequency, intensities, waist, grid=mesh, checkpoint=_checkpoint,
+                policy=axis_policy)[:, 0]
             return values, mesh
         except ArithmeticError as error:
             if not str(error).startswith("Unresolved field-history populations") or mesh.nx >= 16 * grid.nx:
@@ -94,7 +96,7 @@ def _refined_weak(optical, frequency, mesh, *, temperature_k, waist_m):
                                temperature_k=temperature_k, waist_m=waist_m)[0]
 
 
-def _isotope_table(part, scan, intensities, field, jones, resolution):
+def _isotope_table(part, scan, intensities, field, jones, resolution, *, policy="k"):
     optical = (part.isotope, part.line, part.width, field, jones)
     geometry = dict(temperature_k=part.temperature, waist_m=part.waist)
     weak = weak_cross_sections(*optical, scan, thermal=True, **geometry)
@@ -110,13 +112,14 @@ def _isotope_table(part, scan, intensities, field, jones, resolution):
     discrete = weak_cross_sections(*optical, nodes, grid=grid, **geometry)
     rest = np.empty((len(intensities), len(nodes)))
     powers = tuple(intensities)
+    options = {} if policy == "k" else dict(axis_policy=policy)
     refined = 0
     for index, frequency in enumerate(nodes):
         _report(part.isotope, index, len(nodes))
         token = _current_row.set((part.isotope, index, len(nodes)))
         try:
             values, mesh = _rest_row(part.isotope, part.line, part.temperature, part.width,
-                                     part.waist, field, jones, frequency, powers, grid)
+                                     part.waist, field, jones, frequency, powers, grid, **options)
         finally:
             _current_row.reset(token)
         linear = discrete[index]
@@ -147,8 +150,11 @@ def evaluate_field_ballistic_spectrum(conditions, scan_rad_s, *, _resolution=_RE
     weak = np.zeros_like(scan)
     table = np.zeros((len(intensities), len(scan)))
     meta = []
+    policy = (_field_axis.axis_policy() if len(parts) == 1 and 0 < conditions.probe_power_uw <= 100
+              else "k")
     for part, fraction, offset in parts:
-        linear, finite, n, refined = _isotope_table(part, scan - offset, intensities, field, jones, _resolution)
+        linear, finite, n, refined = _isotope_table(
+            part, scan - offset, intensities, field, jones, _resolution, policy=policy)
         weak += fraction * linear
         if finite is not None:
             table += fraction * finite

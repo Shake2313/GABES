@@ -182,6 +182,55 @@ def _saved(folder, name):
         return dict(z)
 
 
+def _checked_replay(c, saved, rejected, levels):
+    """Replay saved attempts through the actual selector, retries and readout.
+
+    Neither the rejected controls nor the accepted rows enter the live LRU.
+    A request for a mesh absent from the source scans invalidates the replay.
+    """
+    from gabes import _field_axis
+
+    original = saved["k"]
+    calls = {m: [] for m in AXES}
+    table = np.empty_like(original["cross_sections"])
+
+    def lookup(self, frequencies, intensities, waist, *, grid, accelerated, checkpoint, trial_e=False):
+        _, i, _ = fs._current_row.get()
+        mode = "E" if trial_e else "k"
+        if not accelerated or frequencies != [original["nodes"][i]]:
+            raise ValueError("Unexpected replay row")
+        np.testing.assert_array_equal(intensities, levels)
+        calls[mode].append((i, grid.nx))
+        if (i, grid.nx) in rejected[mode]:
+            raise ArithmeticError(rejected[mode][i, grid.nx])
+        if grid.nx != saved[mode]["nx"][i]:
+            raise ValueError("Unverified time mesh")
+        return saved[mode]["cross_sections"][:, i, None]
+
+    solve = fs._rest_row.__wrapped__
+
+    def observe(*args, **kwargs):
+        _, i, _ = fs._current_row.get()
+        values, mesh = solve(*args, **kwargs)
+        if mesh.nx != original["nx"][i]:
+            raise ValueError("The trial changed a k retry")
+        table[:, i] = values
+        return values, mesh
+
+    with (_field_axis.checked_e_axis(), patch.object(fs, "_rest_row", observe),
+          patch.object(fb.FieldBallisticProbe, "_cross_sections", lookup)):
+        value = fs.evaluate_field_ballistic_spectrum(c, original["scan"])
+    accepted = list(enumerate(original["nx"]))
+    if calls["E"] != accepted or calls["k"] != sorted(accepted + list(rejected["k"])):
+        raise ValueError("Unexpected sequence of axis attempts")
+    current = {key: getattr(value, key) for key in ("transmission", "optical_depth", "od0")}
+    diff = _readout_difference(original["offsets_hz"], current, original)
+    diff["total_m2"] = audit.difference(table, original["cross_sections"])
+    diff["attempts"] = {m: len(seq) for m, seq in calls.items()}
+    diff["retained_k_rows"] = np.flatnonzero(np.all(table == original["cross_sections"], axis=0)).tolist()
+    return diff
+
+
 def _finite(folder):
     c = od_model.ODConditions.from_params(audit.scan_case()[1])
     (part, _, _), = fs._rb_components(c)
@@ -219,6 +268,9 @@ def _finite(folder):
                             fallback=[e["row"] for e in events if e["fallback"]],
                             stage_failures=[e for e in events if "failure" in e],
                             costs_s=source["timings"])
+    rejected = {m: {(e["row"], e["nx"]): e["failure"] for e in report[m]["stage_failures"]}
+                for m in AXES}
+    report["checked_vs_k"] = _checked_replay(c, saved, rejected, levels)
     grids = _saved(folder / "grids", "grids.npz")
     disputed = np.flatnonzero(saved["k"]["nx"] != saved["E"]["nx"])
     np.testing.assert_array_equal(disputed, grids["indices"])
