@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import math
 
 from gabes import decibel, electro_optic
+from gabes import jones as jones_optics
 from gabes import etalon as etalon_optics
 from gabes import optical_amplifier
 from gabes.electro_optic import bessel_j, dbm_to_watt, rf_peak_volts  # noqa: F401 (API)
@@ -24,8 +25,7 @@ from .beamstate import SpectralLine, apply_jones_matrix, linear_jones
 
 def aligned_fraction(beam, axis):
     """Fraction of the power whose polarization lies along the Jones vector `axis`."""
-    return abs(beam.jones[0] * axis[0].conjugate()
-               + beam.jones[1] * axis[1].conjugate()) ** 2
+    return jones_optics.projected_fraction(beam.jones, axis)
 
 
 def db_to_fraction(db):
@@ -158,12 +158,7 @@ class LossElement:
 # ---------------------------------------------------------------------------
 
 
-def _conjugate_by_rotation(diagonal, angle_rad):
-    """R(theta) . diag(a, b) . R(-theta) as a nested tuple."""
-    a, b = diagonal
-    c, s = math.cos(angle_rad), math.sin(angle_rad)
-    return ((a * c * c + b * s * s, (a - b) * c * s),
-            ((a - b) * c * s, a * s * s + b * c * c))
+_conjugate_by_rotation = jones_optics.rotated_diagonal  # kept for importers
 
 
 @dataclass(frozen=True)
@@ -174,8 +169,7 @@ class HalfWavePlate:
 
     def apply(self, beam):
         a = math.radians(self.angle_deg - self.zero_deg)
-        c, s = math.cos(2.0 * a), math.sin(2.0 * a)
-        fraction, jones = apply_jones_matrix(beam.jones, ((c, s), (s, -c)))
+        fraction, jones = apply_jones_matrix(beam.jones, jones_optics.half_wave_matrix(a))
         return beam.scaled(fraction).with_jones(jones)
 
 
@@ -186,8 +180,7 @@ class QuarterWavePlate:
 
     def apply(self, beam):
         a = math.radians(self.angle_deg - self.zero_deg)
-        matrix = _conjugate_by_rotation((1.0 + 0j, 1j), a)
-        fraction, jones = apply_jones_matrix(beam.jones, matrix)
+        fraction, jones = apply_jones_matrix(beam.jones, jones_optics.quarter_wave_matrix(a))
         return beam.scaled(fraction).with_jones(jones)
 
 
@@ -199,9 +192,8 @@ class Polarizer:
     insertion_loss: float = 0.0
 
     def apply(self, beam):
-        leak_amp = math.sqrt(1.0 / max(float(self.extinction_ratio), 1.0))
-        matrix = _conjugate_by_rotation((1.0 + 0j, complex(leak_amp)),
-                                        math.radians(self.angle_deg))
+        matrix = jones_optics.polarizer_matrix(math.radians(self.angle_deg),
+                                               self.extinction_ratio)
         fraction, jones = apply_jones_matrix(beam.jones, matrix)
         return beam.scaled(fraction * (1.0 - self.insertion_loss)).with_jones(jones)
 

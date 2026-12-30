@@ -29,42 +29,12 @@ from typing import Tuple
 
 import math
 
-# Jones vectors for the two linear basis states. "h" is the PBS transmission
+# Jones vectors and matrices live in gabes.jones. "h" is the PBS transmission
 # axis throughout SABES, so `Polarizer(0 deg)` and a PBS transmit port agree.
-JONES_H = (1.0 + 0j, 0.0 + 0j)
-JONES_V = (0.0 + 0j, 1.0 + 0j)
-
-
-def normalize_jones(jones):
-    """Unit-norm Jones vector. Power lives in the spectrum, not in this vector."""
-    ex, ey = complex(jones[0]), complex(jones[1])
-    norm = math.hypot(abs(ex), abs(ey))
-    if norm <= 0.0:
-        raise ValueError("Jones vector has zero norm")
-    return (ex / norm, ey / norm)
-
-
-def linear_jones(angle_deg):
-    """Linear polarization at `angle_deg` from the PBS transmission axis."""
-    a = math.radians(float(angle_deg))
-    return (complex(math.cos(a)), complex(math.sin(a)))
-
-
-def apply_jones_matrix(jones, matrix):
-    """(transmitted power fraction, renormalized Jones vector) for a 2x2 matrix.
-
-    Returning the fraction separately keeps `BeamState.jones` a pure direction:
-    the loss it implies is applied to the spectrum, where power is tracked.
-    """
-    (m00, m01), (m10, m11) = matrix
-    ex, ey = jones
-    out = (m00 * ex + m01 * ey, m10 * ex + m11 * ey)
-    fraction = abs(out[0]) ** 2 + abs(out[1]) ** 2
-    if fraction <= 0.0:
-        # Fully extinguished: keep the incoming direction so the state stays
-        # well-formed; the caller multiplies the power by 0.
-        return 0.0, jones
-    return fraction, normalize_jones(out)
+# `apply_jones_matrix` keeps `BeamState.jones` a pure direction: the loss it
+# implies is applied to the spectrum, where power is tracked.
+from gabes.jones import (JONES_H, JONES_V, apply_jones_matrix,  # noqa: F401 (API)
+                         linear_jones, normalize_jones)
 
 
 @dataclass(frozen=True)
