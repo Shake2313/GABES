@@ -690,6 +690,85 @@
     ],
     "closure": "⟦AI⟧ G15 closes the non-default product scope (G0-G15) when all four isotope x line cells have independent reference checks, bounded domains and documented limitations. G16-G21 do not block G15. Missing experimental evidence is tracked as unverified, never as a squeezing value."
   },
+  "_sabes_bpd_design_2026_12_30": {
+    "id": "sabes-bpd-module-design-2026-12-30",
+    "request": "User request in the claude-coord chat, 2026-12-30 KST: have Claude Duet design a SABES balanced-detector module by the same steps as before, with no overlap with Codex's goal 1 files. Module code is not part of this request.",
+    "status": "done",
+    "base": "2bad02d",
+    "design_record": "⟦AI⟧ docs/sabes_bpd/design.md version 2.1 and dag.json. Evidence in references/balanced_detectors/.",
+    "scope": "⟦AI⟧ 10 work nodes BD01-BD09 and BD11, and a dormant switch BD10. One module; each quantity takes the most specific source given (datasheet, declared, measured). Every default stays as it is.",
+    "decision_required": [
+      "⟦AI⟧ D1. Amplifier current noise from NEP × 0.53 A/W (data-sheet diode) or × 0.58 A/W (today).",
+      "⟦AI⟧ D2. One detector convention for all callers, or keep each.",
+      "⟦AI⟧ D3. Which measured traces replace data-sheet values, whether the unit is DC- or AC-coupled, and whether traces may be public.",
+      "⟦AI⟧ D4. Start of implementation."
+    ],
+    "review": "⟦AI⟧ Claude Duet and claude-coord agreed on version 2.1 after two review rounds, 2026-12-30. The review corrected the common-mode definition to one arm as the reference, withdrew a predicted response peak for the replaced diodes, limited the clearance numbers to low frequency and kept photodiode compression in the limit map only.",
+    "amendments_ai": [
+      {
+        "id": "sabes-bpd-module-implementation",
+        "area": "gabes/detection.py + sabes/balanced_detector.py + sabes/bpd_calibration.py + gabes_ui/sabes",
+        "title": "⟦AI⟧ Build the SABES balanced-detector module of the agreed design",
+        "problem": "⟦AI⟧ No code has the frequency response of the amplifier, a response difference between the two arms, common-mode rejection against frequency, or a limit map against gain and power. The product of responsivity and NEP exists in four copies, and the gain knob of the detector is read by no calculation.",
+        "origin": "ai_proposal",
+        "priority": "P3",
+        "effort": "large",
+        "status": "pending",
+        "decision_required": [
+          "⟦AI⟧ D4. Start of implementation."
+        ],
+        "source_documents": [
+          "docs/sabes_bpd/design.md",
+          "docs/sabes_bpd/dag.json",
+          "references/balanced_detectors/README.md"
+        ],
+        "nodes_ai": [
+          "BD01",
+          "BD02",
+          "BD03",
+          "BD04",
+          "BD05",
+          "BD06",
+          "BD07",
+          "BD08",
+          "BD09",
+          "BD11"
+        ],
+        "order_ai": "⟦AI⟧ BD07 goes before SA02F, which is then rebased on it. BD07 and BD08 touch shared SABES files: announce them on the hub.",
+        "acceptance_criteria": [
+          "⟦AI⟧ C01-C22 and C04b each have a named test.",
+          "⟦AI⟧ The BD02 snapshot is identical bit for bit at the defaults."
+        ]
+      },
+      {
+        "id": "sabes-bpd-default-conventions",
+        "area": "sabes/calibration_sim2025.json + sabes/detection.py + sabes/instruments/electrical.py + gabes/schemes/fwm/readout.py",
+        "title": "⟦AI⟧ Choose the default detector conventions (BD10)",
+        "problem": "⟦AI⟧ The data-sheet NEP belongs to the stock diode at 0.53 A/W, but today's code multiplies it by 0.58 A/W, which lowers the displayed low-frequency clearance by 0.78 dB. Callers also use three different detector responses.",
+        "origin": "ai_proposal",
+        "priority": "P3",
+        "effort": "small",
+        "status": "pending",
+        "decision_required": [
+          "⟦AI⟧ D1, D2 and D3 of the design. Each accepted change is its own commit with a before/after table."
+        ],
+        "depends_on": [
+          "sabes-bpd-module-implementation"
+        ],
+        "external_requires": [
+          "⟦AI⟧ For D3: dark spectra per gain and one-arm power sweeps with Monitor readings."
+        ],
+        "source_documents": [
+          "docs/sabes_bpd/design.md",
+          "docs/sabes_bpd/dag.json",
+          "references/balanced_detectors/README.md"
+        ],
+        "nodes_ai": [
+          "BD10"
+        ]
+      }
+    ]
+  },
   "_sabes_beam_design_2026_12_29": {
     "request": "User request in the Claude Duet chat, 2026-12-29 KST: design a SABES ray-tracing module with four degrees of rigour (path and focus on the screen, fast near-physical beam profiles with self-phase after FWM, the most rigorous calculation on output, and Grand Challenge use), by the same steps as the etalon, EOM and TA modules. It must work as one module without a choice between structures, or switch by conditions without a user selection. Module code is not part of this request.",
     "status": "approved 2026-12-29 for RT01-RT06 and RT08-RT11",
