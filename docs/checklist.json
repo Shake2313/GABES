@@ -2726,8 +2726,8 @@
       "owner": "⟦AI⟧ 문서 총괄",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2742,7 +2742,13 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 6개 스킴과 AutoOD의 문서 대응표, 장 양식, 단일 기호집, 검수·개정 양식이 준비된다. 이번 개정 대상은 정확히 두 권이다."
-      ]
+      ],
+      "execution_request": {
+        "source": "2026-12-30 KST · 사용자와 Codex 대화",
+        "quote": "3차 골 진행해주세요."
+      },
+      "result_ai": "⟦AI⟧ 집필 및 검수 표준을 f23d486에 확정했다. 여섯 스킴과 별칭, 독립 AutoOD를 대응시켰다. 이번 개정 범위는 AutoOD와 시드가 있는 FWM 스퀴징 이론이다. 다른 다섯 권과 이광자 모드는 미집필 상태로 남긴다.",
+      "evidence": "docs/theory/README.md"
     },
     {
       "id": "roadmap-20261230-d1",
@@ -2751,8 +2757,8 @@
       "owner": "⟦AI⟧ AutoOD 집필자",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2766,7 +2772,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 확정한 앱·엔진 버전과 수식·기본값·지원 범위가 일치한다. 기존 설명의 대조표와 모든 수치 예제의 재현 방법이 있다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ AutoOD e07ef63의 2026-12-30판 23쪽과 수치 재현 절차를 확정했다. 0.3.4의 엔진 232b488, 어댑터, 제품값과 ZIP을 유지했다. 401점 합성 입력의 54.6000 °C, 37.4000 µW와 0 µW 하한 경고를 재현했다. 두 산탄잡음 예제와 고정 교환율의 Bloch 대조 12조건을 확인했다.",
+      "evidence": "AutoOD/studies/theory_20261230/README.md"
     },
     {
       "id": "roadmap-20261230-d2",
@@ -2775,8 +2783,8 @@
       "owner": "⟦AI⟧ 아카이브 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "small",
       "depends_on": [
@@ -2790,7 +2798,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 아카이브 편집 권한과 원고 담당자가 확인되고 최신 발행 명세·정책·원본 해시, 선행 원고 작업의 처리 순서가 기록된다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 아카이브 통합본 71021e5에서 v4와 지도 v5.6, 정책 및 발행 명세의 해시를 확인했다. 이전 판을 보존하고 별도 작업본에서 Codex Root가 원고를 맡았다. SPM·셀프 렌징은 별도 순서를 유지한다.",
+      "evidence": "GABES-archive/docs/grand_challenge/publication_refresh_2026_12_30/coverage.json"
     },
     {
       "id": "roadmap-20261230-d3",
@@ -2799,8 +2809,8 @@
       "owner": "⟦AI⟧ 이론서 집필자",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2815,7 +2825,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 아카이브 원본에서 기존 유도·가정·검증 근거의 대응과 수정 사유를 추적할 수 있다. 예제와 식 번호를 검증한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ GABES bb3d6d9 기준 v5 70쪽을 아카이브 f6c74de에 확정했다. 실험실 TPD와 내부 부호, 전력 기준면, 이득 보정과 잡음의 조건을 측정 예제 및 부록 I에 연결했다. 원래 표지 236개와 문헌 키 16개를 보존했다. 과거 장시간 계산은 출처와 조건을 대조했다.",
+      "evidence": "docs/papers/squeezing_analytic_reconstruction_v5.pdf"
     },
     {
       "id": "roadmap-20261230-d4",
@@ -2824,8 +2836,8 @@
       "owner": "⟦AI⟧ 권별 독립 리뷰어",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2838,7 +2850,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 두 권 각각 독립 검수 서명, 전 페이지 확인, 예제 실행 결과와 지적사항 처리 기록이 있다. 미해결 중대 오류는 0건이다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ Codex Maps가 AutoOD를, Codex Root가 스퀴징을 집필했다. 각 권에서 물리 담당 Codex Atomic, 구현 담당 Codex Performance, 상대 권 집필자 역할의 독해·영어·조판 검수자가 독립 승인했다. 합계 93쪽을 렌더링해 확인했다. 식 참조와 실제 이동 주소를 정정하고 모든 지적사항을 재검증했다. 미해결 중대 오류는 없다.",
+      "evidence": "GABES-archive/docs/grand_challenge/publication_refresh_2026_12_30/README.md"
     },
     {
       "id": "roadmap-20261230-d5",
@@ -2847,8 +2861,8 @@
       "owner": "⟦AI⟧ 문서 통합 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "medium",
       "depends_on": [
@@ -2860,7 +2874,14 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 규약 한 세트와 개정판 두 권의 최종 소스·결과물·명세·검수 기록이 대응한다. 미변경 판의 해시와 지도 연결도 일치한다."
-      ]
+      ],
+      "execution_request": {
+        "source": "2026-12-30 KST · 사용자와 Codex 대화",
+        "quote": "두 사본 교체 승인"
+      },
+      "copy_scope": "⟦AI⟧ docs/papers의 v4와 v5.6 사본만 비재귀 교체. 공개 푸시와 배포 제외.",
+      "result_ai": "⟦AI⟧ AutoOD e07ef63 검수 명세·빌드 영수증과 엔진 27개 파일을 대조했다. 아카이브 f6c74de의 v5와 지도 v5.7을 GABES e61231f에 바이트 그대로 복사했다. v8은 유지했다. 화면 폭 7개, 항목 118개, 연결 259개와 이론서 링크 11개를 검증했다. 구판과 복원 해시는 아카이브에 보존했다. 공개 푸시·배포는 하지 않았다.",
+      "evidence": "docs/papers/README.md"
     },
     {
       "id": "fwm-variable-audit-sim-lab-tpd",

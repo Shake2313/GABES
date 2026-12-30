@@ -101,3 +101,20 @@ def test_atlas_control_keys_and_worked_example():
         assert float(cell) == round(noise, 6)
         assert float(detected) == round(.2 + .8 * noise, 6)
         assert -float(magnitude) == round(10 * math.log10(.2 + .8 * noise), 2)
+
+
+def test_edition_digests_and_offline_book_links():
+    """The public inventory and the atlas must select the same exact copy."""
+    from hashlib import sha256
+
+    index = (PAPERS / "README.md").read_text(encoding="utf-8")
+    files = _listed()
+    for name in files:
+        row, = (line for line in index.splitlines() if line.startswith(f"| `{name}` |"))
+        digest = sha256((PAPERS / name).read_bytes()).hexdigest()
+        assert f'`{digest[:16]}…`' in row
+    book, = (name for name in files if name.startswith("squeezing_analytic_reconstruction_"))
+    atlas, = (name for name in files if name.endswith(".html"))
+    page = (PAPERS / atlas).read_text(encoding="utf-8")
+    references = re.findall(r'href="([^"]*squeezing_analytic_reconstruction_[^"]+\.pdf)"', page)
+    assert set(references) == {book}
