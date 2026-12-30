@@ -25,6 +25,7 @@ from scipy.optimize import least_squares, minimize_scalar
 from scipy.special import wrightomega
 from scipy.stats import chi2
 
+from gabes import fit_covariance
 from gabes.optical_amplifier import DistributedLaw, OnePoleLaw
 
 from .amplifier_stage import OutputTable
@@ -212,10 +213,9 @@ def _fit_law(scan, name, product_only):
     best = min((least_squares(residual, start, x_scale=0.1, xtol=1e-14, ftol=1e-14,
                               gtol=1e-14, max_nfev=2000) for start in starts),
                key=lambda found: found.cost)
-    information = best.jac.T @ best.jac
-    if np.linalg.cond(information) > 1e12:
+    if np.linalg.cond(fit_covariance.normal_matrix(best.jac)) > 1e12:
         raise ScanRefused("the points do not fix threshold, slope and saturation")
-    sigma = np.sqrt(np.diag(np.linalg.inv(information)))
+    sigma = np.sqrt(np.diag(fit_covariance.normal_covariance(best.jac)))
     start = Estimate(float(best.x[0]), float(sigma[0]))
     positive = [Estimate(math.exp(x), math.exp(x) * s) for x, s in zip(best.x[1:], sigma[1:])]
     shared = dict(name=name, start_a=start, chi_square=2.0 * best.cost,

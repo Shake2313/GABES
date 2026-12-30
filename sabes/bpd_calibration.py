@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from gabes import constants, detection as photodetection
+from gabes import constants, fit_covariance, detection as photodetection
 from gabes import spectrum_analyzer as sa
 
 from .balanced_detector import MeasuredDetector, SpectrumTable
@@ -76,14 +76,13 @@ def _power_fit(current_a, spectra, relative_sigma):
         weights = 1.0 / (relative_sigma * spectra)
     fit, sigma = np.empty((3, spectra.shape[1])), np.empty((3, spectra.shape[1]))
     for k in range(spectra.shape[1]):
-        q, r = np.linalg.qr(design * weights[:, k, None])
-        inverse = np.linalg.inv(r)
-        fit[:, k] = inverse @ (q.T @ (weights[:, k] * spectra[:, k]))
+        fit[:, k], spread = fit_covariance.qr_solution(
+            design * weights[:, k, None], weights[:, k] * spectra[:, k])
         variance = 1.0
         if relative_sigma is None:
             residual = spectra[:, k] - design @ fit[:, k]
             variance = residual @ residual / (len(current_a) - 3)
-        sigma[:, k] = np.sqrt(variance * np.sum(inverse ** 2, axis=1))
+        sigma[:, k] = np.sqrt(variance * spread)
     return scale, fit, sigma
 
 

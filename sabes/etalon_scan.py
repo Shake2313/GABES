@@ -22,7 +22,7 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.stats import chi2
 
-from gabes import etalon
+from gabes import etalon, fit_covariance
 from gabes._csv_numeric import decode_csv_text
 
 from .calibration import Coefficient
@@ -216,7 +216,7 @@ def fit_stage(scans, *, stages=1, fsr_hz=None, rate_window_hz_per_k=RATE_WINDOW_
             "the scan does not have the line shape of one etalon with a floor "
             f"(reduced chi-square {chi_square / freedom:.2f})")
     values = best.x * scale
-    covariance = np.linalg.inv(best.jac.T @ best.jac) * np.outer(scale, scale)
+    covariance = fit_covariance.normal_covariance(best.jac) * np.outer(scale, scale)
     estimates = [Estimate(float(v), float(math.sqrt(c)))
                  for v, c in zip(values, np.diag(covariance))]
     temperatures = tuple(float(scan.temperature_c) for scan in scans)

@@ -21,7 +21,7 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy.stats import chi2
 
-from gabes import decibel, electro_optic
+from gabes import decibel, electro_optic, fit_covariance
 from gabes.electro_optic import CARRIER_NULL, FIRST_ORDER_MAXIMUM, DriveScale
 
 from .calibration import Coefficient
@@ -62,7 +62,7 @@ def _fit_shape(shape, values, sigma, grid):
     step = 1e-5
     slope = (shape(x + step) - shape(x - step)) @ scales / (2.0 * step * sigma)
     jacobian = np.column_stack([slope, columns])
-    return x, scales, np.linalg.inv(jacobian.T @ jacobian), cost
+    return x, scales, fit_covariance.normal_covariance(jacobian), cost
 
 
 def _sigmas(sigma, values):

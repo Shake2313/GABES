@@ -19,7 +19,7 @@ from typing import Sequence
 
 import numpy as np
 
-from . import species
+from . import fit_covariance, species
 from ._arrays import readonly_float_array as _readonly
 
 
@@ -38,8 +38,7 @@ def _temperature_c(value: float, name: str) -> float:
 
 
 def _least_squares_covariance(weighted_design: np.ndarray) -> np.ndarray:
-    inverse_design = np.linalg.pinv(weighted_design)
-    return inverse_design @ inverse_design.T
+    return fit_covariance.pseudo_inverse_covariance(weighted_design)
 
 
 class CellTemperatureError(ValueError):
