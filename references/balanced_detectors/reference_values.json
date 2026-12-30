@@ -1,0 +1,364 @@
+{
+  "_note": "⟦AI⟧ Own calculation, closed forms in float64. Data-sheet inputs: PDB4xx manual 2014 and Thorlabs web table (gain, bandwidth, NEP, swing), Hamamatsu S3883 (0.58 A/W at 780 nm used as a stand-in at 795 nm, 6 pF at 20 V). Published operating point: Sim 2025 (111 and 109 uW). No laboratory measurement.",
+  "ideal_responsivity_a_per_w": 0.6411938053769939,
+  "qe_implied_by_0p58": 0.9045627002883868,
+  "johnson_noise_1e5_ohm_296K_a_per_rthz": 4.043128016771173e-13,
+  "amplifier_current_noise": [
+    {
+      "id": "nep_times_0.53",
+      "responsivity_a_per_w": 0.53,
+      "current_asd_a_per_rthz": 1.7490000000000001e-12
+    },
+    {
+      "id": "nep_times_0.58",
+      "responsivity_a_per_w": 0.58,
+      "current_asd_a_per_rthz": 1.9139999999999997e-12
+    }
+  ],
+  "clearance_power": [
+    {
+      "id": "clearance_0dB_noise_at_0.53",
+      "clearance_db": 0,
+      "total_current_a": 9.546391250142276e-06,
+      "total_power_w_at_0p58": 1.6459295258865994e-05
+    },
+    {
+      "id": "clearance_10dB_noise_at_0.53",
+      "clearance_db": 10,
+      "total_current_a": 9.546391250142275e-05,
+      "total_power_w_at_0p58": 0.00016459295258865992
+    },
+    {
+      "id": "clearance_15dB_noise_at_0.53",
+      "clearance_db": 15,
+      "total_current_a": 0.00030188339785551803,
+      "total_power_w_at_0p58": 0.0005204886169922725
+    },
+    {
+      "id": "sim2025_220uW_noise_at_0.53",
+      "total_power_w": 0.00022,
+      "clearance_db": 11.260114448267572
+    },
+    {
+      "id": "clearance_0dB_noise_at_0.58",
+      "clearance_db": 0,
+      "total_current_a": 1.1432559688671628e-05,
+      "total_power_w_at_0p58": 1.971130980805453e-05
+    },
+    {
+      "id": "clearance_10dB_noise_at_0.58",
+      "clearance_db": 10,
+      "total_current_a": 0.00011432559688671628,
+      "total_power_w_at_0p58": 0.00019711309808054532
+    },
+    {
+      "id": "clearance_15dB_noise_at_0.58",
+      "clearance_db": 15,
+      "total_current_a": 0.00036152928102027853,
+      "total_power_w_at_0p58": 0.0006233263465866872
+    },
+    {
+      "id": "sim2025_220uW_noise_at_0.58",
+      "total_power_w": 0.00022,
+      "clearance_db": 10.477071969024612
+    }
+  ],
+  "tia_capacitance_scaling": [
+    {
+      "id": "cin_x1.0",
+      "capacitance_factor": 1.0,
+      "natural_frequency_hz": 4000000.0,
+      "damping_p": 1.4142135623730951,
+      "peak_db": 0.0,
+      "peak_frequency_hz": 0.0,
+      "f3db_hz": 3999999.9999999995
+    },
+    {
+      "id": "cin_x1.5",
+      "capacitance_factor": 1.5,
+      "natural_frequency_hz": 3265986.3237109045,
+      "damping_p": 1.1547005383792517,
+      "peak_db": 0.5115252244738121,
+      "peak_frequency_hz": 1885618.0831641264,
+      "f3db_hz": 3846974.065207155
+    },
+    {
+      "id": "cin_x2.0",
+      "capacitance_factor": 2.0,
+      "natural_frequency_hz": 2828427.12474619,
+      "damping_p": 1.0,
+      "peak_db": 1.2493873660830006,
+      "peak_frequency_hz": 2000000.0,
+      "f3db_hz": 3597814.8798957346
+    },
+    {
+      "id": "cin_x3.0",
+      "capacitance_factor": 3.0,
+      "natural_frequency_hz": 2309401.076758503,
+      "damping_p": 0.8164965809277261,
+      "peak_db": 2.5527250510330597,
+      "peak_frequency_hz": 1885618.0831641264,
+      "f3db_hz": 3156806.058299077
+    },
+    {
+      "id": "cin_x4.0",
+      "capacitance_factor": 4.0,
+      "natural_frequency_hz": 2000000.0,
+      "damping_p": 0.7071067811865476,
+      "peak_db": 3.5902194264166787,
+      "peak_frequency_hz": 1732050.8075688772,
+      "f3db_hz": 2828427.1247461904
+    }
+  ],
+  "cmrr": [
+    {
+      "id": "magnitude_0.01",
+      "relative_gain_mismatch": 0.01,
+      "cmrr_db": 40.0
+    },
+    {
+      "id": "magnitude_0.05",
+      "relative_gain_mismatch": 0.05,
+      "cmrr_db": 26.020599913279625
+    },
+    {
+      "id": "magnitude_0.0562",
+      "relative_gain_mismatch": 0.0562,
+      "cmrr_db": 25.00527368861878
+    },
+    {
+      "id": "rc_0.1ns_1MHz",
+      "time_constant_mismatch_s": 1e-10,
+      "frequency_hz": 1000000.0,
+      "cmrr_db": 64.03640434736326
+    },
+    {
+      "id": "rc_0.1ns_4MHz",
+      "time_constant_mismatch_s": 1e-10,
+      "frequency_hz": 4000000.0,
+      "cmrr_db": 51.995230238606084
+    },
+    {
+      "id": "rc_1ns_1MHz",
+      "time_constant_mismatch_s": 1e-09,
+      "frequency_hz": 1000000.0,
+      "cmrr_db": 44.03657408204265
+    },
+    {
+      "id": "rc_1ns_4MHz",
+      "time_constant_mismatch_s": 1e-09,
+      "frequency_hz": 4000000.0,
+      "cmrr_db": 31.997945181679647
+    },
+    {
+      "id": "delay_0p01rad_1MHz",
+      "path_difference_m": 0.47713451592369427,
+      "cmrr_db": 40.00003619123699
+    },
+    {
+      "id": "delay_40dB_1MHz_sum_over_difference",
+      "path_difference_m": 0.9542690318473885,
+      "note": "the same 40 dB in the sum-over-difference convention of v1"
+    }
+  ],
+  "jasperse_eq5": [
+    {
+      "id": "G15_1_1",
+      "gain": 15,
+      "eta_probe": 1,
+      "eta_conjugate": 1,
+      "noise_figure": 0.03448275862068961
+    },
+    {
+      "id": "G15_0.9_0.9",
+      "gain": 15,
+      "eta_probe": 0.9,
+      "eta_conjugate": 0.9,
+      "noise_figure": 0.13103448275862073
+    },
+    {
+      "id": "G15_0.865_0.865",
+      "gain": 15,
+      "eta_probe": 0.865,
+      "eta_conjugate": 0.865,
+      "noise_figure": 0.16482758620689653
+    },
+    {
+      "id": "G15_0.9_0.8",
+      "gain": 15,
+      "eta_probe": 0.9,
+      "eta_conjugate": 0.8,
+      "noise_figure": 0.44453441295546536
+    },
+    {
+      "id": "G4_0.95_0.85",
+      "gain": 4,
+      "eta_probe": 0.95,
+      "eta_conjugate": 0.85,
+      "noise_figure": 0.35511811023622064
+    },
+    {
+      "id": "G15_1_0.8",
+      "gain": 15,
+      "eta_probe": 1,
+      "eta_conjugate": 0.8,
+      "noise_figure": 0.9572519083969461
+    },
+    {
+      "id": "G15_0.9_0.9450000000000001",
+      "gain": 15,
+      "eta_probe": 0.9,
+      "eta_conjugate": 0.9450000000000001,
+      "noise_figure": 0.09636363636363643
+    },
+    {
+      "id": "G15_0.9_0.8571428571428571",
+      "gain": 15,
+      "eta_probe": 0.9,
+      "eta_conjugate": 0.8571428571428571,
+      "noise_figure": 0.2235294117647061
+    },
+    {
+      "id": "G15_0.9_0.855",
+      "gain": 15,
+      "eta_probe": 0.9,
+      "eta_conjugate": 0.855,
+      "noise_figure": 0.22975265017667845
+    }
+  ],
+  "weight_optimum": [
+    {
+      "id": "G2",
+      "gain": 2,
+      "variance_weight": 1.3333333333333333,
+      "minimum_difference_variance_over_unit_weight": 0.6666666666666666,
+      "S_at_variance_weight": 0.1764705882352941,
+      "squeezing_weight": 1.4142135623730951,
+      "minimum_S": 0.17157287525381,
+      "S_unit_weight": 0.3333333333333333
+    },
+    {
+      "id": "G15",
+      "gain": 15,
+      "variance_weight": 1.0344827586206897,
+      "minimum_difference_variance_over_unit_weight": 0.5172413793103449,
+      "S_at_variance_weight": 0.017251635930993436,
+      "squeezing_weight": 1.0350983390135313,
+      "minimum_S": 0.017246507621122904,
+      "S_unit_weight": 0.034482758620689655
+    }
+  ],
+  "reference_bias": [
+    {
+      "id": "h1_111_109",
+      "probe_response_sq": 1,
+      "conjugate_response_sq": 1,
+      "probe_power_uw": 111,
+      "conjugate_power_uw": 109,
+      "signal_shot_over_reference": 1.0,
+      "bias_db": 0.0
+    },
+    {
+      "id": "h0.95_111_109",
+      "probe_response_sq": 1,
+      "conjugate_response_sq": 0.95,
+      "probe_power_uw": 111,
+      "conjugate_power_uw": 109,
+      "signal_shot_over_reference": 1.0002331002331002,
+      "bias_db": 0.0010122234794760331
+    },
+    {
+      "id": "h0.95_140_80",
+      "probe_response_sq": 1,
+      "conjugate_response_sq": 0.95,
+      "probe_power_uw": 140,
+      "conjugate_power_uw": 80,
+      "signal_shot_over_reference": 1.006993006993007,
+      "bias_db": 0.030264546301878865
+    }
+  ],
+  "gain_limits": [
+    {
+      "id": "gain_1e+03",
+      "gain_v_per_a": 1000.0,
+      "bandwidth_hz": 150000000.0,
+      "swing_v": 4.6,
+      "max_imbalance_w": 0.00793103448275862,
+      "power_for_10db_clearance_w": 0.22866177958804731,
+      "dc_output_v_at_sim2025": 0.0011599999999999968
+    },
+    {
+      "id": "gain_1e+04",
+      "gain_v_per_a": 10000.0,
+      "bandwidth_hz": 45000000.0,
+      "swing_v": 4.6,
+      "max_imbalance_w": 0.000793103448275862,
+      "power_for_10db_clearance_w": 0.012623478414286007,
+      "dc_output_v_at_sim2025": 0.011599999999999968
+    },
+    {
+      "id": "gain_1e+05",
+      "gain_v_per_a": 100000.0,
+      "bandwidth_hz": 4000000.0,
+      "swing_v": 4.6,
+      "max_imbalance_w": 7.931034482758621e-05,
+      "power_for_10db_clearance_w": 0.00016459295258865992,
+      "dc_output_v_at_sim2025": 0.11599999999999966
+    },
+    {
+      "id": "gain_1e+06",
+      "gain_v_per_a": 1000000.0,
+      "bandwidth_hz": 300000.0,
+      "swing_v": 4.6,
+      "max_imbalance_w": 7.93103448275862e-06,
+      "power_for_10db_clearance_w": 1.828810584318444e-05,
+      "dc_output_v_at_sim2025": 1.1599999999999968
+    },
+    {
+      "id": "gain_1e+07",
+      "gain_v_per_a": 10000000.0,
+      "bandwidth_hz": 100000.0,
+      "swing_v": 10.0,
+      "max_imbalance_w": 1.7241379310344827e-06,
+      "power_for_10db_clearance_w": 2.962370863854669e-05,
+      "dc_output_v_at_sim2025": 11.599999999999968
+    }
+  ],
+  "tia_overdamped": [
+    {
+      "id": "poles_4_20MHz",
+      "f3db_hz": 3854116.297537724
+    },
+    {
+      "id": "cin_share_0.1_doubled",
+      "cin_share": 0.1,
+      "f3db_hz": 3910571.024224758,
+      "peaking": false
+    },
+    {
+      "id": "cin_share_0.3_doubled",
+      "cin_share": 0.3,
+      "f3db_hz": 4023416.4452971895,
+      "peaking": false
+    },
+    {
+      "id": "cin_share_0.5_doubled",
+      "cin_share": 0.5,
+      "f3db_hz": 4134183.0529285157,
+      "peaking": false
+    },
+    {
+      "id": "cin_share_0.7_doubled",
+      "cin_share": 0.7,
+      "f3db_hz": 4240225.092923069,
+      "peaking": false
+    }
+  ],
+  "dark_rms_bound": {
+    "nep_current_asd": 1.7490000000000001e-12,
+    "one_pole_4MHz_rms_v": 0.000438409285232962,
+    "datasheet_rms_v": 0.001,
+    "note": "1.0 mV rms at 1e5 (manual 2014, band not stated) exceeds the flat-A value; B bound in design.md C21"
+  },
+  "monitor_limit_w_per_arm": 0.0009137931034482759
+}

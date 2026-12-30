@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "paper_id": "bpd_reference_values",
+  "title": "BPD design reference values (own calculation)",
+  "authors": [
+    "GABES AI"
+  ],
+  "year": 2026,
+  "publication": {
+    "status": "own_calculation",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "theory",
+  "topics": [
+    "reference_values"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "balanced_detector",
+    "measurement": "detector_response",
+    "inclusion": "primary",
+    "reason": "설계 제약의 구현 대조값."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://github.com/Shake2313/GABES",
+      "access": "full_text",
+      "version": "reference_values.json",
+      "path": "reference_values.json",
+      "sha256": "7fb935a5fa693517e6d8844a32eefa1e4915e0b85b8d1c6143cc869aa07566ee",
+      "access_note": "자체 계산. 닫힌 식, float64."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "values",
+      "claim": "증폭기 전류 잡음, 여유 파워, TIA 정전용량 배율, CMRR, Jasperse 식, 가중 최적값, 기준 치우침, 이득별 한계.",
+      "source_id": "main",
+      "locator": "reference_values.json",
+      "category": "reference_values",
+      "model_implication": "",
+      "verification": "full_text_checked"
+    }
+  ],
+  "ai_notes": []
+}

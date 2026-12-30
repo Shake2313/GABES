@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "paper_id": "jin_2015_oe",
+  "title": "Balanced homodyne detection with high common mode rejection ratio based on parameter compensation of two arbitrary photodiodes",
+  "authors": [
+    "X. Jin",
+    "J. Su",
+    "Y. Zheng",
+    "C. Chen",
+    "W. Wang",
+    "K. Peng"
+  ],
+  "year": 2015,
+  "publication": {
+    "status": "published",
+    "journal": "Optics Express",
+    "volume": "23",
+    "pages": "23859-23866",
+    "doi": "10.1364/OE.23.023859",
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "cmrr"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "balanced_detector",
+    "measurement": "detector_response",
+    "inclusion": "primary",
+    "reason": "CMRR의 크기 몫과 위상 몫을 나눔."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://doi.org/10.1364/OE.23.023859",
+      "access": "abstract_only",
+      "version": "PubMed 초록, PMID 26368479",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "result",
+      "label": "결과",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "cmrr",
+          "value": 75.2,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "초록",
+          "verification": "metadata_only"
+        },
+        {
+          "quantity": "clearance",
+          "value": 37,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "초록",
+          "verification": "metadata_only"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "split",
+      "claim": "QE와 암전류 차는 크기에, 등가 정전용량과 저항 차는 위상에 영향.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "cmrr",
+      "model_implication": "⟦AI⟧ 크기 몫은 주파수에 평평, 위상 몫은 f·Δ(RC)에 비례. 이 설계의 h_j = 1/(1 − 2πif τ_j)와 같은 꼴.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

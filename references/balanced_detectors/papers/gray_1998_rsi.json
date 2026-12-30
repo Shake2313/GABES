@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "paper_id": "gray_1998_rsi",
+  "title": "Photodetector designs for low-noise, broadband, and high-power applications",
+  "authors": [
+    "M. B. Gray",
+    "D. A. Shaddock",
+    "C. C. Harb",
+    "H.-A. Bachor"
+  ],
+  "year": 1998,
+  "publication": {
+    "status": "published",
+    "journal": "Review of Scientific Instruments",
+    "volume": "69",
+    "pages": "3755-3762",
+    "doi": "10.1063/1.1149175",
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "tia"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "balanced_detector",
+    "measurement": "detector_response",
+    "inclusion": "context_only",
+    "reason": "광검출기 설계 비교. 본문 미확보."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://researchportalplus.anu.edu.au/en/publications/photodetector-designs-for-low-noise-broadband-and-high-power-appl/",
+      "access": "metadata_only",
+      "version": "ANU 저장소 서지·초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "designs",
+      "claim": "저잡음 DC~20 MHz, 광대역 15~1100 MHz(10 mW까지), 고출력 30 kHz~60 MHz(100 mW까지) 세 설계.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "tia",
+      "model_implication": "",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

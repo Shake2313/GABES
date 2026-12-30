@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "paper_id": "ramus_2009_ti",
+  "title": "Transimpedance Considerations for High-Speed Amplifiers (SBOA122)",
+  "authors": [
+    "X. Ramus"
+  ],
+  "year": 2009,
+  "publication": {
+    "status": "datasheet",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "tia",
+    "noise",
+    "bandwidth"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "balanced_detector",
+    "measurement": "detector_response",
+    "inclusion": "primary",
+    "reason": "TIA 대역과 입력 환산 잡음의 표준 식."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://www.ti.com/lit/an/sboa122/sboa122.pdf",
+      "access": "full_text",
+      "version": "SBOA122, 2009-11",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-30",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 그림은 읽지 못함. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "bandwidth",
+      "claim": "f_−3dB = √(GBP/(2πR_F C_S)), 버터워스 Q 0.707. C_S는 다이오드와 연산증폭기 입력을 더한 값.",
+      "source_id": "main",
+      "locator": "Eq. (12)",
+      "category": "tia",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "noise",
+      "claim": "입력 환산 밀도 i_n² + 4kT/R_F + (2πf C_S e_n)².",
+      "source_id": "main",
+      "locator": "Eq. (13)",
+      "category": "noise",
+      "model_implication": "",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": [
+    "⟦AI⟧ 식은 본문 설명에서 재구성. 원문 대조 필요."
+  ]
+}

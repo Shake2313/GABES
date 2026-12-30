@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "paper_id": "glorieux_2011_pra",
+  "title": "Quantum correlations by four-wave mixing in an atomic vapor in a non-amplifying regime: a quantum beam splitter for photons",
+  "authors": [
+    "Q. Glorieux",
+    "L. Guidoni",
+    "S. Guibal",
+    "J.-P. Likforman",
+    "T. Coudreau"
+  ],
+  "year": 2011,
+  "publication": {
+    "status": "published",
+    "journal": "Physical Review A",
+    "volume": "84",
+    "pages": "053826",
+    "doi": "10.1103/PhysRevA.84.053826",
+    "arxiv_id": "1111.4103"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "noise"
+  ],
+  "scope": {
+    "species": "85Rb",
+    "line": "D1",
+    "configuration": "fwm_twin_beam",
+    "measurement": "detector_response",
+    "inclusion": "context_only",
+    "reason": "전기 잡음 보정 결과의 범위."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/1111.4103",
+      "access": "full_text",
+      "version": "arXiv:1111.4103",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-30",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 그림은 읽지 못함. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "result",
+      "label": "결과",
+      "kind": "experiment",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "squeezing_magnitude",
+          "value": 9.2,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Sec. I",
+          "verification": "online_extraction",
+          "basis": "1~2 MHz, 전기 잡음 보정",
+          "uncertainty": {
+            "value": 0.5,
+            "unit": "dB"
+          }
+        },
+        {
+          "quantity": "analysis_frequency",
+          "value": null,
+          "unit": "MHz",
+          "value_type": "range",
+          "source_id": "main",
+          "locator": "Sec. I",
+          "verification": "online_extraction",
+          "basis": "잡음 감소 범위",
+          "lower": 0.5,
+          "upper": 5
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [],
+  "ai_notes": []
+}

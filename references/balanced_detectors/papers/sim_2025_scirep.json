@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "paper_id": "sim_2025_scirep",
+  "title": "Intensity-difference squeezing from four-wave mixing in hot 85Rb and 87Rb atoms in single diode laser pumping system",
+  "authors": [
+    "G. Sim",
+    "H. Kim",
+    "H. S. Moon"
+  ],
+  "year": 2025,
+  "publication": {
+    "status": "published",
+    "journal": "Scientific Reports",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1038/s41598-025-86479-w",
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "reference",
+    "gain",
+    "bandwidth"
+  ],
+  "scope": {
+    "species": "85Rb; 87Rb",
+    "line": "D1",
+    "configuration": "fwm_twin_beam",
+    "measurement": "detector_response",
+    "inclusion": "primary",
+    "reason": "SABES가 모사하는 장치의 출판된 검출 조건."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11882955/",
+      "access": "full_text",
+      "version": "PMC11882955",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-30",
+      "access_note": "PubMed Central 전문. nature.com은 이날 열리지 않음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "detection",
+      "label": "85Rb, 검출",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "transimpedance_gain",
+          "value": 100000.0,
+          "unit": "V/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "resolution_bandwidth",
+          "value": 30,
+          "unit": "kHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Experimental schematic",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "probe_power",
+          "value": 111,
+          "unit": "uW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 3",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "conjugate_power",
+          "value": 109,
+          "unit": "uW",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 3",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "squeezing_magnitude",
+          "value": 7.8,
+          "unit": "dB",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 3",
+          "verification": "online_extraction",
+          "basis": "40~500 kHz"
+        },
+        {
+          "quantity": "noise_slope_ratio",
+          "value": 0.134,
+          "unit": "1",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 3",
+          "verification": "online_extraction",
+          "basis": "150 kHz"
+        },
+        {
+          "quantity": "system_noise_penalty",
+          "value": 0.9,
+          "unit": "dB",
+          "value_type": "approximate",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "detection_loss",
+          "value": 13.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction",
+          "uncertainty": {
+            "value": 0.2,
+            "unit": "percent"
+          }
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "reference",
+      "claim": "SQL은 펌프를 셀 앞에서 빼고 50:50으로 나눈 결맞는 두 빔으로 잼. 주파수에 평평하고 파워에 비례.",
+      "source_id": "main",
+      "locator": "Experimental schematic",
+      "category": "reference",
+      "model_implication": "⟦AI⟧ 50:50 기준은 두 팔 응답이 같으면 파워 배분과 무관하게 정확. 다르면 C14의 치우침.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "plane",
+      "claim": "프로브는 \"amplified to 111 µW\", 켤레는 \"generated with a power of 109 µW\", 합 220 µW. 어느 면의 값인지는 적혀 있지 않음.",
+      "source_id": "main",
+      "locator": "Squeezing in 85Rb and 87Rb",
+      "category": "reference",
+      "model_implication": "⟦AI⟧ 설계에서는 다이오드 창 앞의 예로만 씀.",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "bandwidth",
+      "claim": "\"Third is the spectral response range of the BPD, determined by the transimpedance gain, as indicated by the electronic background noise\"",
+      "source_id": "main",
+      "locator": "Squeezing in 85Rb and 87Rb",
+      "category": "bandwidth",
+      "model_implication": "",
+      "verification": "online_extraction"
+    },
+    {
+      "finding_id": "no_part_numbers",
+      "claim": "출판된 본문에 검출기와 광다이오드의 형번, QE가 없음.",
+      "source_id": "main",
+      "locator": "전체",
+      "category": "missing",
+      "model_implication": "⟦AI⟧ sabes/calibration_sim2025.json의 \"90.47 percent quoted in the paper\"는 이 본문에서 확인되지 않음. FWM DB도 detector_qe를 not_reported로 둠.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

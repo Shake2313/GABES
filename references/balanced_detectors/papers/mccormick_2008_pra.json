@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "paper_id": "mccormick_2008_pra",
+  "title": "Strong low-frequency quantum correlations from a four-wave-mixing amplifier",
+  "authors": [
+    "C. F. McCormick",
+    "A. M. Marino",
+    "V. Boyer",
+    "P. D. Lett"
+  ],
+  "year": 2008,
+  "publication": {
+    "status": "published",
+    "journal": "Physical Review A",
+    "volume": "78",
+    "pages": "043816",
+    "doi": "10.1103/PhysRevA.78.043816",
+    "arxiv_id": "quant-ph/0703111"
+  },
+  "study_type": "experiment",
+  "topics": [
+    "efficiency",
+    "reference"
+  ],
+  "scope": {
+    "species": "85Rb",
+    "line": "D1",
+    "configuration": "fwm_twin_beam",
+    "measurement": "detector_response",
+    "inclusion": "primary",
+    "reason": "효율 분해와 기울기 비 방법."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/quant-ph/0703111",
+      "access": "full_text",
+      "version": "arXiv:quant-ph/0703111",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-30",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 그림은 읽지 못함. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "detector",
+      "label": "검출",
+      "kind": "experiment",
+      "conditions": [
+        {
+          "quantity": "analysis_frequency",
+          "value": 1,
+          "unit": "MHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 2",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "resolution_bandwidth",
+          "value": 30,
+          "unit": "kHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "photodiode_efficiency",
+          "value": 94.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction",
+          "uncertainty": {
+            "value": 2,
+            "unit": "percent"
+          }
+        },
+        {
+          "quantity": "path_transmission",
+          "value": 95.5,
+          "unit": "percent",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "본문",
+          "verification": "online_extraction",
+          "uncertainty": {
+            "value": 2,
+            "unit": "percent"
+          }
+        },
+        {
+          "quantity": "sql_intercept",
+          "value": -82.9,
+          "unit": "dBm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 2 설명",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "signal_intercept",
+          "value": -79.6,
+          "unit": "dBm",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "Fig. 2 설명",
+          "verification": "online_extraction",
+          "basis": "펌프 산란 포함"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "slope",
+      "claim": "파워에 대한 잡음의 기울기 비로 파워에 의존하지 않는 바닥(전기 잡음, 펌프 산란)을 떼어 냄.",
+      "source_id": "main",
+      "locator": "Fig. 2",
+      "category": "reference",
+      "model_implication": "⟦AI⟧ 전체 파워 스윕은 기울기와 절편을 함께 줌.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

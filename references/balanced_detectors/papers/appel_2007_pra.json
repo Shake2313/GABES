@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "paper_id": "appel_2007_pra",
+  "title": "Electronic noise in optical homodyne tomography",
+  "authors": [
+    "J. Appel",
+    "D. Hoffman",
+    "E. Figueroa",
+    "A. I. Lvovsky"
+  ],
+  "year": 2007,
+  "publication": {
+    "status": "published",
+    "journal": "Physical Review A",
+    "volume": "75",
+    "pages": "035802",
+    "doi": "10.1103/PhysRevA.75.035802",
+    "arxiv_id": "quant-ph/0610116"
+  },
+  "study_type": "theory",
+  "topics": [
+    "noise",
+    "efficiency"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "balanced_detector",
+    "measurement": "detector_response",
+    "inclusion": "primary",
+    "reason": "전기 잡음을 손실로 보는 등가."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://arxiv.org/pdf/quant-ph/0610116",
+      "access": "full_text",
+      "version": "arXiv:quant-ph/0610116",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-30",
+      "access_note": "온라인 원문을 추출 도구로 읽음. 그림은 읽지 못함. 로컬 사본 없음."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "equivalent_loss",
+      "claim": "η_eq = (S − 1)/S, S = (산탄 + 전기)/전기.",
+      "source_id": "main",
+      "locator": "Eq. (12)-(14)",
+      "category": "noise",
+      "model_implication": "⟦AI⟧ 여유 10 dB는 η 0.90, 15 dB는 0.968. 세기차 스퀴징에서는 전기 잡음이 더해지는 항이고, 손실로 바꿔 읽는 것은 해석.",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

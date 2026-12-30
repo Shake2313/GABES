@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "paper_id": "thorlabs_pdb450a_web_table",
+  "title": "PDB450A product specifications (reseller copy of the Thorlabs web table)",
+  "authors": [
+    "Thorlabs"
+  ],
+  "year": 2026,
+  "publication": {
+    "status": "datasheet",
+    "doi": null,
+    "arxiv_id": null
+  },
+  "study_type": "vendor_document",
+  "topics": [
+    "noise",
+    "bandwidth"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "balanced_detector",
+    "measurement": "detector_response",
+    "inclusion": "primary",
+    "reason": "이득별 NEP. 2차 사본."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://emin.com.mm/thorlabspdb450a-thorlabs-pdb450a-balanced-amplified-320-1000-nm-switchable-gain-132452/pr.html",
+      "access": "full_text",
+      "version": "판매처 쪽, 2026-12-30 열람",
+      "path": null,
+      "sha256": null,
+      "access_method": "online_text_extraction_2026-12-30",
+      "access_note": "Thorlabs 웹 표를 옮긴 판매처 쪽. 2차 자료."
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "nep_1e+03",
+      "label": "1e+03 V/A",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "transimpedance_gain",
+          "value": 1000.0,
+          "unit": "V/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "대역 목록으로 이득 대응"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "bandwidth",
+          "value": 150,
+          "unit": "MHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "nep",
+          "value": 123,
+          "unit": "pW/rtHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "최소 NEP, 원래 다이오드"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "nep_1e+04",
+      "label": "1e+04 V/A",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "transimpedance_gain",
+          "value": 10000.0,
+          "unit": "V/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "대역 목록으로 이득 대응"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "bandwidth",
+          "value": 45,
+          "unit": "MHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "nep",
+          "value": 28.9,
+          "unit": "pW/rtHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "최소 NEP, 원래 다이오드"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "nep_1e+05",
+      "label": "1e+05 V/A",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "transimpedance_gain",
+          "value": 100000.0,
+          "unit": "V/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "대역 목록으로 이득 대응"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "bandwidth",
+          "value": 4,
+          "unit": "MHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "nep",
+          "value": 3.3,
+          "unit": "pW/rtHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "최소 NEP, 원래 다이오드"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "nep_1e+06",
+      "label": "1e+06 V/A",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "transimpedance_gain",
+          "value": 1000000.0,
+          "unit": "V/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "대역 목록으로 이득 대응"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "bandwidth",
+          "value": 0.3,
+          "unit": "MHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "nep",
+          "value": 1.1,
+          "unit": "pW/rtHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "최소 NEP, 원래 다이오드"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "nep_1e+07",
+      "label": "1e+07 V/A",
+      "kind": "vendor_specification",
+      "conditions": [
+        {
+          "quantity": "transimpedance_gain",
+          "value": 10000000.0,
+          "unit": "V/A",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "대역 목록으로 이득 대응"
+        }
+      ],
+      "results": [
+        {
+          "quantity": "bandwidth",
+          "value": 0.1,
+          "unit": "MHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction"
+        },
+        {
+          "quantity": "nep",
+          "value": 1.4,
+          "unit": "pW/rtHz",
+          "value_type": "reported",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "최소 NEP, 원래 다이오드"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "experiment_id": "offset",
+      "label": "출력 오프셋",
+      "kind": "vendor_specification",
+      "conditions": [],
+      "results": [
+        {
+          "quantity": "rf_offset",
+          "value": 15,
+          "unit": "mV",
+          "value_type": "upper_bound",
+          "source_id": "main",
+          "locator": "표",
+          "verification": "online_extraction",
+          "basis": "±. 2014 설명서의 ±3 mV와 다름"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "nep_to_current",
+      "claim": "NEP는 원래 다이오드 감도 기준.",
+      "source_id": "main",
+      "locator": "표",
+      "category": "noise",
+      "model_implication": "⟦AI⟧ 증폭기의 입력 환산 전류 잡음은 NEP × 0.53 A/W = 1.749 pA/√Hz(1e5). 지금 코드는 0.58 A/W를 곱해 1.914 pA/√Hz(+0.78 dB).",
+      "verification": "online_extraction"
+    }
+  ],
+  "ai_notes": []
+}

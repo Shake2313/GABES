@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "paper_id": "williams_1996_jlt",
+  "title": "Nonlinearities in p-i-n microwave photodetectors",
+  "authors": [
+    "K. J. Williams",
+    "R. D. Esman",
+    "M. Dagenais"
+  ],
+  "year": 1996,
+  "publication": {
+    "status": "published",
+    "journal": "Journal of Lightwave Technology",
+    "volume": "14",
+    "pages": "84-96",
+    "doi": "10.1109/50.476141",
+    "arxiv_id": null
+  },
+  "study_type": "experiment",
+  "topics": [
+    "linearity"
+  ],
+  "scope": {
+    "species": "not_applicable",
+    "line": "not_applicable",
+    "configuration": "balanced_detector",
+    "measurement": "detector_response",
+    "inclusion": "context_only",
+    "reason": "공간전하 비선형. GHz 영역이라 이 장치에는 맥락만."
+  },
+  "sources": [
+    {
+      "source_id": "main",
+      "url": "https://doi.org/10.1109/50.476141",
+      "access": "abstract_only",
+      "version": "도서관 목록의 초록",
+      "path": null,
+      "sha256": null,
+      "access_note": "서지 또는 초록만 확인. 본문 미확보."
+    }
+  ],
+  "experiments": [],
+  "findings": [
+    {
+      "finding_id": "space_charge",
+      "claim": "비선형은 p층 흡수와 공간전하로 바뀐 전기장의 캐리어 속도에서 옴.",
+      "source_id": "main",
+      "locator": "초록",
+      "category": "linearity",
+      "model_implication": "⟦AI⟧ 10 MHz 이하, mA 이하에서는 Hamamatsu 식과 출력 한계가 먼저.",
+      "verification": "metadata_only"
+    }
+  ],
+  "ai_notes": []
+}

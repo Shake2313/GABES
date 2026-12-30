@@ -1,0 +1,283 @@
+{
+  "date": "2026-12-30",
+  "origin": "⟦AI⟧ Focused balanced_detectors DB verification",
+  "status": "PASS",
+  "checks": [
+    {
+      "id": "schema_evidence_source_hashes_pdf_pages",
+      "status": "PASS",
+      "detail": {
+        "schema_version": 1,
+        "validation_date": "2026-12-30",
+        "status": "PASS",
+        "paper_count": 26,
+        "experiment_count": 32,
+        "quantity_count": 129,
+        "finding_count": 42,
+        "source_count": 27,
+        "study_type_counts": {
+          "theory": 2,
+          "experiment": 15,
+          "vendor_document": 6,
+          "mixed": 3
+        },
+        "full_text_paper_count": 23,
+        "errors": [],
+        "warnings": [
+          "appel_2007_pra/main: full text inspected online; no local snapshot",
+          "chi_2011_njp/main: full text inspected online; no local snapshot",
+          "glorieux_2010_arxiv/main: full text inspected online; no local snapshot",
+          "glorieux_2011_pra/main: full text inspected online; no local snapshot",
+          "gray_1998_rsi/main: metadata_only; evidence must be marked metadata_only",
+          "hamamatsu_s3883_datasheet_2025/main: full text inspected online; no local snapshot",
+          "hamamatsu_s3883_datasheet_2025/product_page: full text inspected online; no local snapshot",
+          "hamamatsu_si_pd_technote_2025/main: full text inspected online; no local snapshot",
+          "hobbs_1997_ao/main: full text inspected online; no local snapshot",
+          "jasperse_2011_oe/main: full text inspected online; no local snapshot",
+          "jin_2015_oe/main: abstract_only; evidence must be marked metadata_only",
+          "kumar_2012_optcomm/main: full text inspected online; no local snapshot",
+          "masalov_2017_rsi/main: full text inspected online; no local snapshot",
+          "mccormick_2007_ol/main: full text inspected online; no local snapshot",
+          "mccormick_2008_pra/main: full text inspected online; no local snapshot",
+          "niu_2023_arxiv/main: full text inspected online; no local snapshot",
+          "osi_photodiode_note/main: full text inspected online; no local snapshot",
+          "qin_2014_prl/main: full text inspected online; no local snapshot",
+          "ramus_2009_ti/main: full text inspected online; no local snapshot",
+          "sim_2025_scirep/main: full text inspected online; no local snapshot",
+          "thorlabs_pdb450a_web_table/main: full text inspected online; no local snapshot",
+          "thorlabs_pdb4xx_manual_2014/main: full text inspected online; no local snapshot",
+          "vahlbruch_2016_prl/main: full text inspected online; no local snapshot",
+          "wilken_2025_apl/main: full text inspected online; no local snapshot",
+          "williams_1996_jlt/main: abstract_only; evidence must be marked metadata_only",
+          "zhang_2018_arxiv/main: full text inspected online; no local snapshot"
+        ],
+        "scope": "Structure, evidence links, source bytes and page counts; scientific interpretation requires source review."
+      }
+    },
+    {
+      "id": "combined_json_lossless",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "all_generated_views_and_manifest_fresh",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "papers.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 26,
+        "actual": 26
+      }
+    },
+    {
+      "id": "experiments.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 32,
+        "actual": 32
+      }
+    },
+    {
+      "id": "observations.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 129,
+        "actual": 129
+      }
+    },
+    {
+      "id": "findings.csv_encoding_and_row_count",
+      "status": "PASS",
+      "detail": {
+        "expected": 42,
+        "actual": 42
+      }
+    },
+    {
+      "id": "observations_all_fields_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "findings_all_fields_and_verification_roundtrip",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "id": "stale_html_detected",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "check_command_read_only",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "output_files_untouched": true
+      }
+    },
+    {
+      "id": "minimal_fixture_valid",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "experiment_metadata_inheritance_and_overrides",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "duplicate_papers_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate paper_id validation_fixture",
+        "duplicate experiment_id validation_fixture/case",
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_experiments_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate experiment_id validation_fixture/case"
+      ]
+    },
+    {
+      "id": "duplicate_findings_rejected",
+      "status": "PASS",
+      "detail": [
+        "duplicate finding_id validation_fixture/result"
+      ]
+    },
+    {
+      "id": "duplicate_sources_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: duplicate source_id"
+      ]
+    },
+    {
+      "id": "unknown_quantity_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: unknown source"
+      ]
+    },
+    {
+      "id": "unknown_finding_source_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/result: unknown source"
+      ]
+    },
+    {
+      "id": "absent_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: None is not of type 'number', 'string', 'boolean'"
+      ]
+    },
+    {
+      "id": "missing_is_not_zero",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.value: 0 is not of type 'null'"
+      ]
+    },
+    {
+      "id": "derived_formula_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.derivation: 'formula' is a required property"
+      ]
+    },
+    {
+      "id": "reversed_interval_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: reversed interval"
+      ]
+    },
+    {
+      "id": "nonfinite_value_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture: nonfinite numeric value"
+      ]
+    },
+    {
+      "id": "empty_locator_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/experiments.0.conditions.0.locator: '' should be non-empty"
+      ]
+    },
+    {
+      "id": "responsivity_above_one_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 responsivity: gain positive V/A; bandwidth positive MHz; CMRR positive dB; capacitance positive pF; responsivity 0-1 A/W"
+      ]
+    },
+    {
+      "id": "negative_capacitance_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 capacitance: gain positive V/A; bandwidth positive MHz; CMRR positive dB; capacitance positive pF; responsivity 0-1 A/W"
+      ]
+    },
+    {
+      "id": "bandwidth_in_hz_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 bandwidth: gain positive V/A; bandwidth positive MHz; CMRR positive dB; capacitance positive pF; responsivity 0-1 A/W"
+      ]
+    },
+    {
+      "id": "repository_escape_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: source path outside repository"
+      ]
+    },
+    {
+      "id": "abstract_not_fulltext_rejected",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/case/conditions/0 pump_power: non-full-text evidence requires explicit metadata_only verification",
+        "validation_fixture/result: non-full-text evidence requires explicit metadata_only verification"
+      ]
+    },
+    {
+      "id": "online_fulltext_audit_required",
+      "status": "PASS",
+      "detail": [
+        "validation_fixture/main: online full text needs access_method and access_note"
+      ]
+    },
+    {
+      "id": "explicit_metadata_only_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "metadata_only_visible_in_experiment_summary",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "theory_without_experiments_supported",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "id": "source_checksum_corruption_rejected",
+      "status": "PASS",
+      "detail": null
+    }
+  ],
+  "scope": "Data structure, evidence provenance and exports only; no solver, fit or scientific acceptance test."
+}
