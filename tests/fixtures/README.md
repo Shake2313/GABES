@@ -110,3 +110,11 @@ default settings of the seeded FWM scheme: pump susceptibility and the 2x2 drift
 twice the knots of the program. Generated, not copied: `atom_table(context_from_params(defaults),
 defaults["tpd"], finest=113)`, `level(113)`, `as_dict()`, 13 digits. A test solves five knots again. If the
 atomic model changes, the key changes, that test fails and the table is made again.
+
+## SABES detector values before the detector module (BD02)
+
+⟦AI⟧ `sabes_bpd_snapshot/main_54b2d1b.json` holds, at the default and at two other operating points, what
+every caller of the detector returned on public main `54b2d1b`: readout, power for a clearance, bench
+reference, analyser trace, bridge budget and the FWM product readouts, as exact floats. It is generated
+there, not copied: `PYTHONPATH=. python tests/test_sabes_bpd_snapshot.py --write`. Rewrite it only for a
+value change that the user decided (switch BD10 of `docs/sabes_bpd/dag.json`).
