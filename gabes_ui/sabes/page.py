@@ -39,7 +39,7 @@ from gabes_ui.format import display_number
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
-from gabes_ui.sabes import amplifier, calculated_beam, eom, etalons
+from gabes_ui.sabes import amplifier, balanced_detector, calculated_beam, eom, etalons
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, focus_text, legend_rows
 from sabes.balanced_detector import BalancedPhotodetector
@@ -248,6 +248,7 @@ def _defaults(profile=PAPER_PROFILE):
     values.update(etalons.DEFAULTS)
     values.update(eom.DEFAULTS)
     values.update(amplifier.DEFAULTS)
+    values.update(balanced_detector.DEFAULTS)
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"
@@ -371,6 +372,7 @@ def _current():
         probe_lens_focal_mm=get("probe_lens_focal_mm"),
         conjugate_lens_focal_mm=get("conjugate_lens_focal_mm"),
         pd_defocus_mm=get("pd_defocus_mm"),
+        bpd_gain_v_per_a=get("bpd_gain_v_per_a"),
         eom_unwanted_rin_db_per_hz=get("eom_unwanted_rin_db_per_hz"),
         post_cell_transmission_override=(get("post_cell_transmission_override")
                                          if get("use_recorded_detection") else None),
@@ -1994,6 +1996,11 @@ def render(host=None):
                  f"{arm.residual_pump_w * 1e9:.2f} nW"),
             ]
         st.markdown(_markdown_table(("Quantity", "Value"), rows))
+        balanced_detector.render(
+            _section_session(),
+            BalancedPhotodetector.from_calibration(calibration, detection, geom),
+            [arm.power_w for arm in readout.arms], calibration,
+            table=_markdown_table, draw=_render_trace)
         st.caption(
             f"{noise['scope']} "
             "NF = Var(N_probe−N_conjugate) / mean(N_probe+N_conjugate). "
@@ -2003,7 +2010,7 @@ def render(host=None):
             "specified EOM RIN; it is not a physical squeezing prediction.")
         st.caption(
             "Bench detector: S3883 eyes on the PDB450A circuit, gain switch "
-            "10⁵ V/A. RF → Rigol DSA875; Monitor +/- → Keysight DSOX1204A. "
+            f"{balanced_detector.GAINS[detection.bpd_gain_v_per_a]}. RF → Rigol DSA875; Monitor +/- → Keysight DSOX1204A. "
             "Termination is unknown. Virtual SA uses a 50 Ω conversion and "
             "a stock noise-floor assumption; absolute output volts are uncalibrated.")
         if detection.post_cell_transmission_override is not None:

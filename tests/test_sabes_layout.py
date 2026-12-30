@@ -267,7 +267,9 @@ def test_every_settings_knob_has_an_optic_that_owns_it():
     knobs |= {f.name for f in fields(DetectionSettings)}
     # Recorded-only annotations and internal numerics are deliberately unowned.
     knobs -= {"ecdl_temp_c", "ecdl_current_ma", "ecdl_pzt_v", "ta_temp_c",
-              "eom_frequency_hz", "bpd_gain_v_per_a", "analysis_bandwidth_hz"}
+              "eom_frequency_hz", "analysis_bandwidth_hz"}
+    # The gain switch has its group on the Detection tab.
+    knobs -= {"bpd_gain_v_per_a"}
     # The physical routes have one group each on the Power budget tab.
     knobs -= {"etalon_model", "etalon_physical", "eom_model", "eom_physical",
               "ta_model", "ta_physical"}
