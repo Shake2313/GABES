@@ -597,8 +597,8 @@ The current editions are in [`docs/papers/`](docs/papers/README.md).
 | Document | Purpose |
 |---|---|
 | [Squeezing report](docs/papers/squeezing_report_v8.pdf) | Simulation–experiment agreement, parameter/frontier exploration, uncertainty and applicability |
-| [Analytic reconstruction](docs/papers/squeezing_analytic_reconstruction_v4.pdf) | Definitions, derivations, physical assumptions and theoretical precision |
-| [Unified physics atlas · Quotient structure](docs/papers/gabes_quotient_structure_v5.6.html) | Interactive map of scheme dependencies, local cycles and information quotients with the FWM reference |
+| [Analytic reconstruction](docs/papers/squeezing_analytic_reconstruction_v5.pdf) | Definitions, derivations, physical assumptions and theoretical precision |
+| [Unified physics atlas · Quotient structure](docs/papers/gabes_quotient_structure_v5.7.html) | Interactive map of scheme dependencies, local cycles and information quotients with the FWM reference |
 
 [Publication policy](https://github.com/Shake2313/GABES-archive/blob/main/docs/grand_challenge/publication_policy.md) requires content
 preservation and keeps development/version records in Grand Challenge, including
