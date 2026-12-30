@@ -21,3 +21,37 @@ def test_weak_flight_integral_on_a_reversed_mixed_axis(line):
     np.testing.assert_allclose(result.od0, expected*c.cell_mm*1.e-3, rtol=1.e-9, atol=0.)
     np.testing.assert_array_equal(result.od0, result.optical_depth)
     assert result.diagnostics["rest_nodes"] == 0
+
+
+def test_refined_spectrum_preserves_axis_and_actual_time_retries(monkeypatch):
+    from gabes.od_model import ODConditions
+    from gabes_lab.tools import od_history_convergence as check
+
+    c = holdout()
+    _, params = check._baseline_case()
+    assert fs._rb_components(c) == fs._rb_components(ODConditions.from_params(params))
+    assert params["scan_points"] == 2001 and params["pump_power_mw"] == 0.
+    assert params["species"] == c.species
+    old = fs._field_panels
+
+    def small(*args):
+        nodes, weights = old(*args)
+        return nodes[:2], weights[:2]
+
+    monkeypatch.setattr(fs, "_field_panels", small)
+    calls = []
+
+    def row(args):
+        powers, mesh = args[-2:]
+        assert (mesh.nx, mesh.nb, mesh.nv) == (96, 14, 12)
+        calls.append(args[-3])
+        return np.full(len(powers), 1.e-17), len(calls)*96
+
+    monkeypatch.setattr(check, "_panel_row", row)
+    axis = np.array([2., 0., -2., 2.])*1.e9
+    result = check.refined_scan(axis)
+    np.testing.assert_array_equal(result["nodes"], calls)
+    np.testing.assert_array_equal(result["scan"], axis)
+    assert result["nx"] == (96, 192)
+    assert result["cross_sections"].shape == (23, 2)
+    assert result["transmission"][0] == result["transmission"][-1]

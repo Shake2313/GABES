@@ -271,8 +271,8 @@ class Audit:
         return True
 
 
-def full_scan(mode, run):
-    s, p = scan_case()
+def full_scan(mode, run, *, case=None):
+    s, p = scan_case() if case is None else case
     c = ODConditions.from_params(p)
     params = {k: p[k] for k in s.solve_param_keys(p)}
     audit = Audit(mode)

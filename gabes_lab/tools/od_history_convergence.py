@@ -1,6 +1,6 @@
 """Independent diagnostics for field-history OD.
 
-Run python -B -m gabes_lab.tools.od_history_convergence weak, grids, panels or joint.
+Run python -B -m gabes_lab.tools.od_history_convergence weak, grids, panels, joint, baseline or scan.
 Weak scans cover complete spectra. Grid tests sample one rest frequency and
 panel tests one interval. Local success cannot certify a finite-power scan.
 """
@@ -171,15 +171,92 @@ def panels():
     return out
 
 
+def _baseline_case():
+    from gabes_lab.tools.od_axis_diagnostic import scan_case
+    scheme, params = scan_case()
+    c = holdout()
+    params.update(species=c.species, line=c.line, temp_c=c.temp_c, cell_mm=c.cell_mm,
+                  probe_power_uw=c.probe_power_uw, probe_waist_mm=c.probe_waist_mm)
+    return scheme, params
+
+
+def _panel_row(args):
+    with core.blas_single_thread():
+        values, mesh = fs._rest_row(*args)
+    return values, mesh.nx
+
+
+def refined_scan(scan, workers=1):
+    """Reintegrate every row of the finite holdout. Parallel mode is for accuracy only."""
+    from concurrent.futures import ProcessPoolExecutor
+    from contextlib import nullcontext
+    from unittest.mock import patch
+
+    c = holdout()
+    resolution = replace(_REFERENCE, path_nodes=(96, 14, 12),
+                         log_intensity_step=_REFERENCE.log_intensity_step/2)
+    (part, _, _), = fs._rb_components(c)
+    field, jones = c.field_ut, c.probe_jones
+    nodes, weights = fs._field_panels(part, field, jones, resolution)
+    peak = beam.peak_intensity(c.probe_power_uw*1e-6, part.waist)
+    powers = tuple(_intensity_nodes(peak, resolution))
+    grid = fs._path_grid(resolution)
+    tasks = [(part.isotope, part.line, part.temperature, part.width, part.waist,
+              field, jones, x, powers, grid) for x in nodes]
+    with (ProcessPoolExecutor(workers) if workers > 1 else nullcontext()) as pool:
+        results = []
+        for result in (pool.map if pool else map)(_panel_row, tasks):
+            results.append(result)
+            if len(results) % 8 == 0:
+                print(len(results), len(nodes), flush=True)
+
+    def replay(*args):
+        _, index, _ = fs._current_row.get()
+        if args != tasks[index]:
+            raise ValueError("Mismatched rest-frame inputs")
+        values, nx = results[index]
+        return values, replace(grid, nx=nx)
+
+    with patch.object(fs, "_rest_row", replay):
+        value = fs.evaluate_field_ballistic_spectrum(c, scan, _resolution=resolution)
+    rows, steps = zip(*results)
+    return dict(scan=scan, nodes=nodes, weights=weights, intensities=powers,
+                nx=steps, cross_sections=np.array(rows).T, transmission=value.transmission,
+                optical_depth=value.optical_depth, od0=value.od0)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     options = dict(weak=weak, grids=grids, panels=panels, joint=joint)
-    parser.add_argument("mode", choices=options)
+    parser.add_argument("mode", choices=(*options, "baseline", "scan"))
+    parser.add_argument("--reference", type=Path, help="Verified holdout run for scan comparison")
+    parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
-    config = dict(mode=args.mode, holdout=holdout().recorded_conditions())
+    case = _baseline_case()
+    c = ODConditions.from_params(case[1])
+    config = dict(mode=args.mode, holdout=c.recorded_conditions())
+    if args.mode == "scan":
+        if not args.reference or args.workers < 1:
+            parser.error("scan needs --reference and a positive worker count")
+        from gabes_lab.tools.od_axis_validation import _saved, _readout_difference
+        source = _saved(args.reference, "summary.json")
+        reference = _saved(args.reference, "spectrum.npz")
+        if (source["conditions"] != c.recorded_conditions() or source["mode"] != "k"
+                or fs._rb_components(c) != fs._rb_components(holdout())):
+            raise ValueError("Expected the 87Rb D1 k-axis holdout")
+        config.update(reference=str(args.reference), workers=args.workers)
     with start_run("od_history_convergence", out=args.out, config=config) as run, core.blas_single_thread():
-        result = options[args.mode]()
+        if args.mode == "baseline":
+            from gabes_lab.tools.od_axis_diagnostic import full_scan
+            full_scan("k", run, case=case)
+            return
+        if args.mode == "scan":
+            data = refined_scan(reference["scan"], args.workers)
+            np.savez(run.path("refined.npz"), **data)
+            result = _readout_difference(reference["offsets_hz"], data, reference)
+        else:
+            result = options[args.mode]()
         io.write_json(run.path("checks.json"), result,
                       default=lambda x: x.tolist() if isinstance(x, np.ndarray) else x.item())
 
