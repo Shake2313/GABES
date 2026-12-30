@@ -2057,6 +2057,37 @@
   ],
   "items": [
     {
+      "id": "math-irreducible-tensor-block-schur",
+      "area": "공통 수학 엔진",
+      "title": "기약 편극 텐서와 블록 Schur 소거를 다음 목표로 준비",
+      "origin": "user_request_2026_12_30",
+      "status": "pending",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math-representation-validation"
+      ],
+      "source": "2026-12-30 KST Codex 대화. 사용자 “좋습니다. 다음 계획은 다음 골로 하는 걸로 한번 기억해주시고, 다음 작업에 들어가기 전에 변수에 대한 리팩터링 가능성도 한번 확인해주세요.”",
+      "activation_trigger": "⟦AI⟧ 다음 목표로 예약했다. 별도 착수 지시 전까지 구현과 실험을 시작하지 않는다.",
+      "proposal_ai": [
+        "⟦AI⟧ ⁸⁵Rb D₁, B = 0, π 펌프에서 기약 편극 텐서 K = 0…6의 44좌표를 출발점으로 삼는다. 원래 기저와 양방향 변환, 생성자, 원천, 자취, 관측량을 검증한다.",
+        "⟦AI⟧ 인접 차수만 결합하는 조건을 검사한 뒤 기존 core._solve_block_tridiagonal을 쓴다. 높은 차수의 효과를 Schur 보수에 포함하고 제거한 좌표를 복원한다. 특이한 블록이나 추가 결합이 있으면 전체 풀이와 비교한다.",
+        "⟦AI⟧ 낮은 차수만 남기는 절단과 정확한 소거를 분리한다. 국소 연구 예에서 Schur 복원의 판독 상대오차는 4.12×10⁻¹⁴였다. 전체 모델 보증값이 아니다. 속도 다항식과 Floquet 조화수는 별도 대조 대상으로 둔다."
+      ],
+      "evidence_ai": "⟦AI⟧ 2026-12-30 선행연구, 로컬 tmp/cm-rep-9c03/runs/rep-research/README.md. 현행 기준에서 다시 확인한다."
+    },
+    {
+      "id": "math-effective-variables-review",
+      "area": "공통 수학 엔진",
+      "title": "물리적 의미를 드러내는 유효 변수와 한 줄 식 검토",
+      "origin": "user_request_2026_12_30",
+      "status": "done",
+      "priority": "P2",
+      "effort": "small",
+      "source": "2026-12-30 KST Codex 대화. 사용자 “이게 실제 연산 속도를 빠르게 해주는지는 관계없이 한 줄 식으로 만들면 인간 이해에도 편하고, 향후 계획을 잡을 때도 직관성이 올라갈 것 같습니다.” 사용자가 제시한 예 https://claude.ai/artifact/EKFDuwd2bcmenVLABED9e9",
+      "result_ai": "⟦AI⟧ docs/common_math_engine.md에 자기광학의 귀환 연산자, PSR 반사 대칭, OD의 약광 초과분, Λ형 결맞음 소거, Rydberg 무자취 응답을 기록했다. a91799c에서의 국소 비교와 적용 조건에 한정한다. 채택이나 속도 개선 판정은 하지 않았다."
+    },
+    {
       "id": "fwm-spatial-finite-seed-gain",
       "area": "FWM · Spatial backend",
       "title": "음의 OPD에서 유한 시드가 이득에 주는 영향",
