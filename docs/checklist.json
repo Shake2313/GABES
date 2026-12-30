@@ -2057,6 +2057,21 @@
   ],
   "items": [
     {
+      "id": "fwm-variable-audit-sim-lab-tpd",
+      "area": "GABES Lab · Squeezing",
+      "title": "Sim 변수 감사의 고정 판독을 실험실 TPD −8 MHz 쪽으로 교정",
+      "origin": "user_request_2026_12_30",
+      "status": "done",
+      "priority": "P1",
+      "effort": "small",
+      "source": "2026-12-30 KST Codex 대화. 사용자 “그래서 이거 지금 바로잡고 이 변수에 의존하는 다른 분석 등이 있으면 다 오류 안 나도록 변경해주면 좋겠네요.” 2026-12-09의 Sim 실험실 TPD −8 MHz 결정은 fwm-sim-gold-tpd-sign-zeeman24-label-and-noise-2026-12-11에 기록돼 있다.",
+      "depends_on": [
+        "fwm-seeded-lab-tpd-frequency"
+      ],
+      "result_ai": "⟦AI⟧ scan_variable_audit.GOLD의 고정점이 실험실 −8 MHz를 내부 δ로 사용하던 오류를 수정했다. 새 계산은 내부 +8 MHz를 요청한다. 이전 결과는 기록한 당시 δ를 사용한다. 목표와 가장 가까운 격자 판독값을 구분하고 V6 변위 구간은 내부 [−9.6, +4.2] MHz와 실험실 [−4.2, +9.6] MHz로 병기했다.",
+      "verification_ai": "⟦AI⟧ 121 °C, 600 mW, 5 MHz 격자의 변수 감사에서 같은 스펙트럼의 고정 판독은 실험실 +10 MHz에서 −10 MHz로 이동했다. G_s는 2.165633에서 1.106007로 변했다. 이 값은 정확한 −8 MHz의 예측이나 107 °C 화면 기본값이 아니다. 축약·전체 변수 감사를 실행했다. 기존 기록과 보호 기준선은 유지했다."
+    },
+    {
       "id": "fwm-seeded-lab-tpd-frequency",
       "area": "FWM · Squeezing / SABES",
       "title": "실험실 TPD 부호와 펌프–시드 광주파수 차이 f_EOM 통일",

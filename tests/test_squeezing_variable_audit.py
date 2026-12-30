@@ -41,3 +41,20 @@ def test_grid_response_uses_converged_sampled_measure(monkeypatch):
     audit.scan(audit.GOLD)
 
     assert calls == [(1.0, 4.0, "truncated")]
+
+
+def test_gold_lab_tpd_and_historical_grid_are_distinct():
+    import numpy as np
+
+    # The audit deliberately keeps its 5 MHz grid and takes the nearest point.
+    spectrum = dict(delta_mhz=np.arange(-15., 16., 5.),
+                    G_s=np.arange(2., 9.), G_c=np.arange(1., 8.),
+                    gain_referred_noise_dB=-np.arange(7.))
+    assert audit.GOLD["delta_mhz"] == 8
+    row = audit.readout(spectrum, audit.GOLD["delta_mhz"])
+    assert row["delta_fixed"] == 10 and row["G_fixed"] == 7
+    new = audit._gold_coordinate_note(dict(gold=audit.GOLD, sampled_lab_tpd_mhz=-10))
+    assert "TPD -8 MHz" in new and "3027.732439 MHz" in new and "TPD -10 MHz" in new
+    old = audit._gold_coordinate_note(dict(gold=dict(delta_mhz=-8)))
+    assert "TPD +8 MHz" in old and "TPD -8 MHz" not in old
+    assert audit.V6_LAB_DRIFT_MHZ == [-4.2, 9.6]

@@ -89,6 +89,7 @@ from gabes_lab.pipelines.squeezing._velocity_measure import (
 )
 from gabes_lab.blocks.runner import start_run  # noqa: E402
 
+from gabes.optical_frequency import RB85_D1_SEEDED_MAP as FREQUENCY  # noqa: E402
 from gabes import beam, constants, hyperfine, observables           # noqa: E402
 from gabes_lab.pipelines.squeezing._selection import (  # noqa: E402
     GAP_MAX, GAP_MIN, gap_in_range, near_edge, select_detuning,
@@ -154,7 +155,10 @@ def promote_gain_referred_schema(value):
 # is_gold_reference = 1).  This is the closest published point to the user's lab.
 GOLD = dict(D_GHz=0.9, T=394.15, P_pump=0.600, P_probe=8e-6,
             w_pump=530e-6, w_probe=330e-6, L=12.5e-3, angle=0.32,
-            delta_mhz=-8.0)
+            delta_mhz=FREQUENCY.delta_mhz_from_lab_tpd_mhz(-8.0))
+# Historical v6 drift bounds are displacements from the v6 optimum, not Sim.
+V6_DELTA_DRIFT_MHZ = (-9.6, 4.2)
+V6_LAB_DRIFT_MHZ = sorted(FREQUENCY.lab_tpd_mhz_from_delta_mhz(d) for d in V6_DELTA_DRIFT_MHZ)
 ULTRA = dict(model_fidelity=fwm.FIDELITY_ULTRA)
 # Probe responses as exact pole–residue Maxwell sums on the same velocity nodes
 # (analysis/pole_reuse); GABES_FWM_RESPONSE=maxwell_grid reruns the Floquet grid.
@@ -354,7 +358,8 @@ def sec_tpd(quick=False, *, vstep=VELOCITY_STEP, vcut=VELOCITY_CUTOFF):
             delta_on_power_x2_mhz=float(d0_op * 2 ** (n / 2) - d0_op),
             delta_on_power_half_mhz=float(d0_op * 0.5 ** (n / 2) - d0_op),
             delta_on_power_10pct_mhz=float(d0_op * 1.1 ** (n / 2) - d0_op),
-            tpd_tolerance_window_mhz=[-9.6, 4.2],
+            tpd_tolerance_window_mhz=list(V6_DELTA_DRIFT_MHZ),
+            lab_tpd_drift_window_mhz=list(V6_LAB_DRIFT_MHZ),
             omega_over_Delta=[rows[0]["Omega_2pi_MHz"] / (cfg["D_GHz"] * 1e3),
                               rows[-1]["Omega_2pi_MHz"] / (cfg["D_GHz"] * 1e3)])
     return out
@@ -876,7 +881,7 @@ def sec_paper_db():
     # CV blows up); their spread is compared directly with the v6 +0.5 dB
     # tolerance window.  Powers, waists and lengths are ratio-scale.
     v6_window = {                       # v6 Table "tolerance", +0.5 dB, full width
-        "tpd_mhz_gabes": (13.8, "-9.6 / +4.2 MHz"),
+        "tpd_mhz_gabes": (13.8, "internal δ −9.6 / +4.2 MHz, lab TPD −4.2 / +9.6 MHz"),
         "opd_ghz_primary": (0.187, "-32 / +155 MHz"),
         "cell_temperature_c_primary": (15.3, "-3.3 / +12.0 C"),
     }
@@ -971,6 +976,19 @@ def _write_seed_leak_audit(a, sd):
       "동일 조건의 측정 SQL 없이 이 스크립트가 판정할 수 없다.")
 
 
+def _gold_coordinate_note(meta):
+    # Older runs requested internal −8. Do not relabel their sampled results.
+    target = meta.get("gold", {}).get("delta_mhz")
+    if target is None:
+        return "기존 파일에 고정 δ 목표값이 기록되지 않았다."
+    lab = FREQUENCY.lab_tpd_mhz_from_delta_mhz(target)
+    spacing = FREQUENCY.eom_mhz_from_delta_mhz(target)
+    sample = meta.get("sampled_lab_tpd_mhz")
+    at_grid = f"실험실 TPD {sample:+g} MHz에서" if sample is not None else "가까운 격자점에서"
+    return (f"목표 실험실 TPD {lab:+g} MHz, f_EOM {spacing:.6f} MHz, 내부 δ {target:+g} MHz. "
+            f"고정값 열은 {at_grid} 판독했다.")
+
+
 def write_markdown(res, path):
     promote_gain_referred_schema(res)
     L = []
@@ -988,7 +1006,8 @@ def write_markdown(res, path):
     a(f"판독 규약은 v6 gain-referred diagnostic tolerance 절과 동일: hardened Ultra, η = {ETA}, "
       f"δ 격자 {DELTA_STEP_MHZ:.0f} MHz, gap gate [{GAP_MIN}, {GAP_MAX}]. "
       f"기준점은 레퍼런스 DB의 gold reference (Sim 2025: Δ=+0.9 GHz, T=121 °C, "
-      f"δ=−8 MHz, 600 mW, w 530/330 µm, L=12.5 mm, θ=0.32°).\n")
+      f"600 mW, w 530/330 µm, L=12.5 mm, θ=0.32°).\n")
+    a(f"⟦AI⟧ {_gold_coordinate_note(grid)} 아래 δ는 내부 좌표로, 실험실 TPD = −δ이다.\n")
     a("**Claim gate — `MEAN_FIELD_DIAGNOSTIC`.** 엔진의 절대 이득은 예측값이 "
       "아니며, 아래 dB 값은 mean-field gain에 ideal twin-beam law를 결합한 "
       "`gain_referred_noise_dB` 진단이다. GABES에는 microscopic Langevin "
@@ -1050,7 +1069,7 @@ def write_markdown(res, path):
               f"{r['v6_window_text']} | {r['span_over_window']:.2f} |")
         a("\n**TPD가 가장 좁다**: 8편이 독립적으로 고른 δ가 전부 14 MHz 폭 안에 "
           "들어 있고, 그 폭이 v6가 1D 스캔으로 계산한 gain-referred +0.5 dB 진단 창 "
-          "(−9.6/+4.2 MHz, 폭 13.8 MHz)과 사실상 같다. 서로 다른 셀·온도·파워를 "
+          "(실험실 TPD 변화 −4.2/+9.6 MHz, 폭 13.8 MHz)과 사실상 같다. 서로 다른 셀·온도·파워를 "
           "쓴 연구실들이 이 한 변수에서만 한 점으로 수렴했다는 뜻이다. 이는 "
           "**진단 창과 문헌 동작점 산포의 정성적 일치**이지, 물리적 squeezing 창의 "
           "검증은 아니다. "
@@ -1104,10 +1123,10 @@ def write_markdown(res, path):
           f"{blk['delta_on_power_x2_mhz']:+.1f} |")
     a(f"\n비교 대상: v6 gain-referred 진단표의 two-photon detuning δ "
       f"+0.5 dB 창은 "
-      f"**−9.6 / +4.2 MHz** — 모든 변수 중 절대 창이 가장 좁다. "
+      f"**내부 δ −9.6 / +4.2 MHz, 실험실 TPD −4.2 / +9.6 MHz**이다. "
       f"gold 동작점에서 펌프를 절반으로 줄이면 δ*가 −14.5 MHz 움직여 "
-      f"창(−9.6)을 벗어나고, 2배로 올리면 +24 MHz로 창(+4.2)을 6배 넘긴다. "
-      f"**파워를 10%만 건드려도 청(+)측 창의 절반을 쓴다.** "
+      f"창(−9.6)을 벗어나고, 2배로 올리면 +24 MHz로 창(+4.2)의 약 5.7배다. "
+      f"내부 δ가 증가하는 방향은 실험실 TPD가 감소하는 방향이다. "
       f"실무적으로 펌프 파워(또는 허리)를 바꾼 뒤 δ 재스캔을 우선 점검할 근거다. "
       f"다만 이 계산만으로 관측된 squeezing 저하의 물리적 원인을 δ 불일치로 "
       f"확정할 수는 없다.")
@@ -1162,7 +1181,7 @@ def write_markdown(res, path):
 
     tp = res["temperature"]
     a("\n## 4. 온도 — mean-field gain과 gain-referred 진단의 조건부 추세\n")
-    a("| T [°C] | N [m⁻³] | G(δ=−8) | gain-ref. 진단(δ=−8) [dB] | gap ok | G(δ 진단최저) | "
+    a("| T [°C] | N [m⁻³] | G(δ 고정) | gain-ref. 진단(δ 고정) [dB] | gap ok | G(δ 진단최저) | "
       "gain-ref. 진단 최저 [dB] | in-cell OD | conj OD | pump scatter |")
     a("|---:|---:|---:|---:|:--:|---:|---:|---:|---:|---:|")
     for r in tp["rows"]:
@@ -1186,14 +1205,14 @@ def write_markdown(res, path):
     cl = res["cell_length"]
     a("\n## 5. 셀 길이 — \"뭐랑 관련있는지 모르겠음\" → **밀도와 짝을 이루는 "
       "변수 (기둥밀도 N·L)**\n")
-    a("| L [mm] | G(δ=−8) | gain-ref. 진단(δ=−8) [dB] | G_peak | gain-ref. 진단 최저 [dB] | in-cell OD |")
+    a("| L [mm] | G(δ 고정) | gain-ref. 진단(δ 고정) [dB] | G_peak | gain-ref. 진단 최저 [dB] | in-cell OD |")
     a("|---:|---:|---:|---:|---:|---:|")
     for r in cl["rows"]:
         a(f"| {r['L_mm']:.1f} | {f(r['G_fixed'],'{:.1f}')} | "
           f"{f(r['gain_referred_fixed_dB'])} | {f(r['G_peak'],'{:.1f}')} | "
           f"{f(r['gain_referred_best_dB'])} | {r['in_cell_od']:.3f} |")
     a("\n**N·L을 고정한 교환 실험** (밀도를 반으로 줄이고 길이를 두 배로):\n")
-    a("| L [mm] | T [°C] | N·L (상대) | G(δ=−8) | gain-ref. 진단(δ=−8) [dB] | G_peak | "
+    a("| L [mm] | T [°C] | N·L (상대) | G(δ 고정) | gain-ref. 진단(δ 고정) [dB] | G_peak | "
       "gain-ref. 진단 최저 [dB] | in-cell OD |")
     a("|---:|---:|---:|---:|---:|---:|---:|---:|")
     for r in cl["column_density_trade"]:
@@ -1214,7 +1233,7 @@ def write_markdown(res, path):
     an = res["angle"]
     a("\n## 6. 펌프-프로브 각 — \"겹침 변수, 0도 이상적, 분리 때문에 타협\" → "
       "**결론은 맞지만 지배 항이 겹침이 아니라 위상정합**\n")
-    a("| θ [deg] | G(δ=−8) | gain-ref. 진단(δ=−8) [dB] | G_peak | gain-ref. 진단 최저 [dB] | "
+    a("| θ [deg] | G(δ 고정) | gain-ref. 진단(δ 고정) [dB] | G_peak | gain-ref. 진단 최저 [dB] | "
       "Δk_z [1/m] | 셀내 최소겹침 | 출구 분리/허리 | 3-허리 분리까지 [mm] |")
     a("|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for r in an["rows"]:
@@ -1406,7 +1425,9 @@ def main():
         t = time.time()
         res[name] = fn()
         print(f"  {name:16s} {time.time()-t:7.1f}s")
+    sampled = readout(scan(GOLD, vstep=vstep, vcut=vcut), GOLD["delta_mhz"])["delta_fixed"]
     res["meta"] = dict(
+        sampled_lab_tpd_mhz=FREQUENCY.lab_tpd_mhz_from_delta_mhz(sampled),
         velocity_step=vstep, velocity_cutoff=vcut,
         velocity_measure=velocity_measure(RESPONSE_METHOD, vstep, vcut),
         eta=ETA, gap_gate=[GAP_MIN, GAP_MAX],
