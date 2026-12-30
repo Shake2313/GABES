@@ -9,6 +9,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.sparse import coo_matrix
 
+from ..core import comm_super
 from .contracts import readonly_array
 from .diffusion import _state, traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
@@ -121,7 +122,7 @@ def smooth_wavepacket(h0, h1, envelope, reservoirs, boundary_state, duration_s,
         add(0,-1j*np.diag(w*duration),start,start)
         for j in range(inputs):
             start=mean_end+(fi*inputs+j)*response_dim
-            b=basis.conj().T@(-1j*(np.kron(v[j],np.eye(n))-np.kron(np.eye(n),v[j].T)))
+            b = basis.conj().T @ comm_super(v[j])
             add(0,b*duration,start,0)
             add(0,(a0+1j*wf[fi,j]*np.eye(m))*duration,start,start)
             add(1,a1*duration,start,start)

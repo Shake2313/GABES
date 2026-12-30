@@ -8,6 +8,7 @@ finite atom is not a canonical optical port or a Maxwell propagation channel.
 import numpy as np
 from scipy.linalg import block_diag, expm
 
+from ..core import comm_super
 from .contracts import readonly_array
 from .diffusion import _state, traceless_hermitian_basis
 from .reservoirs import ExplicitReservoirs
@@ -123,8 +124,7 @@ def segmented_wavepacket(hamiltonians, reservoirs, boundary_state, durations_s,
             b[nr:nr+ports, nr:nr+ports] = -1j*np.diag(w)
             for j in range(inputs):
                 start = nr+ports+j*(m+ports)
-                # Row-major vec: vec(V rho-rho V)=(V x I-I x V.T) vec(rho).
-                bl = basis.conj().T@(-1j*(np.kron(v[segment,j], np.eye(n))-np.kron(np.eye(n), v[segment,j].T)))
+                bl = basis.conj().T @ comm_super(v[segment, j])
                 b[start:start+m, :nr] = bl
                 b[start:start+m, start:start+m] = a+1j*wf[fi,j]*np.eye(m)
                 b[start+m:start+m+ports, start:start+m] = c/duration

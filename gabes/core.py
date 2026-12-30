@@ -207,27 +207,64 @@ def to_real_liouvillian(L, n):
     return real_operator_in_basis(L, U, U.conj().T)
 
 
-def comm_super(H):
+class LiouvilleBlock:
+    """Rows and columns of a row-major superoperator, in the caller's order.
+
+    This selects matrix elements only. The caller decides if the selected
+    space is invariant or if this is a drive between different sectors.
+    """
+
+    def __init__(self, n, rows, columns=None):
+        if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or n < 1:
+            raise ValueError("expected a positive number of levels")
+        n = int(n)
+
+        def indices(values):
+            values = np.asarray(values)
+            if (values.ndim != 1 or values.dtype.kind not in "iu"
+                    or np.any(values < 0) or np.any(values >= n*n)):
+                raise ValueError("expected flat density-matrix indices in [0, n*n)")
+            return values.astype(np.intp, copy=True)
+
+        self.n = n
+        self.rows = indices(rows)
+        self.columns = self.rows if columns is None else indices(columns)
+        self.rows.flags.writeable = self.columns.flags.writeable = False
+        self.shape = (self.rows.size, self.columns.size)
+        i, j = np.divmod(self.rows, n)
+        self._i, self._j = i[:, None], j[:, None]
+        self._k, self._l = (i, j) if columns is None else np.divmod(self.columns, n)
+
+    def kron(self, a, b):
+        """(A tensor B)[ij, kl] = A[i, k] B[j, l], without the full product."""
+        if a.shape != (self.n, self.n) or b.shape != a.shape:
+            raise ValueError("operator dimension does not match the Liouville block")
+        return a[self._i, self._k] * b[self._j, self._l]
+
+
+def comm_super(H, *, block=None):
     """vec rule (row-major, vec[N·i+j] = ρ_{ij}):  −i [H, ·].
 
     Dimension is taken from H.shape (was a fixed module global before).
     """
     n = H.shape[0]
     eye = _eye(n)
-    return -1j * (np.kron(H, eye) - np.kron(eye, H.T))
+    kron = np.kron if block is None else block.kron
+    return -1j * (kron(H, eye) - kron(eye, H.T))
 
 
-def dissipator(L):
+def dissipator(L, *, block=None):
     """vec rule (row-major):  D[L]ρ = LρL† − ½{L†L, ρ}, rate folded into L."""
     n = L.shape[0]
     eye = _eye(n)
     LdL = L.conj().T @ L
-    return (np.kron(L, L.conj())
-            - 0.5 * np.kron(LdL, eye)
-            - 0.5 * np.kron(eye, LdL.T))
+    kron = np.kron if block is None else block.kron
+    return (kron(L, L.conj())
+            - 0.5 * kron(LdL, eye)
+            - 0.5 * kron(eye, LdL.T))
 
 
-def thermal_reset_superoperator(rate, populations):
+def thermal_reset_superoperator(rate, populations, *, block=None):
     """Closed-form sum of the reset jumps sqrt(rate*p_i) |i><j|.
 
     The normalized replacement populations are ordered over the full Hilbert
@@ -237,6 +274,11 @@ def thermal_reset_superoperator(rate, populations):
     n = len(populations)
     target = np.diag(populations).reshape(-1)
     trace = np.eye(n).reshape(-1)
+    if block is not None:
+        if block.n != n:
+            raise ValueError("population dimension does not match the Liouville block")
+        identity = block.rows[:, None] == block.columns
+        return rate * (np.outer(target[block.rows], trace[block.columns]) - identity)
     return rate * (np.outer(target, trace) - np.eye(n*n))
 
 

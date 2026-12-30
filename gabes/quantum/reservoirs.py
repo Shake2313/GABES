@@ -10,7 +10,7 @@ from math import isqrt
 
 import numpy as np
 
-from ..core import comm_super
+from ..core import comm_super, dissipator
 from .contracts import readonly_array
 
 
@@ -53,16 +53,13 @@ class ExplicitReservoirs:
             raise ValueError("collapse operator dimension mismatch")
         object.__setattr__(self, "channels", channels)
 
-    def dissipator(self):
+    def dissipator(self, *, block=None):
         n = self.n_levels
-        eye = np.eye(n)
-        result = np.zeros((n*n, n*n), complex)
+        if block is not None and block.n != n:
+            raise ValueError("reservoir dimension does not match the Liouville block")
+        result = np.zeros((n*n, n*n) if block is None else block.shape, complex)
         for channel in self.channels:
-            jump = channel.operator
-            product = jump.conj().T @ jump
-            result += (np.kron(jump, jump.conj())
-                       - 0.5 * np.kron(product, eye)
-                       - 0.5 * np.kron(eye, product.T))
+            result += dissipator(channel.operator, block=block)
         return result
 
     def _coherent_part(self, hamiltonian_rad_s):

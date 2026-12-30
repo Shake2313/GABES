@@ -141,9 +141,7 @@ class ZeemanResponse:
 
 def _sector_commutator(hamiltonian, indices):
     """Assemble the selected rows and columns of core.comm_super."""
-    i, j = np.divmod(indices, N_LEVELS)
-    return -1j*(hamiltonian[np.ix_(i, i)]*(j[:, None] == j)
-                - hamiltonian[np.ix_(j, j)].T*(i[:, None] == i))
+    return core.comm_super(hamiltonian, block=core.LiouvilleBlock(N_LEVELS, indices))
 
 
 def _pump_diagonal(fs):

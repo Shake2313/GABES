@@ -77,7 +77,8 @@ def _blocks(temperature_k, emission_mode=DEFAULT_EMISSION):
     pump = (_without_roundoff(pump[0]), *pump[1:])
     q = -1
     w = .5 * m.weak_coupling
-    sources = np.stack([core.comm_super(h)[np.ix_(m.sectors[q], m.sectors[0])] @ basis
+    drive = core.LiouvilleBlock(m.atom.n_levels, m.sectors[q], m.sectors[0])
+    sources = np.stack([core.comm_super(h, block=drive) @ basis
                         for h in (w.conj().T, w)])
     return _Blocks(m, basis, initial, pump, coefficients(q),
                    sources, 2 * maps["readouts"][q])

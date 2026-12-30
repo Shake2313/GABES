@@ -121,16 +121,17 @@ def _pi_mirror_model(isotope, line):
     dm0, u_even, ms = _build_pi_mirror_basis(atom)
     uh = u_even.conj().T
 
-    def project_real(full_super):
-        block = full_super[np.ix_(dm0, dm0)]
+    sector = core.LiouvilleBlock(n, dm0)
+
+    def project_real(block):
         arr = np.ascontiguousarray(core.real_operator_in_basis(block, u_even, uh), dtype=float)
         arr.flags.writeable = False
         return arr
 
     # Spontaneous emission and unit thermal reset superoperators
     channels, thermal_populations = _emission_and_thermal(atom, isotope, line)
-    l_emiss = project_real(ExplicitReservoirs(n, tuple(channels)).dissipator())
-    l_reset_unit = project_real(core.thermal_reset_superoperator(1.0, thermal_populations))
+    l_emiss = project_real(ExplicitReservoirs(n, tuple(channels)).dissipator(block=sector))
+    l_reset_unit = project_real(core.thermal_reset_superoperator(1.0, thermal_populations, block=sector))
 
     zero = np.zeros((ne, ng), complex)
     base_h = _hamiltonian(atom, 0., 0., zero)
@@ -138,11 +139,11 @@ def _pi_mirror_model(isotope, line):
     pi_h = _hamiltonian(atom, 0., 1., atom.dipoles[0].T) - base_h
     doppler_h = np.diag(np.r_[np.zeros(ng), np.ones(ne)])
 
-    l_base = project_real(core.comm_super(base_h))
-    l_det = project_real(core.comm_super(det_h))
-    l_pi_unit = project_real(core.comm_super(pi_h))
+    l_base = project_real(core.comm_super(base_h, block=sector))
+    l_det = project_real(core.comm_super(det_h, block=sector))
+    l_pi_unit = project_real(core.comm_super(pi_h, block=sector))
     # H(D) = H(0) + D * P_e => comm_super(D * P_e) = -D * S_doppler
-    s_doppler = project_real(-core.comm_super(doppler_h))
+    s_doppler = project_real(-core.comm_super(doppler_h, block=sector))
 
     trace_vec = np.ascontiguousarray((np.eye(n).ravel()[dm0] @ u_even).real, dtype=float)
     w_full = np.zeros((n, n), dtype=complex)
