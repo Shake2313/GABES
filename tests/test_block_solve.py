@@ -2,9 +2,10 @@
 import numpy as np
 import pytest
 
-from gabes import block_solve, core, kernels
-from gabes.block_solve import BlockElimination, columns_resolved
+from gabes import core, kernels
+from gabes.block_solve import columns_resolved
 from gabes_lab.tools import check_block_solve as optics
+from gabes_lab.tools.check_block_solve import BlockElimination
 
 
 @pytest.mark.parametrize("real", [False, True])
@@ -19,7 +20,7 @@ def test_factor_once_restore_both_blocks_and_algebraic_transpose(real, monkeypat
     rows = rng.normal(size=(2, 6)) + 1j*rng.normal(size=(2, 6))
     plan = BlockElimination(m, [True, False, True, False, False, True])
     m[0, 0] += .75
-    monkeypatch.setattr(block_solve, "_factor", lambda *a: pytest.fail("refactored"))
+    monkeypatch.setattr(optics, "_factor", lambda *a: pytest.fail("refactored"))
     for b in (rhs, rhs[:, 0]):
         np.testing.assert_allclose(plan.solve(b), np.linalg.solve(original, b), rtol=1e-12)
     y = plan.solve(rows.T, transpose=True).T
