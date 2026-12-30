@@ -85,8 +85,9 @@ def test_bad_generators_cannot_enter_either_pump_cache(monkeypatch):
     with pytest.raises(core.HermiticityPreservationError):
         fwm._mirror_gen_cache(model, 123.25, 1j*np.eye(88), cache)
 
-    def bad_generator(h):
-        return 1j*np.eye(len(h)**2)
+    def bad_generator(h, *, block=None):
+        full = 1j*np.eye(len(h)**2)
+        return full if block is None else full[np.ix_(block.rows, block.columns)]
 
     monkeypatch.setattr(core, "comm_super", bad_generator)
     with pytest.raises(core.HermiticityPreservationError):
