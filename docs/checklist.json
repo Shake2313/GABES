@@ -1,4 +1,50 @@
 {
+  "_common_math_plan_2026_12_30": {
+    "source": "2026-12-30 KST · 사용자와 Codex 대화",
+    "request": "좋습니다. 이건 이전에 했던 대로, 작업 계획 DAG와 체크리스트 업데이트를 클로드와 합의해서 하는 것까지 /GOAL로 진행하겠습니다.",
+    "planning_base": "da33057bfc1cc3df326de362155a65151e20b2ea",
+    "implementation_dag": "docs/common_math_plan.md",
+    "registration": "⟦AI⟧ Codex와 Claude가 검토하는 계획만 등록한다. 검토한 파일과 양측 합의 근거는 로컬 계획 커밋에 기록한다. 제품 구현과 채택, 통합과 공개 푸시는 이번 등록 범위에서 제외한다.",
+    "scope_ai": "⟦AI⟧ P0에서 실제 기준과 편집권을 고정한다. A1–A6, B1–B4, C1–C2는 결과 보존 검토이고 Z0에서 종료한다. Q0 및 사용자 결정 R1·R2는 각각 독립적이다. 기존 결정과 고정 자료, GC 중지 및 핀을 유지한다.",
+    "gates_ai": "⟦AI⟧ 비교 전에 바이트 일치 또는 허용된 원본 비영 성분별 상대차 ≤ 10⁻¹²을 정한다. 영점·부호·표시·상태·오류·복귀는 정확히 유지한다. 기존의 더 엄격한 비트 조건이 우선한다. 차이와 검증 범위는 각 행과 커밋에 남긴다.",
+    "phases": [
+      {
+        "phase": 1,
+        "title": "⟦AI⟧ 기준 확정과 결과 보존",
+        "items": [
+          "math12-20261230-p0",
+          "math12-20261230-a1",
+          "math12-20261230-b1",
+          "math12-20261230-a2",
+          "math12-20261230-a3",
+          "math12-20261230-a6",
+          "math12-20261230-b3",
+          "math12-20261230-b4",
+          "math12-20261230-a4",
+          "math12-20261230-a5",
+          "math12-20261230-b2",
+          "math12-20261230-c1",
+          "math12-20261230-c2",
+          "math12-20261230-z0"
+        ]
+      },
+      {
+        "phase": 2,
+        "title": "⟦AI⟧ 선택 검증",
+        "items": [
+          "math12-20261230-q0"
+        ]
+      },
+      {
+        "phase": 3,
+        "title": "⟦AI⟧ 별도 값 결정",
+        "items": [
+          "math12-20261230-r1",
+          "math12-20261230-r2"
+        ]
+      }
+    ]
+  },
   "_development_roadmap_2026_12_30": {
     "source": "2026-12-30 KST · 사용자와 Codex 대화",
     "request": "좋습니다. 그럼 이대로 0차 골 /goal 진행해주세요. 클로드와 제미나이까지 3자 합의해서 1~3차 골의 개발 계획 DAG와 체크리스트 작성 후 커밋까지 해주세요. 제미나이가 자고 있으면 agy로 호출해주시구요.",
@@ -2210,6 +2256,456 @@
     }
   ],
   "items": [
+    {
+      "id": "math12-20261230-p0",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 기준과 호출자, 파일 담당 확정",
+      "owner": "⟦AI⟧ 통합 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [],
+      "related_items": [
+        "common-math-contracts",
+        "math-composition-validation",
+        "roadmap-20261230-m0"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#p0",
+      "activation_trigger": "⟦AI⟧ 사용자가 공통화 구현 착수를 지시하면 기준을 고정한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 각 후보의 실제 중복 호출자나 병목, 기준 커밋, 파일 인계 조건과 출력별 한계를 비교 전에 기록한다. 보류 과제를 분리한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-a1",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 교환자와 저장고별 소산자 조립",
+      "owner": "⟦AI⟧ 원자 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math12-20261230-p0"
+      ],
+      "related_items": [
+        "common-math-generator",
+        "math-composition-diffusion"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#a1",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 수송 경로의 교환자와 각 양자 도약의 소산자를 기존 순서로 구성한다. 복소 입력의 부호·전치·단위와 개별 원천을 보존한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-b1",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 필요한 밀도행렬 성분만 조립",
+      "owner": "⟦AI⟧ 원자 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-a1"
+      ],
+      "related_items": [
+        "math-representation-mirror-pilot",
+        "math-irreducible-tensor-block-schur",
+        "optical-bloch-pi-mirror-pole-doppler",
+        "fwm-zeeman-mirror-symmetry-and-sector-assembly"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#b1",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ ⁸⁵Rb·⁸⁷Rb D₁·D₂에서 선택 조립과 전체 조립 후 선택을 대조한다. 대칭이 깨지면 기존 일반 풀이로 복귀한다. 준비와 전체 호출 비용을 분리한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-a2",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 구간 구적과 횡속도 가중치 공유",
+      "owner": "⟦AI⟧ 수송 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math12-20261230-p0"
+      ],
+      "related_items": [
+        "common-math-trajectory",
+        "math-composition-od",
+        "field-ballistic-analytic-bipartite-sdirk"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#a2",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 공간 적분의 절점·가중치·정수 검증을 대조한다. 플럭스와 체류 시간, 경계, 절단 및 기존 OD 표 서명을 보존한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-a3",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 회절과 분리한 국소 물질 전파",
+      "owner": "⟦AI⟧ 파동광학 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math12-20261230-p0"
+      ],
+      "related_items": [
+        "single-beam-axisymmetric-qdht-propagator"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#a3",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 평면과 축대칭 전파가 같은 중간 강도의 물질 작용을 사용한다. 복소 광학장과 전력, 진공 분기와 실패 조건이 유지된다."
+      ]
+    },
+    {
+      "id": "math12-20261230-a6",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 가중 적합에서 공통으로 남은 연산 확인",
+      "owner": "⟦AI⟧ 보정 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math12-20261230-p0"
+      ],
+      "related_items": [
+        "vapor-cell-consolidation",
+        "rydberg-heated-cell-analysis",
+        "sabes-calibration-trust-schema"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#a6",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. Duet 가중 적합 묶음 C 인계 후 남은 중복만 검토한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ Duet C의 공분산 구현을 인계받아 중복이 남는 경우에만 행 척도와 선형 풀이를 공유한다. 랭크·자유도·공분산과 식별 실패 규약을 보존한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-b3",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 행렬 진단량과 통과 판정 분리",
+      "owner": "⟦AI⟧ 양자 검증 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math12-20261230-p0"
+      ],
+      "related_items": [
+        "review-20261219-b9",
+        "math-representation-covariance"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#b3",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 세 경로의 노름·에르미트 결함·최소 고윳값만 공유한다. 각자의 척도·하한·반환 단위와 독립적인 채널 검사를 보존한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-b4",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 복소 전달을 실수 직교위상으로 변환",
+      "owner": "⟦AI⟧ 양자 광학 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-b3"
+      ],
+      "related_items": [
+        "math-representation-covariance",
+        "review-20261219-b9",
+        "roadmap-20261230-m4"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#b4",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 실수 전달 블록의 모드 순서와 역변환, 가산 잡음의 정상·이상 상관을 확인한다. 양쪽 섹터의 교차항을 지우는 축약을 배제한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-a4",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 양·음 RF 쌍과 검출까지의 반복 처리 공유",
+      "owner": "⟦AI⟧ FWM 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-b4"
+      ],
+      "related_items": [
+        "math-composition-sweep",
+        "review-20261219-a3",
+        "roadmap-20261230-m4"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#a4",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 세 호출자의 불변 전달행렬만 전역 검사를 재사용한다. 모든 쌍의 검사와 기존 순서, 전력 스펙트럼·샷잡음 기준·상태·거부가 유지된다."
+      ]
+    },
+    {
+      "id": "math12-20261230-a5",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 공간 구동과 수반, 샷잡음 단위 정합",
+      "owner": "⟦AI⟧ 공간 광학 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-p0"
+      ],
+      "related_items": [
+        "detection-consolidation",
+        "fwm-spatial-finite-seed-gain",
+        "transport-wavepacket-adjoint-factorization",
+        "sabes-bpd-outputs-and-scope-2026-12-23"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#a5",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. Duet 검출기 작업과 Claude 이득 모델의 FWM 파일 인계 후 통합본 기준을 갱신한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 공간 두 풀이에서 수반과 검출 가중치를 대조한다. 검출기와 이득 변경을 인계받은 뒤 단위·공액·광손실·효율과 유한 시드 항을 보존한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-b2",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 양자 도약 교환자와 두 순서의 잡음 수축",
+      "owner": "⟦AI⟧ 양자 잡음 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-p0"
+      ],
+      "related_items": [
+        "math-composition-diffusion",
+        "math-representation-covariance"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#b2",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ PSR과 FWM에서 도약 교환자를 공유한다. 저장고별 이름과 두 연산자 순서, 묶음별 합산 방식과 임시 메모리 한도를 유지한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-c1",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ SAS 재주입과 밝은 영역의 전달 연산 정리",
+      "owner": "⟦AI⟧ 정상상태 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-a1"
+      ],
+      "related_items": [
+        "od-sas-paraffin-population-memory",
+        "magneto-paraffin-exchange-dephasing-contract",
+        "magneto-light-region-normalization",
+        "steady-state-solver-consolidation",
+        "roadmap-20261230-m2"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#c1",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. 단일 분해와 보정값 전환은 R1에서 결정한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 원천별 재주입과 임의의 기저 열을 다른 입력으로 처리한다. 기존 산술에서 모집단·미분·실패 분기를 모두 보존한다. 단일 분해 전환은 R1에 남긴다."
+      ]
+    },
+    {
+      "id": "math12-20261230-c2",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 네 준위 응답과 잡음의 기존 산술 보존",
+      "owner": "⟦AI⟧ 원자 응답 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-b2"
+      ],
+      "related_items": [
+        "math-composition-sweep",
+        "math-composition-sensitivity",
+        "math-representation-restriction",
+        "roadmap-20261230-m2",
+        "roadmap-20261230-m4"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#c2",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. 보정한 관측 행과 잡음값 전환은 R2에서 결정한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 같은 관측 행 연산을 쓰는 두 경로에서 전치·영모드와 저장고 구분을 유지한다. 전체 우변 해와 이름별 잡음 보존을 확인하고 개선 계산은 R2로 분리한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-z0",
+      "area": "공통 수학 연산 12개 · 기준 확정과 결과 보존",
+      "title": "⟦AI⟧ 기존 결과 보존 검증과 인계",
+      "owner": "⟦AI⟧ 통합 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-b1",
+        "math12-20261230-a2",
+        "math12-20261230-a3",
+        "math12-20261230-a4",
+        "math12-20261230-a5",
+        "math12-20261230-a6",
+        "math12-20261230-c1",
+        "math12-20261230-c2"
+      ],
+      "related_items": [
+        "common-math-integration",
+        "math-composition-validation",
+        "model-transition-registry-interim",
+        "roadmap-20261230-o8"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#z0",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 12개 각각에 채택 범위 또는 미채택 사유·재개 조건을 기록한다. 합친 결과를 다시 검증하고 공유 파일과 대조 경로의 용도를 인계한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-q0",
+      "area": "공통 수학 연산 12개 · 선택 검증",
+      "title": "⟦AI⟧ 선택 검증 · 두 검출 방향으로 투영",
+      "owner": "⟦AI⟧ 검출 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math12-20261230-a4",
+        "math12-20261230-a5"
+      ],
+      "related_items": [
+        "detection-consolidation",
+        "review-20261219-b9",
+        "math-representation-covariance"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#q0",
+      "activation_trigger": "⟦AI⟧ 별도 착수 지시와 선행 검토 완료, 편집 파일 인계가 필요하다. 선택 검증 요청과 A5의 파일 인계 조건이 모두 필요하다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 검증된 전체 공분산에서 두 관측 방향만 투영한다. 3,621개 판독 대조와 위상 변경 반례를 재현한다. 전체 상태와 채널 검사를 유지한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-r1",
+      "area": "공통 수학 연산 12개 · 별도 값 결정",
+      "title": "⟦AI⟧ 결정 · 단일 분해와 보정으로 재주입 값을 바꿀지 검토",
+      "owner": "⟦AI⟧ 정상상태 담당·사용자",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "needs_decision",
+      "priority": "P2",
+      "effort": "research",
+      "depends_on": [
+        "math12-20261230-z0"
+      ],
+      "related_items": [
+        "roadmap-20261230-m2",
+        "steady-state-solver-consolidation"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#r1",
+      "activation_trigger": "⟦AI⟧ Z0 완료 후 해당 정확도 개선안의 비교와 값 변경을 별도로 검토한다. 사용자 결정 전 제품 전환은 보류한다.",
+      "decision_required": "⟦AI⟧ 보정한 단일 분해를 어느 원천과 적용 범위에 허용할지, 기존 값 유지 또는 검산 전용으로 둘지 결정한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ C1과 분리해 같은 입력의 55자리 기준, 현재 값 및 단일 분해의 보정값을 비교한다. 어느 값을 어떤 범위에 채택할지와 유지 경로를 기록한다."
+      ]
+    },
+    {
+      "id": "math12-20261230-r2",
+      "area": "공통 수학 연산 12개 · 별도 값 결정",
+      "title": "⟦AI⟧ 결정 · 자취 좌표와 보정으로 원자 잡음 값을 바꿀지 검토",
+      "owner": "⟦AI⟧ 원자 응답 담당·사용자",
+      "origin": "ai_execution_of_human_request",
+      "source": "_common_math_plan_2026_12_30",
+      "proposal_status": "pending",
+      "status": "needs_decision",
+      "priority": "P2",
+      "effort": "research",
+      "depends_on": [
+        "math12-20261230-z0"
+      ],
+      "related_items": [
+        "math-composition-diffusion",
+        "roadmap-20261230-m2"
+      ],
+      "implementation_dag": "docs/common_math_plan.md#r2",
+      "activation_trigger": "⟦AI⟧ Z0 완료 후 해당 정확도 개선안의 비교와 값 변경을 별도로 검토한다. 사용자 결정 전 제품 전환은 보류한다.",
+      "decision_required": "⟦AI⟧ 기존 네 준위 해와 달라지는 보정값을 어느 모델·범위에서 채택할지, 기존 값 유지 또는 검산 전용으로 둘지 결정한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ C2와 분리해 저장고별 두 순서와 드리프트를 55자리 독립 해와 비교한다. 원시 성분과 검출량에 대한 채택 범위를 따로 기록한다."
+      ]
+    },
     {
       "id": "roadmap-20261230-m0",
       "area": "1차 · 공통 수학 엔진과 유효 변수",
