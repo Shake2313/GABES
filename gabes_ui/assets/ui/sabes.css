@@ -22,6 +22,8 @@
 .sabes-status { white-space: normal; }
 [data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="false"])
     .sabes-header { padding-top: 1.5rem; }
+/* Streamlit pulls the next element 1rem up under markdown; keep the cards whole. */
+[data-testid="stMarkdownContainer"]:has(> .g-strip) { margin-bottom: 0; }
 .sabes-legend {
     display: flex;
     flex-wrap: wrap;
