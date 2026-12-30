@@ -31,6 +31,7 @@ references/*
 !references/etalon_optics/
 !references/eom_modulators/
 !references/tapered_amplifiers/
+!references/balanced_detectors/
 !references/beam_transport/
 # Curated data/views are reviewable; downloaded reference media stay local.
 references/fwm_experiments/sources/
