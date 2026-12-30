@@ -23,7 +23,8 @@ def test_weak_flight_integral_on_a_reversed_mixed_axis(line):
     assert result.diagnostics["rest_nodes"] == 0
 
 
-def test_refined_spectrum_preserves_axis_and_actual_time_retries(monkeypatch):
+@pytest.mark.parametrize("power, rows", [(7.3, 23), (100., 30)])
+def test_refined_spectrum_preserves_axis_and_actual_time_retries(monkeypatch, power, rows):
     from gabes.od_model import ODConditions
     from gabes_lab.tools import od_history_convergence as check
 
@@ -49,9 +50,9 @@ def test_refined_spectrum_preserves_axis_and_actual_time_retries(monkeypatch):
 
     monkeypatch.setattr(check, "_panel_row", row)
     axis = np.array([2., 0., -2., 2.])*1.e9
-    result = check.refined_scan(axis)
+    result = check.refined_scan(axis, power_uw=power)
     np.testing.assert_array_equal(result["nodes"], calls)
     np.testing.assert_array_equal(result["scan"], axis)
     assert result["nx"] == (96, 192)
-    assert result["cross_sections"].shape == (23, 2)
+    assert result["cross_sections"].shape == (rows, 2)
     assert result["transmission"][0] == result["transmission"][-1]

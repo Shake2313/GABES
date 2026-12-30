@@ -1,6 +1,6 @@
 """Independent diagnostics for field-history OD.
 
-Run python -B -m gabes_lab.tools.od_history_convergence weak, grids, panels, joint, baseline or scan.
+Run python -B -m gabes_lab.tools.od_history_convergence weak, grids, panels, joint, baseline, scan or power100.
 Weak scans cover complete spectra. Grid tests sample one rest frequency and
 panel tests one interval. Local success cannot certify a finite-power scan.
 """
@@ -186,15 +186,12 @@ def _panel_row(args):
     return values, mesh.nx
 
 
-def refined_scan(scan, workers=1):
+def _integrate_scan(c, resolution, scan, workers):
     """Reintegrate every row of the finite holdout. Parallel mode is for accuracy only."""
     from concurrent.futures import ProcessPoolExecutor
     from contextlib import nullcontext
     from unittest.mock import patch
 
-    c = holdout()
-    resolution = replace(_REFERENCE, path_nodes=(96, 14, 12),
-                         log_intensity_step=_REFERENCE.log_intensity_step/2)
     (part, _, _), = fs._rb_components(c)
     field, jones = c.field_ut, c.probe_jones
     nodes, weights = fs._field_panels(part, field, jones, resolution)
@@ -225,10 +222,17 @@ def refined_scan(scan, workers=1):
                 optical_depth=value.optical_depth, od0=value.od0)
 
 
+def refined_scan(scan, workers=1, *, power_uw=7.3):
+    c = replace(holdout(), probe_power_uw=power_uw)
+    resolution = replace(_REFERENCE, path_nodes=(96, 14, 12),
+                         log_intensity_step=_REFERENCE.log_intensity_step/2)
+    return _integrate_scan(c, resolution, scan, workers)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     options = dict(weak=weak, grids=grids, panels=panels, joint=joint)
-    parser.add_argument("mode", choices=(*options, "baseline", "scan"))
+    parser.add_argument("mode", choices=(*options, "baseline", "scan", "power100"))
     parser.add_argument("--reference", type=Path, help="Verified holdout run for scan comparison")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--out", type=Path)
@@ -236,7 +240,8 @@ def main(argv=None):
     case = _baseline_case()
     c = ODConditions.from_params(case[1])
     config = dict(mode=args.mode, holdout=c.recorded_conditions())
-    if args.mode == "scan":
+    paired = args.mode in {"scan", "power100"}
+    if paired:
         if not args.reference or args.workers < 1:
             parser.error("scan needs --reference and a positive worker count")
         from gabes_lab.tools.od_axis_validation import _saved, _readout_difference
@@ -245,16 +250,23 @@ def main(argv=None):
         if (source["conditions"] != c.recorded_conditions() or source["mode"] != "k"
                 or fs._rb_components(c) != fs._rb_components(holdout())):
             raise ValueError("Expected the 87Rb D1 k-axis holdout")
-        config.update(reference=str(args.reference), workers=args.workers)
+        power = 100. if args.mode == "power100" else c.probe_power_uw
+        config.update(reference=str(args.reference), workers=args.workers, probe_power_uw=power)
     with start_run("od_history_convergence", out=args.out, config=config) as run, core.blas_single_thread():
         if args.mode == "baseline":
             from gabes_lab.tools.od_axis_diagnostic import full_scan
             full_scan("k", run, case=case)
             return
-        if args.mode == "scan":
-            data = refined_scan(reference["scan"], args.workers)
+        if paired:
+            # Keep the entire original display axis for both powers.
+            comparison = reference
+            if args.mode == "power100":
+                case = replace(holdout(), probe_power_uw=power)
+                comparison = _integrate_scan(case, _REFERENCE, reference["scan"], args.workers)
+                np.savez(run.path("base.npz"), **comparison)
+            data = refined_scan(reference["scan"], args.workers, power_uw=power)
             np.savez(run.path("refined.npz"), **data)
-            result = _readout_difference(reference["offsets_hz"], data, reference)
+            result = _readout_difference(reference["offsets_hz"], data, comparison)
         else:
             result = options[args.mode]()
         io.write_json(run.path("checks.json"), result,
