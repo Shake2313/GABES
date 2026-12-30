@@ -4189,6 +4189,344 @@
       "handoff": "⟦AI⟧ 2026-12-30. rust-native-kernel-evaluation은 parked다. 배포 첫 그래프 지연의 주된 원인이 Numba 첫 컴파일 또는 캐시 미스라는 증거, 정적 웹·WASM 선택, 별도 사용자 시범 결정이 확인되지 않았다. OD 로컬 반복 호출의 절감은 이미 계산한 약광 항을 재사용한 결과다. 배포 첫 실행의 근거로 삼지 않는다. Rust·wheel·의존성·배포 변경은 하지 않았다."
     },
     {
+      "id": "math-representation-mirror-pilot",
+      "area": "공통 수학 엔진의 표현과 부분공간",
+      "title": "⟦AI⟧ A · ⁸⁵Rb D₁ 선형 π 편광에서 단일 빔과 FWM 펌프의 44차원 좌표 대조",
+      "origin": "user_request_2026_12_30",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math-composition-validation"
+      ],
+      "dependency_reason": "⟦AI⟧ 이전 공통 연산 검증을 마쳤다. 두 기존 대칭 축소가 같은 상태 부분공간을 나타내는지 먼저 확인한다.",
+      "activation_trigger": "⟦AI⟧ 사용자가 후속 구현 착수를 별도로 지시하고 선행 항목의 판정과 대상 파일 인계를 확인한 뒤 시작한다.",
+      "files": [
+        "gabes/optical_bloch.py",
+        "gabes/nonlinear_response.py",
+        "gabes/single_beam_profile.py",
+        "gabes/fwm_zeeman_response.py",
+        "gabes/fwm_zeeman_scan.py",
+        "gabes/fwm_zeeman_noise.py"
+      ],
+      "reference_tests": [
+        "tests/test_optical_bloch.py",
+        "tests/test_nonlinear_response.py",
+        "tests/test_single_beam_profile.py",
+        "tests/test_fwm_zeeman_response.py",
+        "tests/test_fwm_zeeman_fast_exact.py",
+        "tests/test_fwm_zeeman_noise.py"
+      ],
+      "related_items": [
+        "optical-bloch-pi-mirror-pole-doppler",
+        "fwm-zeeman-mirror-symmetry-and-sector-assembly",
+        "common-math-contracts",
+        "zeeman24-map-exact-reference"
+      ],
+      "scope": "⟦AI⟧ 수치 대조와 시험이 담당 범위다. 두 운영 경로의 기저와 판정은 유지한다.",
+      "pilot_evidence": "⟦AI⟧ 2026-12-30 공개 37fb2887에서 _build_pi_mirror_basis와 _mirror_even_basis를 메모리에서 대조했다. 부호 포함 44·44, 생략 52·36이었다. ST−I, TS−I, UU†−VD의 최대 원소 절댓값은 각각 2.22×10⁻¹⁶이었다. 기저 표본 결과로만 기록한다. 동역학·전체 호출자·성능의 완료 판정은 남아 있다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ B=0, ⁸⁵Rb D₁, 선형 π 편광에서 바닥 상태와 들뜬 상태의 구분, F, m과 밀도행렬 벡터화 순서를 먼저 맞춘다. Δm=0의 5×16+2×4=88개 행렬 원소에서 준위 i의 부호를 σᵢ=(−1)^(Fᵢ+eᵢ)로 둔다. eᵢ는 들뜬 상태에서 1, 바닥 상태에서 0이다. 원소 (i,j)에 σᵢσⱼ를 곱해 두 m을 반사한다. m=0 블록의 짝수·홀수 차원이 8·8, 전체가 44·44인지 확인한다. 부호를 생략하면 52·36으로 달라져야 한다. 짝수 에르미트 상태의 실수 좌표 44개는 자취 제약 전 수치다.",
+        "⟦AI⟧ 단일 빔의 직교정규 기저 U와 FWM의 기저 V 및 쌍대 D에서 S=U†V, T=DU로 둔다. ST=TS=I와 UU†=VD를 확인한다. 같은 연산자 L을 두 기저에 표현한 (U†LU)S=S(DLV), 입력·자취·쌍극자·들뜬 상태 점유율의 좌표변환을 검사한다. 서로 다른 물리 모형의 L이 같다고 가정하지 않는다.",
+        "⟦AI⟧ 각 경로의 축소해를 독립적인 전체 풀이와 대조한다. 단일 빔의 감수율·점유율·원래 좌표계 복원과 FWM의 펌프 밀도행렬·약한 광학장 응답을 확인한다. 타원편광, 통과에 따른 상태 교체율 0 등 적용 조건이 달라지는 대조군을 둔다. 입증한 범위와 실패한 조건을 B에 넘긴다."
+      ],
+      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+    },
+    {
+      "id": "math-representation-signed-basis",
+      "area": "공통 수학 엔진의 표현과 부분공간",
+      "title": "⟦AI⟧ B · 부호가 있는 반사와 에르미트 기저 조립 공통화",
+      "origin": "user_request_2026_12_30",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math-representation-mirror-pilot"
+      ],
+      "dependency_reason": "⟦AI⟧ A에서 확인한 반사 짝과 유효 범위를 사용한다. 전체 기저가 호환되지 않아도 증명한 부분 연산만 검토한다.",
+      "activation_trigger": "⟦AI⟧ 사용자가 후속 구현 착수를 별도로 지시하고 선행 항목의 판정과 대상 파일 인계를 확인한 뒤 시작한다.",
+      "files": [
+        "gabes/optical_bloch.py",
+        "gabes/fwm_zeeman_response.py",
+        "gabes/core.py",
+        "gabes/nonlinear_response.py",
+        "gabes/fwm_zeeman_scan.py",
+        "gabes/fwm_zeeman_noise.py"
+      ],
+      "reference_tests": [
+        "tests/test_optical_bloch.py",
+        "tests/test_nonlinear_response.py",
+        "tests/test_fwm_zeeman_response.py",
+        "tests/test_fwm_zeeman_fast_exact.py",
+        "tests/test_fwm_zeeman_scan.py",
+        "tests/test_fwm_zeeman_noise.py"
+      ],
+      "related_items": [
+        "optical-bloch-pi-mirror-pole-doppler",
+        "fwm-zeeman-mirror-symmetry-and-sector-assembly",
+        "zeeman24-map-beat-invariant",
+        "zeeman24-map-discrete-measure",
+        "zeeman24-map-propagation-parity"
+      ],
+      "scope": "⟦AI⟧ optical_bloch와 fwm_zeeman_response의 기저 조립을 담당한다. core와 하위 호출자는 우선 대조 대상으로 둔다. Zeeman24 담당자의 파일 인계를 확인한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ core.hermitian_basis를 먼저 검토한다. (준위 구분, F, m) → (준위 구분, F, −m)의 순열과 부호, 고정점, 반사 쌍, 에르미트 실수·허수 열의 조립 중 두 운영 경로에서 실제로 재사용할 부분을 찾는다. 반사를 두 번 하면 원상 복구돼야 한다. m=0의 홀수 결맞음은 짝수 기저에서 제외한다.",
+        "⟦AI⟧ 단일 빔의 직교정규 열과 FWM의 크기 1인 비영 원소·별도 쌍대를 각각 보존한다. 열 순서, 부호 있는 0, 희소 인덱스, 광학 결맞음 소거 순서와 캐시를 비교한다. FWM의 Δm=−1 ↔ +1 사상은 각 80차원인 서로 다른 두 부문의 교환으로 검증한다. 펌프의 44차원 투영을 적용하지 않는다.",
+        "⟦AI⟧ 다른 동위원소·전이선은 해당 경로가 지원하는 경우만 기존 직접해와 대조한다. 선형편광·세기·상태 교체율 조건, FWM 잔차 10⁻¹¹ 초과 시 재계산과 비유한 값 처리, 두 잡음 연산자 순서를 각각 검사한다. 기저 준비 비용과 실제 단일 빔·FWM 스캔 비용을 분리한다."
+      ],
+      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+    },
+    {
+      "id": "math-representation-components",
+      "area": "공통 수학 엔진의 표현과 부분공간",
+      "title": "⟦AI⟧ C · 결합 구조에서 연결 성분을 구하고 필요한 좌표를 선택",
+      "origin": "user_request_2026_12_30",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math-composition-validation"
+      ],
+      "dependency_reason": "⟦AI⟧ 연결 성분은 대칭 기저와 독립적으로 원래 행렬에서 확인할 수 있다. 양자수로 정한 부문과 구조상 분리된 성분을 구별한다.",
+      "activation_trigger": "⟦AI⟧ 사용자가 후속 구현 착수를 별도로 지시하고 선행 항목의 판정과 대상 파일 인계를 확인한 뒤 시작한다.",
+      "files": [
+        "gabes/field_history.py",
+        "gabes/psr_thermal_poles.py",
+        "gabes/pole_doppler.py",
+        "gabes/field_ballistic.py",
+        "gabes/psr_thermal.py"
+      ],
+      "reference_tests": [
+        "tests/test_field_history.py",
+        "tests/test_od_field_history.py",
+        "tests/test_field_ballistic.py",
+        "tests/test_psr_thermal.py",
+        "tests/test_psr_thermal_scheme.py",
+        "tests/test_pole_doppler.py",
+        "tests/test_pole_doppler_pool.py"
+      ],
+      "related_items": [
+        "math-composition-od",
+        "field-ballistic-analytic-bipartite-sdirk",
+        "pole-residue-doppler-reuse",
+        "psr-pi-frame-decoupling-and-elliptical-parity",
+        "magneto-multilevel-bz-axis-pole-reduction"
+      ],
+      "scope": "⟦AI⟧ field_history, psr_thermal_poles, pole_doppler의 구조 판정과 인덱스를 담당한다. OD의 기존 SDIRK 작업과 조율하고 보류된 PSR·자기광학 축소는 착수하지 않는다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 각 행렬이 유효한 매개변수 범위를 고정한다. 선언된 결합이나 해당 범위의 정확한 비영 구조를 합친 뒤 무방향 연결 성분을 구한다. A₀+uA₁에서 기본값 u=0에 사라진 결합이 u≠0에서 살아나는 반례와 항의 상쇄를 검사한다. 한 점의 0이나 크기 문턱으로 다른 점의 연결을 끊지 않는다.",
+        "⟦AI⟧ field_history는 고정항과 구동항의 합집합에서 열평형 초기 상태를 포함한 성분을 선택한다. PSR 펌프는 자취 1을 부과한 행과 연결된 성분, RF 응답은 자취 0 좌표에서 판독 행이 닿는 성분을 선택한다. 극점 평균은 NN0·NN1의 비영 구조를 합쳐 영공간 블록을 나눈다. 선택 규칙은 호출자가 정한다.",
+        "⟦AI⟧ 독립 순회와 전체 풀이로 고립점·단일 성분·복수 성분·비대칭 결합을 대조한다. 성분 번호가 달라도 원래 인덱스와 압축 순서, 단일 성분의 None, 벡터화 순서, 패리티 검사와 캐시 범위를 보존한다. OD·PSR·극점 풀이의 상태와 판독, 복귀 여부를 기록한다."
+      ],
+      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+    },
+    {
+      "id": "math-representation-restriction",
+      "area": "공통 수학 엔진의 표현과 부분공간",
+      "title": "⟦AI⟧ D · 부분공간에 생성자·입력·판독을 제한하고 물리 상태를 복원",
+      "origin": "user_request_2026_12_30",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math-representation-signed-basis",
+        "math-representation-components"
+      ],
+      "dependency_reason": "⟦AI⟧ B와 C의 적용 범위와 반례가 필요하다. 어느 쪽이 미채택이어도 해당 경로의 기존 기저와 인덱스로 검증한다.",
+      "activation_trigger": "⟦AI⟧ 사용자가 후속 구현 착수를 별도로 지시하고 선행 항목의 판정과 대상 파일 인계를 확인한 뒤 시작한다.",
+      "files": [
+        "gabes/optical_bloch.py",
+        "gabes/fwm_zeeman_response.py",
+        "gabes/field_history.py",
+        "gabes/psr_thermal_poles.py",
+        "gabes/pole_doppler.py",
+        "gabes/core.py"
+      ],
+      "reference_tests": [
+        "tests/test_optical_bloch.py",
+        "tests/test_fwm_zeeman_response.py",
+        "tests/test_fwm_zeeman_fast_exact.py",
+        "tests/test_field_history.py",
+        "tests/test_od_field_history.py",
+        "tests/test_psr_thermal.py",
+        "tests/test_pole_doppler.py",
+        "tests/test_projected_error_budget.py"
+      ],
+      "related_items": [
+        "common-math-contracts",
+        "common-math-generator",
+        "math-composition-sweep",
+        "math-composition-sensitivity",
+        "compiled-solver-failure-contract"
+      ],
+      "scope": "⟦AI⟧ B·C 담당자가 인계한 다섯 모듈의 제한·복원 연산을 담당한다. core의 기존 기저와 응답 함수를 먼저 대조한다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 복원 U, 축소 W에 대해 WU=I, P=UW, P²=P를 확인한다. 선형 불변 부분공간은 각 독립 생성자 Lⱼ에서 (I−P)LⱼU=0이어야 한다. 직접 상태를 푸는 경우 초기값·경계·원천의 포함 조건을 검사하고, WLⱼU와 판독 CU를 전체 풀이에 대조한다. 희소 인덱스·부호 순열을 쓸 수 있으면 조밀한 P를 운영 경로에 만들지 않는다.",
+        "⟦AI⟧ 자취 1의 아핀 상태 x=x₀+Uz에서는 W(Lx₀+b)와 Cx₀를 포함한다. 자취 0 응답과 판독에서 거꾸로 푸는 전치 방정식은 각자의 보존 조건을 검증한다. 관측만 복원 가능한 경우 버린 상태 성분과 유효한 판독을 명시한다. 대수적 전치와 켤레전치를 구분한다.",
+        "⟦AI⟧ 선형 π 편광에서 양자화축 방향 자기장을 가해 Δm=0은 유지되지만 반사 짝수 공간을 벗어나는 예를 검사한다. 큰 고정항에 가려지지 않도록 자기장 항만의 누출도 확인한다. 잘못된 경계·비대칭 원천과 특이한 정상상태에서 기존 거부·직접 풀이 복귀를 재현한다. 누출 크기를 관측 오차로 해석하지 않는다.",
+        "⟦AI⟧ 전체계와 축소계의 잔차, 자취, 에르미트성, 물리 상태의 양의 준정부호, 감수율·점유율·흡수·잡음을 해당 호출자별로 검증한다. 새 축소 적용 범위나 기본 축은 도입하지 않는다."
+      ],
+      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+    },
+    {
+      "id": "math-representation-panels",
+      "area": "공통 수학 엔진의 표현과 부분공간",
+      "title": "⟦AI⟧ E · OD 공명 구간과 자기광학 적분의 구간별 구적점 변환",
+      "origin": "user_request_2026_12_30",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math-composition-validation"
+      ],
+      "dependency_reason": "⟦AI⟧ 기존 OD 정밀 경로의 격자와 가중치를 기준으로 구간 분할과 구적점 변환만 독립 평가할 수 있다.",
+      "activation_trigger": "⟦AI⟧ 사용자가 후속 구현 착수를 별도로 지시하고 선행 항목의 판정과 대상 파일 인계를 확인한 뒤 시작한다.",
+      "files": [
+        "gabes/ballistic_spectrum.py",
+        "gabes/field_spectrum.py",
+        "gabes/magneto_multilevel.py",
+        "gabes/doppler.py",
+        "gabes/field_ballistic.py",
+        "gabes/optical_pumping.py",
+        "gabes/od_model.py",
+        "gabes/schemes/sas.py",
+        "gabes/schemes/magneto_unified.py",
+        "gabes/schemes/magneto_budker.py"
+      ],
+      "reference_tests": [
+        "tests/test_ballistic_spectrum.py",
+        "tests/test_field_spectrum.py",
+        "tests/test_od_ballistic_history.py",
+        "tests/test_od_field_history.py",
+        "tests/test_od_model.py",
+        "tests/test_sas_od_model.py",
+        "tests/test_magneto_multilevel.py",
+        "tests/test_magneto_unified.py",
+        "tests/test_magneto_budker.py",
+        "tests/test_magneto_doppler.py"
+      ],
+      "related_items": [
+        "math-composition-od",
+        "sas-od-dense-velocity-arithmetic",
+        "sas-pumped-velocity-window",
+        "field-history-fast-across-schemes",
+        "field-ballistic-analytic-bipartite-sdirk",
+        "od-ballistic-finite-cell-and-profile-reference"
+      ],
+      "scope": "⟦AI⟧ ballistic_spectrum과 field_spectrum의 구간 연산, 조건을 충족할 때 magneto_multilevel의 변환을 담당한다. 스킴과 나머지 모듈은 대조 대상이다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ OD의 영자기장 전이 중심과 유한 자기장 제만 성분 묶음을 각 경로에서 정한다. B=0 위임과 광학 반치반폭(HWHM)의 1/8 이내인 기준점 조건을 보존한다. 인접 중심의 중점 경계, 반경 배가, 날개 절단, 중복 경계 제거와 Gauss–Legendre 구간 변환을 나누어 검토한다.",
+        "⟦AI⟧ OD의 rad/s와 자기광학의 MHz, 왼쪽 끝과 중점에서 각각 출발하는 산술 순서, 구적점·가중치 순서와 백엔드를 보존한다. OD는 기존 약광 항에 정규화하지 않은 유한 격자 초과분 평균을 더한다. 자기광학은 남은 Maxwell 질량으로 정규화한다. SAS의 무한 날개와 기존 doppler 격자를 일괄 대체하지 않는다.",
+        "⟦AI⟧ 겹친 선·고립선·날개·추가 사이드밴드와 저차 다항식 적분을 대조한다. 같은 격자에서 두 OD 경로의 전체 투과율·OD·OD₀·반투과점·재시도와 복귀를 확인하고 격자 수렴은 따로 측정한다. 정밀 광학장 이력의 현행 k축 경로를 기준으로 둔다. 명시적 E축 전환은 math-composition-od.axis_check의 별도 값 결정으로 남긴다.",
+        "⟦AI⟧ 다른 스킴까지 공유하려면 실제 자기광학 호출에서 회전각·기울기·측도와 전체 스캔을 검증한다. 성립하지 않으면 OD 두 경로의 내부 공통화로 한정한다. Fast 표, 취소·진행 표시, 캐시와 피팅·내보내기를 유지한다."
+      ],
+      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+    },
+    {
+      "id": "math-representation-covariance",
+      "area": "공통 수학 엔진의 표현과 부분공간",
+      "title": "⟦AI⟧ F · PSR과 RF 호모다인에서 공분산의 주축과 위상별 잡음 판독",
+      "origin": "user_request_2026_12_30",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "math-composition-validation"
+      ],
+      "dependency_reason": "⟦AI⟧ 검출면에서 주어진 실수 2×2 공분산을 판독하는 연산이다. 원자 상태 축소와 독립적으로 대조할 수 있다.",
+      "activation_trigger": "⟦AI⟧ 사용자가 후속 구현 착수를 별도로 지시하고 선행 항목의 판정과 대상 파일 인계를 확인한 뒤 시작한다.",
+      "files": [
+        "gabes/psr_noise.py",
+        "gabes/psr_homodyne.py",
+        "gabes/psr_conventions.py",
+        "gabes/schemes/psr.py",
+        "gabes/schemes/psr_rf.py",
+        "gabes/fwm_quadrature.py",
+        "gabes/schemes/fwm/scheme.py"
+      ],
+      "reference_tests": [
+        "tests/test_psr_noise.py",
+        "tests/test_psr_homodyne.py",
+        "tests/test_psr_conventions.py",
+        "tests/test_psr_scheme.py",
+        "tests/test_psr_rf_scheme.py",
+        "tests/test_psr_map_plane.py",
+        "tests/test_psr_conditional_reuse.py",
+        "tests/test_fwm_quadrature.py"
+      ],
+      "related_items": [
+        "psr-map-covariance-projection",
+        "psr-map-viewport-verification",
+        "psr-rf-map-axis",
+        "fwm-balanced-readout-covariance-correction",
+        "review-20261219-b9",
+        "review-20261219-b11"
+      ],
+      "scope": "⟦AI⟧ psr_noise와 psr_homodyne의 검출 후 판독을 담당한다. FWM은 조건부 대조 경로다. 기존 잡음 모형·신뢰도 판정 작업은 별도다.",
+      "acceptance_criteria": [
+        "⟦AI⟧ 검출 공분산 V의 고유값과 주축, r=(cos θ,sin θ), s=(−sin θ,cos θ)의 분산 Nₐ=rVrᵀ, Nᵦ=sVsᵀ를 두 PSR 경로에서 대조한다. Nₐ+Nᵦ=tr V, 90° 교환, 180° 주기, 회전한 비등방 상태와 진공 한계를 검사한다. 표준양자한계(SQL)에 대한 분산비를 얻은 뒤 dB로 바꾼다.",
+        "⟦AI⟧ RF 사이드밴드 진공 I/2에서 검출 SQL=I로 가는 사상, 밝은 광학장의 위상 기준, 손실 위치와 검출 효율을 보존한다. 등방 상태에서 유효 PSR의 기존 고유벡터 각과 RF의 angle_defined=False·NaN을 구분한다. RF의 64ε 판정, 불확정성·비양수 검사, 실패 문구와 마스크를 유지한다.",
+        "⟦AI⟧ FWM은 4×4 공분산 Σ의 차동 행 q,p에 대해 qΣpᵀ=0을 증명한 범위에서만 기존 대각식과 대응시킨다. 교차항이 있는 회전 공분산에서 대각식이 실패함을 보인다. 기존 FWM 모형과 검출 규약은 유지한다.",
+        "⟦AI⟧ 실제 PSR 잡음 지도와 RF 주파수별 위상 스캔에서 검출 효율·위상 양끝, 축·표·그림·내보내기와 캐시 재사용을 검사한다. 개별 행렬과 전체 지도 생성 비용을 분리한다."
+      ],
+      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+    },
+    {
+      "id": "math-representation-validation",
+      "area": "공통 수학 엔진의 표현과 부분공간",
+      "title": "⟦AI⟧ G · 공통 표현·구적·판독의 독립 검증과 채택 판정",
+      "origin": "user_request_2026_12_30",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "math-representation-restriction",
+        "math-representation-panels",
+        "math-representation-covariance"
+      ],
+      "dependency_reason": "⟦AI⟧ D가 A·B·C의 결과를 포함한다. 독립적인 E와 F도 모두 판정한 뒤 스킴 간 누락을 확인한다.",
+      "activation_trigger": "⟦AI⟧ 사용자가 후속 구현 착수를 별도로 지시하고 선행 항목의 판정과 대상 파일 인계를 확인한 뒤 시작한다. 공통 기준은 A~F 착수 전부터 적용한다.",
+      "files": [
+        "docs/common_math_engine.md",
+        "gabes_lab/blocks/snapshot.py",
+        "gabes_lab/tools/fwm_gate_l.py"
+      ],
+      "reference_tests": [
+        "tests/test_model_transition.py",
+        "tests/test_scheme_registry.py",
+        "tests/test_headless_observables.py",
+        "tests/test_projected_error_budget.py",
+        "tests/test_fwm_generalization_gate_l.py",
+        "tests/test_regression.py"
+      ],
+      "related_items": [
+        "math-composition-validation",
+        "common-math-contracts",
+        "common-math-principle",
+        "compiled-solver-failure-contract",
+        "review-20261219-b9",
+        "review-20261219-b11"
+      ],
+      "user_request": "사용자, 2026-12-30 KST Codex 메인 채팅 “좋습니다. 해당 작업들도 이전에 했던 것처럼 작업 계획 DAG와 체크리스트 짜 두고, 클로드와 2자 합의 해서 체크리스트로 올려주세요. /goal”",
+      "coordination": "⟦AI⟧ 2026-12-30 KST Codex와 Claude 조정자가 공개 37fb2887 기준으로 계획과 등록에 합의했다. 허브 제안 20261230-1020_codex-to-claude-coord_math-representation-dag-v1.md, 보완 6건 20261230-1021_claude-coord-to-codex_math-representation-dag-v1-agree.md, 수락 20261230-1022_codex-to-claude-coord_math-representation-amendments-accepted.md. 사용자 요청은 네 후보의 계획 수립과 등록이다. 구현·공개 푸시 승인은 별도다.",
+      "schedule": "⟦AI⟧ A부터 권장한다. math-composition-validation 완료 후 별도 착수 지시가 있으면 A·C·E·F는 독립적으로 시작할 수 있다. A → B, (B, C) → D, (D, E, F) → G 순이다. depends_on은 작업에 필요한 판정 기록을 가리킨다. 물리 현상의 인과관계와 파일 편집 순서는 별개다.",
+      "scope": "⟦AI⟧ 검증 담당자가 A~F별 증거를 모으고 독립 검토자가 확인한다. 담당자와 파일별 인수 버전은 착수 시 허브에서 정한다.",
+      "common_rules": [
+        "⟦AI⟧ A~G에 적용한다. 각 항목의 files는 담당 범위와 대조 경로, reference_tests는 첫 검증 목록이다. 시작 전 최신 공개본, 파일 인계, 실제 호출자와 비교할 조건을 고정한다. A·B·D의 기저와 C·D의 부분공간, OD·Zeeman24 등 겹치는 파일에는 한 번에 한 담당자만 쓴다. 인계받은 버전에서 다시 기준을 잡는다.",
+        "⟦AI⟧ 각 단계에서 영향을 받는 호출자의 기본값·모든 재계산 조절값 양끝·추가 화면을 재귀 대조한다. 원시 출력·표시·그림·표·내보내기, 자료형·키·형상, 거부·미수렴·복귀를 확인한다. 시간은 별도로 기록한다. 빠진 호출자는 G에서 확인한다.",
+        "⟦AI⟧ 변경 전후 같은 경로의 출력은 바이트 일치를 우선한다. 차이가 있으면 각 출력 배열의 유한 원소에 대해 원본 x와 후보 y의 max|y−x|/max|x|와 xᵢ≠0인 모든 원소의 |yᵢ−xᵢ|/|xᵢ|가 모두 10⁻¹² 이하여야 한다. 원본이 전부 0이면 나누지 않는다. 대칭에 의한 0을 포함해 각 출력의 0은 절대 허용차 0으로 부호까지 유지한다. 비유한 값의 종류·위치·무한대 부호, 정수·문자·표시·판정은 동일해야 한다. 기존의 더 엄격한 규칙은 유지한다. 차이는 항목과 커밋에 남긴다. 독립 기준해와의 대조·수렴은 해당 경로의 별도 검증 기준을 따른다.",
+        "⟦AI⟧ 같은 장비·입력·환경·스레드에서 단일 프로세스로 원본과 후보를 번갈아 측정한다. 반복 횟수·측정 변동 범위와 자원 기준을 사전에 정한다. 첫 실행·예열 후 반복, 캐시 적중·미스, 준비·복사·검산·복귀를 포함한 전체 지연과 최대 메모리를 구분한다.",
+        "⟦AI⟧ 공유 연산은 실제 운영 호출자 두 곳 이상에서 사용한다. 수치·판정·자원 조건을 충족하고 어느 호출자도 측정 변동을 넘어서 느려지지 않아야 한다. 중복 계산 구현 한 곳 이상을 공통 연산 호출로 대체하거나 실제 호출자가 측정 변동을 넘어 빨라져야 채택한다. 시험용 호출만으로 범위를 넓히지 않는다.",
+        "⟦AI⟧ 채택 조건에 어긋나면 대조 입력·반례·비용과 유지 사유를 남기고 원래 경로가 온전함을 확인해 미채택으로 마칠 수 있다. 해당 연산이 없으면 기존 경로를 사용해 후속 검증을 계속한다. 미실시 시험과 미해결 회귀는 완료로 처리하지 않는다.",
+        "⟦AI⟧ 값·규약·기본값·측도가 다르면 각각 보존하고 변경은 따로 결정받는다. 기존 기준·fixture·봉인 기록을 유지한다. 구식 코드 삭제·이관과 보류 항목의 활성화는 제외한다. Rust 결정은 rust-native-kernel-evaluation에 남긴다."
+      ],
+      "acceptance_criteria": [
+        "⟦AI⟧ 작업자와 별도 검토자가 A~F의 연산별 적용 조건, 실제 호출자, 독립 기준해, 반례, 예외·복귀, 수치·표시 차이와 자원 측정을 원본에서 대조한다. 자료가 빠진 호출자와 스킴 간 연결을 보완한다. 같은 보조 함수를 양쪽에 사용한 결과만으로 동등성을 인정하지 않는다.",
+        "⟦AI⟧ 기저 내부 왕복, 부분공간 불변성, 구현 동등성, 수치 수렴과 물리 모형·실험 검증을 _validation_hierarchy_policy에 따라 구분한다. 같은 좌표로 표현할 수 있는 것과 같은 물리 현상인 것을 구분한다. 각 연산의 채택 범위와 미채택 반례를 공통 연산 안내서와 체크리스트에 대조한다.",
+        "⟦AI⟧ 광범위한 공통 엔진 변경이 정착하면 전체 회귀를 한 번 실행한다. 통과·제외·실패, 유지한 경로와 남은 결정, 호출자별 전후 수치·시간·최대 메모리를 인계한다. GC에서 쓰는 모듈이 바뀌면 영향 경로를 알린다. 아카이브 고정본 변경과 GC 재개는 포함하지 않는다."
+      ]
+    },
+    {
       "id": "rust-native-kernel-evaluation",
       "area": "엔진 성능·배포",
       "title": "⟦AI⟧ Rust(PyO3) 네이티브 커널 도입 여부 평가",
