@@ -3,10 +3,10 @@ from functools import lru_cache
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from . import constants, core, species
+from ._structural_components import structural_components
 from .optical_bloch import _induced_susceptibilities, _sparse_hamiltonian_generators
 from .pole_doppler import AffinePoleSystem, _pooled_rows
 from .psr_conventions import circular_to_jones, jones_to_circular, stokes_rates
@@ -181,7 +181,7 @@ class ThermalPoleResponse:
         matrix = generator.copy()
         scale = float(np.max(abs(generator)))
         matrix[0] = scale*trace
-        _, pump_labels = connected_components(sparse.csr_matrix(matrix != 0), directed=False)
+        _, pump_labels = structural_components(matrix)
         self.pump_indices = np.flatnonzero(pump_labels == pump_labels[0])
         rhs = np.zeros((len(self.pump_indices), 1), complex)
         rhs[0] = scale
@@ -192,7 +192,7 @@ class ThermalPoleResponse:
         # these coordinates has its first diagonal entry fixed to zero, which
         # only changes it by the identity and leaves jump commutators invariant.
         drift = generator[1:, 1:] - generator[1:, :1]*trace[None, 1:]
-        _, labels = connected_components(sparse.csr_matrix(drift != 0), directed=False)
+        _, labels = structural_components(drift)
         _, operators = _atomic_coordinates()
         readout = _field_readout(operators)[:, 1:]
         self.adjoints = operators.conj().swapaxes(-1, -2)

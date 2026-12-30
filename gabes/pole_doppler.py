@@ -44,6 +44,7 @@ import numpy as np
 from scipy.linalg import lu_factor, lu_solve, schur as _scipy_schur, solve_triangular
 
 from . import core, doppler, kernels
+from ._structural_components import structural_components
 
 _POOL = None
 _POOL_LOCK = threading.Lock()
@@ -146,22 +147,9 @@ def _row_nonzeros(nonzero):
     return counts, columns
 
 
-def _connected_blocks(pattern):
+def _connected_blocks(base, *terms):
     """Pack sorted row indices of disconnected components of an affine block."""
-    adjacent = pattern | pattern.T
-    labels = np.full(pattern.shape[0], -1, dtype=np.int64)
-    components = 0
-    for start in range(labels.size):
-        if labels[start] >= 0:
-            continue
-        pending = [start]
-        labels[start] = components
-        while pending:
-            row = pending.pop()
-            neighbors = np.flatnonzero(adjacent[row] & (labels < 0))
-            labels[neighbors] = components
-            pending.extend(neighbors.tolist())
-        components += 1
+    components, labels = structural_components(base, *terms)
     if components < 2:
         return None
     return _row_nonzeros(labels[None, :] == np.arange(components)[:, None])
@@ -217,7 +205,7 @@ class AffineShiftSystem:
         self._sparse_products = None
         self._null_blocks = None
         if sparse_schur:
-            self._null_blocks = _connected_blocks((self.NN0 != 0) | (self.NN1 != 0))
+            self._null_blocks = _connected_blocks(self.NN0, self.NN1)
             self._sparse_products = (
                 _row_nonzeros((self.RN0 != 0) | (self.RN1 != 0)),
                 _row_nonzeros(self.S_RR_inv != 0),

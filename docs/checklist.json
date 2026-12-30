@@ -4288,7 +4288,7 @@
       "area": "공통 수학 엔진의 표현과 부분공간",
       "title": "⟦AI⟧ C · 결합 구조에서 연결 성분을 구하고 필요한 좌표를 선택",
       "origin": "user_request_2026_12_30",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -4327,7 +4327,11 @@
       ],
       "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다.",
       "start_request": "사용자, 2026-12-30 KST Codex 메인 채팅 “좋습니다. 이대로 /goal 진행해주세요.”",
-      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다."
+      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다.",
+      "implementation": "⟦AI⟧ 채택. gabes/_structural_components.py의 structural_components로 고정항과 구동항의 정확한 비영 구조를 합쳐 무방향 성분을 구한다. OD의 열평형 지지집합, PSR의 자취 제약과 RF 판독, FWM의 희소 Schur 영공간 압축은 각자 선택한다. 단일 성분의 None을 유지했다.",
+      "evidence": "⟦AI⟧ 9c03228b와 대조한 7사례 244개 출력은 부호 있는 0·실패 메시지·희소 인덱스까지 바이트 일치했다. OD 직접 풀이 복귀 1회, PSR은 재사용 71개와 직접 풀이 300개, FWM 두 입력에서 영공간 블록 9개씩을 확인했다. 구동 0과 항 상쇄, 가장 작은 양수, 한쪽 방향 결합을 독립 순회로 검사했다.",
+      "benchmark": "⟦AI⟧ 한 프로세스·한 스레드에서 첫 호출과 11쌍, 필요시 31쌍 교대 반복을 분리했다. 예열 후 후보/원본 시간비 중앙값은 OD 미스·적중·강제 복귀 1.001·0.997·0.996, PSR 극점·강제 복귀 1.001·1.007, FWM 희소·NumPy 1.040·1.029다. 사전 기준 3%와 쌍별 비율의 중앙절대편차 3배 중 큰 값 이내였다. 추적 최대 할당 증가 168 B, 프로세스 누적 최대 217,227,264 B다. 속도 향상을 주장하지 않는다.",
+      "test_result": "⟦AI⟧ tests/test_structural_components.py 및 관련 7개 파일 104건 통과, 내보내기 경고 2건. 첫 병렬 수집에서 문자 인코딩 문제로 중단되어 UTF-8로 다시 실행했다. runs/rep-c/p1/{run.json,cases.json,raw.npz,structure.json}. 스킴별 전체 대조는 G에서 확인한다."
     },
     {
       "id": "math-representation-restriction",

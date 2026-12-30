@@ -19,11 +19,11 @@ import math
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import spsolve
 
 from . import constants, core, magneto_multilevel, species, zeeman
 from ._sdirk import SDIRK_DIAGONAL
+from ._structural_components import structural_components
 from .optical_bloch import _hamiltonian, _prepared_reservoirs, jones_to_circular
 
 
@@ -115,7 +115,7 @@ def _operators(isotope, line, rest_mhz, field_ut, jones, optical_hwhm_increment_
     driver = sparse.csc_matrix(core.comm_super(h1))
 
     initial = np.diag(np.r_[np.full(ng, 1.0 / ng), np.zeros(ne)]).ravel(order="F").astype(complex)
-    _, labels = connected_components(abs(base) + abs(driver), directed=False)
+    _, labels = structural_components(base, driver)
     use = np.flatnonzero(np.isin(labels, labels[initial != 0]))
     trace = np.eye(n).ravel(order="F")[use]
     return FieldCrossingOperators(
