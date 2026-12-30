@@ -29,7 +29,7 @@ from gabes_lab.blocks.runner import start_run
 SOURCES = (
     "gabes/nonlinear_response.py", "gabes/paraxial.py", "gabes/psr_full_obe.py",
     "gabes/psr_conventions.py", "gabes/magneto_multilevel.py", "gabes/core.py",
-    "gabes/species.py", "gabes/constants.py", "gabes/beam.py",
+    "gabes/species.py", "gabes/line_data.py", "gabes/constants.py", "gabes/beam.py",
     "gabes/quantum/reservoirs.py", "gabes/doppler.py",
     "gabes/angular.py", "gabes/_arrays.py", "gabes/quantum/contracts.py",
     "gabes/zeeman.py", "gabes/magneto_coordinates.py", "gabes/magneto_optical.py",

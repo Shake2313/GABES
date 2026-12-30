@@ -30,6 +30,17 @@ from gabes.psr_spectrum import psr_local_generator, psr_uniform_transfer
 from gabes.psr_thermal import solve_psr_thermal, thermal_convergence
 
 
+_SOURCES = (
+    "gabes/psr_thermal.py", "gabes/psr_full_obe.py", "gabes/psr_spectrum.py",
+    "gabes/psr_homodyne.py", "gabes/psr_conventions.py", "gabes/_phase_projection.py",
+    "gabes/optical_bloch.py", "gabes/magneto_multilevel.py", "gabes/angular.py",
+    "gabes/species.py", "gabes/line_data.py", "gabes/constants.py", "gabes/beam.py",
+    "gabes/core.py", "gabes/quantum/channels.py", "gabes/quantum/contracts.py",
+    "gabes/quantum/diffusion.py", "gabes/quantum/reservoirs.py", "gabes/quantum/traveling.py",
+    "gabes_lab/tools/benchmark_psr_thermal.py",
+)
+
+
 def _measure(function):
     # Each run starts its own tracker, so pre-existing input arrays are excluded.
     tracemalloc.start()
@@ -129,11 +140,7 @@ def main(argv=None):
         environment=dict(python=platform.python_version(), numpy=np.__version__,
                          scipy=scipy.__version__, platform=platform.platform(), git_head=head,
                          source_state="working tree; HEAD alone does not identify uncommitted sources",
-                         source_sha256={name: sha256_file(ROOT/name)
-                                        for name in ("gabes/psr_full_obe.py", "gabes/psr_spectrum.py",
-                                                     "gabes/psr_thermal.py", "gabes/psr_homodyne.py",
-                                                     "gabes/magneto_multilevel.py", "gabes/species.py",
-                                                     "gabes/core.py", "gabes_lab/tools/benchmark_psr_thermal.py")}),
+                         source_sha256={name: sha256_file(ROOT/name) for name in _SOURCES}),
         command=dict(rf_points=args.rf_points, reference_order=args.reference_order,
                      reference_method=args.reference_method, max_order=args.max_order),
         conditions=dict(detuning_mhz=detuning, **inputs, rf_hz=frequencies,

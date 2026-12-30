@@ -208,13 +208,15 @@ def _line_changed():
 def cache_version():
     """Fingerprint the imported numerical dependency sources, not UI display state."""
     from gabes import (angular, atoms, beam, constants, core, doppler, magneto_multilevel,
-                       _arrays, magneto_coordinates, magneto_optical, zeeman,
+                       _arrays, _lazy_numba, _magnetic_symmetry, kernels, line_data,
+                       magneto_coordinates, magneto_optical, pole_doppler, zeeman,
                        nonlinear_response, optical_bloch, optical_frequency, paraxial,
                        psr_conventions, species)
     from gabes.quantum import contracts, reservoirs
     from gabes import psr_full_obe
     modules = (model, angular, atoms, beam, constants, core, doppler, magneto_multilevel,
-               _arrays, magneto_coordinates, magneto_optical, zeeman,
+               _arrays, _lazy_numba, _magnetic_symmetry, kernels, line_data,
+               magneto_coordinates, magneto_optical, pole_doppler, zeeman,
                nonlinear_response, optical_bloch, optical_frequency, paraxial,
                psr_conventions, species, contracts, reservoirs, psr_full_obe)
     digest = sha256((np.__version__+scipy.__version__).encode("ascii"))

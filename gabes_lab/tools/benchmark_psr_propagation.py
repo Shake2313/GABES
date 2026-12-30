@@ -25,16 +25,16 @@ from gabes.psr_full_obe import solve_psr_pump
 from gabes.psr_homodyne import psr_homodyne_readout, psr_output_homodyne_readout
 from gabes.psr_propagation import solve_psr_propagation
 from gabes.psr_spectrum import psr_local_generator, psr_uniform_transfer
-from gabes_lab.tools.benchmark_psr_thermal import _difference, _measure, _serialize
+from gabes_lab.tools.benchmark_psr_thermal import (
+    _SOURCES as _THERMAL_SOURCES, _difference, _measure, _serialize,
+)
 
 
 _SOURCES = (
-    "gabes/psr_propagation.py", "gabes/psr_thermal.py", "gabes/psr_full_obe.py",
-    "gabes/psr_spectrum.py", "gabes/psr_homodyne.py", "gabes/psr_conventions.py",
-    "gabes/magneto_multilevel.py", "gabes/species.py", "gabes/beam.py", "gabes/constants.py",
-    "gabes/core.py", "gabes/quantum/traveling.py", "gabes/quantum/contracts.py",
-    "gabes/quantum/channels.py", "gabes_lab/tools/benchmark_psr_thermal.py",
-    "gabes_lab/tools/benchmark_psr_propagation.py")
+    *_THERMAL_SOURCES, "gabes/psr_propagation.py", "gabes/psr_thermal_poles.py",
+    "gabes/pole_doppler.py", "gabes/_structural_components.py",
+    "gabes_lab/tools/benchmark_psr_propagation.py",
+)
 
 
 def _hashes():
