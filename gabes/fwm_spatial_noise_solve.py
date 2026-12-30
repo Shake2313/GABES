@@ -212,6 +212,69 @@ def _amplitudes(value, count):
     return a
 
 
+def _gain_inputs(run, controls):
+    """Both receivers must use the gain solution's mesh and material discretization."""
+    solution = getattr(run, "solution", run)
+    if not isinstance(solution, FieldSolution) or solution.weak is None:
+        raise ValueError("a gain solution with weak fields is required")
+    if controls is None:
+        resolution = solution.diagnostics.get("resolution")
+        if resolution is None:
+            raise ValueError("controls of the gain solution required")
+        controls = resolution.controls
+    record, info = solution._pump_record, solution.diagnostics
+    if record.discretization != _pump_discretization(controls) or (
+            info.get("weak_map"), info.get("drive")) != (controls.weak_map, controls.drive):
+        raise ValueError("controls differ from those of the gain solution")
+    if controls.drive not in ("slab_mean", "slab_linear"):
+        raise ValueError("the noise receiver requires slab_mean or slab_linear")
+    return solution, controls
+
+
+def _modal_drive_pair(matrix, setup, dz):
+    """Apply i R A C and its adjoint -i C A^dagger R in photon-flux coordinates.
+
+    The diagonal factors are real. Only the row factor carries the conjugate
+    arm sign and the slab length. Form the adjoint once per modal operator.
+    """
+    k = 2*np.pi/setup.wavelengths_m[1:]
+    row = np.tile(.5*dz*np.sqrt(k)*[1., -1.], len(matrix)//2)
+    column = np.tile(np.sqrt(k), len(matrix)//2)
+    adjoint = matrix.conj().T
+
+    def drive(x):
+        return 1j*row*(matrix@(column*x))
+
+    def drive_adjoint(x):
+        return -1j*column*(adjoint@(row*x))
+
+    return drive, drive_adjoint
+
+
+def _detector_response(grid, w, efficiency, arm_response):
+    """Efficiencies per pixel and complex arm responses per RF sample."""
+    eta = np.broadcast_to(np.asarray(efficiency, float), grid.shape+(2,))
+    if not np.isfinite(eta).all() or eta.min() < 0 or eta.max() > 1:
+        raise ValueError("efficiencies must lie between 0 and 1")
+    h = np.ones((len(w), 2)) if arm_response is None else np.asarray(arm_response, complex)
+    if h.shape != (len(w), 2) or not np.isfinite(h).all():
+        raise ValueError("arm_response (frequency, 2) required")
+    return eta, h
+
+
+def _pixel_current(bright, balance, eta, h):
+    """Balanced optical weights before loss and the signal shot reference.
+
+    Sum eta times the squared field per pixel, in the caller's flux units.
+    The weak and finite-seed receivers apply their own sideband conjugations.
+    """
+    current = bright*[1., -float(balance)]
+    shot = np.array([np.sum(eta*abs(current*r)**2) for r in h])
+    if np.any(shot <= 0):
+        raise ValueError("no detected signal light; shot-noise units are undefined")
+    return current, shot
+
+
 def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., balance=1.,
                    arm_response=None, added=0., seed_excess=0., samples=None, sample_seed=0,
                    status=None, kernels=None, tolerance=1e-11):
@@ -242,21 +305,8 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
     RESOLVED. ``kernels`` replaces :func:`compiled_kernels`, and is required for a
     solution with a custom atomic response.
     """
-    run = solution
-    solution = getattr(run, "solution", run)
-    if not isinstance(solution, FieldSolution) or solution.weak is None:
-        raise ValueError("a gain solution with weak fields is required")
-    if controls is None:
-        resolution = solution.diagnostics.get("resolution")
-        if resolution is None:
-            raise ValueError("controls of the gain solution required")
-        controls = resolution.controls
-    record, info = solution._pump_record, solution.diagnostics
-    if record.discretization != _pump_discretization(controls) or (
-            info.get("weak_map"), info.get("drive")) != (controls.weak_map, controls.drive):
-        raise ValueError("controls differ from those of the gain solution")
-    if controls.drive not in ("slab_mean", "slab_linear"):
-        raise ValueError("the noise receiver requires slab_mean or slab_linear")
+    solution, controls = _gain_inputs(solution, controls)
+    record = solution._pump_record
     if kernels is None:
         if record.response is not path_response:
             raise ValueError("a custom atomic response needs its own noise kernels")
@@ -268,22 +318,13 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
         raise ValueError("one axis of analysis frequencies required")
     added, seed_excess = _amplitudes(added, len(w)), _amplitudes(seed_excess, len(w))
     setup, grid, z = solution.setup, solution.grid, solution.pump.z_m
-    eta = np.broadcast_to(np.asarray(efficiency, float), grid.shape+(2,))
-    if not np.isfinite(eta).all() or eta.min() < 0 or eta.max() > 1:
-        raise ValueError("efficiencies must lie between 0 and 1")
-    h = np.ones((len(w), 2)) if arm_response is None else np.asarray(arm_response, complex)
-    if h.shape != (len(w), 2) or not np.isfinite(h).all():
-        raise ValueError("arm_response (frequency, 2) required")
+    eta, h = _detector_response(grid, w, efficiency, arm_response)
 
     # Square root of photon flux per pixel, in units of the seed at the entrance.
     flux = np.sqrt(setup.wavelengths_m[1:]/setup.wavelengths_m[1])*np.sqrt(grid.pixel_area_m2)
     seed, bright = (solution.weak.field[i][..., 0]*flux for i in (0, -1))
     gain = tuple(np.sum(abs(solution.weak.field[-1][..., 0])**2, axis=(0, 1))*grid.pixel_area_m2)
-    current = bright*[1., -float(balance)]
-
-    shot = np.array([np.sum(eta*abs(current*r)**2) for r in h])
-    if np.any(shot <= 0):
-        raise ValueError("no detected signal light; shot-noise units are undefined")
+    current, shot = _pixel_current(bright, balance, eta, h)
     offsets = np.stack((w, -w), axis=1).ravel()
     setups = [replace(setup, delta_rad_s=setup.delta_rad_s+x) for x in offsets]
     weak_controls = replace(controls, cache_operator=True)
@@ -303,15 +344,7 @@ def noise_spectrum(solution, analysis_rad_s, controls=None, *, efficiency=1., ba
         for i, one in enumerate(setups):
             operator = build_operator(material(one), solution.pump.field, controls=weak_controls)
             basis = operator.basis
-            k = 2*np.pi/one.wavelengths_m[1:]
-            row = np.tile(.5*(z[1]-z[0])*np.sqrt(k)*[1., -1.], len(operator.matrix)//2)
-            column = np.tile(np.sqrt(k), len(operator.matrix)//2)
-
-            def drive(x):
-                return 1j*row*(operator.matrix@(column*x))
-
-            def drive_adjoint(x, matrix=operator.matrix.conj().T):
-                return -1j*column*(matrix@(row*x))
+            drive, drive_adjoint = _modal_drive_pair(operator.matrix, one, z[1]-z[0])
 
             modes = np.stack([_plane_profiles(basis, grid, arm) for arm in (1, 2)], axis=-1)
             planes = WeakPlanes(_weak_half(one, grid, z[1]-z[0])[..., 0], len(z)-1,

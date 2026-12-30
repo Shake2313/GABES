@@ -37,7 +37,7 @@ import numpy as np
 from . import constants, core, hyperfine
 from . import fwm_spatial_noise_solve as weak
 from .fwm_spatial_history import _RABI_PER_FIELD, path_response
-from .fwm_spatial_local import FieldSolution, _Material, _pump_discretization
+from .fwm_spatial_local import _Material
 from .fwm_spatial_modal_operator import _orbit_samples, build_operator, modal_nodes
 from .fwm_spatial_noise import WeakPlanes, _fixed_point, _no_kicks, photon_coupling
 from .fwm_spatial_pump import _weak_half
@@ -283,11 +283,7 @@ class _Cell:
         self.linear_moment = operator.linear_moment
         self.sampler = basis.for_paths(linear=self.linear_moment) if hasattr(basis, "for_paths") else basis
         self.shape = len(self.z)-1, self.sampler.count
-        k = 2*np.pi/self.setup.wavelengths_m[1:]
-        row = np.tile(.5*(self.z[1]-self.z[0])*np.sqrt(k)*[1., -1.], len(matrix)//2)
-        column = np.tile(np.sqrt(k), len(matrix)//2)
-        self.weak_drive = lambda x: 1j*row*(matrix@(column*x))
-        self.weak_adjoint = lambda x, m=matrix.conj().T: -1j*column*(m@(row*x))
+        self.weak_drive, self.weak_adjoint = weak._modal_drive_pair(matrix, self.setup, self.z[1]-self.z[0])
         self.planes = self.planes_at(self.setup)
         self.dark = np.zeros((*self.grid.shape, 2), complex)
         self.segments = list(material._segments(grouped=True))
@@ -410,21 +406,8 @@ def seeded_spectrum(solution, analysis_rad_s, controls=None, *, seed_power_w=Non
     summed. ``sampling_error`` is the scatter of the atomic noise over the chords at
     a fixed mean field and fixed receivers.
     """
-    run = solution
-    solution = getattr(run, "solution", run)
-    if not isinstance(solution, FieldSolution) or solution.weak is None:
-        raise ValueError("a gain solution with weak fields is required")
-    if controls is None:
-        resolution = solution.diagnostics.get("resolution")
-        if resolution is None:
-            raise ValueError("controls of the gain solution required")
-        controls = resolution.controls
-    record, info = solution._pump_record, solution.diagnostics
-    if record.discretization != _pump_discretization(controls) or (
-            info.get("weak_map"), info.get("drive")) != (controls.weak_map, controls.drive):
-        raise ValueError("controls differ from those of the gain solution")
-    if controls.drive not in ("slab_mean", "slab_linear"):
-        raise ValueError("the noise receiver requires slab_mean or slab_linear")
+    solution, controls = weak._gain_inputs(solution, controls)
+    record = solution._pump_record
     if record.response is not path_response:
         raise ValueError("a finite seed needs the atoms of the gain, not a custom response")
     w = np.atleast_1d(readonly_array(analysis_rad_s, real=True))
@@ -435,12 +418,7 @@ def seeded_spectrum(solution, analysis_rad_s, controls=None, *, seed_power_w=Non
     power = setup.seed_power_w if seed_power_w is None else float(seed_power_w)
     if not np.isfinite(power) or power <= 0:
         raise ValueError("a positive seed power required")
-    eta = np.broadcast_to(np.asarray(efficiency, float), grid.shape+(2,))
-    if not np.isfinite(eta).all() or eta.min() < 0 or eta.max() > 1:
-        raise ValueError("efficiencies must lie between 0 and 1")
-    h = np.ones((len(w), 2)) if arm_response is None else np.asarray(arm_response, complex)
-    if h.shape != (len(w), 2) or not np.isfinite(h).all():
-        raise ValueError("arm_response (frequency, 2) required")
+    eta, h = weak._detector_response(grid, w, efficiency, arm_response)
 
     # Square root of photon flux per pixel.
     wavelengths = setup.wavelengths_m[1:]
@@ -452,10 +430,7 @@ def seeded_spectrum(solution, analysis_rad_s, controls=None, *, seed_power_w=Non
         cell = _Cell(solution, controls, executor, bool(second_harmonic))
         mean = _mean_field(cell, entrance, power, mean_tolerance)
         bright = mean.exit_field
-        current = bright*[1., -float(balance)]
-        shot = np.array([np.sum(eta*abs(current*r)**2) for r in h])
-        if np.any(shot <= 0):
-            raise ValueError("no detected signal light; shot-noise units are undefined")
+        current, shot = weak._pixel_current(bright, balance, eta, h)
         # Two receivers per frequency, the halves of the current, then the exit power of both arms.
         exits, offsets, pairs, planes = [], [], [], []
         for x, r in [*zip(w, h), (0., None)]:
