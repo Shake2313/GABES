@@ -125,20 +125,11 @@ def ordered_absorption_emission(local_generator, *, coordinate_indices=(0, 1)):
 
 def _block_tridiagonal_action(diagonal, lower, upper, rhs):
     """Block Thomas solve for connected QRT initial covariance sources."""
-    solved_rhs, solved_upper = [], []
-    for index, center in enumerate(diagonal):
-        center, target = center.copy(), rhs[index].copy()
-        if index:
-            center -= lower@solved_upper[-1]
-            target -= lower@solved_rhs[-1]
-        solution = np.linalg.solve(center, np.concatenate((target, upper), axis=-1))
-        solved_rhs.append(solution[:, :target.shape[-1]])
-        solved_upper.append(solution[:, target.shape[-1]:])
-    result = [None]*len(diagonal)
-    result[-1] = solved_rhs[-1]
-    for index in range(len(diagonal)-2, -1, -1):
-        result[index] = solved_rhs[index]-solved_upper[index]@result[index+1]
-    return np.stack(result)
+    # A finite harmonic ladder has open ends. The core ignores the first
+    # lower and last upper blocks, with the same three source columns.
+    return core._solve_block_tridiagonal(
+        diagonal[None], np.broadcast_to(lower, diagonal.shape)[None],
+        np.broadcast_to(upper, diagonal.shape)[None], rhs[None])[0]
 
 
 def _direct_periodic_spectra(generators, beat, states, lowering_operators, response_order):

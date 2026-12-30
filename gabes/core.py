@@ -456,7 +456,7 @@ def floquet_solve_direct(L0_at_Deff_zero, Cp, Cm, Omega_beat,
     return harmonics[:, n_f], harmonics[:, n_f + 1]
 
 
-def _solve_block_tridiagonal(diagonal, lower, upper, rhs):
+def _solve_block_tridiagonal(diagonal, lower, upper, rhs, *, check_pivots=False):
     """Solve a batched block-tridiagonal system by block Thomas elimination.
 
     ``diagonal/lower/upper`` have shape ``(batch, sectors, M, M)`` and ``rhs``
@@ -490,6 +490,13 @@ def _solve_block_tridiagonal(diagonal, lower, upper, rhs):
         if q:
             block -= lower[:, q] @ previous_upper
             effective_rhs -= lower[:, q] @ previous_forward
+        if check_pivots:
+            # The rank-chain caller equilibrates rows to unit scale. A tiny
+            # scalar pivot can be unsafe even with condition number one.
+            singular = np.linalg.svd(block, compute_uv=False)
+            if (not np.isfinite(singular).all()
+                    or np.any(singular[:, -1] <= M*np.finfo(float).eps*np.maximum(1., singular[:, 0]))):
+                raise np.linalg.LinAlgError("unresolved block Thomas pivot")
         if q + 1 < sectors:
             combined = np.concatenate((upper[:, q], effective_rhs), axis=-1)
             solved = np.linalg.solve(block, combined)
@@ -506,6 +513,66 @@ def _solve_block_tridiagonal(diagonal, lower, upper, rhs):
         solution[:, q] = (
             forward[:, q] - upper_solved[:, q] @ solution[:, q + 1])
     return solution
+
+
+def solve_rank_chain(matrix, rhs, ranks):
+    """Solve an already restricted chain of unequal rank blocks, highest first.
+
+    For A[batch,n,n] and b[batch,n,sources], ranks label the n ordered
+    coordinates by contiguous integers starting at zero. Each forward pivot
+    takes the Schur complement of one complete rank in the next lower one.
+    Back substitution restores every eliminated coordinate. The caller owns
+    symmetry checks, the source, boundary rows and any full-system fallback.
+    """
+    a, b, labels = np.asarray(matrix), np.asarray(rhs), np.asarray(ranks)
+    if (a.ndim != 3 or a.shape[1] != a.shape[2] or not all(a.shape)
+            or b.ndim != 3 or b.shape[:2] != a.shape[:2] or not b.shape[-1]):
+        raise ValueError("expected matrix (batch,n,n) and rhs (batch,n,sources)")
+    if (labels.shape != (a.shape[1],) or labels.dtype.kind not in "iu"
+            or labels[0] != 0 or np.any(labels[1:] < labels[:-1])
+            or np.any(np.diff(labels) > 1)):
+        raise ValueError("ordered contiguous rank labels starting at zero required")
+    labels = labels.astype(int)
+    if not np.isfinite(a).all() or not np.isfinite(b).all():
+        raise ValueError("finite coefficients and sources required")
+    # Never silently project away a remote coupling, even a small one.
+    if np.any(a[:, np.abs(np.subtract.outer(labels, labels)) > 1]):
+        raise ValueError("couplings outside adjacent ranks")
+    sizes = np.bincount(labels)
+    edges = np.r_[0, np.cumsum(sizes)]
+    width = int(max(sizes))
+    blocks = [slice(lo, hi) for lo, hi in zip(edges[:-1], edges[1:])][::-1]
+    # Independent unit equations fill short blocks. Scale each physical row
+    # before padding so the padding never sets the physical pivot scale.
+    scale = np.max(np.abs(a), axis=-1, keepdims=True)
+    if np.any(scale == 0):
+        raise np.linalg.LinAlgError("empty equation in rank chain")
+    a, b = a/scale, b/scale
+    shape = (len(a), len(blocks), width, width)
+    diagonal = np.broadcast_to(np.eye(width, dtype=a.dtype), shape).copy()
+    lower, upper = np.zeros_like(diagonal), np.zeros_like(diagonal)
+    target = np.zeros((*shape[:-1], b.shape[-1]), dtype=b.dtype)
+    for j, rows in enumerate(blocks):
+        n = rows.stop - rows.start
+        diagonal[:, j, :n, :n] = a[:, rows, rows]
+        target[:, j, :n] = b[:, rows]
+        if j:
+            prev = blocks[j-1]
+            m = prev.stop - prev.start
+            lower[:, j, :n, :m] = a[:, rows, prev]
+            upper[:, j-1, :m, :n] = a[:, prev, rows]
+    packed = _solve_block_tridiagonal(diagonal, lower, upper, target, check_pivots=True)
+    result = np.empty(b.shape, complex)
+    for j, rows in enumerate(blocks):
+        result[:, rows] = packed[:, j, :rows.stop-rows.start]
+    # Check each source separately. Block elimination has no cross-rank pivoting.
+    residual = np.max(abs(a @ result - b), axis=1)
+    bound = (np.linalg.norm(a, ord=np.inf, axis=(1, 2))[:, None]
+             * np.max(abs(result), axis=1) + np.max(abs(b), axis=1))
+    if (not np.isfinite(residual).all() or not np.isfinite(bound).all()
+            or np.any(residual > 32*len(labels)*np.finfo(float).eps*bound)):
+        raise np.linalg.LinAlgError("rank chain failed backward error check")
+    return result
 
 
 def _coerce_floquet_perturbations(dL0, dCp, dCm, M):

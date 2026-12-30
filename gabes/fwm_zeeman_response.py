@@ -538,10 +538,90 @@ def _mirror_pump_states(model, base, velocity_diag, trace, deff, omega, chunk_si
     return rho, maximum_residual, basis.shape[1], states_all, states44_exact
 
 
+class _TensorStructureError(ValueError):
+    """The pump generator does not have the required tensor structure."""
+
+
+def _tensor_pump_plan(model, mcache):
+    """Check the action on every column *before* assuming the rank pattern."""
+    from .polarization_tensor import pi_even_tensor_basis
+
+    if "tensor" in mcache:
+        return mcache["tensor"]
+    try:
+        coords = pi_even_tensor_basis(
+            model.level_F, model.level_m, np.arange(N_LEVELS) >= N_GROUND, mcache["indices0"])
+    except ValueError as exc:
+        raise _TensorStructureError("incompatible tensor geometry") from exc
+    w = coords.basis
+    distance = abs(np.subtract.outer(coords.ranks, coords.ranks))
+    if (coords.ranks[0] != 0 or not coords.trace[0]
+            or np.any(coords.trace[coords.ranks != 0])
+            or not np.allclose(mcache["trace0"] @ w, coords.trace, rtol=0., atol=1e-13)):
+        raise _TensorStructureError("incompatible trace row")
+
+    def project(operator, step):
+        reduced = core.real_operator_in_basis(operator, w, w.conj().T)
+        band = np.where(distance == step, reduced, 0.)
+        # Tests both leakage from the subspace and forbidden rank couplings.
+        error = np.max(abs(operator @ w - w @ band))
+        if not np.isfinite(error) or error > 1e-13*np.max(abs(operator)):
+            raise _TensorStructureError("tensor selection rule failed")
+        return band
+
+    # Separate checks keep a small dissipative defect visible next to GHz terms.
+    fixed = project(model.sector_bases[0], 0) + project(model.sector_lindblad[0], 0)
+    drive = project(model.sector_pump[0], 1)
+    velocity = project(np.diag(mcache["vdiag0"]), 0)
+    mcache["tensor"] = coords, fixed, drive, velocity
+    return mcache["tensor"]
+
+
+def _tensor_pump_states(model, base, deff, omega, chunk_size, mcache):
+    """Restore the full Q=0 state, checking the original unconstrained rows."""
+    coords, fixed, drive, velocity = _tensor_pump_plan(model, mcache)
+    projected = fixed + .5*omega*drive
+    indices = mcache["indices0"]
+    states = np.empty((len(deff), len(indices)), complex)
+    diagonal = np.diag(base)
+    off_norm_sq = np.sum(abs(base - np.diag(diagonal))**2)
+    maximum = 0.
+    for chunk in _chunks(len(deff), chunk_size):
+        matrix = projected - deff[chunk, None, None]*velocity
+        matrix[:, 0] = coords.trace
+        rhs = np.zeros((*matrix.shape[:2], 1))
+        rhs[:, 0, 0] = 1.
+        x = core.solve_rank_chain(matrix, rhs, coords.ranks)[..., 0]
+        if not np.isfinite(x).all() or np.max(abs(x.imag)) > 1e-13:
+            raise np.linalg.LinAlgError("invalid tensor coordinates")
+        y = x.real @ coords.basis.T
+        shift = deff[chunk, None]*mcache["vdiag0"]
+        residual = y @ base.T - shift*y
+        norm = np.sqrt(off_norm_sq + np.sum(abs(diagonal-shift)**2, axis=1))
+        norm *= np.linalg.norm(y, axis=1)
+        error = np.max(np.linalg.norm(residual, axis=1)/np.maximum(norm, 1e-300))
+        if (not np.isfinite(error) or error > 1e-12
+                or np.max(abs(y @ mcache["trace0"] - 1.)) > 1e-12):
+            raise np.linalg.LinAlgError("tensor pump residual or trace failed")
+        states[chunk] = y
+        maximum = max(maximum, float(error))
+    rho = np.zeros((len(deff), N_LEVELS, N_LEVELS), complex)
+    rho.reshape(len(deff), -1)[:, indices] = states
+    minimum = _minimum_pump_eigenvalue(rho, model.level_m, False)
+    if not np.isfinite(minimum) or minimum < -1e-12:
+        raise np.linalg.LinAlgError("tensor pump positivity failed")
+    return rho, maximum, len(coords.ranks), states, minimum
+
+
 def prepare_pump(pump_rabi_rad_s, delta_eff_axis_rad_s, *, T=394.15,
                  velocity_weights=None, frequency_doppler_scale=None,
-                 chunk_size=64, mirror_pump=False, **model_options):
-    """Solve the stationary pump, retaining reusable axial weak blocks."""
+                 chunk_size=64, mirror_pump=False, tensor_pump=False, **model_options):
+    """Solve the stationary pump, retaining reusable axial weak blocks.
+
+    tensor_pump requests the rank-chain reference instead of a mirror solve
+    (including the automatic mirror choice for optical elimination). Any
+    rejected batch replays all velocities on the original Q=0 equations.
+    """
     deff = np.atleast_1d(np.asarray(delta_eff_axis_rad_s, float))
     if deff.ndim != 1 or deff.size < 1 or not np.isfinite(deff).all():
         raise ValueError("finite nonempty one-dimensional Delta_eff axis required")
@@ -567,9 +647,27 @@ def prepare_pump(pump_rabi_rad_s, delta_eff_axis_rad_s, *, T=394.15,
     velocity_diag = mcache["vdiag0"]
     trace = mcache["trace0"]
     # Without transit replacement the stationary state need not be unique.
-    use_mirror = mirror_pump and model.provenance["transit_reset_rate_rad_s"] > 0.
+    reset = model.provenance["transit_reset_rate_rad_s"] > 0.
+    use_mirror = mirror_pump and not tensor_pump and reset
     states44_exact = None
-    if use_mirror:
+    tensor_result = None
+    if tensor_pump:
+        if omega == 0.:
+            tensor_status = "zero_pump"
+        elif not reset:
+            tensor_status = "no_reset"
+        else:
+            try:
+                with core.blas_single_thread():
+                    tensor_result = _tensor_pump_states(model, base, deff, omega, chunk_size, mcache)
+                tensor_status = "applied"
+            except (_TensorStructureError, core.HermiticityPreservationError):
+                tensor_status = "structure_fallback"
+            except np.linalg.LinAlgError:
+                tensor_status = "solve_fallback"
+    if tensor_result is not None:
+        rho, maximum_residual, steady_dimension, states_all, minimum = tensor_result
+    elif use_mirror:
         rho, maximum_residual, steady_dimension, states_all, states44_exact = _mirror_pump_states(
             model, base, velocity_diag, trace, deff, omega, chunk_size, mcache=mcache)
     else:
@@ -626,9 +724,12 @@ def prepare_pump(pump_rabi_rad_s, delta_eff_axis_rad_s, *, T=394.15,
         max_pump_normalized_residual=maximum_residual,
         max_pump_trace_error=float(np.max(abs(diag_sum - 1.))),
         max_pump_hermiticity_error=float(np.max(abs(herm_diff))),
-        minimum_pump_eigenvalue=_minimum_pump_eigenvalue(rho, model.level_m, use_mirror),
+        minimum_pump_eigenvalue=(minimum if tensor_result is not None
+                                 else _minimum_pump_eigenvalue(rho, model.level_m, use_mirror)),
         steady_sector_dimension=steady_dimension, response_sector_dimensions={str(q):len(model.sectors[q]) for q in (-1, 1)},
         velocity_classes=len(deff))
+    if tensor_pump:
+        diagnostics["tensor_pump_status"] = tensor_status
     return PreparedPump(model, omega, deff.copy(), weights.copy(), rho,
                         bases, diagonals, sources, readouts, diagnostics, frequency_scale.copy())
 
@@ -853,6 +954,8 @@ def evaluate_prepared(prepared, delta_axis_rad_s, *, branch=-1,
             diagnostics["retained_response_dimension"], diagnostics["eliminated_response_dimension"] = dimensions
         provenance["pump_solver"] = ("mirror_real_44"
                                      if prepared.diagnostics["steady_sector_dimension"] == 44 else "complex_88")
+    if prepared.diagnostics.get("tensor_pump_status") == "applied":
+        provenance["pump_solver"] = "tensor_schur_44"
     mean_pump = (np.einsum("v,vij->ij", prepared.velocity_weights, prepared.pump_state)
                  if compute_mean_pump else _OMITTED_MEAN_PUMP)
     return ZeemanResponse(output, prepared.pump_state,
