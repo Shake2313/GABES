@@ -709,14 +709,14 @@
         "id": "sabes-bpd-module-implementation",
         "area": "gabes/detection.py + sabes/balanced_detector.py + sabes/bpd_calibration.py + gabes_ui/sabes",
         "title": "⟦AI⟧ Build the SABES balanced-detector module of the agreed design",
-        "problem": "⟦AI⟧ No code has the frequency response of the amplifier, a response difference between the two arms, common-mode rejection against frequency, or a limit map against gain and power. The product of responsivity and NEP exists in four copies, and the gain knob of the detector is read by no calculation.",
+        "problem": "⟦AI⟧ No code has the frequency response of the amplifier, a response difference between the two arms, common-mode rejection against frequency, or a limit map against gain and power. The product of responsivity and NEP exists in five copies, and the gain knob of the detector is read by no calculation.",
         "origin": "ai_proposal",
         "priority": "P3",
         "effort": "large",
-        "status": "pending",
-        "decision_required": [
-          "⟦AI⟧ D4. Start of implementation."
-        ],
+        "status": "done",
+        "completion": "⟦AI⟧ BD01-BD09 and BD11 built and tested, 2026-12-30. No default changed. What was built, what the work corrected and the test of each constraint: docs/sabes_bpd/design.md section 12. The bench procedure was checked on synthetic traces only. BD10 is not part of this item.",
+        "user_decision": "D4 answered by the user on 2026-12-30 22:29 KST in the Claude Duet chat: \"기본값 두고 구현 시작\".",
+        "decision_required": [],
         "source_documents": [
           "docs/sabes_bpd/design.md",
           "docs/sabes_bpd/dag.json",
@@ -1237,6 +1237,7 @@
           "Matched arm currents, efficiencies and complex RF response, weight, leakage/RIN, CMRR and cable evidence.",
           "Dark, SQL and signal traces at common settings, source PSD or covariance, uncertainties and acquisition roles."
         ],
+        "progress_ai": "⟦AI⟧ 2026-12-30 · sabes/bpd_calibration.py turns dark, one-arm, balanced and modulation traces into detector tables. The traces themselves are still missing.",
         "unblock_condition": "⟦AI⟧ A versioned package passes the SA05 metadata and coverage audit with independent calibration and verification IDs and a common RF band. Declared switching and injection tests can proceed now.",
         "append_acceptance_criteria": [
           "⟦AI⟧ Keep the confirmed same-BPD total-power procedure. Distinguish modelled equal splitting from measured delivery. Check available attenuation and weighted SQL. Q includes squared weight and unpaired optical shot. Never treat light leakage as dark or count measured output electronics twice.",
