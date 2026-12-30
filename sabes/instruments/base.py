@@ -25,7 +25,7 @@ from typing import Dict, Optional, Tuple
 
 import numpy as np
 
-from gabes import constants, detection
+from gabes import constants, decibel, detection
 from gabes.spectrum_analyzer import (
     PDB450A_MONITOR_BANDWIDTH_HZ,
     PDB450A_MONITOR_GAIN_V_PER_A,
@@ -152,8 +152,8 @@ class PhotocurrentSignal:
         """Shot noise above the amplifier floor, in noise power."""
         if self.electronic_noise_a_per_rthz <= 0:
             return float("inf")
-        return 20.0 * np.log10(self.shot_noise_a_per_rthz
-                               / self.electronic_noise_a_per_rthz)
+        return decibel.amplitude_db_array(self.shot_noise_a_per_rthz
+                                          / self.electronic_noise_a_per_rthz)
 
     def total_noise_a_per_rthz(self, excess_a_per_rthz=0.0):
         """Quadrature sum of shot, electronic and any excess term."""
@@ -177,4 +177,4 @@ def quantum_efficiency(responsivity_a_per_w, wavelength_nm):
 def to_dbm(power_w):
     """Power in dBm, floored so an empty trace does not become -inf."""
     watts = np.maximum(np.asarray(power_w, dtype=float), 1e-30)
-    return 10.0 * np.log10(watts / 1e-3)
+    return decibel.watt_to_dbm_array(watts)

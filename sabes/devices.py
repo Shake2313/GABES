@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import math
 
-from gabes import electro_optic
+from gabes import decibel, electro_optic
 from gabes import etalon as etalon_optics
 from gabes import optical_amplifier
 from gabes.electro_optic import bessel_j, dbm_to_watt, rf_peak_volts  # noqa: F401 (API)
@@ -30,7 +30,7 @@ def aligned_fraction(beam, axis):
 
 def db_to_fraction(db):
     """Transmission fraction of a positive insertion loss in dB."""
-    return 10.0 ** (-abs(float(db)) / 10.0)
+    return decibel.from_db(-abs(float(db)))
 
 
 # ---------------------------------------------------------------------------

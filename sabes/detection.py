@@ -35,7 +35,7 @@ from typing import Tuple
 
 import math
 
-from gabes import beam, constants, detection as photodetection
+from gabes import beam, constants, decibel, detection as photodetection
 
 from .balanced_detector import BalancedPhotodetector
 from .calibration import default_calibration
@@ -146,7 +146,7 @@ class DetectionGeometry:
     @property
     def squeezing_floor_db(self):
         """10 log10(1 - eta): no operating point can beat this."""
-        return 10.0 * math.log10(max(1.0 - self.eta, 1e-300))
+        return decibel.power_db(max(1.0 - self.eta, 1e-300))
 
 
 @dataclass(frozen=True)
@@ -326,7 +326,7 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
     # Pump leakage is measured at the detector, not derived: a Gaussian tail
     # claims 1e-9 rejection, which the paper contradicts, and the part that
     # actually matters is diffuse scatter no spatial filter removes.
-    leakage_w = 1e-3 * 10.0 ** (detection.pump_leakage_dbm / 10.0)
+    leakage_w = decibel.dbm_to_watt(detection.pump_leakage_dbm)
     for arm, gain in zip(geom.arms, gains):
         power = seed_w * float(gain) * arm.optics_transmission
         # Residual EOM modes add detector power and noise to the probe arm only.
@@ -388,7 +388,7 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
             "no transmitted twin-beam power; shot-noise normalization is "
             "unavailable")
     else:
-        clearance = (20.0 * math.log10(shot / electronic)
+        clearance = (decibel.amplitude_db(shot / electronic)
                      if electronic > 0 else math.inf)
     if clearance < CLEARANCE_WARN_DB:
         warnings.append(
@@ -408,7 +408,7 @@ def power_for_clearance(target_db, calibration=None):
     calibration = calibration or default_calibration()
     detector = BalancedPhotodetector.from_calibration(calibration)
     responsivity = detector.responsivity_a_per_w
-    ratio_sq = 10.0 ** (float(target_db) / 10.0)
+    ratio_sq = decibel.from_db(float(target_db))
     # Shot PSD is linear in power: per watt it is the PSD of the responsivity current.
     return ratio_sq * detector.amplifier_noise_a_per_rthz ** 2 / photodetection.shot_noise_current_psd(responsivity)
 
@@ -470,7 +470,7 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
 
     leakage_dbm = detection.pump_leakage_dbm
     if leakage_dbm is not None and math.isfinite(leakage_dbm):
-        leak_w = 1e-3 * 10.0 ** (float(leakage_dbm) / 10.0)
+        leak_w = decibel.dbm_to_watt(float(leakage_dbm))
         leak_i = responsivity * leak_w
     else:
         leak_i = 0.0

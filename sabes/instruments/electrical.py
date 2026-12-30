@@ -10,6 +10,7 @@ import math
 import numpy as np
 from scipy.signal import lfilter
 
+from gabes import decibel
 from gabes.detection import noise_equivalent_current
 from gabes.spectrum_analyzer import (
     DSA875_DANL_BANDS_DBM_PER_HZ,
@@ -265,10 +266,10 @@ class SpectrumAnalyzer:
         leak_i = 0.0
         leak_rin_per_hz = 0.0
         if pump_leakage_dbm is not None and np.isfinite(pump_leakage_dbm):
-            leak_w = 1e-3 * 10.0 ** (float(pump_leakage_dbm) / 10.0)
+            leak_w = decibel.dbm_to_watt(float(pump_leakage_dbm))
             leak_i = resp_a_per_w * leak_w
             if pump_rin_db_per_hz is not None and np.isfinite(pump_rin_db_per_hz):
-                leak_rin_per_hz = 10.0 ** (float(pump_rin_db_per_hz) / 10.0)
+                leak_rin_per_hz = decibel.from_db(float(pump_rin_db_per_hz))
 
         background = sa.OpticalBackgroundSpec(
             aggregate_leakage_current_a=leak_i,
@@ -348,7 +349,7 @@ class SpectrumAnalyzer:
             if self.technical_corner_hz > 0:
                 spoil = 1.0 / (1.0 + (self.technical_corner_hz / frequency) ** 2)
                 diagnostic *= spoil
-            baseline = 10.0 ** (diagnostic / 10.0)
+            baseline = decibel.from_db(diagnostic)
 
             # Apply the diagnostic factor only to wanted twin shot; add unpaired
             # EOM shot, leak shot, EOM RIN, leak RIN and dark strictly once.
@@ -418,7 +419,7 @@ class SpectrumAnalyzer:
             )
             bg_lin0 = float(dark_plus_leak_psd)
             if sig_lin0 > 0.0 and bg_lin0 > 0.0:
-                margin_db = 10.0 * float(np.log10(sig_lin0 / bg_lin0))
+                margin_db = float(decibel.power_db_array(sig_lin0 / bg_lin0))
                 if margin_db < 6.0:
                     warnings.append(
                         f"the diagnostic overlay sits {margin_db:.1f} dB above the "

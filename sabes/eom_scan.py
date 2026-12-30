@@ -21,7 +21,7 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy.stats import chi2
 
-from gabes import electro_optic
+from gabes import decibel, electro_optic
 from gabes.electro_optic import CARRIER_NULL, FIRST_ORDER_MAXIMUM, DriveScale
 
 from .calibration import Coefficient
@@ -170,7 +170,7 @@ def fit_drive_scan(scan, *, input_power=None):
     top = electro_optic.bessel_j(1, FIRST_ORDER_MAXIMUM) ** 2
     relative = math.sqrt(covariance[1, 1]) / scale_power
     loss = None if input_power is None else Estimate(
-        10.0 * math.log10(input_power.value / scale_power),
+        decibel.power_db(input_power.value / scale_power),
         10.0 / math.log(10.0) * math.hypot(relative, input_power.sigma / input_power.value))
     return DriveFit(
         scale, Estimate(scale.v_pi_v, scale.v_pi_v * error),

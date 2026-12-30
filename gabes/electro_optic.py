@@ -50,6 +50,8 @@ import numpy as np
 from scipy.optimize import brentq
 from scipy.special import jv
 
+from . import decibel
+
 __all__ = [
     "bessel_j", "dbm_to_watt", "rf_peak_volts", "modulation_index",
     "FIRST_ORDER_MAXIMUM", "CARRIER_NULL", "MARKER_SPACING_DB", "drive_distance_db",
@@ -77,7 +79,7 @@ _TAIL = 1.0e-12  # power beyond the last order kept
 # ---- Drive ----
 
 def dbm_to_watt(dbm):
-    return 10.0 ** (float(dbm) / 10.0) * 1e-3
+    return decibel.dbm_to_watt(float(dbm))
 
 
 def rf_peak_volts(dbm, impedance_ohm=50.0):

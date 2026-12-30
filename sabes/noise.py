@@ -19,7 +19,7 @@ from typing import Tuple
 
 import math
 
-from gabes import constants, detection, electro_optic, optical_amplifier
+from gabes import constants, decibel, detection, electro_optic, optical_amplifier
 from gabes.spectrum_analyzer import current_psd_to_loaded_power_psd, watts_to_dbm
 
 from .amplifier_stage import ase_state
@@ -30,11 +30,11 @@ _MATCH_TOLERANCE_HZ = 1.0
 
 
 def _db_to_linear(value_db):
-    return 10.0 ** (float(value_db) / 10.0)
+    return decibel.from_db(float(value_db))
 
 
 def _linear_to_db(value):
-    return 10.0 * math.log10(max(float(value), 1.0e-300))
+    return decibel.power_db(max(float(value), 1.0e-300))
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import math
 
-from gabes import optical_amplifier
+from gabes import decibel, optical_amplifier
 from gabes.optical_amplifier import Density, DistributedLaw, OnePoleLaw
 
 from .devices import INPUT_EXTINCTION_RATIO, Polarizer, amplified
@@ -338,7 +338,7 @@ def amplifier_view(chain):
     lit = input_w > 0.0
     return dict(
         origin=origin, input_w=input_w,
-        small_signal_gain_db=10.0 * math.log10(gain) if gain else None,
+        small_signal_gain_db=decibel.power_db(gain) if gain else None,
         input_sensitivity=source.input_sensitivity(current, input_w) if lit else None,
         current_sensitivity_per_a=source.current_sensitivity(current, input_w)
         if lit else None)

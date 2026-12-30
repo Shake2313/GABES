@@ -22,7 +22,7 @@ import math
 
 import numpy as np
 
-from gabes import beam, detection as photodetection
+from gabes import beam, decibel, detection as photodetection
 from gabes import spectrum_analyzer as sa
 from gabes.quantum.readout import DetectorResponse
 
@@ -421,7 +421,7 @@ class BalancedPhotodetector:
         """Shot noise over electronic noise, per frequency."""
         ratio = self.shot_psd(frequency_hz, powers_w) / np.atleast_1d(self.dark_psd(frequency_hz))
         with np.errstate(divide="ignore"):
-            return 10.0 * np.log10(ratio)
+            return decibel.power_db_array(ratio)
 
     def compressed(self, powers_w):
         """Whether the declared law loses more of the signal than accepted."""
@@ -533,7 +533,7 @@ class BalancedPhotodetector:
         have = float(self.clearance_db([analysis_frequency_hz], powers_w)[0])
         return PowerWindow(
             gain_v_per_a=self.setting.gain_v_per_a,
-            floor_w=total * 10.0 ** ((float(clearance_db) - have) / 10.0),
+            floor_w=total * decibel.from_db(float(clearance_db) - have),
             ceiling_w=total * limits[0].scale, first_limit=limits[0], limits=limits,
             in_band=float(analysis_frequency_hz) <= self.corner_hz)
 

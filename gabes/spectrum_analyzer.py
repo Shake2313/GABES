@@ -13,7 +13,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 from scipy.special import digamma
 
-from gabes import detection as photodetection
+from gabes import decibel, detection as photodetection
 from gabes.quantum.contracts import (
     AnalysisFrequencyAxis,
     GeneratorFrequencyAxis,
@@ -584,7 +584,7 @@ def _ratio_db(numerator: float, denominator: float) -> float | None:
         return None
     if not (math.isfinite(numerator) and math.isfinite(denominator)):
         return None
-    return 10.0 * math.log10(numerator / denominator)
+    return decibel.power_db(numerator / denominator)
 
 
 # ---------------------------------------------------------------------------
@@ -1763,7 +1763,7 @@ def watts_to_dbm(power_w) -> np.ndarray:
     nonpos = np.isfinite(arr) & (arr <= 0.0)
     out[nonpos] = -np.inf
     pos = np.isfinite(arr) & (arr > 0.0)
-    out[pos] = 10.0 * np.log10(arr[pos] / 1e-3)
+    out[pos] = decibel.watt_to_dbm_array(arr[pos])
     return out
 
 

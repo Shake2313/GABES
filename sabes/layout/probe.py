@@ -14,6 +14,8 @@ actually has there. That is the difference between a diagram and a simulator.
 from dataclasses import asdict, dataclass
 from typing import Optional
 
+from gabes import decibel
+
 from ..beamstate import BeamState
 from .table import GEOMETRIC_CENTERLINE, Layout, Link, polyline_length, polyline_projection
 
@@ -95,7 +97,7 @@ def post_cell_position_power(branch, *, reference_power_w, passed=(), at_detecto
         raise ValueError(f"{branch}: optics {passed} are not a prefix of the route {route}")
     total, unlocated, total_only = _route_total(branch, calibration, detection)
     reference = None if reference_power_w is None else float(reference_power_w)
-    leakage = (1e-3*10.0**(detection.pump_leakage_dbm/10.0) if at_detector else None)
+    leakage = (decibel.dbm_to_watt(detection.pump_leakage_dbm) if at_detector else None)
     common = dict(branch_id=branch, reference_plane=TWIN_REFERENCE_PLANE,
                   reference_power_w=reference, route_total_transmission=total,
                   unlocated_factor=unlocated, leakage_w=leakage)
