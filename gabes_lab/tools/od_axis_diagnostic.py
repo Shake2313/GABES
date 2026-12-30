@@ -140,6 +140,10 @@ def project(ops, mode):
     return reduced, rows
 
 
+class _IllConditioned(ArithmeticError):
+    """A reduced eigenbasis failed the production reciprocal-condition gate."""
+
+
 class Audit:
     """Monitor both SDIRK stages and the accepted time grid for every row."""
 
@@ -201,7 +205,7 @@ class Audit:
                 with patch.object(fb, "splu", _dense_lu), patch.object(fb, "_check", check):
                     out = self.fixed(reduced, first, *args)
                 if out is None:
-                    raise ArithmeticError("Ill-conditioned reduced stages")
+                    raise _IllConditioned("Ill-conditioned reduced stages")
             else:
                 out = self.fixed(ops, first, *args)
         except ArithmeticError as exc:
@@ -220,12 +224,29 @@ class Audit:
             if (not kwargs.get("accelerated", True) or not eligible(probe, self.mode)
                     or probe._bipartite_model() is not None):
                 return original(probe, *args, **kwargs)
+            start_index = len(self.stages) if self.stages is not None else 0
             with ExitStack() as stack:
                 if self.mode != "k":
                     stack.enter_context(patch.object(probe, "_operators", partial(e_axis, probe)))
                 stack.enter_context(patch.object(fb, "_fixed_steps", self.record_attempt))
                 stack.enter_context(patch.object(fb, "_check", self.record_check))
-                return original(probe, *args, **kwargs)
+                try:
+                    return original(probe, *args, **kwargs)
+                except _IllConditioned:
+                    event = self.attempts[-1]
+            # Replay on k only after undoing both the E axis and reduced LU.
+            # Let the original exception, if any, reach the mesh retry loop.
+            replay = Audit("k", retain=self.stages is not None)
+            start = perf_counter()
+            try:
+                with (patch.object(fb, "_fixed_steps", replay.record_attempt),
+                      patch.object(fb, "_check", replay.record_check)):
+                    return original(probe, *args, **kwargs)
+            finally:
+                event.update(fallback=True, k_replay_s=perf_counter()-start)
+                self.attempts.extend(dict(e, row=event["row"], replay="k") for e in replay.attempts)
+                if self.stages is not None:
+                    self.stages[start_index:] = replay.stages
 
         with patch.object(fb.FieldBallisticProbe, "cross_sections", trial):
             yield
@@ -467,8 +488,9 @@ def compare(folder, run):
             np.testing.assert_array_equal(current[key], original[key])
         accepted = [(e["row"], e["nx"]) for e in events if "failure" not in e]
         assert accepted == list(enumerate(current["nx"]))
-        failed = [e["row"] for e in events if "failure" in e]
-        assert len(set(failed)) == summary["retries"]
+        failed = np.flatnonzero(current["nx"] > fs._REFERENCE.path_nodes[0]).tolist()
+        assert len(failed) == summary["retries"]
+        fallback = [e for e in events if "k_replay_s" in e]
         conflicts = set(np.flatnonzero(current["nx"] != original["nx"]).tolist())
         shadow = {e["row"] for e in events if "failure" not in e
                   and ("E_rejection" in e or "k_rejection" in e)}
@@ -477,7 +499,9 @@ def compare(folder, run):
                                    snapshot.load(source / "view.npz"))
         assert not visible.extra and not visible.missing
         report[mode] = dict(sha256=provenance.sha256_file(source / "spectrum.npz"),
-                            retried=sorted(set(failed)), retry_mismatch=sorted(conflicts),
+                            retried=failed, retry_mismatch=sorted(conflicts),
+                            condition_replays=[e["row"] for e in fallback],
+                            condition_replay_s=sum(e["k_replay_s"] for e in fallback),
                             accepted_despite_other_axis=sorted(shadow),
                             changed_snapshot_keys=[k for k, _ in visible.changed],
                             cross_sections=difference(current["cross_sections"], original["cross_sections"]),

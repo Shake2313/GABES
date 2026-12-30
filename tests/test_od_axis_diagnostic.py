@@ -97,6 +97,26 @@ def test_unsupported_and_annular_profiles_keep_original_solver():
     assert not observed.attempts
 
 
+def test_condition_failure_replays_original_k_basis(monkeypatch):
+    probe = fb.FieldBallisticProbe("Rb87", "D1", 372.15)
+    inputs = (-100 * species.MHZ, [1., 2.], .00053, fb.TrajectoryGrid(48, 2, 2, 4, 4, 7))
+    expected, _ = audit._trial(probe, "k", *inputs)
+    original = fb.linalg.get_lapack_funcs
+    reduced_dim = audit.basis("Rb87", "D1", "mirror").shape[1]
+
+    def guard(name, arrays, *args, **kwargs):
+        if name == "gecon" and len(arrays[0]) == reduced_dim:
+            return lambda *_: (0., 0)
+        return original(name, arrays, *args, **kwargs)
+
+    monkeypatch.setattr(fb.linalg, "get_lapack_funcs", guard)
+    actual, report = audit._trial(probe, "mirror", *inputs)
+    failed, recovered = report.attempts
+    assert failed["fallback"] and failed["k_replay_s"] > 0
+    assert recovered["replay"] == "k" and not recovered["fallback"]
+    np.testing.assert_array_equal(actual, expected)
+
+
 def test_cancelled_row_never_enters_cache():
     for mode in audit.MODES:
         assert audit._cancel(mode)[-1] == ("Rb85", 0, 272)
