@@ -226,16 +226,36 @@ def test_xq_all_migrated_real_superoperator_projections_are_guarded():
     assert "(Uh @ X @ U).real" not in magneto_src
     assert "core.to_real_liouvillian(X, n)" in magneto_src
 
-    # Verify every migrated file checks core.hermiticity_violation before taking .real.
-    for rel, min_checks in (
-        ("gabes/schemes/fwm/longitudinal.py", 2),
-        ("gabes/optical_bloch.py", 1),
-        ("gabes/_field_sdirk.py", 2),
-        ("gabes/fwm_zeeman_response.py", 2),
-    ):
-        src = (root / rel).read_text(encoding="utf-8")
-        assert src.count("core.hermiticity_violation(") >= min_checks, rel
-        assert "core.HermiticityPreservationError" in src, rel
+    # Every projection still goes through the same per-matrix guard.
+    # Check the two shared entry points and every named call site.
+    import ast
+    import inspect
+    guard = inspect.getsource(core.checked_real_projection)
+    assert "hermiticity_violation(" in guard and "raise HermiticityPreservationError" in guard
+    assert "checked_real_projection(" in inspect.getsource(core.real_operator_in_basis)
+    sites = {
+        "gabes/schemes/fwm/longitudinal.py": {
+            "__init__": "real_operator_in_basis",
+            "_mean_atomic_harmonics": "real_operator_in_basis",
+        },
+        "gabes/optical_bloch.py": {"_pi_mirror_model": "real_operator_in_basis"},
+        "gabes/_field_sdirk.py": {
+            "inverse": "checked_real_projection",
+            "prepare": "checked_real_projection",
+        },
+        "gabes/fwm_zeeman_response.py": {
+            "_build_weak_source_maps": "checked_real_projection",
+            "_mirror_gen_cache": "real_operator_in_basis",
+        },
+    }
+    for rel, expected in sites.items():
+        tree = ast.parse((root / rel).read_text(encoding="utf-8"))
+        for name, guard_name in expected.items():
+            functions = [f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.name == name]
+            assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                       and isinstance(node.func.value, ast.Name) and node.func.value.id == "core"
+                       and node.func.attr == guard_name
+                       for f in functions for node in ast.walk(f)), (rel, name, guard_name)
 
 
 def test_xq_non_preserving_counterexample_rejected_by_hermiticity_guard():

@@ -169,6 +169,28 @@ def hermiticity_violation(C, rtol=HERMITICITY_RTOL):
             float(np.asarray(scale)[index]))
 
 
+def checked_real_projection(projected):
+    """Return real operator coordinates after checking the imaginary remainder.
+
+    Each input and output column must already use a Hermitian operator basis.
+    This check also works for rectangular maps between different spaces. It
+    does not check that a selected subspace is invariant under the full map.
+    """
+    failure = hermiticity_violation(projected)
+    if failure is not None:
+        raise HermiticityPreservationError(*failure, HERMITICITY_RTOL)
+    return np.real(projected)
+
+
+def real_operator_in_basis(operator, basis, dual):
+    """Restrict to columns of basis with a left inverse dual, in that order.
+
+    For real Hermitian coordinates, dual is the conjugate transpose only
+    when the columns are orthonormal. Callers establish closure separately.
+    """
+    return checked_real_projection(dual @ operator @ basis)
+
+
 def to_real_liouvillian(L, n):
     """Change a (…, M, M) complex Liouvillian into the real Hermitian-generator
     frame: Lʳ = Re(U†·L·U), with U = hermitian_basis(n). Exact for any
@@ -182,12 +204,7 @@ def to_real_liouvillian(L, n):
     real part is linear, a velocity batch L₀ − Δ·S_v whose two coefficients pass
     preserves Hermiticity at every Δ."""
     U = hermitian_basis(n)
-    Uh = U.conj().T
-    C = Uh @ L @ U
-    failure = hermiticity_violation(C)
-    if failure is not None:
-        raise HermiticityPreservationError(*failure, HERMITICITY_RTOL)
-    return np.real(C)
+    return real_operator_in_basis(L, U, U.conj().T)
 
 
 def comm_super(H):

@@ -4342,7 +4342,7 @@
       "area": "공통 수학 엔진의 표현과 부분공간",
       "title": "⟦AI⟧ D · 부분공간에 생성자·입력·판독을 제한하고 물리 상태를 복원",
       "origin": "user_request_2026_12_30",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -4385,7 +4385,11 @@
       ],
       "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다.",
       "start_request": "사용자, 2026-12-30 KST Codex 메인 채팅 “좋습니다. 이대로 /goal 진행해주세요.”",
-      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다."
+      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다.",
+      "implementation": "⟦AI⟧ 채택. core.real_operator_in_basis가 주어진 복원 기저와 쌍대로 WLU를 계산하고 checked_real_projection에서 허수 잔차를 확인한다. 전체 기저·π 펌프·FWM 펌프·종방향 FWM은 곱셈 순서를 유지한다. 대각 도플러 항, 희소한 암상태 역행렬, 크기가 다른 두 공간 사이의 재분배는 각 곱셈 후 같은 검사를 거친다. 실제 계산에는 조밀한 투영행렬을 추가하지 않았다.",
+      "limits": "⟦AI⟧ 실수 좌표 판정만으로 불변성을 보증할 수 없다. ⁸⁵Rb D₁ π축 자기장 10 µT 항은 Δm=0을 보존하지만 반사 짝수 공간 밖에 원래 최대 원소 크기만큼 누출된다. 비대칭 원천, 자취 1 아핀 원점과 판독 상수, 자취 0 응답 및 전치 판독을 별도 대조했다. C의 지지집합 선택·복원은 희소 인덱스로 유지했다. 부분 상태의 투영을 가역변환으로 취급하지 않는다.",
+      "benchmark": "⟦AI⟧ 96a1706과 첫 호출·예열 각각 240개 출력 일치. 11쌍 또는 31쌍 단일 스레드 측정에서 전체·배치 변환, OD 암상태 역행렬, 종방향 FWM, 단일 원자, 혼합 평균, FWM 응답·잡음 경로의 후보/원본 중앙값 비는 0.924~1.001이었다. 최대 추적 할당 증가 48 B, 프로세스 최대 268,242,944 B. 원본이 공유 초기화 비용을 먼저 부담해 첫 호출의 속도 비교는 제외한다. runs/rep/bench-d1/summary.json.",
+      "test_result": "⟦AI⟧ tests/test_subspace_restriction.py를 포함해 관련 11개 파일 186건 통과. 실수 변환 일곱 곳의 함수별 검사와 종방향 실패 대조를 보강하고 두 파일에서 각 25·6건 재통과했다. 비에르미트 반례와 오류 경로, 부호 있는 0과 배열 배치를 확인했다. G의 통합 검증을 별도로 진행한다."
     },
     {
       "id": "math-representation-panels",
