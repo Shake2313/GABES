@@ -15,6 +15,7 @@ import weakref
 import numpy as np
 
 from . import constants, core, doppler, hyperfine, observables, species
+from ._magnetic_symmetry import even_hermitian_basis, magnetic_reflection
 from .atoms import AtomModel
 from . import _fwm_zeeman_optical as optical
 
@@ -151,10 +152,7 @@ def _pump_diagonal(fs):
 
 
 def _magnetic_reflection(fs, ms):
-    ground = np.arange(N_LEVELS) < N_GROUND
-    levels = {(g, f, m): i for i, (g, f, m) in enumerate(zip(ground, fs, ms))}
-    reflection = np.array([levels[g, f, -m] for g, f, m in zip(ground, fs, ms)])
-    return reflection, (-1)**(fs + ~ground)
+    return magnetic_reflection(fs, ms, N_GROUND)
 
 
 def _weak_sector_mirror(fs, ms, sectors):
@@ -284,45 +282,9 @@ def _chunks(size, chunk_size):
 @lru_cache(maxsize=1)
 def _mirror_even_basis(fs, ms, indices):
     """Hermitian coordinates even under signed reflection of m (direct sectors[0] build)."""
-    indices = np.asarray(indices)
-    reflection, sign = _magnetic_reflection(np.asarray(fs), np.asarray(ms))
-    i, j = np.divmod(indices, N_LEVELS)
-    mirror = np.searchsorted(indices, reflection[i]*N_LEVELS+reflection[j])
-    idx_pos = {int(val): k for k, val in enumerate(indices)}
-    cols = []
-    inv_sqrt2 = 1.0 / np.sqrt(2.0)
-    for r in range(N_LEVELS):
-        p = idx_pos.get(r * N_LEVELS + r)
-        if p is not None:
-            col = np.zeros(len(indices), complex)
-            col[p] = 1.0
-            cols.append(col)
-    for r in range(N_LEVELS):
-        mr = ms[r]
-        for c in range(r + 1, N_LEVELS):
-            if ms[c] != mr:
-                continue
-            p_rc = idx_pos.get(r * N_LEVELS + c)
-            p_cr = idx_pos.get(c * N_LEVELS + r)
-            if p_rc is None and p_cr is None:
-                continue
-            col_re = np.zeros(len(indices), complex)
-            col_im = np.zeros(len(indices), complex)
-            if p_rc is not None:
-                col_re[p_rc] = inv_sqrt2
-                col_im[p_rc] = 1j * inv_sqrt2
-            if p_cr is not None:
-                col_re[p_cr] = inv_sqrt2
-                col_im[p_cr] = -1j * inv_sqrt2
-            cols.append(col_re)
-            cols.append(col_im)
-    hermitian = np.column_stack(cols)
-    reflected = (sign[i]*sign[j])[:, None]*hermitian[mirror]
-    partners = np.argmax(abs(hermitian.conj().T @ reflected), axis=0)
-    even = hermitian+reflected
-    even = even[:, (np.arange(len(partners)) <= partners) & np.any(even != 0, axis=0)]
+    basis = even_hermitian_basis(np.asarray(fs), np.asarray(ms), N_GROUND,
+                                np.asarray(indices), orthonormal=False)
     # Unit entries and a separately normalized dual avoid square-root roundoff.
-    basis = even/np.max(abs(even), axis=0)
     return basis, basis.conj().T/np.sum(abs(basis)**2, axis=0)[:, None]
 
 

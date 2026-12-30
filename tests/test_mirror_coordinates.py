@@ -35,6 +35,10 @@ def test_signed_reflection_fixes_the_correct_half_of_the_pump_sector():
     assert np.trace(even[np.ix_(zero, zero)]) == 8
     assert np.trace(even) == 44
     assert np.trace((np.eye(88) + unsigned)/2) == 52
+    # A zero-drive test alone would also accept an unsigned swap.
+    pump = model.sector_pump[0]
+    np.testing.assert_array_equal(signed @ pump @ signed.T, pump)
+    assert np.max(abs(unsigned @ pump @ unsigned.T - pump)) > np.max(abs(pump))
     np.testing.assert_allclose(u @ u.conj().T, even, rtol=0, atol=3e-16)
     np.testing.assert_array_equal(v @ dual, even)
     for basis in (u, v):

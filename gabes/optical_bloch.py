@@ -16,6 +16,7 @@ from scipy.linalg import expm
 from scipy.sparse.linalg import splu
 
 from . import beam, constants, core, magneto_multilevel, species, zeeman
+from ._magnetic_symmetry import even_hermitian_basis
 from .psr_conventions import atom_frame_detuning_mhz, circular_to_jones, jones_to_circular, stokes_rates
 from .quantum.reservoirs import CollapseChannel, ExplicitReservoirs, thermal_reset_channels
 
@@ -85,67 +86,11 @@ def _pi_to_z_unitary(model, circular):
 
 def _build_pi_mirror_basis(atom):
     """Orthonormal real Hermitian M-even basis for the Delta_m = 0 sector."""
-    ng, ne = len(atom.ground), len(atom.excited)
-    n = ng + ne
-    levels = list(atom.ground) + list(atom.excited)
-    ms = np.array([m for _, m in levels], dtype=int)
-    fs = np.array([f for f, _ in levels], dtype=int)
-    is_exc = np.arange(n) >= ng
-    index_of = {(bool(is_exc[i]), int(fs[i]), int(ms[i])): i for i in range(n)}
-    dm0 = np.flatnonzero((ms[:, None] - ms[None, :]).ravel() == 0)
-    cols = []
-    inv_sqrt2 = 1.0 / math.sqrt(2.0)
-
-    # Diagonal populations |i><i| paired under m <-> -m
-    for i in range(n):
-        if ms[i] < 0:
-            continue
-        v = np.zeros((n, n), dtype=complex)
-        if ms[i] == 0:
-            v[i, i] = 1.0
-        else:
-            jm = index_of[(bool(is_exc[i]), int(fs[i]), int(-ms[i]))]
-            v[i, i] = inv_sqrt2
-            v[jm, jm] = inv_sqrt2
-        cols.append(v.ravel()[dm0])
-
-    # Off-diagonal Delta_m = 0 coherences paired under mirror reflection M
-    for i in range(n):
-        for j in range(i + 1, n):
-            if ms[i] != ms[j] or ms[i] < 0:
-                continue
-            pi = -1 if (int(fs[i]) + int(is_exc[i])) % 2 else 1
-            pj = -1 if (int(fs[j]) + int(is_exc[j])) % 2 else 1
-            sgn = pi * pj
-            if ms[i] == 0:
-                if sgn != 1:
-                    continue
-                v_re = np.zeros((n, n), dtype=complex)
-                v_re[i, j] = inv_sqrt2
-                v_re[j, i] = inv_sqrt2
-                v_im = np.zeros((n, n), dtype=complex)
-                v_im[i, j] = 1j * inv_sqrt2
-                v_im[j, i] = -1j * inv_sqrt2
-                cols.append(v_re.ravel()[dm0])
-                cols.append(v_im.ravel()[dm0])
-            else:
-                im = index_of[(bool(is_exc[i]), int(fs[i]), int(-ms[i]))]
-                jm = index_of[(bool(is_exc[j]), int(fs[j]), int(-ms[j]))]
-                v_re = np.zeros((n, n), dtype=complex)
-                v_re[i, j] = 0.5
-                v_re[j, i] = 0.5
-                v_re[im, jm] = 0.5 * sgn
-                v_re[jm, im] = 0.5 * sgn
-                v_im = np.zeros((n, n), dtype=complex)
-                v_im[i, j] = 0.5j
-                v_im[j, i] = -0.5j
-                v_im[im, jm] = 0.5j * sgn
-                v_im[jm, im] = -0.5j * sgn
-                cols.append(v_re.ravel()[dm0])
-                cols.append(v_im.ravel()[dm0])
-
-    u_even = np.ascontiguousarray(np.column_stack(cols), dtype=complex)
-    return dm0, u_even, ms
+    levels = atom.ground + atom.excited
+    fs, ms = np.asarray(levels, dtype=int).T
+    dm0 = np.flatnonzero((ms[:, None] == ms[None, :]).ravel())
+    u_even = even_hermitian_basis(fs, ms, len(atom.ground), dm0, orthonormal=True)
+    return dm0, u_even, ms.copy()
 
 
 def _emission_and_thermal(atom, isotope, line):

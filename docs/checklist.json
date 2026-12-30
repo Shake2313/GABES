@@ -4242,7 +4242,7 @@
       "area": "공통 수학 엔진의 표현과 부분공간",
       "title": "⟦AI⟧ B · 부호가 있는 반사와 에르미트 기저 조립 공통화",
       "origin": "user_request_2026_12_30",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -4281,7 +4281,11 @@
       ],
       "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다.",
       "start_request": "사용자, 2026-12-30 KST Codex 메인 채팅 “좋습니다. 이대로 /goal 진행해주세요.”",
-      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다."
+      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다.",
+      "implementation": "⟦AI⟧ 채택. gabes/_magnetic_symmetry.py의 magnetic_reflection과 even_hermitian_basis에서 준위 반사와 부호, 짝수 고정점 및 결맞음 쌍을 한 번 정한다. core.hermitian_basis는 전체 n²개 열을 만들므로 선택한 부문만 직접 조립했다. 직교정규 기저는 m≥0 대표와 부호 있는 0을, FWM은 준위 순서상 첫 대표, 크기 1인 비영 원소와 별도 쌍대를 유지한다.",
+      "evidence": "⟦AI⟧ ⁸⁵Rb·⁸⁷Rb D₁·D₂의 단일 빔 기저와 FWM ⁸⁵Rb D₁ 기저·쌍대·약한 광학장 순열의 바이트와 배열 배치를 대조했다. 9c03228b와 첫 실행·예열 후 각 262개 출력이 같았다. Claude의 독립 대조처럼 부호 없는 반사는 고정항에서 검출되지 않지만 펌프 항에서 최대 상대 잔차가 2다. tests/test_mirror_coordinates.py에 이 반례를 추가했다.",
+      "benchmark": "⟦AI⟧ 11쌍 또는 31쌍 교대 측정. 다섯 기저 조립 묶음의 예열 중앙값 2.131→0.690 ms, 추적 최대 1,149,340→704,148 B. 단일 속도 0.386→0.389 ms, 혼합 평균 3.441→3.525 ms, FWM 응답 24.514→24.318 ms, 양쪽 순서의 잡음 42.512→42.736 ms. 네 실제 호출은 측정 변동 이내다. 프로세스 최대 213,192,704 B. 첫 호출은 원본이 JIT 준비 비용도 부담해 가속 비교에서 제외했다. runs/rep/bench-b1/summary.json.",
+      "test_result": "⟦AI⟧ 9개 파일 156건 통과. 기존 전체 밀도행렬과 소거·직접 풀이, 희소·조밀 복귀, 잡음과 공간 경로를 포함한다. runs/rep/B.log. G에서 통합판을 재검증한다."
     },
     {
       "id": "math-representation-components",
@@ -4338,7 +4342,7 @@
       "area": "공통 수학 엔진의 표현과 부분공간",
       "title": "⟦AI⟧ D · 부분공간에 생성자·입력·판독을 제한하고 물리 상태를 복원",
       "origin": "user_request_2026_12_30",
-      "status": "parked",
+      "status": "in_progress",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -4379,7 +4383,9 @@
         "⟦AI⟧ 선형 π 편광에서 양자화축 방향 자기장을 가해 Δm=0은 유지되지만 반사 짝수 공간을 벗어나는 예를 검사한다. 큰 고정항에 가려지지 않도록 자기장 항만의 누출도 확인한다. 잘못된 경계·비대칭 원천과 특이한 정상상태에서 기존 거부·직접 풀이 복귀를 재현한다. 누출 크기를 관측 오차로 해석하지 않는다.",
         "⟦AI⟧ 전체계와 축소계의 잔차, 자취, 에르미트성, 물리 상태의 양의 준정부호, 감수율·점유율·흡수·잡음을 해당 호출자별로 검증한다. 새 축소 적용 범위나 기본 축은 도입하지 않는다."
       ],
-      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다."
+      "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다.",
+      "start_request": "사용자, 2026-12-30 KST Codex 메인 채팅 “좋습니다. 이대로 /goal 진행해주세요.”",
+      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다."
     },
     {
       "id": "math-representation-panels",
