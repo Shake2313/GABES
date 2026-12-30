@@ -1,0 +1,91 @@
+"""The balanced-detector module against published numbers (BD09).
+
+Each expected value is a printed one, or follows from a printed formula with the numbers
+of that source. Records: references/balanced_detectors/papers.
+"""
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from gabes import constants, detection as D
+from sabes.balanced_detector import GAIN_SETTINGS, BalancedPhotodetector, gain_map
+
+PAPERS = Path(__file__).parents[1]/"references"/"balanced_detectors"/"papers"
+SIM = (111e-6, 109e-6)
+
+
+def paper(name):
+    return json.loads((PAPERS/f"{name}.json").read_text(encoding="utf-8"))
+
+
+def result(record, experiment, quantity):
+    chosen = next(e for e in record["experiments"] if e["experiment_id"] == experiment)
+    return next(r["value"] for r in chosen["results"] if r["quantity"] == quantity)
+
+
+def rejection_db(**options):
+    h = D.photodiode_arm_response(1e6, **options)
+    return 20*math.log10(D.common_mode_rejection(h, (1.0, 1.0))[0])
+
+
+def test_c06_jasperse_2011_equation_5_with_unequal_arms():
+    """NF = 1 + 2(G - 1)[G(eta_a - eta_b)^2 - eta_b^2]/[G eta_a + (G - 1) eta_b]."""
+    for gain, a, b in ((15, 0.9, 0.8), (4, 0.95, 0.85), (9, 0.7, 0.9), (2, 1.0, 1.0)):
+        ch, sh = math.sqrt(gain), math.sqrt(gain-1)
+        transfer = np.array([[ch, 0, 0, sh], [0, ch, sh, 0], [0, sh, ch, 0], [sh, 0, 0, ch]])
+        law = D.squeezing_ratio(D.excess_covariance(0.5*transfer@transfer.T),
+                                D.intensity_difference_weights((ch, sh), (1, 1), 1.0), (a, b, a, b))
+        assert law == pytest.approx(
+            1+2*(gain-1)*(gain*(a-b)**2-b**2)/(gain*a+(gain-1)*b), abs=1e-13)
+
+
+def test_c10_hobbs_1997_path_for_forty_decibels_at_one_megahertz():
+    """Eq. (16): 0.01 rad at 1 MHz is 48 cm of path. The 2019 PDB4xx manual shows about 480 mm."""
+    for length in (0.48, 0.477):
+        assert rejection_db(delays_s=(0.0, length/constants.C_LIGHT)) == pytest.approx(40.0, abs=0.1)
+
+
+def test_c05_thorlabs_rejection_bounds_the_mismatch_of_the_magnitudes():
+    """More than 25 dB: the two arms agree within 5.6 %."""
+    bound = 10**(-25/20)
+    assert bound == pytest.approx(0.056, abs=5e-4)
+    assert rejection_db(gains=(1.0, 1.0-bound)) == pytest.approx(25.0, abs=1e-9)
+
+
+def test_c12_appel_2007_equivalent_efficiency():
+    """Eq. (12)-(14): eta_eq = (S - 1)/S with S = (shot + dark)/dark."""
+    own = BalancedPhotodetector.from_calibration()
+    clearance = 10**(own.clearance_db([1e5], SIM)[0]/10)
+    s = clearance+1
+    # Read against a trace that holds the dark noise, squeezing of 0.2 looks like after eta_eq.
+    seen = D.referenced_ratio(0.2, clearance, in_reference_psd=1.0)
+    assert seen == pytest.approx(1-(s-1)/s*(1-0.2), rel=1e-12)
+
+
+def test_c03_clearance_of_the_sim_2025_operating_point():
+    """220 uW in total at the photodiodes; both conventions of the amplifier noise."""
+    for data_sheet_noise, expected in ((True, 11.26), (False, 10.48)):
+        own = BalancedPhotodetector.from_calibration(data_sheet_noise=data_sheet_noise)
+        assert own.clearance_db([1e5], SIM)[0] == pytest.approx(expected, abs=5e-3)
+
+
+def test_c15_gains_that_can_hold_the_sim_2025_operating_point():
+    """The paper used 1e5 V/A. At 220 uW in total only that and 1e6 V/A have a window."""
+    windows = gain_map(BalancedPhotodetector.from_calibration(), SIM, analysis_frequency_hz=1e5,
+                       noise_peak_factor=0.0)
+    usable = [w.gain_v_per_a for w in windows if w.floor_w < sum(SIM) < w.ceiling_w]
+    assert usable == [1e5, 1e6]
+
+
+def test_the_gain_table_repeats_its_two_records():
+    manual, web = paper("thorlabs_pdb4xx_manual_2014"), paper("thorlabs_pdb450a_web_table")
+    for gain, row in GAIN_SETTINGS.items():
+        name = f"{gain:.0e}"
+        assert row.bandwidth_hz == pytest.approx(1e6*result(manual, f"gain_{name}", "bandwidth"))
+        assert row.rf_swing_v == result(manual, f"gain_{name}", "rf_swing")
+        assert row.output_noise_rms_v == pytest.approx(
+            1e-3*result(manual, f"gain_{name}", "output_noise_rms"))
+        assert row.nep_w_per_rthz == pytest.approx(1e-12*result(web, f"nep_{name}", "nep"))
