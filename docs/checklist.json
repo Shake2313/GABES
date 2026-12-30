@@ -2686,6 +2686,40 @@
       "evidence": "docs/od_history_validation.md"
     },
     {
+      "id": "od-adaptive-grid-design-20261230",
+      "area": "2.5차 · OD 적응형 격자 설계",
+      "title": "⟦AI⟧ E축 검산 분리와 가우스 궤적의 유효 세기 격자 검증",
+      "owner": "⟦AI⟧ OD 이력 모델 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "2026-12-30 Codex 대화",
+      "user_request": "좋습니다. E축 검산 파일은 gabes_lab으로 이동 승인합니다. 그럼 3차 골 들어가기 전에, 2.5차 골로 말씀하신 적응형 격자 설계부터 한번 진행해보죠.",
+      "proposal_status": "approved",
+      "status": "done",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-o7"
+      ],
+      "related_items": [
+        "roadmap-20261230-o1",
+        "roadmap-20261230-o2",
+        "roadmap-20261230-o6",
+        "roadmap-20261230-d0"
+      ],
+      "implementation_dag": "docs/od_adaptive_grid.md",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 승인된 검산 파일 1개를 복원 가능하게 이동한다. 제품 k축과 E축 대조를 분리하고 기존 수치·기본값·핀·기준 자료를 유지한다.",
+        "⟦AI⟧ 7.3·100 µW 기존 대조와 독립 계산으로 입사 위치·세기·시간·속도 오차, 교차·피팅·비용과 실패 조건을 분리한다. 검산용 설계까지만 완료한다."
+      ],
+      "result_ai": "⟦AI⟧ 00e9bb5에서 축 검산을 분리했다. ⁸⁷Rb D₁ 단일 조건의 유효 세기 검산에서 횡속도 12→16점은 24.20 kHz로 실패했다. 16→20→24점에서 두 차례 통과했다. 20점 실제 선택 계산과 24점 대조의 7.3·31.7·100 µW 최대 교차 이동은 2.42 kHz 이하, 합성 길이·주파수 편향은 0.010 표준오차 이하였다. 20점 궤적 계산은 작업자 4개로 299.3초였다. 제품 적용과 성능 인증은 보류한다.",
+      "resume_conditions_ai": [
+        "⟦AI⟧ 시간·속도 동시 세분, 주파수 패널·절단, 독립 고차 계산, 혼합·전이선·자기장·편광·피팅 범위 시험을 거친다. 행별 수락 격자와 재시도를 기록하고 피팅 도중 격자를 고정한다.",
+        "⟦AI⟧ 단일 프로세스의 초기 계산·피팅·메모리·취소 목표와 기존 경로 복귀를 검증한다. 수치·모델·기본값·AutoOD 핀 변경은 별도 사용자 결정이 필요하다. 3차 착수 및 O8 퇴역과 분리한다."
+      ],
+      "evidence": "docs/od_adaptive_grid.md"
+    },
+    {
       "id": "roadmap-20261230-d0",
       "area": "3차 · 영어 이론서와 독립 검수",
       "title": "⟦AI⟧ 공통 집필 규약·양식·용어집과 검수 절차 확정",
