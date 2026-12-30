@@ -201,14 +201,15 @@ def _edge_mask(grid):
     return edge
 
 
-def _material_step(a, intensity, susceptibility, k, dz):
+def _material_step(a, intensity, susceptibility, k, dz, *, radial_shape=None):
     """Apply one local exponential-midpoint material step in place."""
     def chi(intensity):
         result = np.asarray(susceptibility(intensity), dtype=complex)
         try:
-            result = np.broadcast_to(result, intensity.shape)
+            result = np.broadcast_to(result, intensity.shape if radial_shape is None else radial_shape)
         except ValueError as error:
-            raise ValueError("susceptibility must broadcast to grid shape") from error
+            target = "grid" if radial_shape is None else "radial grid"
+            raise ValueError(f"susceptibility must broadcast to {target} shape") from error
         if not np.isfinite(result).all():
             raise ValueError("susceptibility returned nonfinite values")
         return result
@@ -527,16 +528,6 @@ def propagate_axisymmetric(radial_field, radial_grid, *, wavelength_m, length_m,
             powers.append(total_power)
             edges.append(edge_fraction)
 
-    def chi(intensity):
-        result = np.asarray(susceptibility(intensity), dtype=complex)
-        try:
-            result = np.broadcast_to(result, r.shape)
-        except ValueError as error:
-            raise ValueError("susceptibility must broadcast to radial grid shape") from error
-        if not np.isfinite(result).all():
-            raise ValueError("susceptibility returned nonfinite values")
-        return result
-
     inspect(0, True)
     if length_m > 0:
         if susceptibility is None:
@@ -553,9 +544,7 @@ def propagate_axisymmetric(radial_field, radial_grid, *, wavelength_m, length_m,
                 a = scale * (T @ (half_diff * (T @ (a / scale))))
                 intensity = np.abs(a) ** 2
                 before = float(np.sum(intensity * weights))
-                with np.errstate(over="raise", invalid="raise"):
-                    mid_intensity = intensity * np.exp(-0.5 * k * dz * chi(intensity).imag)
-                    a *= np.exp(0.5j * k * dz * chi(mid_intensity))
+                _material_step(a, intensity, susceptibility, k, dz, radial_shape=r.shape)
                 material_change += float(np.sum((np.abs(a) ** 2) * weights)) - before
                 a = scale * (T @ (half_diff * (T @ (a / scale))))
                 if not np.isfinite(a).all():

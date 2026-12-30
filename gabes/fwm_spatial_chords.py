@@ -19,19 +19,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import lru_cache
 import math
 from numbers import Real
 import operator
 import warnings
 
 import numpy as np
-from numpy.polynomial.legendre import leggauss
 from scipy.special import betaincc, betainccinv, betaincinv, erf, ndtr, ndtri
 from scipy.stats import qmc
 
 from . import constants
-from .fwm_spatial_beams import RotationGroup
+from .fwm_spatial_beams import RotationGroup, _gl_interval, _positive_int, _transverse_speed_rule
 from .fwm_spatial_contracts import Cell, Path
 
 __all__ = [
@@ -56,18 +54,6 @@ def _finite_real(value, name: str, *, positive: bool = False) -> float:
     return result
 
 
-def _positive_int(value, name: str) -> int:
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{name} must be a positive integer")
-    try:
-        result = operator.index(value)
-    except TypeError as exc:
-        raise ValueError(f"{name} must be a positive integer") from exc
-    if result < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return result
-
-
 def _require_cell(cell: Cell) -> Cell:
     if not isinstance(cell, Cell):
         raise TypeError("cell must be a gabes.fwm_spatial_contracts.Cell instance")
@@ -79,18 +65,6 @@ def _vec3(value, name: str) -> tuple[float, float, float]:
     if arr.shape != (3,) or not np.all(np.isfinite(arr)):
         raise ValueError(f"{name} must be a finite length-3 real vector")
     return (float(arr[0]), float(arr[1]), float(arr[2]))
-
-
-@lru_cache(maxsize=64)
-def _gl_interval(n: int, lo: float, hi: float) -> tuple[np.ndarray, np.ndarray]:
-    nodes, weights = leggauss(n)
-    half = 0.5 * (hi - lo)
-    mid = 0.5 * (hi + lo)
-    x = mid + half * nodes
-    w = half * weights
-    x.setflags(write=False)
-    w.setflags(write=False)
-    return x, w
 
 
 def intersect_cell(
@@ -284,9 +258,7 @@ def cylinder_inflow_paths(
     flux_n = (sigma / math.sqrt(2.0 * math.pi)) * u_n * np.exp(-0.5 * u_n * u_n) * w_un
 
     # 2D tangential velocity (u_t, phi_v): u_t * exp(-u_t^2 / 2) du_t * dphi / (2 pi)
-    u_t, w_ut = _gl_interval(n_vt, 0.0, cut)
-    v_t = sigma * u_t
-    pdf_t = u_t * np.exp(-0.5 * u_t * u_t) * w_ut
+    v_t, pdf_t = _transverse_speed_rule(n_vt, cut, sigma)
 
     phi_v = (2.0 * math.pi) * (np.arange(n_vp, dtype=float) + 0.5) / n_vp
     cos_pv = np.cos(phi_v)

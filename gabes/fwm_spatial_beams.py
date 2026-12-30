@@ -94,6 +94,16 @@ def _gl_interval(n: int, lo: float, hi: float) -> tuple[np.ndarray, np.ndarray]:
     return x, w
 
 
+def _transverse_speed_rule(n: int, cut: float, sigma: float) -> tuple[np.ndarray, np.ndarray]:
+    """Speeds and unnormalized Rayleigh weights in a two-dimensional velocity plane.
+
+    The plane is transverse to the beam or tangent to the cell surface.
+    The caller supplies the crossing flux and residence time.
+    """
+    u, w = _gl_interval(n, 0.0, cut)
+    return sigma * u, u * np.exp(-0.5 * u * u) * w
+
+
 @dataclass(frozen=True)
 class BeamParameters:
     """Analytic Gaussian beam parameters evaluated at longitudinal plane ``z_m``."""
@@ -332,9 +342,7 @@ def transverse_crossing_paths(
     chord_len = 2.0 * r_sup * cos_a
 
     # Transverse speed u_perp = v_perp / sigma in (0, speed_cut).
-    u_perp, w_u_perp = _gl_interval(n_v, 0.0, v_cut)
-    v_perp = sigma * u_perp
-    pdf_perp = u_perp * np.exp(-0.5 * u_perp * u_perp) * w_u_perp
+    v_perp, pdf_perp = _transverse_speed_rule(n_v, v_cut, sigma)
 
     # Axial velocity u_z = v_z / sigma in (-axial_cut, +axial_cut).
     u_z, w_u_z = _gl_interval(n_z, -z_cut, z_cut)
