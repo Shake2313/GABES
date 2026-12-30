@@ -1,4 +1,64 @@
 {
+  "_development_roadmap_2026_12_30": {
+    "source": "2026-12-30 KST · 사용자와 Codex 대화",
+    "request": "좋습니다. 그럼 이대로 0차 골 /goal 진행해주세요. 클로드와 제미나이까지 3자 합의해서 1~3차 골의 개발 계획 DAG와 체크리스트 작성 후 커밋까지 해주세요. 제미나이가 자고 있으면 agy로 호출해주시구요.",
+    "scope": [
+      "유효 변수를 활용해 사람이 이해하기 좋은 식을 만드는 작업을 이번 리팩토링 범위에 합치겠습니다.",
+      "수학 및 Numba 개선 (1차 골) -> OD / AutoOD 가속 작업 (2차 골)에 더해, 3차 골로 문서 통합 작업을 하겠습니다.",
+      "문서는 영어로, 물리 전공서 양식으로 씁니다. 독립 리뷰어를 구성하고 검수를 받은 뒤 수정을 위한 규약도 공통화합니다.",
+      "언제라도 문서를 만들 수 있도록 규약을 만들고, 이미 작성된 AutoOD Doc과 스퀴징 문서만 신 규약으로 개정하는 것까지가 범위입니다."
+    ],
+    "axis_decision": {
+      "source": "2026-12-30 KST · Claude 대화, 허브 20261230-1701_claude-coord-to-codex_e-axis-decided.md를 통해 전달",
+      "quote": "OD 자기장 계산 축을 바꿀지는 상관없을 것 같음. 그것도 합의 범위 안에 넣고 권장안대로 진행해주세요.",
+      "scope_ai": "⟦AI⟧ 2차 O1의 검증된 범위에서만 별도 커밋한다. 오차 한계 실패, 보호 자료·기준본·제공 중인 표 변경은 별도 확인한다."
+    },
+    "planning_base": "5762221bf226d89a2228b8d432e355d58d114260",
+    "implementation_dag": "docs/development_roadmap.md",
+    "registration": "⟦AI⟧ 0차는 3자 검토 후 계획만 로컬 커밋한다. 합의 대상과 확인 기록은 커밋 메시지에 남긴다. 아래 세 차수는 별도 착수 전이며 수치·기본값·퇴역·발행 승인을 포함하지 않는다.",
+    "phases": [
+      {
+        "phase": 1,
+        "title": "공통 수학 엔진과 유효 변수",
+        "items": [
+          "roadmap-20261230-m0",
+          "roadmap-20261230-m1",
+          "roadmap-20261230-m2",
+          "roadmap-20261230-m3",
+          "roadmap-20261230-m4",
+          "roadmap-20261230-m5",
+          "roadmap-20261230-m6"
+        ]
+      },
+      {
+        "phase": 2,
+        "title": "OD·AutoOD 정밀 계산과 통합",
+        "items": [
+          "roadmap-20261230-o0",
+          "roadmap-20261230-o1",
+          "roadmap-20261230-o2",
+          "roadmap-20261230-o3",
+          "roadmap-20261230-o4",
+          "roadmap-20261230-o5",
+          "roadmap-20261230-o6",
+          "roadmap-20261230-o7",
+          "roadmap-20261230-o8"
+        ]
+      },
+      {
+        "phase": 3,
+        "title": "영어 이론서와 독립 검수",
+        "items": [
+          "roadmap-20261230-d0",
+          "roadmap-20261230-d1",
+          "roadmap-20261230-d2",
+          "roadmap-20261230-d3",
+          "roadmap-20261230-d4",
+          "roadmap-20261230-d5"
+        ]
+      }
+    ]
+  },
   "_textbook_physics_audit_2026_12_24": {
     "origin": "user_request",
     "source": "User in the Claude Duet chat, quoted in the Duet hub memo: 2026-12-23 \"실제 코드 변경은 없이, GABES를 몇 가지 측면에서 한번 테스트해주세요. …\" and 2026-12-24 \"이거 그러면 허브에 메모로 올리고, 클로드와 합의해서 체크리스트에 올려주세요.\"",
@@ -2056,6 +2116,557 @@
     }
   ],
   "items": [
+    {
+      "id": "roadmap-20261230-m0",
+      "area": "1차 · 공통 수학 엔진과 유효 변수",
+      "title": "⟦AI⟧ 기준 버전과 실제 호출자 고정",
+      "owner": "⟦AI⟧ 통합 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "medium",
+      "depends_on": [],
+      "related_items": [
+        "math-representation-validation",
+        "math-irreducible-tensor-block-schur",
+        "math-composition-validation"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#m0",
+      "activation_trigger": "⟦AI⟧ 1차 착수 지시 및 기준 통합본 확인.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 버전·환경과 호출자별 원본 배열, 오류, 표시, 계산표 서명, 비용 기록에 누락이 없다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-m1",
+      "area": "1차 · 공통 수학 엔진과 유효 변수",
+      "title": "⟦AI⟧ 유효 변수로 핵심 식과 복원식 작성",
+      "owner": "⟦AI⟧ 수식 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-m0"
+      ],
+      "related_items": [
+        "math-effective-variables-review",
+        "fwm-seeded-lab-tpd-frequency",
+        "fwm-variable-audit-sim-lab-tpd"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#m1",
+      "activation_trigger": "⟦AI⟧ 1차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 다섯 후보마다 원식, 한 줄 식, 정의역, 반례, 구현 대응과 검산 기록이 있다. 저장값과 표시의 왕복이 유지된다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-m2",
+      "area": "1차 · 공통 수학 엔진과 유효 변수",
+      "title": "⟦AI⟧ 공유할 연산과 직접 풀이 복귀 조건 구현",
+      "owner": "⟦AI⟧ 공통 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-m0"
+      ],
+      "related_items": [
+        "math-composition-blocks",
+        "math-representation-signed-basis",
+        "math-representation-mirror-pilot"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#m2",
+      "activation_trigger": "⟦AI⟧ 1차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 실제 호출자에서 변환·구동·판독과 우변별 원식 잔차를 검증한다. 가정이 깨지면 직접 풀이를 재현한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-m3",
+      "area": "1차 · 공통 수학 엔진과 유효 변수",
+      "title": "⟦AI⟧ OD의 축과 실수 텐서 후보를 분리 검증",
+      "owner": "⟦AI⟧ OD 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "research",
+      "depends_on": [
+        "roadmap-20261230-m2"
+      ],
+      "related_items": [
+        "math-composition-od",
+        "field-ballistic-analytic-bipartite-sdirk"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#m3",
+      "activation_trigger": "⟦AI⟧ 1차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ k축, E축, 거울, 텐서의 단계별 상태와 거부·재시도 행을 대조한다. 불일치 행은 원래 경로에서 재현하고 축 선택은 O1에 넘긴다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-m4",
+      "area": "1차 · 공통 수학 엔진과 유효 변수",
+      "title": "⟦AI⟧ 선택형 Zeeman FWM 잡음의 반사 대응 검증",
+      "owner": "⟦AI⟧ FWM 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-m2"
+      ],
+      "related_items": [
+        "fwm-zeeman-mirror-symmetry-and-sector-assembly",
+        "fwm-noise-path-on-zeeman24-response"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#m4",
+      "activation_trigger": "⟦AI⟧ 1차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 분기, 두 상관 순서와 검출단 출력이 직접 계산에 맞고 비대칭 입력은 두 영역의 직접 풀이로 돌아간다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-m5",
+      "area": "1차 · 공통 수학 엔진과 유효 변수",
+      "title": "⟦AI⟧ Fast OD 반복문에 선택형 Numba 적용",
+      "owner": "⟦AI⟧ OD 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-m1",
+        "roadmap-20261230-m3",
+        "roadmap-20261230-m4"
+      ],
+      "related_items": [
+        "preview-numba-free-lazy-load",
+        "compiled-solver-failure-contract",
+        "od-rb-ballistic-fast-multi-geometry-table"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#m5",
+      "activation_trigger": "⟦AI⟧ 1차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 기존 NumPy와 JIT 켜짐·꺼짐·미설치의 결과와 실패 방식이 일치한다. 첫 호출과 반복 비용을 분리하고 이득이 없는 경로는 유지한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-m6",
+      "area": "1차 · 공통 수학 엔진과 유효 변수",
+      "title": "⟦AI⟧ 1차 통합 결과 확정과 OD 인계",
+      "owner": "⟦AI⟧ 통합 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "medium",
+      "depends_on": [
+        "roadmap-20261230-m5"
+      ],
+      "related_items": [
+        "math-composition-native",
+        "rust-native-kernel-evaluation"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#m6",
+      "activation_trigger": "⟦AI⟧ 1차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 모든 후보에 채택·기존 유지·보류와 근거가 있다. 검증된 커밋, 유효 변수 목록, OD 잔여 문제와 계산표 지문을 인계한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o0",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 두 제품의 기준과 검증 예산 확정",
+      "owner": "⟦AI⟧ OD·AutoOD 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-m6"
+      ],
+      "related_items": [
+        "automatic-transit-rate-unification",
+        "shared-transit-time-model",
+        "field-history-fast-across-schemes",
+        "od-rb85-d1-ballistic-independent-waist-validation",
+        "od-ballistic-finite-cell-and-profile-reference"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o0",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 버전의 호출 계약·적용 범위와 독립 검증점, 정확도·지연·메모리·피팅 예산을 측정 전에 수치로 고정한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o1",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ E축 채택 조건 검증과 기준 고정",
+      "owner": "⟦AI⟧ OD 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-o0"
+      ],
+      "related_items": [
+        "math-composition-od",
+        "field-ballistic-analytic-bipartite-sdirk"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o1",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 사전 한계와 수렴 조건을 통과한 범위에서만 E축을 별도 커밋한다. 확정한 축과 재시도 기준으로 이후 속도를 판정한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o2",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 동일 물리식의 직접해와 수렴 검증",
+      "owner": "⟦AI⟧ OD 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "research",
+      "depends_on": [
+        "roadmap-20261230-o1"
+      ],
+      "related_items": [
+        "field-ballistic-analytic-bipartite-sdirk",
+        "math-composition-od"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o2",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 직접해 대비 동일 격자 보존과 독립 격자 수렴이 각각 통과한 범위만 기준으로 등록한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o3",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 이력 계산표와 재사용 범위 인증",
+      "owner": "⟦AI⟧ OD 엔진 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "research",
+      "depends_on": [
+        "roadmap-20261230-o2"
+      ],
+      "related_items": [
+        "field-history-fast-across-schemes",
+        "od-rb-ballistic-fast-multi-geometry-table"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o3",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 독립 검증점과 경계 양쪽에서 O0 예산을 통과한 범위만 허용한다. 표 이탈·손상·오래된 서명은 검출한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o4",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 공통 선택 로직과 피팅·재생 검증",
+      "owner": "⟦AI⟧ OD 통합 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-o3"
+      ],
+      "related_items": [
+        "model-transition-registry-interim",
+        "od-sas-autood-finite-probe-fit-extension",
+        "app-result-export-and-provenance"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o4",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 전체 피팅 범위에서 선택한 물리 모델이 유지된다. 과거 설정, 명시 ID, CSV, 취소, 내보내기와 실패 상태가 재현된다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o5",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 두 제품의 후보 성능과 오프라인 패키지 실증",
+      "owner": "⟦AI⟧ AutoOD 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-o4"
+      ],
+      "related_items": [
+        "od-sas-autood-profile-fit-and-scope-workflow",
+        "autood-post-integration-theory-edition-and-release"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o5",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 격리한 후보에서 실제 계산 경로와 상태를 확인한다. JIT 없는 오프라인 실행과 전체 지연·피팅·메모리 결과가 O0 표에 채워져 있다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o6",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 자동 선택과 기본값에 대한 채택 결정",
+      "owner": "⟦AI⟧ 통합 담당·사용자",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "needs_decision",
+      "priority": "P1",
+      "effort": "medium",
+      "depends_on": [
+        "roadmap-20261230-o5"
+      ],
+      "related_items": [
+        "field-history-fast-across-schemes",
+        "automatic-transit-rate-unification"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o6",
+      "decision_required": "⟦AI⟧ 통과한 범위에서 GABES와 AutoOD가 채택할 모델, 자동 선택 범위와 화면 선택지 변경을 각각 결정한다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 기준해, 검증 범위, 경계 동작, 지연, 피팅, 재생 및 패키지 결과와 범위별 결정을 한 표에 기록한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o7",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 확정한 GABES 버전을 AutoOD와 동기화",
+      "owner": "⟦AI⟧ GABES·AutoOD 통합 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-o6"
+      ],
+      "related_items": [
+        "autood-post-integration-theory-edition-and-release",
+        "od-sas-autood-csv-web-workspace"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o7",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 제품의 실제 커밋과 핀, 이론서·예제·초기 자료·검증 기록이 일치한다. 미채택이면 기존 버전과 이유를 확정한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-o8",
+      "area": "2차 · OD·AutoOD 정밀 계산과 통합",
+      "title": "⟦AI⟧ 선택 사항으로 기존 경로 퇴역 여부 검토",
+      "owner": "⟦AI⟧ 유지보수 담당·사용자",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "medium",
+      "depends_on": [
+        "roadmap-20261230-o7"
+      ],
+      "related_items": [
+        "model-transition-registry-interim"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#o8",
+      "activation_trigger": "⟦AI⟧ 2차 착수 지시와 선행 항목 완료 후 별도 퇴역 검토 요청.",
+      "decision_required": "⟦AI⟧ 어떤 기존 경로를 유지하거나 별도 퇴역 작업에 보낼지 결정한다. 기본값 결정만으로 삭제할 수 없다.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 명시적 승인, 호출자·재생 범위와 복원 명세가 모두 있어야 퇴역을 진행할 수 있다. 3차 착수와 분리한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-d0",
+      "area": "3차 · 영어 이론서와 독립 검수",
+      "title": "⟦AI⟧ 공통 집필 규약·양식·용어집과 검수 절차 확정",
+      "owner": "⟦AI⟧ 문서 총괄",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-o7"
+      ],
+      "related_items": [
+        "math-effective-variables-review",
+        "fwm-seeded-lab-tpd-frequency"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#d0",
+      "activation_trigger": "⟦AI⟧ 3차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 6개 스킴과 AutoOD의 문서 대응표, 장 양식, 단일 기호집, 검수·개정 양식이 준비된다. 이번 개정 대상은 정확히 두 권이다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-d1",
+      "area": "3차 · 영어 이론서와 독립 검수",
+      "title": "⟦AI⟧ AutoOD 이론서 개정",
+      "owner": "⟦AI⟧ AutoOD 집필자",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-d0"
+      ],
+      "related_items": [
+        "autood-post-integration-theory-edition-and-release"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#d1",
+      "activation_trigger": "⟦AI⟧ 3차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 확정한 앱·엔진 버전과 수식·기본값·지원 범위가 일치한다. 기존 설명의 대조표와 모든 수치 예제의 재현 방법이 있다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-d2",
+      "area": "3차 · 영어 이론서와 독립 검수",
+      "title": "⟦AI⟧ 아카이브 원본과 편집 권한 확인",
+      "owner": "⟦AI⟧ 아카이브 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "small",
+      "depends_on": [
+        "roadmap-20261230-d0"
+      ],
+      "related_items": [
+        "analytic-reconstruction-spm-self-lensing"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#d2",
+      "activation_trigger": "⟦AI⟧ 3차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 아카이브 편집 권한과 원고 담당자가 확인되고 최신 발행 명세·정책·원본 해시, 선행 원고 작업의 처리 순서가 기록된다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-d3",
+      "area": "3차 · 영어 이론서와 독립 검수",
+      "title": "⟦AI⟧ 스퀴징 Analytic reconstruction 개정",
+      "owner": "⟦AI⟧ 이론서 집필자",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P2",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-d2"
+      ],
+      "related_items": [
+        "fwm-seeded-lab-tpd-frequency",
+        "analytic-reconstruction-spm-self-lensing"
+      ],
+      "implementation_dag": "docs/development_roadmap.md#d3",
+      "activation_trigger": "⟦AI⟧ 3차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 아카이브 원본에서 기존 유도·가정·검증 근거의 대응과 수정 사유를 추적할 수 있다. 예제와 식 번호를 검증한다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-d4",
+      "area": "3차 · 영어 이론서와 독립 검수",
+      "title": "⟦AI⟧ 두 권을 각각 독립 검수하고 수정본 재검증",
+      "owner": "⟦AI⟧ 권별 독립 리뷰어",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "large",
+      "depends_on": [
+        "roadmap-20261230-d1",
+        "roadmap-20261230-d3"
+      ],
+      "related_items": [],
+      "implementation_dag": "docs/development_roadmap.md#d4",
+      "activation_trigger": "⟦AI⟧ 3차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 두 권 각각 독립 검수 서명, 전 페이지 확인, 예제 실행 결과와 지적사항 처리 기록이 있다. 미해결 중대 오류는 0건이다."
+      ]
+    },
+    {
+      "id": "roadmap-20261230-d5",
+      "area": "3차 · 영어 이론서와 독립 검수",
+      "title": "⟦AI⟧ 원본·배포 사본·지도 연결 일치 확인",
+      "owner": "⟦AI⟧ 문서 통합 담당",
+      "origin": "ai_execution_of_human_request",
+      "source": "_development_roadmap_2026_12_30",
+      "proposal_status": "pending",
+      "status": "parked",
+      "priority": "P1",
+      "effort": "medium",
+      "depends_on": [
+        "roadmap-20261230-d4"
+      ],
+      "related_items": [],
+      "implementation_dag": "docs/development_roadmap.md#d5",
+      "activation_trigger": "⟦AI⟧ 3차 착수 지시와 선행 항목 완료.",
+      "last_reviewed_at": "2026-12-30",
+      "acceptance_criteria": [
+        "⟦AI⟧ 규약 한 세트와 개정판 두 권의 최종 소스·결과물·명세·검수 기록이 대응한다. 미변경 판의 해시와 지도 연결도 일치한다."
+      ]
+    },
     {
       "id": "fwm-variable-audit-sim-lab-tpd",
       "area": "GABES Lab · Squeezing",
