@@ -801,6 +801,50 @@
         "decision_required": ["⟦AI⟧ When the SABES default moves to 24-level."]
       },
       {
+        "id": "sabes-shared-math-consolidation",
+        "area": "gabes/{decibel,fit_covariance,jones,beam_transport}.py + sabes/ + gabes_ui/sabes/",
+        "title": "SABES calls one implementation of its shared math",
+        "problem": "⟦AI⟧ Decibel conversions, photodiode values, the Gaussian q law, fit covariances and Jones matrices were written several times in SABES.",
+        "origin": "human_request",
+        "priority": "P2",
+        "effort": "medium",
+        "status": "done",
+        "user_decision": "User in the Claude coordinator chat, 2026-12-30 KST: approved shared math in parallel with the gain selection.",
+        "progress_2026_12_31": "⟦AI⟧ gabes.decibel, Photodiode.from_detector, beam_transport.q_through and curvature, gabes.fit_covariance and gabes.jones. Values are bit-identical to tests/fixtures/sabes_shared_math_snapshot/main_da33057.json."
+      },
+      {
+        "id": "sabes-gaussian-lens-law",
+        "area": "gabes/beam_transport.py + sabes/",
+        "title": "⟦AI⟧ Use one of the two thin-lens laws for the Gaussian beam",
+        "problem": "⟦AI⟧ The 1/q law and the ray matrix agree to 5e-15 of |q|. Residues that are zero by design change when one replaces the other. tests/test_sabes_gaussian_lens_split.py pins both.",
+        "origin": "ai_proposal",
+        "priority": "P3",
+        "effort": "small",
+        "status": "pending",
+        "decision_required": [
+          "⟦AI⟧ Choose the ray matrix for all callers, or keep both."
+        ],
+        "depends_on": [
+          "sabes-shared-math-consolidation"
+        ]
+      },
+      {
+        "id": "fit-covariance-method",
+        "area": "gabes/fit_covariance.py + callers",
+        "title": "⟦AI⟧ Use one numerical method for the covariance of weighted fits",
+        "problem": "⟦AI⟧ Normal equations, pseudoinverse and QR differ by at most 4e-14 on scans and 7.1e-12 on the cell temperature calibration.",
+        "origin": "ai_proposal",
+        "priority": "P3",
+        "effort": "small",
+        "status": "pending",
+        "decision_required": [
+          "⟦AI⟧ Choose QR or the pseudoinverse for all callers, or keep the three methods."
+        ],
+        "depends_on": [
+          "sabes-shared-math-consolidation"
+        ]
+      },
+      {
         "id": "sabes-bpd-default-conventions",
         "area": "sabes/calibration_sim2025.json + sabes/detection.py + sabes/instruments/electrical.py + gabes/schemes/fwm/readout.py",
         "title": "⟦AI⟧ Choose the default detector conventions (BD10)",

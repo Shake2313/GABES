@@ -27,6 +27,7 @@ from html import escape
 import numpy as np
 import streamlit as st
 
+from gabes import decibel
 from gabes.core import blas_single_thread
 from gabes.plot_style import LINE_CYCLE
 from gabes.schemes import fwm
@@ -754,17 +755,9 @@ INSTRUMENTS = ("Power meter", "Beam profiler", "Wavemeter", "Photodiode",
 def _detector_from_calibration(calibration, geometry=None, detection=None):
     own = BalancedPhotodetector.from_calibration(calibration, detection, geometry)
     c = calibration.value
-    return instruments.Photodiode(
-        responsivity_a_per_w=own.responsivity_a_per_w,
-        transimpedance_v_per_a=own.setting.gain_v_per_a,
-        bandwidth_hz=own.setting.bandwidth_hz,
-        nep_w_per_rthz=own.setting.nep_w_per_rthz,
-        rf_max_swing_v=own.setting.rf_swing_v,
-        monitor_gain_v_per_a=own.monitor_gain_v_per_a,
-        monitor_max_v=own.monitor_max_v,
-        monitor_bandwidth_hz=c("bpd_monitor_bandwidth_hz"),
-        monitor_noise_rms_v=c("bpd_monitor_noise_rms_v"),
-    )
+    return instruments.Photodiode.from_detector(
+        own, monitor_bandwidth_hz=c("bpd_monitor_bandwidth_hz"),
+        monitor_noise_rms_v=c("bpd_monitor_noise_rms_v"))
 
 
 def _read_instrument(choice, reading, result, calibration, detection):
@@ -1229,7 +1222,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
     base_p_i = bench_budget.probe_arm.light_current_a
     base_c_i = (bench_budget.conjugate_arm.light_current_a
                 if bench_budget.conjugate_arm is not None else 0.0)
-    rin_per_hz = (10.0 ** (rin_dbc / 10.0)) if rin_on else 0.0
+    rin_per_hz = decibel.from_db(rin_dbc) if rin_on else 0.0
     rin_mode_key = "single_arm" if rin_mode_label == "Single arm" else "common_mode"
     three_pwr = bench_sa.three_power_test(
         base_p_i, base_c_i,

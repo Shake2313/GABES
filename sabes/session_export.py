@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 import json
 import math
 
+from gabes import decibel
+
 from .amplifier_stage import amplifier_record
 from .ase_budget import ase_budget
 from .eom_stage import eom_record
@@ -49,10 +51,10 @@ def _gold_reference():
         },
         "ids": {
             "direct_detector_dB": -7.8,
-            "slope_detector_dB": 10.0 * math.log10(slope_nf),
+            "slope_detector_dB": decibel.power_db(slope_nf),
             "slope_detector_analysis_frequency_Hz": 150e3,
             "intrinsic_inferred_from_slope": {
-                "dB": 10.0 * math.log10(inferred_nf),
+                "dB": decibel.power_db(inferred_nf),
                 "assumed_eta": code_eta,
                 "method": "invert symmetric vacuum loss with slope NF=0.134",
                 "uncertainty": None,

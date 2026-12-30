@@ -33,6 +33,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
+from gabes import decibel
 from gabes.optical_frequency import RB85_D1_SEEDED_MAP
 from gabes.schemes import fwm
 
@@ -250,7 +251,7 @@ class SabesResult:
             return (float(value) if value is not None and np.isfinite(value)
                     and value > 0.0 else None)
         value = self.gain_referred_noise_db
-        return 10.0**(value/10.0) if value is not None and np.isfinite(value) else None
+        return decibel.from_db(value) if value is not None and np.isfinite(value) else None
 
     @property
     def squeezing_db(self):
@@ -291,7 +292,7 @@ class SabesResult:
     @property
     def gain_referred_detection_floor_db(self):
         """Symmetric-loss floor of the algebraic diagnostic, not a noise model."""
-        return 10.0 * np.log10(max(1.0 - self.eta, 1e-300))
+        return decibel.power_db_array(max(1.0 - self.eta, 1e-300))
 
     @property
     def squeezing_floor_db(self):
