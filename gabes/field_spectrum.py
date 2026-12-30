@@ -11,7 +11,9 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import _field_axis, beam
+from . import _field_axis, _field_table, beam
+from ._arrays import readonly_float_array
+from ._field_table import field_table_cache as field_table_cache
 from .ballistic_spectrum import (
     BallisticSpectrum, _REFERENCE, _intensity_nodes, _maxwell_excess,
     _optical_depths, _panels, _path_grid, _rb_components, _resonance_panels,
@@ -96,6 +98,14 @@ def _refined_weak(optical, frequency, mesh, *, temperature_k, waist_m):
                                temperature_k=temperature_k, waist_m=waist_m)[0]
 
 
+@lru_cache(maxsize=16)
+def _grid_weak(optical, frequencies, mesh, *, temperature_k, waist_m):
+    """The discrete weak coefficient is independent of the power batch."""
+    values = weak_cross_sections(*optical, np.asarray(frequencies), grid=mesh,
+                                 temperature_k=temperature_k, waist_m=waist_m)
+    return readonly_float_array(values, copy=False)
+
+
 def _isotope_table(part, scan, intensities, field, jones, resolution, *, policy="k"):
     optical = (part.isotope, part.line, part.width, field, jones)
     geometry = dict(temperature_k=part.temperature, waist_m=part.waist)
@@ -109,13 +119,20 @@ def _isotope_table(part, scan, intensities, field, jones, resolution, *, policy=
     # Evaluate the derivative of the *same* discrete flight integrator.
     # This leaves no power-independent offset when the continuous Maxwell
     # response replaces the weak part of the finite integration domain.
-    discrete = weak_cross_sections(*optical, nodes, grid=grid, **geometry)
-    rest = np.empty((len(intensities), len(nodes)))
+    entry = _field_table.entry(part, field, jones, grid, nodes, weights, intensities, policy)
+    saved = entry.load() if entry is not None else None
+    if saved is None:
+        discrete = _grid_weak(optical, tuple(nodes), grid, **geometry)
+        rest = np.empty((len(intensities), len(nodes)))
+        steps = np.empty(len(nodes), dtype=np.int64)
+    else:
+        rest, steps = saved
     powers = tuple(intensities)
     options = {} if policy == "k" else dict(axis_policy=policy)
-    refined = 0
     for index, frequency in enumerate(nodes):
         _report(part.isotope, index, len(nodes))
+        if saved is not None:
+            continue
         token = _current_row.set((part.isotope, index, len(nodes)))
         try:
             values, mesh = _rest_row(part.isotope, part.line, part.temperature, part.width,
@@ -125,13 +142,15 @@ def _isotope_table(part, scan, intensities, field, jones, resolution, *, policy=
         linear = discrete[index]
         if mesh != grid:
             linear = _refined_weak(optical, frequency, mesh, **geometry)
-            refined += 1
+        steps[index] = mesh.nx
         rest[:, index] = values - linear
     _report(part.isotope, len(nodes), len(nodes))
     table = _maxwell_excess(scan, weak, nodes, weights, rest, part.sigma, scale_weights_first=True)
     if not np.isfinite(table).all() or np.any(table <= 0):
         raise ArithmeticError("Field-history quadrature returned a nonpositive absorption coefficient.")
-    return weak, table, len(nodes), refined
+    if entry is not None and saved is None:
+        entry.save(rest, steps)
+    return weak, table, len(nodes), int(np.count_nonzero(steps != grid.nx))
 
 
 def evaluate_field_ballistic_spectrum(conditions, scan_rad_s, *, _resolution=_REFERENCE):
