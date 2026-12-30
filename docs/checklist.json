@@ -2436,8 +2436,8 @@
       "owner": "⟦AI⟧ OD·AutoOD 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2455,7 +2455,13 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 두 버전의 호출 계약·적용 범위와 독립 검증점, 정확도·지연·메모리·피팅 예산을 측정 전에 수치로 고정한다."
-      ]
+      ],
+      "execution_request": {
+        "source": "2026-12-30 KST · 사용자와 Codex 대화",
+        "quote": "좋습니다. 이대로 2차 골 진행해주세요."
+      },
+      "result_ai": "⟦AI⟧ 사전 예산과 독립 검증점은 docs/od_history_validation.md에 기록했다. GABES 4fabec6, AutoOD c534f98의 핀 232b488, import 69개와 호출 47곳을 구분했다. 779598e에서 원시 신호가 없는 표시용 데스크톱 피팅을 복구했다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o1",
@@ -2464,8 +2470,8 @@
       "owner": "⟦AI⟧ OD 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2481,7 +2487,13 @@
       "acceptance_criteria": [
         "⟦AI⟧ 사전 한계와 수렴 조건을 통과한 범위에서만 E축을 별도 커밋한다. 확정한 축과 재시도 기준으로 이후 속도를 판정한다."
       ],
-      "m6_handoff_ai": "⟦AI⟧ M6에서 넘긴 사전 관찰만 기록한다. M3의 네 행(29·50·220·243)에서 k축을 고정하고 시간 격자만 192→384로 바꾸면 총 단면적 상대차는 1.53–1.61×10⁻⁵, 전체 투과율 최대 상대차는 6.33×10⁻⁶였다. 동일 격자 보존 기준 10⁻¹²와 별개로 O0에서 물리 수렴 예산을 정한다. 이 수치는 관찰값이며 수락 한계나 축 채택 결정으로 쓰지 않는다."
+      "m6_handoff_ai": "⟦AI⟧ M6에서 넘긴 사전 관찰만 기록한다. M3의 네 행(29·50·220·243)에서 k축을 고정하고 시간 격자만 192→384로 바꾸면 총 단면적 상대차는 1.53–1.61×10⁻⁵, 전체 투과율 최대 상대차는 6.33×10⁻⁶였다. 동일 격자 보존 기준 10⁻¹²와 별개로 O0에서 물리 수렴 예산을 정한다. 이 수치는 관찰값이며 수락 한계나 축 채택 결정으로 쓰지 않는다.",
+      "axis_followup": {
+        "source": "2026-12-30 KST · 사용자와 Codex 대화",
+        "quote": "기준 유지. 실패·미검증 범위는 k축, 검증된 범위만 E축과 k축 복귀 조합 허용"
+      },
+      "result_ai": "⟦AI⟧ 64a86e8·5f5ff12. 2,000 µW의 다섯 성분은 보존 기준을 넘었다. k축이 재시도를 결정하고 행별 대조에서 이탈하면 k축으로 복귀하는 검산의 2,001점 T 상대차는 최대 1.07×10⁻¹³이었다. E축만으로 네 행의 다른 판정을 피할 수 없어 제품은 k축을 유지했다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o2",
@@ -2490,8 +2502,8 @@
       "owner": "⟦AI⟧ OD 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "research",
       "depends_on": [
@@ -2506,7 +2518,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 직접해 대비 동일 격자 보존과 독립 격자 수렴이 각각 통과한 범위만 기준으로 등록한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ fdcde0a·57e4e91. 약광 속도 적분과 동일 격자 직접해를 대조했다. ⁸⁷Rb D₁ 7.3 µW에서 입사 위치와 세기를 함께 세분하니 T = 0.5와 0.001 교차가 최대 32.63·45.18 kHz 이동했다. 10 kHz 한계 초과. 길이 편향도 0.374 표준오차였다. 새 기본 격자나 전 범위 정밀 기준은 확정하지 않았다. 90a26f3의 100 µW 추가 대조도 두 격자 사이 교차 이동이 최대 330.6 kHz, 합성 길이 편향이 −0.01174 mm였다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o3",
@@ -2515,8 +2529,8 @@
       "owner": "⟦AI⟧ OD 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "research",
       "depends_on": [
@@ -2531,7 +2545,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 독립 검증점과 경계 양쪽에서 O0 예산을 통과한 범위만 허용한다. 표 이탈·손상·오래된 서명은 검출한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ af5d1c3·d129683·4af9417. 이산 약광 계수 재사용과 명시적 영자장 x 선편광 k축의 동일 비행 표를 적용했다. ⁸⁷Rb D₁ 검증점 전후 원시·표시 233항목과 배열 12개 바이트 일치. 격자·배치·소스·재시도 검사와 중단 쓰기 검사를 추가했다. 표 사이 외삽은 허용하지 않는다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o4",
@@ -2540,8 +2556,8 @@
       "owner": "⟦AI⟧ OD 통합 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2557,7 +2573,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 전체 피팅 범위에서 선택한 물리 모델이 유지된다. 과거 설정, 명시 ID, CSV, 취소, 내보내기와 실패 상태가 재현된다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ f638334. 측정창의 이력 상태, 저장 배열과 입력을 검사한다. 과거 설정, 두 CSV 형식, 역방향 축, 진행·취소·모델 유지·피팅·내보내기를 확인했다. 원시 2,974항목, 화면·내보내기 등 5,914항목 차이 없음. 서명이 없는 구형 자료는 내부 일관성만 확인할 수 있다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o5",
@@ -2566,8 +2584,8 @@
       "owner": "⟦AI⟧ AutoOD 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2582,7 +2600,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 격리한 후보에서 실제 계산 경로와 상태를 확인한다. JIT 없는 오프라인 실행과 전체 지연·피팅·메모리 결과가 O0 표에 채워져 있다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 채택 검사 결과 미달. 이력 2,001점 최초 578.7초, 현행 Gaussian 온도 피팅 중앙값 14.56초. 후보 동결 앱은 기존 1 Hz 검사에서 500.046388 Hz 차이로 중단됐다. 독립 진단은 동일 PC에서만 수행했다. 미확인 D₂·혼합물 유한 출력 이력 비용과 별도 오프라인 환경은 인증하지 않는다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o6",
@@ -2591,8 +2611,8 @@
       "owner": "⟦AI⟧ 통합 담당·사용자",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "needs_decision",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "medium",
       "depends_on": [
@@ -2607,7 +2627,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 기준해, 검증 범위, 경계 동작, 지연, 피팅, 재생 및 패키지 결과와 범위별 결정을 한 표에 기록한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 사전 기준을 모두 통과한 신규 자동 선택 범위가 없다. 기존 Gaussian·고정 통과율·명시적 이력 경로와 UI를 유지한다. 합성 검증점의 한계, 모델별 결정과 재개 조건을 docs/od_history_validation.md에 기록했다. 기본값 변경에 대한 새 사용자 승인은 없다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o7",
@@ -2616,8 +2638,8 @@
       "owner": "⟦AI⟧ GABES·AutoOD 통합 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2632,7 +2654,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 두 제품의 실제 커밋과 핀, 이론서·예제·초기 자료·검증 기록이 일치한다. 미채택이면 기존 버전과 이유를 확정한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 미채택. AutoOD 0.3.4 c534f98은 GABES 232b488b1a66e0e87224508330c561053f092428에서 문서와 초기 자료 검사를 통과했다. 원본·핀·배포본·이론서를 보존했다. 향후 변경 시 D₂ 중심 500 Hz, 원자 자료·피팅·문서 검토 14개 차이와 오프라인 인증을 다시 확인한다. 3차는 현행 두 버전을 구분해 다룬다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-o8",
@@ -2657,7 +2681,9 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 명시적 승인, 호출자·재생 범위와 복원 명세가 모두 있어야 퇴역을 진행할 수 있다. 3차 착수와 분리한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 대체되지 않은 저장 설정과 모델별 피팅·재생 사용처가 남는다. 기존 모델의 삭제·아카이브 이동은 하지 않는다. 퇴역이 필요한 경우에만 별도 승인과 복원 명세를 갖추고 재개한다.",
+      "evidence": "docs/od_history_validation.md"
     },
     {
       "id": "roadmap-20261230-d0",
