@@ -23,25 +23,49 @@ from gabes.spectrum_analyzer import (
     rf_output_max_swing_v,
 )
 
+from ..balanced_detector import BalancedPhotodetector
 from .base import (COMPUTED, HEAD_OPTICAL, HEAD_PHOTOCURRENT,
                    PhotocurrentSignal, Quantity, Reading, SYNTHESISED,
                    Trace, shot_noise_a_per_rthz)
 
+#: The detector of the default calibration. The photodiode's defaults are its values.
+_DEFAULT_DETECTOR = BalancedPhotodetector.from_calibration()
+
 
 @dataclass(frozen=True)
 class Photodiode:
-    """Beam in, photocurrent out. The head the electrical instruments need."""
+    """Beam in, photocurrent out. The head the electrical instruments need.
+
+    The defaults are those of the balanced detector of the default calibration;
+    ``from_detector`` copies another detector. The RF swing stays unset unless given.
+    """
     head = HEAD_OPTICAL
     name: str = "Photodiode"
-    responsivity_a_per_w: float = 0.58
-    transimpedance_v_per_a: float = 1e5
-    bandwidth_hz: float = 4.0e6
-    nep_w_per_rthz: float = 3.3e-12
+    responsivity_a_per_w: float = _DEFAULT_DETECTOR.responsivity_a_per_w
+    transimpedance_v_per_a: float = _DEFAULT_DETECTOR.setting.gain_v_per_a
+    bandwidth_hz: float = _DEFAULT_DETECTOR.setting.bandwidth_hz
+    nep_w_per_rthz: float = _DEFAULT_DETECTOR.setting.nep_w_per_rthz
     rf_max_swing_v: float | None = None
     monitor_gain_v_per_a: float = PDB450A_MONITOR_GAIN_V_PER_A
     monitor_max_v: float = PDB450A_MONITOR_MAX_V
     monitor_bandwidth_hz: float = PDB450A_MONITOR_BANDWIDTH_HZ
     monitor_noise_rms_v: float = PDB450A_MONITOR_NOISE_RMS_V
+
+    @classmethod
+    def from_detector(cls, detector, *, monitor_bandwidth_hz=PDB450A_MONITOR_BANDWIDTH_HZ,
+                      monitor_noise_rms_v=PDB450A_MONITOR_NOISE_RMS_V, **changes):
+        """The photodiode with the responsivity, gain setting and monitor of a
+        ``BalancedPhotodetector``. The monitor's bandwidth and noise are not part of it."""
+        setting = detector.setting
+        return cls(responsivity_a_per_w=detector.responsivity_a_per_w,
+                   transimpedance_v_per_a=setting.gain_v_per_a,
+                   bandwidth_hz=setting.bandwidth_hz,
+                   nep_w_per_rthz=setting.nep_w_per_rthz,
+                   rf_max_swing_v=setting.rf_swing_v,
+                   monitor_gain_v_per_a=detector.monitor_gain_v_per_a,
+                   monitor_max_v=detector.monitor_max_v,
+                   monitor_bandwidth_hz=monitor_bandwidth_hz,
+                   monitor_noise_rms_v=monitor_noise_rms_v, **changes)
 
     @property
     def electronic_noise_a_per_rthz(self):
