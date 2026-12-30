@@ -9,8 +9,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
+import os
 import platform
 import sys
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 
@@ -46,25 +48,27 @@ def field_table_cache(directory, *, read_only=False):
         _current.reset(token)
 
 
+_MODULES = """
+        _field_table _field_axis field_spectrum field_weak field_ballistic field_history
+        _arrays hyperfine magneto_coordinates magneto_optical quantum/__init__
+        _field_sdirk _sdirk _structural_components ballistic_atom ballistic_pumping
+        ballistic_spectrum magneto_multilevel optical_bloch quantum/reservoirs quantum/contracts
+        core species atoms constants angular line_data beam zeeman psr_conventions
+        linear_hyperfine doppler collisions optical_pumping kernels probe_saturation
+        _ballistic_kernel _magnetic_symmetry pole_doppler
+    """.split()
+
+
 @lru_cache(maxsize=1)
 def _engine():
     import scipy
 
     package = Path(__file__).parent
-    modules = """
-        _field_table _field_axis field_spectrum field_weak field_ballistic field_history
-        _arrays hyperfine magneto_coordinates magneto_optical
-        _field_sdirk _sdirk _structural_components ballistic_atom ballistic_pumping
-        ballistic_spectrum magneto_multilevel optical_bloch quantum/reservoirs quantum/contracts
-        core species atoms constants angular line_data beam zeeman psr_conventions
-        linear_hyperfine doppler collisions optical_pumping kernels probe_saturation
-        _ballistic_kernel _magnetic_symmetry
-    """
     version = (sys.version, np.__version__, scipy.__version__, platform.system(),
                platform.machine(), platform.processor())
     digest = sha256(b"od_rb_field_history_v1/k/rest-v1")
     digest.update(repr(version).encode("utf-8"))
-    for module in modules.split():
+    for module in _MODULES:
         source = (package / (module + ".py")).read_bytes().replace(b"\r\n", b"\n")
         digest.update(sha256(source).digest())
     return digest.digest()
@@ -111,7 +115,7 @@ class _Entry:
                     self.cache.hits += 1
                     return rest, steps
             self.cache.invalid += 1
-            self.cache.reason = "Invalid flight table"
+            self.cache.reason = f"Invalid flight table, set aside before rebuilding: {self.path}"
         self.cache.misses += 1
         return None
 
@@ -121,14 +125,29 @@ class _Entry:
         payload = np.asarray(steps, "<u4").tobytes() + np.asarray(rest, "<f8").tobytes()
         try:
             self.cache.directory.mkdir(parents=True, exist_ok=True)
-            with self.path.open("xb") as stream:
-                stream.write(sha256(self.key + payload).digest() + payload)
+            _publish(self.path, sha256(self.key + payload).digest() + payload)
         except FileExistsError:
             return
         except OSError as error:
             self.cache.reason = type(error).__name__
         else:
             self.cache.writes += 1
+
+
+def _publish(path, data):
+    """Publish only a closed, complete file and never overwrite a competing writer."""
+    stream = NamedTemporaryFile(dir=path.parent, suffix=".partial", delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(data)
+        if os.name == "nt":
+            # Windows rename fails if a writer already published this key.
+            temporary.rename(path)
+        else:
+            os.link(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def entry(part, field, jones, grid, nodes, weights, intensities, policy):

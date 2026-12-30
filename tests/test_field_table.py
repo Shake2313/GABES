@@ -85,7 +85,7 @@ def test_cancelled_or_stale_tables_do_not_replace_good_solves(short_panels, tmp_
         for damaged in (data[:-1], data + b"!", bytes(32) + data[32:]):
             file.write_bytes(damaged)
             _same(original, _solve(c))
-            assert file.read_bytes() == damaged
+            assert file.read_bytes() == damaged and str(file.resolve()) in status.reason
         assert status.invalid == 3 and status.writes == 1
         with fs.field_table_cache(tmp_path, read_only=True) as other:
             monkeypatch.setattr(tables, "_engine", lambda: b"new engine")
@@ -148,3 +148,57 @@ def test_engine_binds_the_reservoir_array_contract(monkeypatch):
         assert tables._engine() != original
     finally:
         tables._engine.cache_clear()
+
+
+def test_flight_modules_are_in_the_engine_signature(short_panels):
+    import sys
+
+    c = replace(_conditions(), rb85_fraction=0., line="D1")
+    (part, _, _), = fs._rb_components(c)
+    resolution = _Resolution(path_nodes=(96, 2, 1))
+    fs._atom.cache_clear()
+    field, jones = c.field_ut, c.probe_jones
+    seen = set()
+
+    def trace(frame, event, arg):
+        if event == "call":
+            name = frame.f_globals.get("__name__", "")
+            if name.startswith("gabes."):
+                module = name[6:].replace(".", "/")
+                seen.add(module + "/__init__" if "__path__" in frame.f_globals else module)
+
+    previous = sys.getprofile()
+    sys.setprofile(trace)
+    try:
+        fs._isotope_table(part, np.array([0.]), (1., 3.), field, jones, resolution)
+    finally:
+        sys.setprofile(previous)
+    assert {"field_history", "field_ballistic", "field_weak"} <= seen
+    assert seen <= set(tables._MODULES)
+
+
+def test_interrupted_or_competing_writer_cannot_publish_partial_table(tmp_path, monkeypatch):
+    path = tmp_path / "entry.odflight"
+    original = tables.NamedTemporaryFile
+
+    def failing(*args, **kwargs):
+        stream = original(*args, **kwargs)
+        write = stream.write
+
+        def partial(data):
+            write(data[:2])
+            assert not path.exists()
+            raise OSError("write interrupted")
+
+        stream.write = partial
+        return stream
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tables, "NamedTemporaryFile", failing)
+        with pytest.raises(OSError, match="interrupted"):
+            tables._publish(path, b"payload")
+    assert not list(tmp_path.iterdir())
+    tables._publish(path, b"first")
+    with pytest.raises(FileExistsError):
+        tables._publish(path, b"other")
+    assert path.read_bytes() == b"first" and list(tmp_path.iterdir()) == [path]
