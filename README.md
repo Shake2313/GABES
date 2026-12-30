@@ -220,7 +220,9 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
     x-axis transforms.
   - `detection.py` — photodetection shared by every scheme: photon energy and
     flux, photodiode responsivity ηeλ/(hc), Schottky 2eI and optical 2ħωP shot
-    noise, and the balanced-detector budget (shot, common-mode RIN, electronics).
+    noise, the balanced-detector budget (shot, common-mode RIN, electronics), and the
+    operations of a real detector: arm response, common-mode rejection, amplifier
+    transfer and noise, compression.
   - `etalon.py` — Fabry–Perot etalons: fields and powers (unequal mirrors, loss),
     exact widths, materials with temperature and tilt tuning, figure error and
     tilted beams by exact averages, and four named rules for stages in a row.
@@ -263,7 +265,9 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
   `etalon_scan.py`, `eom_scan.py` and `amplifier_scan.py` fit measurements of them, and
   `ase_budget.py` follows the broad light of the amplifier. `beam_route.py` finds the
   foci and carries a beam behind the cell, and `beam_picture.py` joins the source chain
-  to the calculation in the cell.
+  to the calculation in the cell. `balanced_detector.py` holds the
+  detector with its gain table, noise and limits, and `bpd_calibration.py` turns bench
+  traces into its tables.
 - Retired legacy entry points and artifacts live under `archive/` in
   GABES-archive since the split, not in main: the early `AutoOD/` calculator, the
   `fwm_obe.py` compatibility shim and its generated
@@ -293,6 +297,7 @@ wave mixing, Bell-Bloom magnetometry, Na D-lines (SAS species data); time-domain
 - `references/etalon_optics/` — [etalon optics evidence database](references/etalon_optics/README.md): vendor documents and calculator readings, papers and material data behind the SABES seed filter, with [long-term notes](references/etalon_optics/NOTES.md).
 - `references/eom_modulators/` — [electro-optic modulator evidence database](references/eom_modulators/README.md): vendor documents, papers, RF sources and material data behind the SABES seed modulator, with [long-term notes](references/eom_modulators/NOTES.md).
 - `references/tapered_amplifiers/` — [tapered-amplifier evidence database](references/tapered_amplifiers/README.md): measured devices, vendor documents, amplifier noise and four-wave-mixing setups pumped by a tapered amplifier, with [long-term notes](references/tapered_amplifiers/NOTES.md).
+- `references/balanced_detectors/` — [balanced-detector evidence database](references/balanced_detectors/README.md): vendor documents, amplifier and photodiode papers and the detection of twin beams behind the SABES balanced detector, with [long-term notes](references/balanced_detectors/NOTES.md).
 - `references/beam_transport/` — [beam-transport evidence database](references/beam_transport/README.md): Gaussian and field propagation, nonlinear lenses, transverse effects in hot-vapour four-wave mixing and error estimates, with [long-term notes](references/beam_transport/NOTES.md).
 
 ## Run
@@ -561,6 +566,8 @@ python -m pytest -q tests/test_sabes_amplifier.py tests/test_sabes_amplifier_noi
 python -m pytest -q tests/test_beam_transport.py tests/test_beam_accuracy.py tests/test_beam_medium.py # beam as ray, Gaussian and field, error estimates, docs/sabes_beam/design.md
 python -m pytest -q tests/test_fwm_local_response.py tests/test_beam_model_check.py # pump, probe and conjugate through the cell at a weak seed
 python -m pytest -q tests/test_sabes_beam_route.py tests/test_sabes_beam_snapshot.py tests/test_sabes_beam_profiler_ui.py tests/test_sabes_beam_export.py # foci, unchanged defaults, calculated light on the page and in the export
+python -m pytest -q tests/test_detection_bpd.py tests/test_sabes_bpd.py tests/test_sabes_bpd_limits.py tests/test_sabes_bpd_calibration.py tests/test_sabes_bpd_published.py # balanced detector against docs/sabes_bpd/design.md
+python -m pytest -q tests/test_sabes_bpd_snapshot.py tests/test_sabes_bpd_callers.py tests/test_sabes_bpd_ui.py # unchanged defaults, callers and the Detection tab
 python -m pytest -q tests/test_sabes_etalon_ui.py tests/test_sabes_eom_ui.py tests/test_sabes_amplifier_ui.py tests/test_sabes_etalon_scan.py tests/test_sabes_eom_scan.py tests/test_sabes_amplifier_scan.py # sections of the page, fits of measurements
 python -m pytest -q tests/test_rydberg_experiment.py # thermal/axial/SAM/dephasing experiment helpers
 python -m pytest -q tests/test_vapor_cell.py # shared cell layer: cold-spot pressure, Rydberg density pin

@@ -4,7 +4,7 @@
 
 ## ⟦AI⟧ Design agreed with claude-coord, version 2.1
 
-Base `origin/main 2bad02d`. Revised after two review rounds on 2026-12-30 (claude-coord memos 1805 and 1813); each point was recomputed or checked against its source before it was taken. Agreed by claude-coord after 2.1. Implementation waits for the user. Design only. No value, calibration or default is changed. Evidence: [balanced-detector reference database](../../references/balanced_detectors/README.md) and its [notes](../../references/balanced_detectors/NOTES.md). Patterns: [TA design](../sabes_ta/design.md), [beam design](../sabes_beam/design.md). The module starts at the light on the two photodiodes and ends at the voltage given to the analyser. Post-cell optics and the analyser keep their own modules.
+Base `origin/main 2bad02d`. Revised after two review rounds on 2026-12-30 (claude-coord memos 1805 and 1813); each point was recomputed or checked against its source before it was taken. Agreed by claude-coord after 2.1 and built the same day. No value, calibration or default is changed. What was built, what the work corrected here and the test of each constraint: section 12. Evidence: [balanced-detector reference database](../../references/balanced_detectors/README.md) and its [notes](../../references/balanced_detectors/NOTES.md). Patterns: [TA design](../sabes_ta/design.md), [beam design](../sabes_beam/design.md). The module starts at the light on the two photodiodes and ends at the voltage given to the analyser. Post-cell optics and the analyser keep their own modules.
 
 ### 1. What exists
 
@@ -187,3 +187,62 @@ Slew rate (no published op-amp), temperature dependence of responsivity (no sour
 ### 11. Order of work
 
 BD01 and BD02 have no predecessor. BD03 → BD04 → BD05 and BD06 → BD07 → BD08 and BD09 → BD11. BD10 is a dormant switch. See [dag.json](dag.json).
+
+### 12. What was built
+
+BD01–BD09 and BD11 are done. BD10 waits for bench traces of the installed unit and dated user decisions (D1–D3) and is not started. Every present number of SABES and of the FWM product path is the default as before.
+
+| Part | Where |
+|---|---|
+| Arm response, common-mode rejection, 50:50 reference factor, second-order stage with its band integrals and noise coefficients, compression law, the one product of NEP and responsivity | `gabes/detection.py` |
+| Gain table, diodes, routes, currents, clearance, `DetectorResponse`, limits and power windows | `sabes/balanced_detector.py` |
+| Bench traces to tables, with the list of what stays mixed | `sabes/bpd_calibration.py` |
+| SABES readout, power for a clearance, bench reference and trace on the same detector | `sabes/detection.py`, `sabes/bridge.py`, `sabes/instruments/electrical.py` |
+| A given detector in place of the unit detector, argument `detector` | `gabes/schemes/fwm/readout.py`, `gabes/fwm_experiment_noise.py` |
+| Balanced detector group of the Detection tab | `gabes_ui/sabes/balanced_detector.py` |
+
+Corrected during the work:
+
+- **C13 is about P_sat, not about a small loss.** The output swing comes before the saturation power of the diode. A declared limit of 1 % signal loss with n = 1 lies at P_sat/200 and can come first. The map compares both and names the earlier one.
+- **A known path also fixes the sign.** Section 6 lists only the delay part of the phase. Two traces, without and with a known path, give the phase of the conjugate arm against the probe arm with its sign. A delay and an RC time stay mixed, because both are linear in f at small f.
+- **A fifth copy.** The settings page formed NEP times responsivity on its own. All five copies are now one function.
+- **`DetectorResponse` for a real detector.** The FWM ledger applied one efficiency to both arms. With a given detector it takes the efficiency of each arm. The noise figure of the light stays the quantum ratio, before the detector.
+
+Points settled during the work:
+
+- The gain switch of the settings drives the gain table. At the gain that the calibration describes, the row comes from the calibration, elsewhere from the data sheet. Changing the transimpedance in the calibration alone no longer moves the readout: the switch has to stand at that gain too.
+- The bench sees only the product of the amplifier transfer and the arm response. The measured route keeps the product. The probe arm carries the transfer and has the response 1.
+- A quantity that no source gives at a frequency is NaN in a spectrum, and `detector_response` raises `NotAvailable`.
+- The power window holds the ratio of the two powers fixed. For the published 111 and 109 µW the first limit is the Monitor output up to 1e5 V/A and the RF output above. With the spots of the drawn table the power density comes first, as the existing warning says.
+- A window is open only if the analysis frequency lies below the −3 dB frequency of that gain. At 1 MHz the settings 1e6 and 1e7 V/A are therefore too slow, whatever the power.
+- The noise voltage of the swing check is the output noise of the data sheet plus the shot noise over the whole band, times 5.
+
+**When something is measured.** `calibrate` returns a `MeasuredDetector`. Passed as `measured=` to `BalancedPhotodetector.from_calibration`, it replaces only the quantities that the traces fix. It enters no caller by default (BD10).
+
+**Constraints and their tests.** In `tests/test_detection_bpd.py`, `test_sabes_bpd.py`, `test_sabes_bpd_limits.py`, `test_sabes_bpd_calibration.py`, `test_sabes_bpd_snapshot.py`, `test_sabes_bpd_published.py`. The callers and the screen have `test_sabes_bpd_callers.py` and `test_sabes_bpd_ui.py`.
+
+| ID | Test |
+|---|---|
+| C01 | `test_c01_the_signal_is_compressed_before_the_direct_current` |
+| C02 | `test_c02_both_noise_conventions_and_todays_default` |
+| C03 | `test_c03_clearance_of_the_sim_2025_operating_point` |
+| C04 | `test_c04_masalov_stage_peaks_when_only_the_input_capacitance_grows`, `test_c04_component_form_scales_as_the_design_states` |
+| C04b | `test_c04b_an_overdamped_stage_neither_peaks_nor_slows_down` |
+| C05 | `test_c05_c09_c10_common_mode_rejection_with_one_arm_as_the_reference`, `test_c05_thorlabs_rejection_bounds_the_mismatch_of_the_magnitudes` |
+| C06 | `test_c06_jasperse_2011_equation_5_with_unequal_arms`, `test_c06_unequal_efficiencies_follow_jasperse_2011` |
+| C07 | `test_c07_a_response_mismatch_is_a_weight_and_an_efficiency_mismatch_is_a_loss` |
+| C08 | `test_c08_the_two_best_weights_of_ideal_twin_beams` |
+| C09 | `test_c05_c09_c10_common_mode_rejection_with_one_arm_as_the_reference` |
+| C10 | `test_c10_hobbs_1997_path_for_forty_decibels_at_one_megahertz`, `test_c05_c09_c10_common_mode_rejection_with_one_arm_as_the_reference` |
+| C11 | `test_c11_the_amplifier_transfer_leaves_the_ratio_to_shot_noise_alone` |
+| C12 | `test_c12_electronic_noise_as_an_equivalent_loss`, `test_c12_appel_2007_equivalent_efficiency` |
+| C13 | `test_c13_the_output_swing_comes_before_the_photodiode_saturates` |
+| C14 | `test_c14_reference_of_a_coherent_beam_split_in_half` |
+| C15 | `test_c15_power_window_and_first_limit_of_every_gain`, `test_c15_gains_that_can_hold_the_sim_2025_operating_point` |
+| C16 | `test_c16_monitor_and_damage_do_not_depend_on_the_gain` |
+| C17 | `test_c17_every_detector_caller_keeps_its_values`, `test_the_snapshot_reaches_the_limits_and_notices_a_change` |
+| C18 | `test_c18_every_quantity_names_its_own_source` |
+| C19 | `test_c19_one_arm_sweeps_return_the_transfer_and_the_responsivity`, `test_c19_common_modulation_returns_rejection_ratio_and_the_size_of_the_phase`, `test_c19_the_measured_route_repeats_the_detector_that_made_the_traces` |
+| C20 | `test_c20_a_measured_table_ends_where_the_bench_ended` |
+| C21 | `test_c21_the_datasheet_voltage_noise_is_reported_beside_the_flat_value`, `test_band_integrals_match_quadrature_and_bound_the_voltage_noise` |
+| C22 | `test_c22_compression_stops_the_readout_and_never_bends_it` |

@@ -1325,6 +1325,46 @@ print(fit.test.verdict, {name: law.law for name, law in fit.fits.items()})</pre>
     이 계산은 FWM 계산에 들어가는 값과 결과를 바꾸지 않습니다. FWM 계산은 셀에서의 빔 반경만 받고 파면의 곡률은
     받지 않습니다.</p>
 
+  <h3 id="sabes-bpd">SABES에서 균형 검출기의 이득과 쓸 수 있는 파워를 볼 때</h3>
+  <p><b>Setup</b>에서 <b>Part 2</b>를 고르고 <b>Detection</b> 탭의 <b>Balanced detector</b>를 엽니다.
+    <b>Gain switch</b>는 PDB450A의 이득 스위치이고, <b>Analysis frequency</b>는 잡음을 볼 주파수입니다.</p>
+  <ul>
+    <li>표에는 이득마다 한 줄이 있습니다. <b>10 dB clearance from</b>은 샷 잡음이 전기 잡음보다 10 dB 높아지는
+      총 파워이고, <b>Limit at</b>은 검출기의 한계에 처음 닿는 총 파워입니다. 어떤 한계인지는 <b>First limit</b>에
+      나옵니다. 두 빔의 파워 비율은 지금 값 그대로 둡니다.</li>
+    <li>마지막 열은 지금의 파워를 판정합니다. <b>usable</b>이면 쓸 수 있고, <b>too slow</b>는 고른 주파수가 그 이득의
+      −3 dB 주파수보다 높다는 뜻입니다. <b>electronics too high</b>는 빛이 약해 전기 잡음이 가깝다는 뜻이고,
+      <b>over the limit</b>은 한계를 넘었다는 뜻입니다.</li>
+    <li>그림은 RF 출력에서 본 샷 잡음과 전기 잡음입니다. 스퀴징은 들어 있지 않습니다.</li>
+  </ul>
+  <p>모든 파워는 포토다이오드 창 앞의 값입니다. 이득 스위치를 바꾸면 Detection 탭의 전기 잡음과 clearance, 스펙트럼
+    분석기 화면도 그 이득의 값으로 바뀝니다. 그림 아래의 <b>Detector values</b>는 숫자의 출처입니다. <b>data sheet</b>는
+    규격서, <b>given values</b>는 직접 넣은 값, <b>measured</b>는 잰 값입니다.</p>
+  <p><b>벤치에서 재는 순서.</b> 이득 하나를 정하고, 스펙트럼은 모두 같은 주파수 축에서 받습니다.</p>
+  <ol>
+    <li>두 입력을 모두 막고 암잡음을 잽니다. 이것만으로는 앰프의 응답과 앰프의 잡음을 나눌 수 없습니다.</li>
+    <li>한쪽을 막고 다른 쪽에 레이저 빛을 네 가지 이상의 파워로 넣습니다. 그때마다 스펙트럼과 Monitor 전압을 적고,
+      파워미터로 창 앞의 파워도 적습니다. 양쪽을 따로 합니다. 이렇게 하면 각 팔의 응답과 반응도가 나옵니다.</li>
+    <li>같은 빛을 둘로 나누어 양쪽에 넣고 잽니다. 앞의 값으로 예측한 샷 잡음과 비교하는 확인용입니다.</li>
+    <li>두 빔에 함께 세기 변조를 걸고 한쪽만, 다른 쪽만, 양쪽을 차례로 잽니다. 공통 잡음 제거비와 두 팔의 위상차
+      크기가 나옵니다. 위상차의 부호는 한쪽 광로를 아는 길이만큼 늘려 한 번 더 재면 나옵니다.</li>
+  </ol>
+  <pre class="code">from sabes.balanced_detector import BalancedPhotodetector
+from sabes.bpd_calibration import arm_sweep, calibrate
+
+# f [Hz], dark [V²/Hz], spectra [V²/Hz]: 파워마다 한 줄, monitor [V], power [W]
+probe = arm_sweep(f, monitor_p, spectra_p, powers_w=power_p)
+conjugate = arm_sweep(f, monitor_c, spectra_c, powers_w=power_c)
+result = calibrate(f, 1e5, "bench, 2027-01-10", dark_v2_per_hz=dark,
+                   probe=probe, conjugate=conjugate)
+print(result.fixed, result.open)
+
+detector = BalancedPhotodetector.from_calibration(measured=result.detector)
+print(detector.route_label, detector.clearance_db([1e6], (111e-6, 109e-6)))</pre>
+  <p>스펙트럼은 50 Ω이 아니라 높은 임피던스에서 본 전압으로 넣습니다. 50 Ω 분석기로 쟀다면 전압은 두 배, V²/Hz는 네 배로
+    바꿉니다. <code>result.open</code>에는 이 측정만으로 나눌 수 없는 것이 적힙니다. 잰 주파수 밖의 값은 계산하지 않습니다.
+    SABES의 기본값은 자동으로 바뀌지 않습니다.</p>
+
   <h3 id="current-examples">현재 계산 예제 실행</h3>
   <p>저장소에서 <code>python -m gabes_lab.tools.current_scheme_examples</code>를 실행하면
     OD, CPT, Rydberg의 현재 수치 곡선과 그림을 생성합니다. 결과 폴더의 <code>run.json</code>에
