@@ -566,11 +566,8 @@ def solve_rank_chain(matrix, rhs, ranks):
     for j, rows in enumerate(blocks):
         result[:, rows] = packed[:, j, :rows.stop-rows.start]
     # Check each source separately. Block elimination has no cross-rank pivoting.
-    residual = np.max(abs(a @ result - b), axis=1)
-    bound = (np.linalg.norm(a, ord=np.inf, axis=(1, 2))[:, None]
-             * np.max(abs(result), axis=1) + np.max(abs(b), axis=1))
-    if (not np.isfinite(residual).all() or not np.isfinite(bound).all()
-            or np.any(residual > 32*len(labels)*np.finfo(float).eps*bound)):
+    from .block_solve import columns_resolved
+    if not columns_resolved(a, result, b, a @ result - b):
         raise np.linalg.LinAlgError("rank chain failed backward error check")
     return result
 
