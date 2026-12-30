@@ -46,7 +46,8 @@ def source_signature():
     history = ballistic_spectrum
     digest = sha256(b"GABES Rb85 D1 ballistic rest-frame signature v2\0")
     for source in (_ballistic_kernel, ballistic_pumping, history._optics, history._atom,
-                   history._path_grid, history._panels, history._rest_excess, history._intensity_nodes):
+                   history._path_grid, history._panels, history._resonance_panels,
+                   history._rest_excess, history._intensity_nodes):
         # inspect reads Python source in universal-newline mode, including for
         # lru_cache-decorated functions. Do not use checkout paths or Git HEAD.
         digest.update(inspect.getsource(source).replace("\r\n", "\n").encode("utf-8"))
@@ -85,11 +86,10 @@ def source_signature():
     return digest.hexdigest()
 
 
-# Both reference grids use the same direct solver. The shared flight
-# constructor preserved its arrays at every tabulated width and temperature,
-# including the signed rates and sparse SDIRK supports. Match exact digests
-# only. Each loader also authenticates the complete file before this check.
-_SHARED_FLIGHT_SIGNATURE = '9df48bb3bb2c8c63aef6243e8b58d9d3fe93331305e4899bdc1f730331c67915'
+# Both grids use the same solver. The shared flight constructor and panel
+# rule reproduce every recorded node and weight. Verify the exact source
+# signature alongside each archive checksum.
+_SHARED_FLIGHT_SIGNATURE = 'cb8b16aea516b1ef40743cc72094a45d99b74f4ed7de34687a1f97c06e61289c'
 
 
 @lru_cache(maxsize=1)
@@ -100,9 +100,6 @@ def _load_table():
             return None, 'Trajectory table checksum mismatch.'
         with np.load(BytesIO(content), allow_pickle=False) as archive:
             recorded, live = str(archive['source_signature']), source_signature()
-            # The earlier isotope-aware solver regenerated every v2 row.
-            # For this constructor refactor, compare its inputs at all knots
-            # and directly replay low, middle and refined high-power rows.
             verified_refactor = (recorded, live) == (
                 '3259ae5104dff3e33a081b5d8b844930e482a2fa6480155552524fca4fbb157b',
                 _SHARED_FLIGHT_SIGNATURE,

@@ -159,30 +159,33 @@ def _path_grid(resolution):
 
 @lru_cache(maxsize=48)
 def _panels(width, order, wing_widths, isotope=species.RB85, line='D1'):
-    """Gauss-Legendre cells clustered at every allowed zero-velocity component.
-
-    Every panel integrates in angular frequency. Adjacent component domains meet
-    at their midpoint, so overlapping tails belong to exactly one domain.
-    """
+    """Zero-field resonance panels shared across repeated flight calculations."""
     centers = np.unique(species.build_manifold(isotope, line).omega)
+    return _resonance_panels(centers, width, order, wing_widths)
+
+
+def _resonance_panels(centers, width, order, wing_widths):
+    """Integrate in rad/s around sorted, distinct resonance anchors.
+
+    Adjacent domains meet at their midpoint. Double the panel radius from
+    one optical HWHM out to each boundary. Keep the left-endpoint mapping
+    of the flight grids, including their order and unnormalized weights.
+    """
     outer = width * wing_widths
-    bounds = np.r_[centers[0]-outer, (centers[:-1]+centers[1:])/2, centers[-1]+outer]
-    edges = list(bounds)
-    for i, center in enumerate(centers):
-        edges.append(center)
+    bounds = np.r_[centers[0] - outer, (centers[:-1] + centers[1:]) / 2, centers[-1] + outer]
+    edges = [*bounds, *centers]
+    for center, left, right in zip(centers, bounds[:-1], bounds[1:]):
         radius = width
-        while radius < max(center-bounds[i], bounds[i+1]-center):
-            if center-radius > bounds[i]:
-                edges.append(center-radius)
-            if center+radius < bounds[i+1]:
-                edges.append(center+radius)
+        while radius < max(center - left, right - center):
+            if center - radius > left:
+                edges.append(center - radius)
+            if center + radius < right:
+                edges.append(center + radius)
             radius *= 2.
     edges = np.unique(edges)
     nodes, weights = leggauss(order)
-    halfwidth = np.diff(edges) / 2
-    samples = (edges[:-1,None]+halfwidth[:,None]*(1.+nodes)).ravel()
-    quadrature = (halfwidth[:,None]*weights).ravel()
-    return samples, quadrature
+    half = np.diff(edges)[:, None] / 2
+    return (edges[:-1, None] + half * (1. + nodes)).ravel(), (half * weights).ravel()
 
 
 def _weak(optics, scan):

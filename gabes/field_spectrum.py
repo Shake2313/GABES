@@ -10,12 +10,11 @@ from dataclasses import replace
 from functools import lru_cache
 
 import numpy as np
-from numpy.polynomial.legendre import leggauss
 
 from . import beam
 from .ballistic_spectrum import (
     BallisticSpectrum, _REFERENCE, _intensity_nodes, _maxwell_excess,
-    _optical_depths, _panels, _path_grid, _rb_components,
+    _optical_depths, _panels, _path_grid, _rb_components, _resonance_panels,
 )
 from .field_weak import transition_centers, weak_cross_sections
 
@@ -59,22 +58,8 @@ def _field_panels(part, field, jones, resolution):
         end = np.searchsorted(centers, centers[first] + 0.25 * part.width, side="right")
         anchors.append(0.5 * (centers[first] + centers[end - 1]))
         first = end
-    centers = np.asarray(anchors)
-    radius = resolution.wing_widths * part.width
-    bounds = np.r_[centers[0] - radius, 0.5 * (centers[1:] + centers[:-1]), centers[-1] + radius]
-    edges = [*bounds, *centers]
-    for center, left, right in zip(centers, bounds[:-1], bounds[1:]):
-        step = part.width
-        while step < max(center - left, right - center):
-            if center - step > left:
-                edges.append(center - step)
-            if center + step < right:
-                edges.append(center + step)
-            step *= 2
-    edges = np.unique(edges)
-    nodes, weights = leggauss(resolution.panel_order)
-    half = np.diff(edges)[:, None] / 2
-    return (edges[:-1, None] + half * (1 + nodes)).ravel(), (half * weights).ravel()
+    return _resonance_panels(np.asarray(anchors), part.width,
+                             resolution.panel_order, resolution.wing_widths)
 
 
 @lru_cache(maxsize=16)

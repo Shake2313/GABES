@@ -4396,7 +4396,7 @@
       "area": "공통 수학 엔진의 표현과 부분공간",
       "title": "⟦AI⟧ E · OD 공명 구간과 자기광학 적분의 구간별 구적점 변환",
       "origin": "user_request_2026_12_30",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "effort": "medium",
       "depends_on": [
@@ -4445,7 +4445,11 @@
       ],
       "validation": "⟦AI⟧ math-representation-validation.common_rules를 착수 전부터 적용한다. 이 참조는 선행 작업이 아니다.",
       "start_request": "사용자, 2026-12-30 KST Codex 메인 채팅 “좋습니다. 이대로 /goal 진행해주세요.”",
-      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다."
+      "owner": "⟦AI⟧ Codex 구현·검증, Claude 독립 검토. 20261230-1045_claude-coord-to-codex_math-representation-handoff.md에 따라 9c03228b에서 시작했다.",
+      "implementation": "⟦AI⟧ OD 두 경로에서 ballistic_spectrum._resonance_panels를 채택했다. 전이 중심과 제만 묶음은 각각 정하고 경계와 구간별 Gauss–Legendre 변환만 공유한다. 기존 k축을 유지한다. 자기광학의 중점 출발식을 OD의 왼쪽 끝 출발식으로 바꾸면 11.75 MHz 사이드밴드 예에서 구적점 240개 중 12개가 최대 1.14×10⁻¹³ MHz 달라진다. 측도 정규화도 달라서 미채택했다.",
+      "tables": "⟦AI⟧ 함수 분리만으로 Fast 표 6개가 모두 거절되는 것을 확인했다. 두 판독기에서 새 함수의 소스도 검증한다. 원본과 입력 469개, 구적점과 가중치 10,720쌍의 바이트 일치를 확인한 뒤 기존 파일 서명과 새 소스 서명의 정확한 쌍을 등록했다. 표·파일 체크섬은 그대로다. 여섯 표 모두 사용되고 함수 변조 시 거부된다.",
+      "test_result": "⟦AI⟧ 관련 12개 파일 174건 통과. SAS 화면·내보내기 등 43,985개 항목이 일치했다. Fast 2,532개와 직접 경로 3,979개 출력이 일치했다. ⁸⁵Rb D₁ 99 °C, 0.530 mm, 0.05 µW, 12.5 mm, 2,001점, 비행 32×3×3, 날개 16 HWHM에서 구간당 2→4점으로 늘리면 최대 |ΔT|는 점유율 2.416×10⁻⁵, 광학장 1.783×10⁻⁵이고 ΔOD₀는 0이다. 동일 격자의 구현 대조와 구별한다.",
+      "benchmark": "⟦AI⟧ 비행 캐시 미스 3쌍·적중 9쌍 중앙값은 점유율 178.12→161.91 ms·7.195→7.026 ms, 광학장 8.124→7.985 s·16.614→16.959 ms였다. 추적 최대 할당 증가 16 B 이내. Fast 파일과 소스 읽기의 변동이 커서 4경로에서 미스 각 21쌍을 재측정했다. 시간·메모리 기준 통과, 1,266개 출력 일치. 프로세스 최대 152,555,520 B. 속도 향상을 주장하지 않는다. runs/rep-e의 015843Z, 021226Z, 021436Z 측정과 ui-pair.json 참조."
     },
     {
       "id": "math-representation-covariance",

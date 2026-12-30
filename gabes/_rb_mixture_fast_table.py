@@ -55,14 +55,20 @@ _MIXTURE_TABLES = {
 }
 
 
-# Exact (published, shared flight constructor) signature pairs for retained v1
-# tables only. The three v2 tables rebuilt for Steck rev. 2.3.4 match live
-# source_signature() directly and intentionally carry no legacy override pair.
+# Exact (published, live) signatures for the same flight and panel inputs.
 _SHARED_FLIGHT_SIGNATURES = {
     ('Rb85', 'D1'): (
         '1b84e2c40d5b5d9f7f57df91d87ad71c4596aef87fa374b65975b56251135bc9',
-        '0f46e447349858c345c5c0db207b92c5a75999baed27707e338553cd65adacac',
-    ),
+        '745ee8e6f64308d4031dff9b941d4e4b8c07be0ebb602206b0f276047e76d7d7'),
+    ('Rb85', 'D2'): (
+        '7de5ccd137d7251632f8f32306fddf7d1a3f2385e6d2287d62c93b2532195d86',
+        '7e5892a371c077701d3f3ec8ffc5fb3d8edd6573feedd2a296cbfce030c3396e'),
+    ('Rb87', 'D1'): (
+        'c501c9815f86327a5649f3dce04de92438e50874a432b09bd9e365fe7c73b83c',
+        '86ce85e08d38949a5541bc1237320a5985f4f249f1f5c1dcb6f8eee06995dee5'),
+    ('Rb87', 'D2'): (
+        '6d55ab2e44ea213edaa26c0ee5d2ac919615d72d1f35b36e5550a801f3496d71',
+        '3034beba8f27efbcf4c520f7bfd65c5fb2a54639b04f255d5911f5f0ca5d9c52'),
 }
 
 
@@ -88,7 +94,7 @@ def source_signature(isotope_name, line):
 
     digest = sha256(f"GABES Rb mixture ballistic table v1 {isotope_name} {line}\0".encode("ascii"))
     for src in (_ballistic_kernel, ballistic_pumping, ballistic_atom, bs._atom,
-                bs._path_grid, bs._panels, bs._rest_excess, bs._intensity_nodes):
+                bs._path_grid, bs._panels, bs._resonance_panels, bs._rest_excess, bs._intensity_nodes):
         digest.update(inspect.getsource(src).replace("\r\n", "\n").encode("utf-8"))
         digest.update(b"\0")
     for arr in (_TAU_RATIO_KNOTS, _G_KNOTS, phi_grid, nodes, weights):
