@@ -1,0 +1,92 @@
+{
+  "volumes": [
+    {
+      "key": "sas",
+      "title": "Absorption spectroscopy",
+      "aliases": [],
+      "modes": [
+        "OD",
+        "SAS"
+      ],
+      "kind": "scheme",
+      "edition_scope": null
+    },
+    {
+      "key": "lambda",
+      "title": "Lambda coherence",
+      "aliases": [
+        "eit",
+        "at",
+        "cpt"
+      ],
+      "modes": [
+        "EIT",
+        "Autler–Townes splitting",
+        "CPT"
+      ],
+      "kind": "scheme",
+      "edition_scope": null
+    },
+    {
+      "key": "rydberg_eit",
+      "title": "Rydberg EIT electrometry",
+      "aliases": [],
+      "modes": [
+        "Rydberg EIT",
+        "RF electrometry"
+      ],
+      "kind": "scheme",
+      "edition_scope": null
+    },
+    {
+      "key": "magneto",
+      "title": "Magneto-optics",
+      "aliases": [
+        "hanle",
+        "eia",
+        "nmor"
+      ],
+      "modes": [
+        "Hanle",
+        "EIA",
+        "NMOR"
+      ],
+      "kind": "scheme",
+      "edition_scope": null
+    },
+    {
+      "key": "fwm",
+      "title": "Four-wave mixing",
+      "aliases": [],
+      "modes": [
+        "seeded squeezing",
+        "biphoton"
+      ],
+      "kind": "scheme",
+      "edition_scope": "seeded squeezing",
+      "deferred": [
+        "biphoton"
+      ]
+    },
+    {
+      "key": "psr",
+      "title": "Polarization self-rotation",
+      "aliases": [],
+      "modes": [
+        "polarization squeezing"
+      ],
+      "kind": "scheme",
+      "edition_scope": null
+    },
+    {
+      "key": "AutoOD",
+      "title": "Optical depth in thermal rubidium",
+      "aliases": [],
+      "modes": [
+        "standalone transmission and fitting"
+      ],
+      "kind": "standalone",
+      "edition_scope": "standalone transmission and fitting"
+    }
+  ]
+}

@@ -7,6 +7,8 @@ double-Λ four-wave-mixing model (now one scheme among several).
 
 ## Development principle
 
+[Theory volumes and review standard](docs/theory/README.md) · [Scheme and alias register](docs/theory/volumes.json)
+
 GABES develops the many calculations of atomic optics in one integrated system,
 so that the code stays consistent across them. It aims to describe physical
 phenomena precisely by composing shared mathematical operations. Absorption and
