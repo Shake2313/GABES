@@ -2,9 +2,9 @@
 
 **User request · 2026-12-30 KST** — Design a balanced-detector (BPD) module for SABES by the same steps as the etalon, EOM, TA and beam modules: published sources, a design and DAG, review by the coordinator, agreement, then registration. Implementation waits for the user's decision.
 
-## ⟦AI⟧ Proposed design for review, version 2
+## ⟦AI⟧ Design agreed with claude-coord, version 2.1
 
-Base `origin/main 2bad02d`. Revised after one review round on 2026-12-30 (claude-coord memo 1805); each point was recomputed or checked against its source before it was taken. Design only. No value, calibration or default is changed. Evidence: [balanced-detector reference database](../../references/balanced_detectors/README.md) and its [notes](../../references/balanced_detectors/NOTES.md). Patterns: [TA design](../sabes_ta/design.md), [beam design](../sabes_beam/design.md). The module starts at the light on the two photodiodes and ends at the voltage given to the analyser. Post-cell optics and the analyser keep their own modules.
+Base `origin/main 2bad02d`. Revised after two review rounds on 2026-12-30 (claude-coord memos 1805 and 1813); each point was recomputed or checked against its source before it was taken. Agreed by claude-coord after 2.1. Implementation waits for the user. Design only. No value, calibration or default is changed. Evidence: [balanced-detector reference database](../../references/balanced_detectors/README.md) and its [notes](../../references/balanced_detectors/NOTES.md). Patterns: [TA design](../sabes_ta/design.md), [beam design](../sabes_beam/design.md). The module starts at the light on the two photodiodes and ends at the voltage given to the analyser. Post-cell optics and the analyser keep their own modules.
 
 ### 1. What exists
 
@@ -45,15 +45,14 @@ Each quantity takes the most specific source available, so one result can mix ro
     R_ext,j = 0.58 A/W (S3883 data sheet, external: contains window and chip reflection)
             or q_j (1 − ρ_j) e λ/(hc) only when an internal QE q_j is given
     η_j = R_j h c/(e λ),   I_j = R_j P_j                 DC current, also read by the Monitor
-    r_j = dI_j/dP_j                                       small-signal responsivity, r_j = R_j without compression
 
 η_j is the detector part of `DetectorResponse.transmissions`; the caller multiplies its own post-cell transmission in once, as today. Every loss in η adds vacuum noise. ρ_j never enters next to a data-sheet responsivity, which already contains it.
 
 **Arm response.** Each photodiode is a current source with its junction capacitance C_j to its bias rail and a series resistance R_s,j into the shared input node. The node is common, so only the series RC and the optical path differ between arms:
 
-    h_j(f) = c_j · exp(2πi f τ_j) / (1 − 2πi f R_s,j C_j)          spectral sign as delayed_arm_response
+    h_j(f) = exp(2πi f τ_j) / (1 − 2πi f R_s,j C_j)          spectral sign as delayed_arm_response
 
-h_j enters `DetectorResponse.current_response`. It adds no vacuum noise. A mismatch in h is an electronic weight; a mismatch in η is a loss. The two look alike on one trace and differ in squeezing (C07). c_j is the compression factor of the bias-sag mechanism below; it is 1 otherwise.
+h_j enters `DetectorResponse.current_response`. It adds no vacuum noise. A mismatch in h is an electronic weight; a mismatch in η is a loss. The two look alike on one trace and differ in squeezing (C07).
 
 **Amplifier.** One transimpedance stage after the subtraction, after Masalov 2017 Eq. (1)–(5), with both diodes on its input node:
 
@@ -71,14 +70,7 @@ with S the readout law, g the declared balance (1 for the PDB450A, which has no 
 
     DC loss ε,   RF loss r/R − 1 = −(n + 1) ε
 
-so the RF response falls before the DC current shows it (C01). The module carries ε and its derivative, not a single number. Where the loss goes depends on the mechanism, and the record names it:
-
-| Mechanism | Physics | Goes into |
-|---|---|---|
-| `bias_sag` | Series resistance and photocurrent lower the junction voltage; every carrier still reaches the node, the transfer is a deterministic nonlinearity | c_j = r_j/R_j in h_j, no vacuum |
-| `carrier_loss` | Carriers recombine before collection; light is lost | η_j, vacuum added |
-
-No mechanism is assumed by default; a declared compression must name one. Hamamatsu's P_sat = (V_Bi + V_R)/((R_S + R_L) S) with R_L ≈ 0 at the virtual ground gives hundreds of mW for 10–1000 Ω; at this gain the output swing comes first (C13).
+so the RF response falls before the DC current shows it (C01). **Compression enters the limit map only, never h or η.** A DC loss means carriers are lost, so neither a factor in h (no vacuum) nor one η can carry it: the mean current falls by 1 − ε and the small signal by 1 − (n + 1) ε. A readout above the limit would need the form S = 1 − η + (η_s²/η) F for one arm, with η the mean efficiency, η_s = dI/dP in the same units, F the Fano factor of the light at the window, and η_s in the cross term between the arms as well. This module does not build that readout. A point whose declared compression exceeds the stated RF loss is flagged and its readout is "not available" (C22). Nothing usable is lost: at this gain the output swing comes first (C13). A bias sag that only slows collection without a DC loss is an RC effect and belongs to h_j through R_s,j C_j. Hamamatsu's P_sat = (V_Bi + V_R)/((R_S + R_L) S) with R_L ≈ 0 at the virtual ground gives hundreds of mW for 10–1000 Ω; at this gain the output swing comes first (C13).
 
 **Common-mode rejection.** With a fractional power fluctuation δ common to both beams,
 
@@ -100,7 +92,7 @@ This is the manufacturer's definition: the 2019 edition of the PDB4xx manual (se
 | Monitor | I_j × 18 868 V/A < 10 V, 0.91 mW per arm at 0.58 A/W | manual pp. 8, 15 |
 | Damage | P_j < 20 mW | manual p. 5 |
 | Density | peak intensity below the calibration value, unchanged | calibration |
-| Compression | (n + 1) ε below a stated RF loss | declared |
+| Compression | (n + 1) ε below a stated RF loss. Above it the readout is not available | declared |
 | Clearance | shot over A + B f², at each f | above |
 | Slew | 2π f V_peak < SR | dormant until an SR is known |
 
@@ -133,8 +125,8 @@ Values from a prototype outside the repository and in [reference_values.json](..
 | C18 | Route label equals the source of each quantity | any | datasheet-only input returns `datasheet` for every quantity. A dark table switches only the electronics entry |
 | C19 | Inversion of synthetic bench traces returns the parameters | section 6 | dark, four powers per arm with Monitor, common-mode modulation, swapped arms: \|Z h_j\|², R_j, \|h_p/h_c\|, \|Δφ\| within 1e−10 relative. Sign of Δφ is not returned |
 | C20 | Nothing leaves the measured band | measured route | a request outside the table returns "not available" |
-| C21 | The dark noise is not flat in the band: the data-sheet rms bounds B | 1e5 V/A | Flat A = (1.749 pA/√Hz)² gives 0.44 mV rms over a one-pole 4 MHz band and 0.40 mV over the 4/20 MHz stage; the manual states 1.0 mV rms (band not stated). If all of 1.0 mV is A + B f² through the 4/20 MHz stage, B ≤ 2.0 × 10⁻³⁷ A²/Hz³: B f² ≤ 0.065 A at 1 MHz, equal to A at 3.9 MHz. The 2019 noise plot rises to a peak near 17 MHz (claude-coord, read off a plot). Clearance numbers hold below about 1 MHz |
-| C22 | A declared compression names its mechanism; `bias_sag` changes h only, `carrier_loss` changes η only | declared route | equal RF loss, two mechanisms: identical DC and RF currents, S differs by the vacuum term |
+| C21 | The dark noise is not flat in the band: the data-sheet rms bounds B | 1e5 V/A | Flat A = (1.749 pA/√Hz)² gives 0.44 mV rms over a one-pole 4 MHz band and 0.40 mV over the 4/20 MHz stage; the manual states 1.0 mV rms (band not stated). If all of 1.0 mV is A + B f² through the 4/20 MHz stage, integrated from 0 to infinity, B ≤ 2.0 × 10⁻³⁷ A²/Hz³ (to 400 MHz: 2.1 × 10⁻³⁷; to 100 MHz: 2.4 × 10⁻³⁷; any narrower measurement band allows a larger B): B f² ≤ 0.065 A at 1 MHz, equal to A at 3.9 MHz for the infinite limit. The 2019 noise plot rises to a peak near 17 MHz (claude-coord, read off a plot). Clearance numbers hold below about 1 MHz |
+| C22 | Compression only in the limit map: a point above the declared RF-loss limit is flagged and its readout is not available; below it h and η are unchanged | declared route | ε = (P/P_s)ⁿ with (n + 1)ε above the limit: flag set, readout absent. Below it: DetectorResponse identical to the uncompressed one |
 
 ### 5. What the numbers allow
 

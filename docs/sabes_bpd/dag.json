@@ -1,5 +1,5 @@
 {
- "_proposal": "⟦AI⟧ 2026-12-30 KST · design only, version 2 after one review round · origin/main 2bad02d. No values, calibrations or default switches approved.",
+ "_proposal": "⟦AI⟧ 2026-12-30 KST · design only, version 2.1, agreed with claude-coord after two review rounds · origin/main 2bad02d. No values, calibrations or default switches approved.",
  "_rules": "needs lists local predecessors. external_requires adds outside gates. Constraint IDs C01-C22 and C04b are in design.md section 4. Values read off a plot by claude-coord (C04b poles, C21 noise peak) are not used as exit thresholds. Any number from a source marked online_extraction is checked against the original document before a node relies on it; no exit check rests on a value read off a plot. Files held by Codex for goal 1 (docs/checklist.json, docs/common_math_engine.md, gabes/core.py, gabes/block_solve.py, gabes/kernels.py, gabes/ballistic_spectrum.py, gabes/field_spectrum.py, gabes/fwm_zeeman_response.py, gabes/fwm_zeeman_noise.py) are not edited by any node. sabes/detection.py, sabes/instruments/electrical.py, sabes/bridge.py and gabes_ui/sabes/page.py are shared with other SABES work, SA02F among it: announce BD07 and BD08 on the hub and serialise with their owner. BD10 is a dormant switch outside the 10 work nodes.",
  "_legend": {
   "impact": "P preserves results, M changes API, display or support, V adds calculation, D changes default, R requires shared FWM regression",
@@ -71,7 +71,7 @@
     "gabes/detection.py",
     "tests/test_detection_bpd.py"
    ],
-   "work": "⟦AI⟧ Shared operations in gabes/detection.py: second-order transimpedance transfer from (R_F, f*, p) or from (GBW, C_in, C_F); A and B from (i_A, e_A, R_F, T, C_in, C_F) feeding amplifier_noise_psd; arm response h_j(f) with RC and delay, reusing delayed_arm_response; compression law with DC and small-signal responsivity; CMRR(f) from h and currents; 50:50 reference factor for referenced_ratio. No SABES import.",
+   "work": "⟦AI⟧ Shared operations in gabes/detection.py: second-order transimpedance transfer from (R_F, f*, p) or from (GBW, C_in, C_F); A and B from (i_A, e_A, R_F, T, C_in, C_F) feeding amplifier_noise_psd; arm response h_j(f) with RC and delay, reusing delayed_arm_response; compression law with DC and small-signal loss for the limit map only; CMRR(f) from h and currents; 50:50 reference factor for referenced_ratio. No SABES import.",
    "exit_check": "C01, C04, C04b, C05, C09, C10, C12, C14 against reference_values.json within 1e-12 relative. CMRR uses one arm as the reference. C11: equal arms give identical ratio floats for flat and second-order Z. delayed_arm_response and amplifier_noise_psd outputs unchanged bit for bit.",
    "impact": "M V",
    "size": "M"
@@ -88,7 +88,7 @@
     "tests/test_sabes_bpd.py"
    ],
    "work": "⟦AI⟧ Device: PDB450A gain table (5 settings, data sheet), S3883 diode, spot clipping through sabes/beamstate.clipping_transmission. One class, no route selector: each quantity takes the most specific source given (datasheet, declared, measured) and the record names it. Returns DetectorResponse, |Z(f)|^2, dark PSD and the route record. DetectionSettings.bpd_gain_v_per_a drives the gain.",
-   "exit_check": "C02 both conventions available, default reproduces today's 1.914 pA/rtHz. C06, C07 in both directions, C08 both optima through gabes.detection.squeezing_ratio. C18, C21 (B bound reported, not imposed), C22. Every power at the window plane; no post-cell transmission applied twice. Datasheet route at 1e5 reproduces BD02 bit for bit.",
+   "exit_check": "C02 both conventions available, default reproduces today's 1.914 pA/rtHz. C06, C07 in both directions, C08 both optima through gabes.detection.squeezing_ratio. C18, C21 (B bound reported, not imposed). No compression factor in h or eta. Every power at the window plane; no post-cell transmission applied twice. Datasheet route at 1e5 reproduces BD02 bit for bit.",
    "impact": "M V",
    "size": "M"
   },
@@ -103,8 +103,8 @@
     "gabes/spectrum_analyzer.py",
     "tests/test_sabes_bpd_limits.py"
    ],
-   "work": "⟦AI⟧ Limit map per gain against power and imbalance: RF swing from DC difference plus noise rms over the band (DC part only for the DC-coupled version), Monitor, damage, density, compression, clearance floor; dormant slew check. Reuse check_rf_saturation and check_monitor_saturation; no second copy.",
-   "exit_check": "C13, C15, C16. The limit met first is named for each gain at the published 111/109 uW. Existing warnings and their wording unchanged at the default.",
+   "work": "⟦AI⟧ Limit map per gain against power and imbalance: RF swing from DC difference plus noise rms over the band (DC part only for the DC-coupled version), Monitor, damage, density, compression, clearance floor; compression limit (C22: readout not available above it); dormant slew check. Reuse check_rf_saturation and check_monitor_saturation; no second copy.",
+   "exit_check": "C01, C13, C15, C16, C22. The limit met first is named for each gain at the published 111/109 uW. Existing warnings and their wording unchanged at the default.",
    "impact": "M V",
    "size": "S"
   },
