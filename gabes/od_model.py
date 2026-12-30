@@ -332,9 +332,8 @@ def native_od_spectrum(conditions):
 class _SolvedOD(dict):
     """A normal SAS result with pickle-safe provenance outside its public keys.
 
-    Earlier caches and plain dict copies lack this provenance and are evaluated
-    normally. A caller may mutate a cached raw result, so recheck the samples
-    and every numerical input to propagation before using them.
+    A caller may mutate the raw result. Check the samples and every numerical
+    input before reuse. Older field-history records have a separate check.
     """
 
     def __init__(self, raw, conditions, history):
@@ -356,8 +355,15 @@ class _SolvedOD(dict):
             history = self._history
             if ("ballistic_depth" not in self or history.diagnostics != self.get("ballistic_diagnostics")):
                 return None
-            arrays.extend((self["ballistic_depth"], history.transmission, history.od0,
-                           history.optical_depth, history.offsets_hz))
+            if history.model_id == FIELD_HISTORY_REFERENCE:
+                solved = self.get("field_history")
+                if not isinstance(solved, dict):
+                    return None
+                arrays.extend((self["ballistic_depth"], solved.get("transmission"),
+                               solved.get("od0"), solved.get("offsets_hz")))
+            else:
+                arrays.extend((self["ballistic_depth"], history.transmission, history.od0,
+                               history.optical_depth, history.offsets_hz))
         for a in arrays:
             if a is None:
                 signature.append(None)
@@ -378,7 +384,7 @@ class _SolvedOD(dict):
 def _record_display_solve(raw, params, history):
     """Keep only eligible, uniform pump-free solves for the measurement workspace."""
     model = MODELS[raw["probe_model"]]
-    if model.status != "implemented" or model.model_id == FIELD_HISTORY_REFERENCE:
+    if model.status != "implemented":
         return raw
     try:
         conditions = history.conditions if history is not None else ODConditions.from_params(params)
@@ -387,33 +393,65 @@ def _record_display_solve(raw, params, history):
     return _SolvedOD(raw, conditions, history)
 
 
+def _matches_field_history(conditions, raw, offsets):
+    solved = raw.get("field_history")
+    if not isinstance(solved, dict) or not isinstance(solved.get("conditions"), dict):
+        return False
+    # The fixed replacement rate is absent from the flight equations and cache key.
+    recorded = dict(solved["conditions"], transit_khz=conditions.transit_khz)
+    if (recorded != conditions.recorded_conditions()
+            or not np.array_equal(solved.get("offsets_hz"), offsets)):
+        return False
+    if isinstance(raw, _SolvedOD):
+        return raw.matches(replace(conditions, transit_khz=raw._conditions.transit_khz))
+
+    # Older snapshots and plain dict copies have no private sample signature.
+    # Check the relationships produced by the field solver on the recorded grid.
+    diagnostics = raw.get("ballistic_diagnostics")
+    if (raw.get("species") != conditions.species or raw.get("line") != conditions.line
+            or raw.get("frequency_reference") != _isotope_composition(conditions.to_params())[1].name
+            or not isinstance(diagnostics, dict) or diagnostics.get("fidelity_used") != "reference"
+            or not np.array_equal(diagnostics.get("field_ut", conditions.field_ut), conditions.field_ut)):
+        return False
+    depth, alpha = raw.get("ballistic_depth"), raw.get("alpha_unit")
+    transmission, od0 = solved.get("transmission"), solved.get("od0")
+    for values in (depth, alpha, transmission, od0, solved["offsets_hz"]):
+        if (not isinstance(values, np.ndarray) or values.dtype != float
+                or values.shape != offsets.shape or not np.isfinite(values).all()):
+            return False
+    scale = conditions.cell_mm * 1e-3 * conditions.line_strength
+    if not scale and od0.any():
+        return False
+    if (not scale or not conditions.probe_power_uw) and not np.array_equal(depth, od0):
+        return False
+    return (np.all(depth >= 0) and np.all(od0 >= 0)
+            and np.array_equal(transmission, np.exp(-depth))
+            and np.array_equal(alpha, od0/scale if scale else np.zeros_like(od0)))
+
+
 def reuse_od_display(conditions, raw):
     """Recover a matching display evaluation, or None for an independent solve.
 
     Arbitrary fit coordinates never pass through this path. Propagate the
     original unit-strength tables using the same evaluator as a cold solve.
     """
-    if "scan" not in raw:
-        return None
     model = MODELS[conditions.model_id]
-    offsets = np.asarray(raw["scan"]) / TWO_PI + display_reference_offset_hz(conditions)
     same_model = raw.get("probe_model") == conditions.model_id
     if conditions.model_id == FIELD_HISTORY_REFERENCE:
-        solved = raw.get("field_history")
-        # The fixed replacement rate is absent from a history solve's cache
-        # key. Preserve its current displayed value in the measurement record.
-        if (same_model and solved is not None
-                and dict(solved["conditions"], transit_khz=conditions.transit_khz) == conditions.recorded_conditions()
-                and np.array_equal(solved["offsets_hz"], offsets)):
-            return ODEvaluation(offsets_hz=solved["offsets_hz"], transmission=solved["transmission"],
-                                optical_depth=raw["ballistic_depth"], od0=solved["od0"],
-                                model_id=model.model_id, frequency_reference=frequency_reference(conditions),
-                                conditions=conditions, diagnostics=raw["ballistic_diagnostics"])
+        scan = raw.get("scan")
+        if (same_model and isinstance(scan, np.ndarray) and scan.ndim == 1
+                and scan.size and scan.dtype.kind in "fiu"):
+            offsets = scan / TWO_PI + display_reference_offset_hz(conditions)
+            if _matches_field_history(conditions, raw, offsets):
+                solved = raw["field_history"]
+                return _od_evaluation(conditions, offsets, solved["transmission"], raw["ballistic_depth"],
+                                      solved["od0"], deepcopy(raw["ballistic_diagnostics"]))
         if conditions.probe_power_uw > 0.0 and conditions.cell_mm > 0.0:
             raise ODUnsupportedError("Calculate the field-history spectrum for the current conditions.")
         return None
     if not (same_model and isinstance(raw, _SolvedOD) and raw.matches(conditions)):
         return None
+    offsets = np.asarray(raw["scan"]) / TWO_PI + display_reference_offset_hz(conditions)
     if model.engine == "ballistic":
         history = raw._history
         return _od_evaluation(conditions, offsets, history.transmission, history.optical_depth,

@@ -1358,8 +1358,8 @@ class SASScheme(Scheme):
                 "source_scope": "Jabbour et al. (1995), Table 2 and quoted uncertainties",
                 "reason": "The uncertainty including inter-study spread exceeds 20%.",
             }
-        if (pump_free_model and power == 0.0 and scan_rad_s is None and extra_fwhm == 0.0
-                and params.get("cell_propagation", "Uniform") == "Uniform"):
+        if field_history or (pump_free_model and power == 0.0 and scan_rad_s is None and extra_fwhm == 0.0
+                             and params.get("cell_propagation", "Uniform") == "Uniform"):
             from ..od_model import _record_display_solve
             return _record_display_solve(result, params, history if use_history else None)
         return result
