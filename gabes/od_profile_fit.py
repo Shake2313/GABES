@@ -18,7 +18,9 @@ from .experimental_alignment import (
     DEFAULT_AFFINE_ERROR_MODEL, AxisAlignment, affine_error_record, check_affine_error_model,
     fit_signal_affine, frame_alignment, frame_signal_range,
 )
-from .experimental_csv import DEFAULT_FIT_INPUT, FIT_INPUTS, ExperimentalCSV, fit_input_signal
+from .experimental_csv import (
+    DEFAULT_FIT_INPUT, FIT_INPUT_DISPLAY, FIT_INPUTS, ExperimentalCSV, fit_input_signal,
+)
 from .od_model import evaluate_od_display, is_rate_model, native_od_spectrum, od_unavailable, rate_model_axis
 from .od_spectrum_fit import (
     BOUND_TOLERANCE, MAX_ABS_CORRELATION, MAX_CONDITION_NUMBER,
@@ -458,7 +460,11 @@ def fit_native_od_profile(trace, settings, alignment, roi, bounds, *, evaluate, 
                           power_field, cancelled=None, progress=None,
                           error_model=DEFAULT_AFFINE_ERROR_MODEL, variance_ratio=None,
                           fit_input=DEFAULT_FIT_INPUT):
-    """Fit the native model grid with the same bounded profile solver as the web."""
+    """Fit the native model grid with the same bounded profile solver as the web.
+
+    AutoOD supplies detuning, transmission and is_absolute_transmission.
+    That display-only input has no raw samples or inferred preprocessing record.
+    """
     return _fit_affine_profile(
         trace, settings, alignment, _roi_indices(trace, roi), bounds, window=window,
         evaluate=evaluate, power_field=power_field, cancelled=cancelled, native_rules=True,
@@ -480,7 +486,13 @@ def _fit_affine_profile(trace, conditions, alignment, indices, bounds, *, window
     error_model, variance_ratio = check_affine_error_model(error_model, variance_ratio)
     affine_options = dict(error_model=error_model, variance_ratio=variance_ratio)
     _check_fit_input(fit_input)
-    signal, input_provenance = fit_input_signal(trace, fit_input)
+    if native_rules and not hasattr(trace, "raw_signal"):
+        if fit_input != FIT_INPUT_DISPLAY:
+            raise ValueError("The selected fit input requires raw samples and calibration.")
+        signal = trace.transmission
+        input_provenance = getattr(trace, "transmission_provenance", None)
+    else:
+        signal, input_provenance = fit_input_signal(trace, fit_input)
     first, last = indices
     measured = signal[first:last]
     if np.ptp(measured) <= 1e-12:
