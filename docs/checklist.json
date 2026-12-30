@@ -2123,8 +2123,8 @@
       "owner": "⟦AI⟧ 통합 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "medium",
       "depends_on": [],
@@ -2138,6 +2138,17 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 두 버전·환경과 호출자별 원본 배열, 오류, 표시, 계산표 서명, 비용 기록에 누락이 없다."
+      ],
+      "start_request": {
+        "source": "2026-12-30 KST · 사용자와 Codex 대화",
+        "quote": "네. 이대로 1차 골 시작해주세요.",
+        "scope_ai": "⟦AI⟧ M0–M6 실행과 검증된 로컬 커밋. 0차의 3자 합의는 계획에 한정한다. 다음 차수, 값·기본값·축 변경, 보호 자료 갱신, 공개 푸시와 GC 재개는 포함하지 않는다."
+      },
+      "result_ai": "⟦AI⟧ 사전 기준을 2bad02d로 고정했다. 최초 fetch의 5762221과 차이는 0차 계획 문서 둘뿐이다. 2bad02d가 이후 origin/main과도 일치했다. 통합용 작업 트리는 tmp/cm-m1-2bad, 아래 runs/는 그 안의 검산 기록이다. 향후 재실행은 각 도구와 고정한 조건을 사용한다.",
+      "evidence_ai": [
+        "⟦AI⟧ Windows 11 x64, Python 3.14.2, NumPy 2.4.1, SciPy 1.17.0, Numba 0.65.1, mpmath 1.3.0, pytest 8.4.2. BLAS·OMP·Numba·비행 계산 1스레드로 전후를 비교했다. 전체 회귀는 별도 4작업자다. 구현 전 runs/m0/scope.md에 동일 장비 바이트 보존과 기존의 더 엄격한 기준을 고정했다.",
+        "⟦AI⟧ 2bad02d에서 python -B -m gabes_lab.tools.fwm_gate_l --write tmp/cm-m1-2bad/runs/m0/gate --full --no-classify. 기본 스킴·사전 설정·보정·거부·표시 등 49건, 47,889개 항목. 저장소의 보호된 기준본은 그대로 두었다.",
+        "⟦AI⟧ python -B tmp/cm-m1-2bad/runs/m0/od_compare.py pre. SAS·OD 기본값, 재계산 수치 입력 16개 양 끝, 추가 보기, 원시·표시·내보내기, 401/511/512/513/2,001/4,001점, 온도·출력·길이·반경 경계, 천연 Rb D₁/D₂, 합성 자료 631점 오프셋 피팅과 표 검사. 50건과 표 정보 총 30,470개 항목을 pre.npz에, 시간과 최대 메모리를 pre.json에 기록했다. 기준 비교는 지정한 호출 집합에 한한다."
       ]
     },
     {
@@ -2147,8 +2158,8 @@
       "owner": "⟦AI⟧ 수식 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2164,7 +2175,10 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 다섯 후보마다 원식, 한 줄 식, 정의역, 반례, 구현 대응과 검산 기록이 있다. 저장값과 표시의 왕복이 유지된다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ c88cd28, 4b28929. docs/common_math_engine.md에 다섯 식의 정의역·부호·유도·원래 관측량·한계와 구현을 연결했다. 설명식으로 채택하고 계산식·저장 기준은 유지했다. 적색 시드의 실험실 TPD = f_EOM − ν_HF = −δ_MHz. 기존 δ를 재생한다.",
+      "numerical_checks_ai": "⟦AI⟧ 고정 입력의 Magneto 귀환 사상과 Λ 광학 소거는 작은 상태 성분에서 각각 최대 1.05×10⁻⁹, 3.74×10⁻¹⁰ 상대차가 났다. 고전 PSR은 수렴 판정이 같아도 기본 두 간격 중 큰 간격의 미분에서 2.02×10⁻¹¹ 차이가 났다. OD 열평형 변위와 Rydberg 유한 IF 측파대는 각각 3.72×10⁻¹⁶, 3.68×10⁻¹⁵ 이내였다. 수렴·성능이나 다른 영역으로 확대하지 않았다.",
+      "verification_ai": "⟦AI⟧ python -B -m pytest -q tests/test_effective_variables.py 13개 통과. seeded_frequency, fwm_frequency_map, magneto_multilevel, psr, rydberg_electrometry와 SABES 화면·세션·브리지 105개 통과. 실제 Fast SABES 계산과 실험실 TPD −500, −8, 0, +16, +500 MHz의 JSON·헤드리스 왕복에서 주파수와 분기가 일치했다. Claude가 다섯 식을 독립 검산했다. 계산식 전환 시에는 원 상태와 판독을 다시 대조한다."
     },
     {
       "id": "roadmap-20261230-m2",
@@ -2173,8 +2187,8 @@
       "owner": "⟦AI⟧ 공통 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2190,7 +2204,11 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 두 실제 호출자에서 변환·구동·판독과 우변별 원식 잔차를 검증한다. 가정이 깨지면 직접 풀이를 재현한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ f9b4f5f와 4b28929. 공통 연산은 원행렬과 복원한 해로 우변별 후방 오차를 판단하는 gabes/block_solve.columns_resolved다. core의 기존 차수별 풀이와 검산 도구가 함께 쓴다. 광학 D와 슈어 보수의 분해 재사용·대수적 전치·한 번의 보정·직접해 복귀는 gabes_lab/tools/check_block_solve.py에서 검산용으로 유지했다.",
+      "numerical_checks_ai": "⟦AI⟧ python -B -m gabes_lab.tools.check_block_solve --high-precision. 실제 Λ(EIT·CPT) 및 Rydberg IF에서 얻은 같은 배정도 행렬 10개를 55자리로 풀어 대조했다. 6건은 후보를 유지했고 CPT 1건은 방정식 검사에서, IF 3건은 판독에서 원래 풀이로 복귀했다. 1.7 MHz, IF 0.01 Hz의 소거 판독 상대차 1.1511×10⁻⁸은 잔차만으로 걸러지지 않았다. 직접해를 매번 구하지 않고도 작은 성분을 보호할 수 있을 때 다시 검토한다.",
+      "verification_ai": "⟦AI⟧ block_solve, mirror_coordinates, rank_chain, rank_block_correspondence, bench_pump_tensor, affine_doppler, rydberg_electrometry 85개 통과. 실수·복소수 및 크기가 다른 우변, 특이 피벗, 잔차 증가, 보정과 복귀를 포함한다. Claude가 2bad02d와 차수별 풀이·텐서 펌프 1,501건의 일치를 재확인했다. runs/m0/optical55.json 참조.",
+      "benchmark_ai": "⟦AI⟧ runs/m0/blocks_time.py에서 고정 행렬 100회씩 6묶음 교대, 1스레드. EIT 9×9의 직접 풀이와 분해 재사용·판독 포함 풀이 중앙값(최악)은 각각 3.7(3.9), 77.9(80.8) µs였다. IF 500 kHz 16×16은 5.7(8.5), 81.6(84.9) µs였다. 분해 준비 중앙값은 각각 57.9, 66.9 µs다. IF 0.01 Hz에서 판독 거부와 복귀를 포함한 재사용은 91.5(97.0) µs였다. 이 크기에서는 일반 소거의 추가 비용이 크다."
     },
     {
       "id": "roadmap-20261230-m3",
@@ -2199,8 +2217,8 @@
       "owner": "⟦AI⟧ OD 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "research",
       "depends_on": [
@@ -2215,7 +2233,17 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ k축, E축, 거울, 텐서의 단계별 상태와 거부·재시도 행을 대조한다. 불일치 행은 원래 경로에서 재현하고 축 선택은 O1에 넘긴다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 54a03e4, 6bf8d5d. k축과 기존 거부 검사를 유지했다. ⁸⁵Rb D₁, B = 0, 선편광, 99 °C, 100 µW, 0.530 mm, 12.5 mm에서 2,001점, 정지계 272행×세기 17개, 시간 96/192/384단계, 횡방향 10×12로 비교했다. 아래 행 번호는 0부터 센다. O1은 같은 격자에서의 동등성과 격자 수렴을 따로 판정해야 한다. 행 비교는 약한 응답을 빼기 전 총 단면적 cross_sections를 썼다. 차감 후 rest는 영점 부근에서 동일 격자 E와 k의 상대차가 5.43×10⁻⁴에 이르므로 구분한다.",
+      "numerical_checks_ai": [
+        "⟦AI⟧ k축 재시도 48행, E축 52행. 시간 격자가 같은 268행에서 단면적 최대 상대차 2.585×10⁻¹³, 다른 29·50·220·243행에서 6.481×10⁻⁵였다. k축만으로 네 행을 96→192단계로 바꾸면 단면적이 6.15–6.48×10⁻⁵ 달라지고 투과율 T 절대차 1.398×10⁻⁶이 재현된다. 192→384에서도 단면적 차이는 1.53–1.61×10⁻⁵다. E축에서 이 네 행만 원래 k축으로 재계산하면 T 최대 상대차가 2.523×10⁻⁵에서 1.066×10⁻¹³ 이내로 줄어든다.",
+        "⟦AI⟧ 거울 풀이도 재시도 48행이다. 229행에서 192단계 자취 오차가 1.00242×10⁻¹⁰에 이르러 384단계로 갔다. 이 행의 단면적 차이는 최대 1.691×10⁻⁵다. 동일 격자 271행에서도 최대 1.574×10⁻¹², 20·142·182행에서 기준을 넘었다. 50·98·218행은 축약 기저의 조건 검사에서 원래 k축으로 복귀했다.",
+        "⟦AI⟧ 실수 텐서는 48행 재시도와 각 시간 격자가 k축과 같았다. 단면적 6개가 42행에서 최대 8.150×10⁻¹² 차이 났다. 646.33 W/m²에서 E축과 텐서 차이는 7.915×10⁻¹²다. 단면적은 57.6백분위이고 약한 응답 차감의 조건수는 1.033이다. 희소 직접해 k와 E는 1.45×10⁻¹⁶ 이내로 맞았다. 모드 합 상쇄의 기여는 미확정이다. 42행만 사후 대체하면 T 차이가 줄지만 계산 중 이 행을 예측할 규칙은 없다.",
+        "⟦AI⟧ 격자·점유율 판정 불일치 행을 k로 재계산하기 전후 T 상대차 10⁻¹²를 넘은 주파수 점의 수는 E축 1,494→0, 거울 678→0, 텐서 115→115였다. 텐서에서 T 최대 상대차는 1.25402×10⁻¹²였다. 복귀 전 T 절대차 10⁻¹² 초과는 각각 1,142·524·0점이었다. OD₀는 바이트 일치하고 T ≥ 0.5와 T ≥ 0.001의 판정은 모두 보존됐다. 복귀 후에도 바이트 일치나 모든 원시 성분의 통과를 뜻하지 않는다."
+      ],
+      "verification_ai": "⟦AI⟧ python -B -m gabes_lab.tools.od_axis_diagnostic의 k, E, mirror, tensor, controls, compare, timings 모드와 test_od_axis_diagnostic 9개. 두 SDIRK 단계, 부호 있는 평행장, 편광 회전, 경사·타원 입력, 4개 선·동위원소 조합, 환대, 배치, 취소를 확인했다. 상태 노름 상대차 최대 3.63×10⁻¹³, 우변 기준 상대 잔차 1.02×10⁻¹¹, 광자 수지 차이 2.18×10⁻¹⁵였다. 500 µW 거울 풀이 반례도 있어 채택하지 않는다.",
+      "provenance_ai": "⟦AI⟧ runs/m3/inputs/provenance.json과 evidence/evidence.json. 보존한 소스 SHA-256 앞 8자 k ea6f1904(최초 실행 기록에 해시 없음), E 729bf6c4, 텐서 cc8d9b15, 비교 도구 71e9f8f1과 복귀 추가본 142930ea. 기존 k·E 스펙트럼과 각각 233개 항목, 텐서 초과 흡수와 출구 배열이 바이트 일치했다. 구버전 비교에는 조건 실패 3건을 별도 기록하고 격자 시도만 전달했다. 두 비교 도구가 복원한 배열은 바이트 일치했다.",
+      "benchmark_ai": "⟦AI⟧ k·E·거울·텐서 순서로 계측한 전체 최초 계산 각 1회 3,433.68/527.13/320.32/277.97 s, 최대 메모리 114/114/157/153 MB. 거울은 조건 실패 복귀 32.34 s를 포함한다. 판정이 갈린 서로 다른 5행의 추가 k 검산은 55.13 s였다. 전체 회귀 등 동시 작업이 있어 속도비로 채택하지 않는다. 부하가 내려간 뒤 별도로 측정한 작은 48×2×2 격자의 6회 교대 중앙값(최악)은 각각 128.23(129.31), 18.24(18.45), 10.42(10.57), 10.38(10.74) ms였다. 64×2×3 고출력 반례에서 k 복귀를 포함하면 182.68(185.26), 189.91(208.52), 204.62(227.30), 199.76(241.42) ms였다. runs/m3/isolated/timings.json 참조."
     },
     {
       "id": "roadmap-20261230-m4",
@@ -2224,8 +2252,8 @@
       "owner": "⟦AI⟧ FWM 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "large",
       "depends_on": [
@@ -2240,7 +2268,11 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 두 분기, 두 상관 순서와 검출단 출력이 직접 계산에 맞고 비대칭 입력은 두 영역의 직접 풀이로 돌아간다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ f366f77. q = ±1 반사는 두 생성자·구동·판독과 상관의 순서를 보존할 때만 적용했다. 선택형 Zeeman 잡음은 현재의 두 영역 직접 풀이를 유지한다. 물리적 정확도 문제를 확인한 것은 아니다. 극소 실수·허수 성분과 잔차 진단까지 보존할 수 있거나 반올림 허용 범위를 따로 결정한 뒤 다시 검토한다.",
+      "numerical_checks_ai": "⟦AI⟧ 양 분기, 속도군 247×5, 부호 있는 RF 19점과 검출 지연을 포함한 23건. 2,112개 항목 중 바이트 차이 781개, 엄격 기준 초과 108개. 포트별 최대 후방 오차 3.63×10⁻¹⁷, 두 단일 속도군의 55자리 해 대비 상대차 ≤ 2.30×10⁻¹⁶. 기본 선택점은 모두 AVAILABLE이다. 수렴량 차이는 5.86×10⁻¹⁴ dB이고 두 값 사이로 설정한 시험 임계값 0.0004436884214129577 dB에서만 이 비교의 판정이 갈렸다.",
+      "benchmark_ai": "⟦AI⟧ 선택점 전체, 단일 프로세스 6회 교대. 직접→반사 중앙값 4.826→3.682 s(1.31배), 최악 5.239→4.222 s. 빈 캐시 첫 호출 각 1회 9.474→9.242 s, 최대 메모리 541→547 MB. 잔차 실패를 넣은 복귀 중앙값 248→301 ms. 제품 속도 개선으로 집계하지 않는다.",
+      "verification_ai": "⟦AI⟧ python -B -m gabes_lab.tools.fwm_zeeman_reflection. 기존 fwm_zeeman_noise·fwm_zeeman_response 25개, 추가 후 잡음 19개 통과. runs/m4의 oracle.json, tool-verified.json, proposed/differences.json, timing-*.json, setup-and-retry.json. 공간 FWM은 변경하지 않았다."
     },
     {
       "id": "roadmap-20261230-m5",
@@ -2249,8 +2281,8 @@
       "owner": "⟦AI⟧ OD 엔진 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P2",
       "effort": "large",
       "depends_on": [
@@ -2268,6 +2300,16 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 기존 NumPy와 JIT 켜짐·꺼짐·미설치의 결과와 실패 방식이 일치한다. 첫 호출과 반복 비용을 분리하고 이득이 없는 경로는 유지한다."
+      ],
+      "result_ai": "⟦AI⟧ 482cf82. 현재 Fast OD 계산표를 반복해서 읽는 Python 호출만 with gabes.ballistic_spectrum.compiled_readout()로 가속을 요청할 수 있다. 기본 호출은 NumPy다. 첫 컴파일 비용 때문에 자동 전환하지 않는다. 손익분기점은 장비마다 다시 잰다.",
+      "scope_ai": "⟦AI⟧ 가우스 가중치 생성과 구간별 축 전파를 분리했다. 512점 블록, 두 정규화 순서, 행렬곱, log1p·expm1과 약한 빛 꼬리를 유지한다. fastmath는 끈다. 혼합물은 동위원소별 기여를 합친 후 한 번 전파한다. 예전 모델 재생, 표 실패, 직접해, field_spectrum은 그대로다. CSV 간격·에탈롱·Rydberg·dressed-cell 가속은 이 근거로 채택하지 않는다.",
+      "verification_ai": "⟦AI⟧ ballistic_numba와 ballistic_table_contract의 최종 24개 통과. 그 전 10개 파일 묶음은 160개 통과, 다른 환경에서 고정한 Gate L 비트 검사 7개 건너뜀. runs/m0/no_backend.py로 JIT, NUMBA_DISABLE_JIT=1, GABES_DISABLE_NUMBA=1, kernels.numpy_only(), 미설치 모사, 캐시 저장 거부 주입을 각각 별도 프로세스에서 실행했다. 4개 표시 호출과 631점 실제 피팅의 4,797개 항목은 각 환경에서 NumPy와 바이트까지 일치했다. 캐시 거부 시 범위 안에서 쓰기를 한 번만 시도했다.",
+      "counterexample_ai": "⟦AI⟧ 개발 중 ⁸⁷Rb D₁ +18 GHz에서 NumPy의 언더플로 예외가 생략되는 반례를 발견했다. 사용자 지정 예외와 언더플로 보고를 NumPy로 보내 동일한 예외를 재현했다. 입력 모양·자료형·비유한 값, 511/512/513 경계, 영출력·영길이·매우 큰 광학 깊이와 표 부재도 검사했다.",
+      "benchmark_ai": [
+        "⟦AI⟧ python -B -m gabes_lab.tools.bench_ballistic_readout --repeats 6. 1프로세스 1스레드에서 순서를 뒤집어 교대 측정했다. 2,001점 표시 호출과 631점 오프셋 피팅에서 표와 물리 조건을 고정했다. 순수 ⁸⁵Rb D₁은 107 °C, 100 µW, 0.530 mm, 12.5 mm다. 다른 반경은 99 °C와 0.600 mm, 천연 Rb는 90 °C와 1.000 mm다. runs/m0/final/paired/benchmark.json에 각 호출을 기록했다.",
+        "⟦AI⟧ 반복 시간 중앙값(최악), ms. NumPy → 열평균만 → 축 전파만 → 결합 → 캐시 저장 실패 모사 순이다. 순수 D₁은 12.49(12.61) → 10.92(11.12) → 9.16(9.23) → 7.58(8.05) → 12.73(13.19), 피팅은 598.55(634.79) → 540.05(583.00) → 392.14(403.38) → 329.70(370.63) → 625.61(662.25)였다.",
+        "⟦AI⟧ 반복 시간 중앙값(최악), ms. NumPy → 결합 순으로 다른 반경 13.16(13.59) → 7.75(8.09), 천연 D₁ 30.44(34.89) → 16.62(21.74), 천연 D₂ 30.82(41.41) → 18.82(19.21). 첫 호출과 스킴 전체 시간에는 이 비율을 적용하지 않는다.",
+        "⟦AI⟧ 새 프로세스와 빈 JIT 캐시를 각 방식에 6번씩 사용했다. 순수 D₁ 최초 스캔 중앙값(최악)은 58.68(67.07) → 1,228.71(1,273.13) ms, 최대 메모리 116→204 MB였다. 입력 자료를 먼저 준비한 뒤 같은 프로세스에서 합성 자료 피팅을 6번 이어서 실행했다. 첫 피팅은 646(706) → 1,589(1,654) ms, 최초 최대 메모리 113→201 MB다. 누적 5회 중앙값은 3.051→3.011 s(6쌍 중 5쌍에서 이득), 6회는 3.669→3.351 s(6쌍 전부)였다. runs/m0/fit_batch.py와 fit_batches/fits.json 참조."
       ]
     },
     {
@@ -2277,8 +2319,8 @@
       "owner": "⟦AI⟧ 통합 담당",
       "origin": "ai_execution_of_human_request",
       "source": "_development_roadmap_2026_12_30",
-      "proposal_status": "pending",
-      "status": "parked",
+      "proposal_status": "approved",
+      "status": "done",
       "priority": "P1",
       "effort": "medium",
       "depends_on": [
@@ -2293,7 +2335,20 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 모든 후보에 채택·기존 유지·보류와 근거가 있다. 검증된 커밋, 유효 변수 목록, OD 잔여 문제와 계산표 지문을 인계한다."
-      ]
+      ],
+      "result_ai": "⟦AI⟧ 2bad02d → 482cf82. M1 설명식, M2 우변별 검사와 M5의 명시적 가속을 채택했다. M2 일반 소거, M3 축·거울·텐서와 M4 반사 잡음은 독립 검산 도구로 분리했다. 제품의 원래 풀이·기본값·공개 호출 규약·표·보호 자료를 유지했다.",
+      "parity_ai": "⟦AI⟧ python -B -m gabes_lab.tools.fwm_gate_l --check runs/m0/gate --full에서 49건 47,889개 항목 차이 0개. python -B runs/m0/od_compare.py post 및 compiled_readout 안에서 accel로 반복했다. 각각 30,470개 항목이 2bad02d와 바이트까지 동일했다. 실제 단일·다중 반경 및 Rb85/Rb87 D₁/D₂ 표 6종 모두 적재에 성공했고 지문은 유지됐다.",
+      "signatures_ai": {
+        "scope": "⟦AI⟧ source_signature SHA-256. 첫 항목은 단일·다중 반경 공통이며 나머지 네 항목은 혼합용이다.",
+        "Rb85D1_reference": "cb8b16aea516b1ef40743cc72094a45d99b74f4ed7de34687a1f97c06e61289c",
+        "Rb85D1": "745ee8e6f64308d4031dff9b941d4e4b8c07be0ebb602206b0f276047e76d7d7",
+        "Rb85D2": "7e5892a371c077701d3f3ec8ffc5fb3d8edd6573feedd2a296cbfce030c3396e",
+        "Rb87D1": "86ce85e08d38949a5541bc1237320a5985f4f249f1f5c1dcb6f8eee06995dee5",
+        "Rb87D2": "3034beba8f27efbcf4c520f7bfd65c5fb2a54639b04f255d5911f5f0ca5d9c52"
+      },
+      "handoff_ai": "⟦AI⟧ 2차 착수 지시가 있으면 O0에서 두 제품 기준·예산을 확정한다. O1에는 M3의 축별 격자와 재시도·조건 실패 행을 넘긴다. M5는 표를 읽는 비용만 줄인다. 정밀 이력표 생성, 모델 통합, 화면 기본값이나 AutoOD 배포의 근거로 쓰지 않는다. 공유 엔진 변경은 gabes/core.py, block_solve.py, ballistic_spectrum.py, _ballistic_fast.py다. 향후 승인된 아카이브 핀 검토 때 별도 검증한다. GC·아카이브·공개 푸시는 수행하지 않았다.",
+      "verification_ai": "⟦AI⟧ python -B -m pytest -q -n 4 --dist loadgroup --durations=20 1회. 6,294개 통과, 8개 건너뜀, 1개 실패, 경고 94개(2,093.23 s). 동시 작업 중 tests/test_defaults_browser.py::test_apptest_component_registry_falls_back에서 Streamlit AppTest의 10초 제한을 넘었다. 입력과 제한을 그대로 두고 2bad02d 및 482cf82에서 해당 파일 19개와 같은 테스트 단독 3회를 각각 다시 실행해 모두 통과했다. 최초 실패는 runs/m0/full.log, 후속 검사는 runs/m0/browser-retest.log에 기록했다. 별도로 같은 pytest 명령에 model_transition, repo_size_guard, docs_consistency, papers, agent_config, defaults_browser, ballistic_table_contract, ballistic_numba를 지정한 최종 묶음은 283개 통과했다. 전체 회귀는 다시 실행하지 않았다.",
+      "review_ai": "⟦AI⟧ Claude가 M1–M5를 단계별로 검토했다. 별도 프로세스로 순수·천연 Rb의 D₁/D₂, 정규·비정규 축 1–1,200점, 120조건을 2bad02d와 비교했다. M5 기본 및 명시적 가속에서 T·OD·OD₀·진단값이 각각 120/120 바이트 일치했다. M3은 원시 배열을 독립적으로 재분석해 불일치 행과 기준 초과 점의 수를 확인했다."
     },
     {
       "id": "roadmap-20261230-o0",
@@ -2346,7 +2401,8 @@
       "last_reviewed_at": "2026-12-30",
       "acceptance_criteria": [
         "⟦AI⟧ 사전 한계와 수렴 조건을 통과한 범위에서만 E축을 별도 커밋한다. 확정한 축과 재시도 기준으로 이후 속도를 판정한다."
-      ]
+      ],
+      "m6_handoff_ai": "⟦AI⟧ M6에서 넘긴 사전 관찰만 기록한다. M3의 네 행(29·50·220·243)에서 k축을 고정하고 시간 격자만 192→384로 바꾸면 총 단면적 상대차는 1.53–1.61×10⁻⁵, 전체 투과율 최대 상대차는 6.33×10⁻⁶였다. 동일 격자 보존 기준 10⁻¹²와 별개로 O0에서 물리 수렴 예산을 정한다. 이 수치는 관찰값이며 수락 한계나 축 채택 결정으로 쓰지 않는다."
     },
     {
       "id": "roadmap-20261230-o2",

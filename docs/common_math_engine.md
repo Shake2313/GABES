@@ -498,3 +498,26 @@ with compiled_readout():
 NumPy에 언더플로 보고나 예외 발생을 요청한 경우에도 원래 연산으로 돌아간다.
 [비교 도구](../gabes_lab/tools/bench_ballistic_readout.py)는 두 단계의 개별 비용과
 결합 비용, 첫 호출과 반복 호출, 캐시 기록 실패 시의 비용을 나누어 측정한다.
+
+반복 피팅도 같은 범위를 쓴다. 예를 들어 `samples`가 같은 조건에서 얻은
+`ODFitInput`의 목록이고 `params`가 이 측정의 SAS 입력이면 다음처럼
+오프셋만 맞출 수 있다.
+
+```python
+from gabes.ballistic_spectrum import compiled_readout
+from gabes.od_models import BALLISTIC_FAST
+from gabes.od_spectrum_fit import fit_od_spectrum
+
+with compiled_readout():
+    fits = [
+        fit_od_spectrum(sample, params, model_id=BALLISTIC_FAST, free=("offset_mhz",))
+        for sample in samples
+    ]
+```
+
+⁸⁵Rb D₁의 631점 합성 자료로 빈 캐시에서 시작한 여섯 쌍을 비교했다.
+첫 피팅 중앙값은 NumPy 0.65 s, 가속 1.59 s였다. 누적 시간은 다섯 번째에
+여섯 쌍 중 다섯 쌍에서, 여섯 번째에는 모든 쌍에서 가속 쪽이 짧았다
+(여섯 번 합계 중앙값 3.67 s와 3.35 s). 반복 횟수의 경계는 장비와
+모델 호출 수에 따라 달라진다. 측정 환경과 조건은 [체크리스트](checklist.json)의
+`roadmap-20261230-m5`에 기록했다.
