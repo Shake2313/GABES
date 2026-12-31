@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-30",
+  "as_of": "2026-12-31",
   "purpose": "Balanced-detector evidence for the SABES readout",
   "unit_aliases": {
     "µW": "uW",
@@ -2093,6 +2093,16 @@
           "sha256": null,
           "access_method": "online_text_extraction_2026-12-30",
           "access_note": "PubMed Central 전문. nature.com은 이날 열리지 않음."
+        },
+        {
+          "source_id": "pdf",
+          "url": "https://doi.org/10.1038/s41598-025-86479-w",
+          "access": "full_text",
+          "version": "published PDF",
+          "path": null,
+          "sha256": "c57abf04df8b9704433643f80f220f1d7e34bbfeb2d867b61f031a4ca9c8b209",
+          "access_method": "figure_read_2026-12-31",
+          "access_note": "출판 PDF 4쪽 Fig. 3(a)를 축 눈금(0과 4 MHz, -65와 -90 dBm)으로 보정해 색으로 선을 골라 읽음. 그림 파일과 읽은 화소는 저장소에 두지 않음."
         }
       ],
       "experiments": [
@@ -2183,6 +2193,492 @@
             }
           ],
           "notes": []
+        },
+        {
+          "experiment_id": "fig3a_traces",
+          "label": "85Rb, Fig. 3(a) Elec.과 SQL 읽은 값",
+          "kind": "experiment",
+          "conditions": [
+            {
+              "quantity": "transimpedance_gain",
+              "value": 100000.0,
+              "unit": "V/A",
+              "value_type": "reported",
+              "source_id": "pdf",
+              "locator": "Experimental schematic",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "resolution_bandwidth",
+              "value": 30,
+              "unit": "kHz",
+              "value_type": "reported",
+              "source_id": "pdf",
+              "locator": "Fig. 3",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "video_bandwidth",
+              "value": 300,
+              "unit": "Hz",
+              "value_type": "reported",
+              "source_id": "pdf",
+              "locator": "Fig. 3",
+              "verification": "online_extraction"
+            },
+            {
+              "quantity": "total_power_on_detector",
+              "value": 220,
+              "unit": "uW",
+              "value_type": "derived",
+              "source_id": "pdf",
+              "locator": "Fig. 3",
+              "verification": "online_extraction",
+              "derivation": {
+                "formula": "probe 111 uW + conjugate 109 uW"
+              }
+            }
+          ],
+          "results": [
+            {
+              "quantity": "electronic_noise_level",
+              "value": -89.7,
+              "lower": -90.1,
+              "upper": -89.3,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.15 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 0.10-0.20 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -90.1,
+              "lower": -90.5,
+              "upper": -89.7,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.2 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 0.15-0.25 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -90.3,
+              "lower": -90.6,
+              "upper": -90.0,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.3 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 0.25-0.35 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -89.8,
+              "lower": -90.1,
+              "upper": -89.5,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.5 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 0.45-0.55 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -88.6,
+              "lower": -89.0,
+              "upper": -88.2,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.75 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 0.70-0.80 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -87.5,
+              "lower": -87.9,
+              "upper": -87.1,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 0.95-1.05 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -86.1,
+              "lower": -86.4,
+              "upper": -85.8,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1.25 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 1.20-1.30 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -85.0,
+              "lower": -85.3,
+              "upper": -84.7,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1.5 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 1.45-1.55 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -84.1,
+              "lower": -84.5,
+              "upper": -83.7,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1.75 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 1.70-1.80 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -83.3,
+              "lower": -83.8,
+              "upper": -82.8,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 1.95-2.05 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -82.6,
+              "lower": -83.1,
+              "upper": -82.1,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2.25 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 2.20-2.30 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -82.0,
+              "lower": -82.5,
+              "upper": -81.5,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2.5 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 2.45-2.55 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -81.4,
+              "lower": -81.9,
+              "upper": -80.9,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2.75 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 2.70-2.80 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -80.9,
+              "lower": -81.4,
+              "upper": -80.4,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 2.95-3.05 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -81.1,
+              "lower": -81.7,
+              "upper": -80.5,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.25 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 3.20-3.30 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -79.9,
+              "lower": -80.4,
+              "upper": -79.4,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.5 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 3.45-3.55 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -80.0,
+              "lower": -80.5,
+              "upper": -79.5,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.75 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 3.70-3.80 MHz"
+            },
+            {
+              "quantity": "electronic_noise_level",
+              "value": -79.9,
+              "lower": -80.4,
+              "upper": -79.4,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.95 MHz; RBW 30 kHz, VBW 300 Hz; Elec. trace, mean over 3.90-4.00 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -72.9,
+              "lower": -73.2,
+              "upper": -72.6,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.15 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 0.10-0.20 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -72.7,
+              "lower": -73.0,
+              "upper": -72.4,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.2 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 0.15-0.25 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -72.7,
+              "lower": -73.0,
+              "upper": -72.4,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.3 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 0.25-0.35 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -72.8,
+              "lower": -73.1,
+              "upper": -72.5,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.5 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 0.45-0.55 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.1,
+              "lower": -73.4,
+              "upper": -72.8,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "0.75 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 0.70-0.80 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.1,
+              "lower": -73.4,
+              "upper": -72.8,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 0.95-1.05 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.2,
+              "lower": -73.5,
+              "upper": -72.9,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1.25 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 1.20-1.30 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.3,
+              "lower": -73.6,
+              "upper": -73.0,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1.5 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 1.45-1.55 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.4,
+              "lower": -73.7,
+              "upper": -73.1,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "1.75 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 1.70-1.80 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.4,
+              "lower": -73.7,
+              "upper": -73.1,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 1.95-2.05 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.4,
+              "lower": -73.7,
+              "upper": -73.1,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2.25 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 2.20-2.30 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.4,
+              "lower": -73.8,
+              "upper": -73.0,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2.5 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 2.45-2.55 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.8,
+              "lower": -74.1,
+              "upper": -73.5,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "2.75 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 2.70-2.80 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.7,
+              "lower": -74.0,
+              "upper": -73.4,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 2.95-3.05 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.8,
+              "lower": -74.1,
+              "upper": -73.5,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.25 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 3.20-3.30 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -73.8,
+              "lower": -74.2,
+              "upper": -73.4,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.5 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 3.45-3.55 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -74.0,
+              "lower": -74.4,
+              "upper": -73.6,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.75 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 3.70-3.80 MHz"
+            },
+            {
+              "quantity": "sql_level",
+              "value": -74.0,
+              "lower": -74.3,
+              "upper": -73.7,
+              "unit": "dBm",
+              "value_type": "digitized",
+              "source_id": "pdf",
+              "locator": "Fig. 3(a)",
+              "verification": "online_extraction",
+              "basis": "3.95 MHz; RBW 30 kHz, VBW 300 Hz; SQL trace, mean over 3.90-4.00 MHz"
+            }
+          ],
+          "notes": [
+            "⟦AI⟧ 오차는 0.1 MHz 안의 선 흔들림(표준편차)과 축 보정·선 굵기 0.2 dB를 제곱합한 값을 0.1 dB로 올림. 2 MHz 위에서는 Elec.(검정)과 Pump(회색)가 겹쳐 Elec. 오차를 0.5 dB 이상으로 둠.",
+            "⟦AI⟧ Elec.은 분석기 입력의 전체 잡음. 분석기 자체 바닥이 들어 있으므로 이 값을 검출기 암잡음으로 쓸 때 분석기 바닥을 다시 더하지 않음.",
+            "⟦AI⟧ 같은 방법으로 읽은 FWM 선과 SQL의 차는 0.15 MHz에서 -7.8 dB로, 본문의 -7.8 dB와 맞음.",
+            "⟦AI⟧ 분석기의 검파 방식(로그 평균인지)은 적혀 있지 않음. 두 선의 비에는 영향이 없음."
+          ]
         }
       ],
       "findings": [
@@ -2220,6 +2716,15 @@
           "locator": "전체",
           "category": "missing",
           "model_implication": "⟦AI⟧ sabes/calibration_sim2025.json의 \"90.47 percent quoted in the paper\"는 이 본문에서 확인되지 않음. FWM DB도 detector_qe를 not_reported로 둠.",
+          "verification": "online_extraction"
+        },
+        {
+          "finding_id": "detector_response",
+          "claim": "Fig. 3(a)에서 SQL은 0.3 MHz에서 4 MHz까지 약 1.3 dB 내려가고, Elec.은 0.3 MHz의 -90.3 dBm에서 4 MHz 가까이의 -79.9 dBm으로 약 10 dB 오름.",
+          "source_id": "pdf",
+          "locator": "Fig. 3(a)",
+          "category": "bandwidth",
+          "model_implication": "⟦AI⟧ 1e5 V/A에서 4 MHz 단극 모형은 4 MHz에서 3 dB 떨어지고 암잡음은 평평함. 읽은 값은 응답이 덜 떨어지고 암잡음은 오름. sabes-bpd-default-conventions D1과 D2의 근거로만 기록하고 정하지 않음.",
           "verification": "online_extraction"
         }
       ],

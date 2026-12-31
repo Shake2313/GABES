@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-30",
+  "date": "2026-12-31",
   "origin": "⟦AI⟧ Focused balanced_detectors DB verification",
   "status": "PASS",
   "checks": [
@@ -8,13 +8,13 @@
       "status": "PASS",
       "detail": {
         "schema_version": 1,
-        "validation_date": "2026-12-30",
+        "validation_date": "2026-12-31",
         "status": "PASS",
         "paper_count": 26,
-        "experiment_count": 32,
-        "quantity_count": 129,
-        "finding_count": 42,
-        "source_count": 27,
+        "experiment_count": 33,
+        "quantity_count": 169,
+        "finding_count": 43,
+        "source_count": 28,
         "study_type_counts": {
           "theory": 2,
           "experiment": 15,
@@ -44,6 +44,7 @@
           "qin_2014_prl/main: full text inspected online; no local snapshot",
           "ramus_2009_ti/main: full text inspected online; no local snapshot",
           "sim_2025_scirep/main: full text inspected online; no local snapshot",
+          "sim_2025_scirep/pdf: full text inspected online; no local snapshot",
           "thorlabs_pdb450a_web_table/main: full text inspected online; no local snapshot",
           "thorlabs_pdb4xx_manual_2014/main: full text inspected online; no local snapshot",
           "vahlbruch_2016_prl/main: full text inspected online; no local snapshot",
@@ -76,24 +77,24 @@
       "id": "experiments.csv_encoding_and_row_count",
       "status": "PASS",
       "detail": {
-        "expected": 32,
-        "actual": 32
+        "expected": 33,
+        "actual": 33
       }
     },
     {
       "id": "observations.csv_encoding_and_row_count",
       "status": "PASS",
       "detail": {
-        "expected": 129,
-        "actual": 129
+        "expected": 169,
+        "actual": 169
       }
     },
     {
       "id": "findings.csv_encoding_and_row_count",
       "status": "PASS",
       "detail": {
-        "expected": 42,
-        "actual": 42
+        "expected": 43,
+        "actual": 43
       }
     },
     {

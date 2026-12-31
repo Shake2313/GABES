@@ -9,7 +9,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-AS_OF = "2026-12-30"
+AS_OF = "2026-12-31"
 
 # Direct CLI invocation must also work outside the repository, without a path mutation.
 _spec = spec_from_file_location("_experiment_db", ROOT.parent / "_experiment_db.py")
