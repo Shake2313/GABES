@@ -6906,7 +6906,8 @@
       "program": "sabes-profiler-completion",
       "priority": "P3",
       "effort": "medium",
-      "status": "parked",
+      "status": "in_progress",
+      "progress_2026_12_31": "⟦AI⟧ Criteria 1 and 2 built in sabes/beam_leakage.py: the RT08 three-beam field carried to the D-mirror plane, mirrors as half-planes with their edge halfway to the nominal twin, pump share on each mirror, twin collection, gain and centres, one C28 bound for all of them. Seed or pump moved by offset x/y or in-plane tilt with the mirrors fixed; compare() at OPD +1.0 and -1.04 GHz and 0.30-0.50 deg with f_EOM and TPD on every row. A tilt out of the crossing plane is refused by the local response. Diffuse scatter is not calculated: detector_tail puts the calculated tail beside the fixed pump_leakage_dbm, which stays the default. Criterion 3 (measured profiles) open.",
       "user_hypothesis_2026_12_26": "음의 OPD에서 큰 교차각을 쓰는 이유를 작은 각도에서 실측한 빔 모양에서 찾을 수 있을 듯함. 펌프가 퍼질 뿐 아니라 작은 정렬 흔들림에도 빔 모양이 크게 이상해져 막기 어려움. 빔이 공간에서 겹치면 분리하기 어려우므로 피할 수 없는 실험 제약에 가까움. 추정이며, 향후 SABES 빔 프로파일 모듈에 쓸 수 있음.",
       "evidence": [
         "공개하지 않은 실험 기록이 근거임. 기록에서 OPD, 각도, 정렬의 효과는 분리되지 않음."
