@@ -6,13 +6,13 @@ for the sections of the Power budget tab.
 import numpy as np
 import streamlit as st
 
-from sabes.balanced_detector import GAIN_SETTINGS, gain_map
+from sabes.balanced_detector import ANALYSIS_FREQUENCY_HZ, GAIN_SETTINGS, gain_map
 from sabes.instruments.base import Trace
 
 ROUTE_NAMES = {"measured": "measured", "declared": "given values", "datasheet": "data sheet"}
 CLEARANCE_DB = 10.0
 #: The gain itself belongs to the detection settings of the page.
-DEFAULTS = {"bpd_analysis_mhz": 1.0}
+DEFAULTS = {"bpd_analysis_mhz": ANALYSIS_FREQUENCY_HZ / 1e6}
 GAINS = {gain: f"10{'³⁴⁵⁶⁷'[index]} V/A" for index, gain in enumerate(GAIN_SETTINGS)}
 
 

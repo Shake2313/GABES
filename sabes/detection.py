@@ -37,7 +37,7 @@ import math
 
 from gabes import beam, constants, decibel, detection as photodetection
 
-from .balanced_detector import BalancedPhotodetector
+from .balanced_detector import ANALYSIS_FREQUENCY_HZ, BalancedPhotodetector
 from .calibration import default_calibration
 from .layout import parts as layout_parts
 from .noise import EOMNoiseBudget, build_eom_noise_budget
@@ -381,7 +381,7 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
 
     bandwidth = 1.0
     shot = math.sqrt(photodetection.shot_noise_current_psd(responsivity * total) * bandwidth)
-    electronic = detector.amplifier_noise_a_per_rthz
+    electronic = detector.electronic_noise_a_per_rthz(ANALYSIS_FREQUENCY_HZ)
     if shot <= 0.0:
         clearance = -math.inf
         warnings.append(
@@ -392,7 +392,8 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
                      if electronic > 0 else math.inf)
     if clearance < CLEARANCE_WARN_DB:
         warnings.append(
-            f"shot noise is only {clearance:.1f} dB above the amplifier noise; "
+            f"shot noise is only {clearance:.1f} dB above the amplifier noise at "
+            f"{ANALYSIS_FREQUENCY_HZ / 1e6:g} MHz; "
             f"precision noise readout would sit close to the electronic floor. "
             f"This is a detector-headroom warning, not a source-noise prediction")
 
@@ -410,7 +411,8 @@ def power_for_clearance(target_db, calibration=None):
     responsivity = detector.responsivity_a_per_w
     ratio_sq = decibel.from_db(float(target_db))
     # Shot PSD is linear in power: per watt it is the PSD of the responsivity current.
-    return ratio_sq * detector.amplifier_noise_a_per_rthz ** 2 / photodetection.shot_noise_current_psd(responsivity)
+    electronic = detector.electronic_noise_a_per_rthz(ANALYSIS_FREQUENCY_HZ)
+    return ratio_sq * electronic ** 2 / photodetection.shot_noise_current_psd(responsivity)
 
 
 def focal_length_for_density(target_w_per_cm2, power_w, radius_at_lens_m,
@@ -481,11 +483,12 @@ def bench_reference_from_readout(detector_readout, geom, detection=None,
         extra_rin_psd_a2_per_hz=extra_rin_psd,
         label="sabes_detection_background",
     )
-    elec_psd = float(detector_readout.electronic_noise_a_per_rthz) ** 2
+    white, quadratic = detector.amplifier_noise_coefficients
     return sa.compute_reference_budget(
         _arm_state("probe", probe_r, unwanted_eom_w),
         _arm_state("conjugate", conj_r, 0.0),
-        electronic_dark_psd_a2_per_hz=elec_psd,
+        electronic_dark_psd_a2_per_hz=white,
+        electronic_dark_quadratic_a2_per_hz3=quadratic,
         weight=weight,
         background=background,
         mode="balanced",

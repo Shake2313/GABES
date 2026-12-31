@@ -10,6 +10,10 @@ stored values come from Linux, and other math libraries round differently, so th
 allows the measured spread between the two systems. Zeros, infinities, NaN and signs are
 compared exactly. A merge that would move a value
 (the thin-lens law, tests/test_sabes_gaussian_lens_split.py) needs a user decision.
+
+Regenerated 2026-12-31 on the user's request to correct the electronic noise to
+A + B f^2: only the clearance of the decibel section and the photodiode's amplifier
+noise and clearance moved.
 """
 import json
 import math

@@ -4,6 +4,11 @@ The fixture holds what the SABES readout, the spectrum-analyser traces, the brid
 budgets and the product detector of the FWM path returned on main 54b2d1b. Regenerate
 only on a recorded decision (node BD10 of ``docs/sabes_bpd/dag.json``):
 ``PYTHONPATH=. python tests/test_sabes_bpd_snapshot.py --write``.
+
+Regenerated 2026-12-31 on the user's request to correct the electronic noise to
+A + B f^2 (data-sheet NEP as the band figure, noise corner of Sim et al. 2025 Fig. 3(a)).
+Only electronic noise, clearances, dark floors and their warnings moved; the FWM rows
+are the values of main 54b2d1b.
 """
 import json
 import math

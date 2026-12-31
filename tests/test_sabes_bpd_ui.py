@@ -98,7 +98,8 @@ def test_the_table_judges_the_published_powers():
     assert header[2] == "10 dB clearance from" and header[5] == "Now, 220 µW"
     assert [row[5] for row in rows] == [
         "electronics too high", "electronics too high", "usable", "too slow", "too slow"]
-    assert rows[2][2:5] == ("197.1 µW", "1.811 mW", "probe Monitor output")
+    # 10 dB at 1 MHz needs 56 uW with the A + B f^2 electronics (197 uW with a flat noise).
+    assert rows[2][2:5] == ("55.95 µW", "1.811 mW", "probe Monitor output")
     slow = ui.window_table(own, SIM, 5e4, calibration)[1]
     assert [row[5] for row in slow][2:] == ["usable", "usable", "over the limit"]
 

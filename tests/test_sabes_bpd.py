@@ -75,9 +75,11 @@ def test_datasheet_route_gives_the_numbers_of_the_sabes_readout():
         readout = detection.readout(geometry, chain, (14.0, 13.0), settings, settings_d, calibration)
         own = B.BalancedPhotodetector.from_calibration(calibration, settings_d, geometry)
         powers = [arm.power_w for arm in readout.arms]
-        assert own.amplifier_noise_a_per_rthz == readout.electronic_noise_a_per_rthz
-        assert own.shot_psd([1e5], powers)[0] == exact(readout.shot_noise_a_per_rthz**2)
-        assert own.clearance_db([1e5], powers)[0] == exact(readout.clearance_db)
+        # The readout judges the electronics at the analysis frequency, 1 MHz.
+        at = B.ANALYSIS_FREQUENCY_HZ
+        assert own.electronic_noise_a_per_rthz(at) == readout.electronic_noise_a_per_rthz
+        assert own.shot_psd([at], powers)[0] == exact(readout.shot_noise_a_per_rthz**2)
+        assert own.clearance_db([at], powers)[0] == exact(readout.clearance_db)
         assert own.efficiencies == (exact(geometry.qe_pct/100),)*2
         assert own.routes["responsivity"] == ("declared" if changes else "datasheet")
 
@@ -85,7 +87,9 @@ def test_datasheet_route_gives_the_numbers_of_the_sabes_readout():
 def test_the_gain_of_the_settings_selects_the_row():
     for gain, row in B.GAIN_SETTINGS.items():
         got = detector(detection=detection.DetectionSettings(bpd_gain_v_per_a=gain))
-        assert got.setting == row               # at 1e5 the calibration holds the same numbers
+        # At 1e5 the calibration holds the same numbers and the noise corner of its fit.
+        corner = default_calibration().value("bpd_dark_noise_corner_hz") if gain == 1e5 else None
+        assert got.setting == replace(row, dark_corner_hz=corner)
         limits = rows("gain_limits")[f"gain_{gain:.0e}"]
         assert (row.bandwidth_hz, row.rf_swing_v) == (limits["bandwidth_hz"], limits["swing_v"])
     with pytest.raises(ValueError, match="1e3"):
@@ -186,9 +190,22 @@ def test_c21_the_datasheet_voltage_noise_is_reported_beside_the_flat_value():
     own = detector(data_sheet_noise=True)
     flat = math.sqrt(own.amplifier_noise_a_per_rthz**2*own._band_v2_hz)
     assert flat == exact(REFERENCE["dark_rms_bound"]["one_pole_4MHz_rms_v"])
-    # The limit map uses the stated 1.0 mV; the spectrum stays flat, no B is imposed.
+    # The limit map uses the stated 1.0 mV. A gain without a noise corner stays flat.
     assert own.output_noise_rms_v((0.0, 0.0)) == exact(REFERENCE["dark_rms_bound"]["datasheet_rms_v"])
-    assert len(set(own.dark_psd(RF).tolist())) == 1
+    assert len(set(own.at_gain(1e6).dark_psd(RF).tolist())) == 1
+
+
+def test_the_band_figure_is_kept_when_the_noise_corner_spreads_it():
+    """At 1e5 the NEP is the integrated output noise of DC to 4 MHz; A + B f^2 keeps it."""
+    own = detector()
+    white, quadratic = own.amplifier_noise_coefficients
+    assert quadratic == exact(white/default_calibration().value("bpd_dark_noise_corner_hz")**2)
+    f = np.linspace(0.0, own.setting.bandwidth_hz, 200001)
+    pole = own.power_gain(f)
+    band = np.trapezoid(pole*own.dark_psd(f), f)/np.trapezoid(pole, f)
+    assert band == pytest.approx(own.amplifier_noise_a_per_rthz**2, rel=1e-9)
+    assert own.dark_psd([0.0])[0] == exact(white)
+    assert np.all(np.diff(own.dark_psd(RF)) > 0.0)
 
 
 def test_a_loss_enters_the_efficiency_once_and_nothing_enters_twice():

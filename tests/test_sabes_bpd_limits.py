@@ -51,7 +51,11 @@ def test_c15_power_window_and_first_limit_of_every_gain():
     today = B.gain_map(detector(), SIM, noise_peak_factor=0.0)
     for window, old, row in zip(windows, today, REFERENCE["gain_limits"], strict=True):
         assert window.gain_v_per_a == row["gain_v_per_a"]
-        assert window.floor_w == exact(row["power_for_10db_clearance_w"])
+        # The reference holds a flat noise; at 1e5 the noise at 1 MHz is A + B (1 MHz)^2.
+        own = detector(window.gain_v_per_a, data_sheet_noise=True)
+        shape = own.dark_psd([1e6])[0]/own.amplifier_noise_a_per_rthz**2
+        assert window.floor_w == exact(row["power_for_10db_clearance_w"]*shape)
+        assert (shape == 1.0) == (window.gain_v_per_a != 1e5)
         assert old.floor_w/window.floor_w == exact((0.58/0.53)**2)
         swing = limit(window.limits, "RF output swing")
         assert swing.value == pytest.approx(row["dc_output_v_at_sim2025"], rel=1e-9)

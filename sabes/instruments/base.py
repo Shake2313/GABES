@@ -126,6 +126,16 @@ class PhotocurrentSignal:
     monitor_max_v: float = PDB450A_MONITOR_MAX_V
     monitor_bandwidth_hz: float = PDB450A_MONITOR_BANDWIDTH_HZ
     monitor_noise_rms_v: float = PDB450A_MONITOR_NOISE_RMS_V
+    #: ``(A, B)`` of the electronic noise ``A + B f^2`` for spectra; None: flat at
+    #: ``electronic_noise_a_per_rthz``, which is always the value at one frequency.
+    electronic_noise_coefficients: Optional[Tuple[float, float]] = None
+
+    @property
+    def electronic_psd_coefficients(self):
+        """``(A, B)`` [A^2/Hz, A^2/Hz^3] of the electronic noise of a spectrum."""
+        if self.electronic_noise_coefficients is None:
+            return self.electronic_noise_a_per_rthz ** 2, 0.0
+        return tuple(float(v) for v in self.electronic_noise_coefficients)
 
     @property
     def dc_voltage_v(self):

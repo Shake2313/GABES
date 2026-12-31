@@ -868,6 +868,7 @@
           "references/balanced_detectors/README.md"
         ],
         "progress_2026_12_31": "⟦AI⟧ Evidence only, nothing decided. Sim et al. 2025 Fig. 3(a) Elec. read off the published figure (references/balanced_detectors, fig3a_traces) and offered as a measured dark table, bpd_calibration.sim_2025_dark(), entering no caller. At 150 kHz it lies 6.3 dB under NEP x 0.53 A/W (D1 moves 0.78 dB). From 0.3 to 3.95 MHz SQL - Elec. falls 2.5 dB against 2.9 dB of the one-pole response while Elec. rises 10.4 dB (D2).",
+        "correction_2026_12_31": "⟦AI⟧ On the user's request (fix a modelling error) the dark part of D2 is corrected: the data-sheet route at the calibration gain is A(1 + (f/f_c)^2) with f_c = 0.58 MHz fitted to the published Fig. 3(a) Elec., the NEP kept as the band figure, the same A and B in the readout, the bench and the instruments, the clearance of the first screen at 1 MHz. D1 (0.58 vs 0.53) and the transfer part of D2 stay open.",
         "nodes_ai": [
           "BD10"
         ]

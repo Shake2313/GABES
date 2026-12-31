@@ -31,6 +31,39 @@
       }
     }
   },
+  "bpd_dark_noise_corner_hz": {
+    "value": 580000.0,
+    "unit": "Hz",
+    "provenance": "fitted",
+    "note": "PDB450A electronic noise at 1e5 V/A follows A(1 + (f/f_c)^2): white current and thermal noise below f_c, amplifier voltage noise across the input capacitance above it. f_c is fitted to the published Elec. trace of Sim et al. (2025) Fig. 3(a), read off the figure, through the one-pole 4 MHz response and the DSA875 band floor. The NEP sets the integrated noise from DC to the -3 dB frequency; f_c only distributes it. Without the analyser floor the fit gives 0.83 MHz.",
+    "evidence": {
+      "source": "https://doi.org/10.1038/s41598-025-86479-w",
+      "applicability": {
+        "status": "reference_only",
+        "scope": "PDB450A at 1e5 V/A of the published setup; shape of the dark noise only."
+      },
+      "conditions": {
+        "gain_V_per_A": 100000.0,
+        "band_Hz": [
+          150000.0,
+          3950000.0
+        ],
+        "rbw_Hz": 30000.0,
+        "analyser_floor_dBm_per_Hz": -138.0
+      },
+      "uncertainty": {
+        "value": 30000.0,
+        "unit": "Hz",
+        "basis": "reading errors of the 18 points, 2000 draws; the floor adds a systematic up to +0.25 MHz"
+      },
+      "role": "development_fit",
+      "fit": {
+        "dataset": "references/balanced_detectors/papers/sim_2025_scirep.json, fig3a_traces, electronic_noise_level",
+        "objective": "Least squares in relative power of A + B f^2 at the analyser, 0.15-3.95 MHz; residual 0.33 dB rms",
+        "identifiability": "Shape only. The level is the data-sheet NEP; one published trace at one gain."
+      }
+    }
+  },
   "bpd_monitor_bandwidth_hz": {
     "value": 1000000.0,
     "unit": "Hz",

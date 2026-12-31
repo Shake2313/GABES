@@ -33,6 +33,8 @@ from .calibration import default_calibration
 DAMAGE_POWER_W = 20e-3
 WAVELENGTH_M = 795e-9
 ROUTES = ("measured", "declared", "datasheet")
+#: Where one clearance stands for the whole band: the first screen and the power window.
+ANALYSIS_FREQUENCY_HZ = 1.0e6
 
 
 class NotAvailable(ValueError):
@@ -47,6 +49,7 @@ class GainSetting:
     nep_w_per_rthz: float
     rf_swing_v: float
     output_noise_rms_v: float | None = None
+    dark_corner_hz: float | None = None     # where the e_n C noise equals the white noise
 
 
 #: PDB450A: manual v2.0 sec. 5.1 and 5.1.5 (gain, bandwidth, output noise, swing) and the
@@ -62,7 +65,8 @@ GAIN_SETTINGS = {row.gain_v_per_a: row for row in (
 
 def gain_setting(gain_v_per_a, calibration=None):
     """The setting of the gain switch, from the calibration at the gain it describes."""
-    c = (calibration or default_calibration()).value
+    calibration = calibration or default_calibration()
+    c = calibration.value
     gain = float(gain_v_per_a)
     row = GAIN_SETTINGS.get(gain)
     if gain == c("bpd_transimpedance_v_per_a"):
@@ -70,10 +74,28 @@ def gain_setting(gain_v_per_a, calibration=None):
             gain, c("bpd_bandwidth_hz"), c("bpd_nep_w_per_rthz"),
             sa.rf_output_max_swing_v(gain, low_gain_swing_v=c("bpd_rf_max_swing_v"),
                                      high_gain_swing_v=c("bpd_rf_max_swing_1e7_v")),
-            row.output_noise_rms_v if row else None)
+            row.output_noise_rms_v if row else None,
+            c("bpd_dark_noise_corner_hz") if "bpd_dark_noise_corner_hz" in calibration else None)
     if row is None:
         raise ValueError("the PDB450A has gains of 1e3, 1e4, 1e5, 1e6 and 1e7 V/A")
     return row
+
+
+def band_noise_coefficients(band_a2_per_hz, bandwidth_hz, corner_hz=None):
+    """``(A, B)`` of the input noise ``A + B f^2`` behind a figure for a whole band.
+
+    A data-sheet NEP of an amplified detector is one number for DC to the -3 dB frequency.
+    It is kept as the integrated output noise of that band through the one-pole response:
+    ``A (1 + (BW/f_c)^2 (1 - pi/4)/(pi/4)) = band``. Without a corner the noise is flat.
+    """
+    band = float(band_a2_per_hz)
+    if corner_hz is None:
+        return band, 0.0
+    bandwidth, corner = float(bandwidth_hz), float(corner_hz)
+    _positive("bandwidth_hz", bandwidth)
+    _positive("corner_hz", corner)
+    white = band / (1.0 + (bandwidth / corner) ** 2 * (1.0 - math.pi / 4.0) / (math.pi / 4.0))
+    return white, white / corner ** 2
 
 
 def _positive(name, value):
@@ -395,14 +417,25 @@ class BalancedPhotodetector:
 
     @property
     def amplifier_noise_a_per_rthz(self):
-        """Low-frequency current noise of the amplifier from its data-sheet NEP."""
+        """Current noise of the amplifier from its data-sheet NEP, a figure for the whole band."""
         return photodetection.noise_equivalent_current(
             self.setting.nep_w_per_rthz, self.noise_responsivity_a_per_w)
+
+    @property
+    def amplifier_noise_coefficients(self):
+        """``(A, B)`` of the data-sheet route, ``A + B f^2`` [A^2/Hz, A^2/Hz^3].
+
+        The band figure is spread by the noise corner of the setting; a setting without a
+        corner keeps it flat.
+        """
+        return band_noise_coefficients(self.amplifier_noise_a_per_rthz ** 2,
+                                       self.setting.bandwidth_hz, self.setting.dark_corner_hz)
 
     def dark_psd(self, frequency_hz):
         """Electronic noise referred to the difference current [A^2/Hz], one-sided.
 
-        Flat on the data-sheet route, where the NEP is a minimum. The real one rises.
+        On the data-sheet route ``A + B f^2`` with the NEP as the band figure, flat at a
+        gain without a noise corner.
         """
         frequency = np.asarray(frequency_hz, dtype=float)
         if self.measured is not None and self.measured.dark_v2_per_hz is not None:
@@ -410,7 +443,11 @@ class BalancedPhotodetector:
         if self.stage is not None and self.stage.white_a2_per_hz is not None:
             return photodetection.amplifier_noise_psd(
                 frequency, self.stage.white_a2_per_hz, self.stage.quadratic_a2_per_hz3)
-        return photodetection.amplifier_noise_psd(frequency, self.amplifier_noise_a_per_rthz ** 2)
+        return photodetection.amplifier_noise_psd(frequency, *self.amplifier_noise_coefficients)
+
+    def electronic_noise_a_per_rthz(self, frequency_hz=ANALYSIS_FREQUENCY_HZ):
+        """Electronic current noise at one frequency [A/sqrt(Hz)]."""
+        return math.sqrt(float(np.atleast_1d(self.dark_psd(frequency_hz))[0]))
 
     def shot_psd(self, frequency_hz, powers_w):
         """Shot noise of the light on both diodes in the difference current [A^2/Hz]."""
@@ -525,7 +562,7 @@ class BalancedPhotodetector:
         root = half + math.sqrt(b * (steady_v * swing_v + 0.25 * b) + steady_v ** 2 * n)
         return room / root if root > 0.0 else math.inf
 
-    def power_window(self, powers_w, *, analysis_frequency_hz=1e6, clearance_db=10.0,
+    def power_window(self, powers_w, *, analysis_frequency_hz=ANALYSIS_FREQUENCY_HZ, clearance_db=10.0,
                      noise_peak_factor=5.0):
         """The usable range of total power at the power split of ``powers_w``."""
         limits = self.limits(powers_w, noise_peak_factor=noise_peak_factor)

@@ -579,12 +579,13 @@ def sa_bench_reference(result, detection=None, calibration=None, *,
     calibration = calibration or default_calibration()
     if result.readout is None:
         from gabes import spectrum_analyzer as sa
-        elec_asd = BalancedPhotodetector.from_calibration(
-            calibration, detection).amplifier_noise_a_per_rthz
+        white, quadratic = BalancedPhotodetector.from_calibration(
+            calibration, detection).amplifier_noise_coefficients
         return sa.compute_reference_budget(
             sa.ArmOperatingState("probe", 0.0, optical_power_w=0.0),
             sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0),
-            electronic_dark_psd_a2_per_hz=elec_asd * elec_asd,
+            electronic_dark_psd_a2_per_hz=white,
+            electronic_dark_quadratic_a2_per_hz3=quadratic,
             weight=weight,
             mode="dark",
             plane="photodiode_current",

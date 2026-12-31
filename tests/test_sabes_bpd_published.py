@@ -67,10 +67,14 @@ def test_c12_appel_2007_equivalent_efficiency():
 
 
 def test_c03_clearance_of_the_sim_2025_operating_point():
-    """220 uW in total at the photodiodes; both conventions of the amplifier noise."""
-    for data_sheet_noise, expected in ((True, 11.26), (False, 10.48)):
+    """220 uW in total at the photodiodes; both conventions of the amplifier noise.
+
+    The electronics rise as A + B f^2, so the clearance falls with frequency. With a flat
+    noise it was 11.26 and 10.48 dB at every frequency.
+    """
+    for data_sheet_noise, expected in ((True, (22.59, 16.73)), (False, (21.81, 15.95))):
         own = BalancedPhotodetector.from_calibration(data_sheet_noise=data_sheet_noise)
-        assert own.clearance_db([1e5], SIM)[0] == pytest.approx(expected, abs=5e-3)
+        assert own.clearance_db([1e5, 1e6], SIM) == pytest.approx(expected, abs=5e-3)
 
 
 def test_c15_gains_that_can_hold_the_sim_2025_operating_point():
@@ -155,7 +159,22 @@ def test_the_published_dark_rises_where_the_data_sheet_route_stays_flat():
     published = BalancedPhotodetector.from_calibration(measured=bpd_calibration.sim_2025_dark().detector)
     gap = decibel.power_db(stock.amplifier_noise_a_per_rthz ** 2 / published.dark_psd([1.5e5])[0])
     assert gap == pytest.approx(6.31, abs=0.01)
-    assert np.ptp(stock.dark_psd([0.3e6, 3.95e6])) == 0.0
+
+
+def test_the_data_sheet_law_draws_the_published_dark_on_the_analyser():
+    """A + B f^2 with the NEP as its band figure, through the one-pole response and the
+    DSA875 floor added once, against every Elec. point of Fig. 3(a) within its reading
+    error plus 0.6 dB. Before, a flat noise was 7.5 dB high at 150 kHz and 5 dB low at 4 MHz.
+    """
+    own = BalancedPhotodetector.from_calibration()
+    f, level, error = (np.array(column) for column in zip(*fig3a("electronic_noise_level")))
+    f = f * 1e6
+    per_v2, _ = sa.current_psd_to_loaded_power_psd(1.0, 1.0, gain_convention="open_circuit")
+    detector_w = own.power_gain(f) * own.dark_psd(f) * per_v2 * 30e3
+    floor_w = decibel.dbm_to_watt(-138.0) * 30e3
+    drawn = decibel.watt_to_dbm_array(detector_w + floor_w)
+    assert np.all(np.abs(drawn - level) <= error + 0.6)
+    assert np.sqrt(np.mean((drawn - level) ** 2)) < 0.4
 
 
 

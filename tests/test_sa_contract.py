@@ -175,6 +175,7 @@ def test_sa02f_appendix_b_corrected_values_and_export_pin():
         transimpedance_v_per_a=1e5,
         bandwidth_hz=4.0e6,
         nep_w_per_rthz=e_asd / resp,
+        dark_corner_hz=None,     # Appendix B: a flat electronic noise set to 0.1 W0
     )
     chain = build_source_chain()
     sig = pd.convert(chain.seed)

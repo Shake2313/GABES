@@ -1153,8 +1153,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                                   start_mhz, stop_mhz))))
 
     det_obj = _detector_from_calibration(calibration, result.geometry, det_settings)
-    elec_asd = det_obj.electronic_noise_a_per_rthz
-    elec_psd = elec_asd * elec_asd
+    elec_psd, elec_quadratic = det_obj.electronic_noise_coefficients
 
     if bench_scope == "Local beam tap":
         if probed is None:
@@ -1169,6 +1168,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
         bench_budget = sa.compute_reference_budget(
             tap_arm, None,
             electronic_dark_psd_a2_per_hz=elec_psd,
+            electronic_dark_quadratic_a2_per_hz3=elec_quadratic,
             mode="local_tap", plane="local_tap",
             rf_transimpedance_v_per_a=det_obj.transimpedance_v_per_a,
             rf_max_swing_v=det_obj.rf_max_swing_v,
@@ -1201,6 +1201,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
             sa.ArmOperatingState("conjugate", explicit.conjugate_current_a,
                                  optical_power_w=conj_w),
             electronic_dark_psd_a2_per_hz=elec_psd,
+            electronic_dark_quadratic_a2_per_hz3=elec_quadratic,
             mode="balanced",
             bypass_available_w=bypass_mw * 1e-3,
             ledger=explicit.initial_ledger,
@@ -1894,7 +1895,7 @@ def render(host=None):
          "help": result.readout_evidence["gain"]["basis"]},
         {"label": "Detector clearance",
          "value": f"{readout.clearance_db:.1f} dB",
-         "help": "Shot noise above the amplifier noise floor. This is detector "
+         "help": "Shot noise above the amplifier noise at 1 MHz. This is detector "
                  "headroom only and does not validate the modeled dB diagnostic."},
     ]
     _render_metrics(metrics)

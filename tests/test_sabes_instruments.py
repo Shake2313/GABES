@@ -290,7 +290,8 @@ def test_the_analyser_clearance_follows_the_power_it_was_given(chain):
 def test_the_noise_floor_eats_into_the_diagnostic_overlay(chain):
     """Electronics headroom for the algebraic diagnostic only."""
     signal = I.Photodiode().convert(chain.seed)
-    reading = I.SpectrumAnalyzer().analyze(signal, -8.0, total_power_w=2e-4)
+    # The electronic noise is lowest at the first frequency, 0.1 MHz: 20 uW still sits close.
+    reading = I.SpectrumAnalyzer().analyze(signal, -8.0, total_power_w=2e-5)
     observable = reading.quantity("Diagnostic after electronics").value
     assert -8.0 < observable < 0.0
     assert any("above the noise floor" in w for w in reading.warnings)
@@ -456,7 +457,7 @@ def test_sa02f_headroom_and_bench_agree_without_analyser_floor(chain):
     from gabes import spectrum_analyzer as sa
 
     pd = I.Photodiode(responsivity_a_per_w=0.58, transimpedance_v_per_a=1e5,
-                      bandwidth_hz=4.0e6, nep_w_per_rthz=3.3e-12)
+                      bandwidth_hz=4.0e6, nep_w_per_rthz=3.3e-12, dark_corner_hz=None)
     sig = pd.convert(chain.seed)
     power_w = 220e-6
     leak_dbm = -20.0
@@ -499,6 +500,7 @@ def test_sa02f_wanted_only_scaling_under_leakage_and_no_eom_rin_double_count(cha
         transimpedance_v_per_a=1e5,
         bandwidth_hz=4.0e6,
         nep_w_per_rthz=e_asd / resp,
+        dark_corner_hz=None,     # Appendix B: a flat electronic noise set to 0.1 W0
     )
     sig = pd.convert(chain.seed)
     sa_inst = I.SpectrumAnalyzer()

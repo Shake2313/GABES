@@ -23,7 +23,7 @@ from gabes.spectrum_analyzer import (
     rf_output_max_swing_v,
 )
 
-from ..balanced_detector import BalancedPhotodetector
+from ..balanced_detector import ANALYSIS_FREQUENCY_HZ, BalancedPhotodetector, band_noise_coefficients
 from .base import (COMPUTED, HEAD_OPTICAL, HEAD_PHOTOCURRENT,
                    PhotocurrentSignal, Quantity, Reading, SYNTHESISED,
                    Trace, shot_noise_a_per_rthz)
@@ -45,6 +45,7 @@ class Photodiode:
     transimpedance_v_per_a: float = _DEFAULT_DETECTOR.setting.gain_v_per_a
     bandwidth_hz: float = _DEFAULT_DETECTOR.setting.bandwidth_hz
     nep_w_per_rthz: float = _DEFAULT_DETECTOR.setting.nep_w_per_rthz
+    dark_corner_hz: float | None = _DEFAULT_DETECTOR.setting.dark_corner_hz
     rf_max_swing_v: float | None = None
     monitor_gain_v_per_a: float = PDB450A_MONITOR_GAIN_V_PER_A
     monitor_max_v: float = PDB450A_MONITOR_MAX_V
@@ -61,6 +62,7 @@ class Photodiode:
                    transimpedance_v_per_a=setting.gain_v_per_a,
                    bandwidth_hz=setting.bandwidth_hz,
                    nep_w_per_rthz=setting.nep_w_per_rthz,
+                   dark_corner_hz=setting.dark_corner_hz,
                    rf_max_swing_v=setting.rf_swing_v,
                    monitor_gain_v_per_a=detector.monitor_gain_v_per_a,
                    monitor_max_v=detector.monitor_max_v,
@@ -68,8 +70,17 @@ class Photodiode:
                    monitor_noise_rms_v=monitor_noise_rms_v, **changes)
 
     @property
+    def electronic_noise_coefficients(self):
+        """``(A, B)`` of ``A + B f^2``: the NEP as the band figure, spread by the noise corner."""
+        return band_noise_coefficients(
+            noise_equivalent_current(self.nep_w_per_rthz, self.responsivity_a_per_w) ** 2,
+            self.bandwidth_hz, self.dark_corner_hz)
+
+    @property
     def electronic_noise_a_per_rthz(self):
-        return noise_equivalent_current(self.nep_w_per_rthz, self.responsivity_a_per_w)
+        """Electronic current noise at the analysis frequency."""
+        white, quadratic = self.electronic_noise_coefficients
+        return math.sqrt(white + quadratic * ANALYSIS_FREQUENCY_HZ ** 2)
 
     def convert(self, beam) -> PhotocurrentSignal:
         power = beam.total_power_w
@@ -81,6 +92,7 @@ class Photodiode:
             shot_noise_a_per_rthz=shot_noise_a_per_rthz(
                 self.responsivity_a_per_w, power),
             electronic_noise_a_per_rthz=self.electronic_noise_a_per_rthz,
+            electronic_noise_coefficients=self.electronic_noise_coefficients,
             transimpedance_v_per_a=self.transimpedance_v_per_a,
             bandwidth_hz=self.bandwidth_hz,
             label=self.name,
@@ -302,12 +314,13 @@ class SpectrumAnalyzer:
             extra_rin_psd_a2_per_hz=eom_rin_psd,
             label="sa02f_background",
         )
-        elec_psd = float(signal.electronic_noise_a_per_rthz) ** 2
+        elec_psd, elec_quadratic = signal.electronic_psd_coefficients
         budget = sa.compute_reference_budget(
             sa.ArmOperatingState("probe", resp_a_per_w * wanted_power_w,
                                  optical_power_w=wanted_power_w),
             sa.ArmOperatingState("conjugate", 0.0, optical_power_w=0.0),
             electronic_dark_psd_a2_per_hz=elec_psd,
+            electronic_dark_quadratic_a2_per_hz3=elec_quadratic,
             background=background,
             mode="balanced",
             plane="photodiode_current",
@@ -326,7 +339,7 @@ class SpectrumAnalyzer:
 
         shot_psd = budget.all_light_shot_psd_a2_per_hz
         wanted_shot_psd = budget.wanted_shot_psd_a2_per_hz
-        dark_psd = budget.dark_total_psd_a2_per_hz
+        dark_psd = budget.dark_total_psd_a2_per_hz + elec_quadratic * frequency ** 2
         leak_rin_psd = max(budget.background_rin_psd_a2_per_hz - eom_rin_psd, 0.0)
         dark_plus_leak_psd = dark_psd + budget.leakage_shot_psd_a2_per_hz + leak_rin_psd
 
@@ -336,6 +349,16 @@ class SpectrumAnalyzer:
 
         total_clearance = budget.clearance_db
         wanted_contrast = budget.wanted_over_background_db
+        if elec_quadratic:
+            # The budget holds the low-frequency noise; read the ratios where the
+            # quantities below are read, at the first frequency.
+            first = dark_psd[0] - budget.dark_total_psd_a2_per_hz
+            if total_clearance is not None:
+                total_clearance = decibel.power_db(shot_psd / dark_psd[0])
+            if wanted_contrast is not None:
+                wanted_contrast = decibel.power_db(wanted_shot_psd / (
+                    budget.dark_total_psd_a2_per_hz + first + budget.leakage_shot_psd_a2_per_hz
+                    + budget.background_rin_psd_a2_per_hz))
         clr_val = float(total_clearance) if total_clearance is not None else float("nan")
 
         quantities = [
@@ -441,7 +464,7 @@ class SpectrumAnalyzer:
                 + budget.extra_arm_shot_psd_a2_per_hz
                 + eom_rin_psd
             )
-            bg_lin0 = float(dark_plus_leak_psd)
+            bg_lin0 = float(dark_plus_leak_psd[0])
             if sig_lin0 > 0.0 and bg_lin0 > 0.0:
                 margin_db = float(decibel.power_db_array(sig_lin0 / bg_lin0))
                 if margin_db < 6.0:
@@ -483,10 +506,10 @@ class BenchSpectrumAnalyzer:
     until SA10.  SA02F aligned ``SpectrumAnalyzer.analyze(...)`` with the shared
     ``gabes.spectrum_analyzer`` open-circuit 50 ohm arithmetic (without SA floor).
 
-    Known model difference (deferred to SA12 measured response): on the
-    measured PDB450A, the electronic noise floor rises by ~10 dB between 0.3
-    and 4 MHz while SQL falls by only ~1 dB; the 4 MHz single-pole model here
-    rolls both traces off together.
+    The electronic noise of the detector is ``A + B f^2`` before the one-pole
+    response (`sabes.balanced_detector`), so the dark trace rises with
+    frequency while the shot noise falls, as in the published Fig. 3(a). The
+    analyser floor is added here once and never in the detector term.
     """
     head = HEAD_PHOTOCURRENT
     name: str = "Spectrum analyser"
@@ -555,7 +578,8 @@ class BenchSpectrumAnalyzer:
         )
         budget = sa.compute_reference_budget(
             arm, None,
-            electronic_dark_psd_a2_per_hz=signal.electronic_noise_a_per_rthz ** 2,
+            electronic_dark_psd_a2_per_hz=signal.electronic_psd_coefficients[0],
+            electronic_dark_quadratic_a2_per_hz3=signal.electronic_psd_coefficients[1],
             mode="local_tap",
             plane="local_tap",
         )

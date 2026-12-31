@@ -191,6 +191,7 @@ class Calibration:
             parts.ROUTE_POST_CELL_PROBE, parts.ROUTE_POST_CELL_CONJUGATE)
         instrument = coefficients & {
             "bpd_nep_w_per_rthz",
+            "bpd_dark_noise_corner_hz",
             "bpd_cw_saturation_w",
             "bpd_rf_max_swing_v",
             "bpd_rf_max_swing_1e7_v",

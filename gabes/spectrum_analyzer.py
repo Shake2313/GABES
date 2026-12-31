@@ -903,6 +903,9 @@ class SAReferenceBudget:
     background: OpticalBackgroundSpec = field(default_factory=OpticalBackgroundSpec)
     ledger: OperationLedger = field(default_factory=OperationLedger)
     monitor_overloaded: bool = False
+    #: ``B`` of an electronic noise ``A + B f^2``; the scalar fields hold ``A``, so the
+    #: scalar clearance refers to low frequency. Spectra add ``B f^2`` before the response.
+    electronic_dark_quadratic_a2_per_hz3: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -922,6 +925,7 @@ class SAReferenceBudget:
             "background_rin_psd_a2_per_hz": self.background_rin_psd_a2_per_hz,
             "dark_current_shot_psd_a2_per_hz": self.dark_current_shot_psd_a2_per_hz,
             "electronic_dark_psd_a2_per_hz": self.electronic_dark_psd_a2_per_hz,
+            "electronic_dark_quadratic_a2_per_hz3": self.electronic_dark_quadratic_a2_per_hz3,
             "dark_total_psd_a2_per_hz": self.dark_total_psd_a2_per_hz,
             "clearance_db": self.clearance_db,
             "wanted_over_background_db": self.wanted_over_background_db,
@@ -940,6 +944,7 @@ def compute_reference_budget(
     conjugate_arm: ArmOperatingState | None = None,
     *,
     electronic_dark_psd_a2_per_hz: float = 0.0,
+    electronic_dark_quadratic_a2_per_hz3: float = 0.0,
     weight: float | complex = 1.0,
     probe_response: float | complex = 1.0,
     conjugate_response: float | complex = 1.0,
@@ -965,6 +970,8 @@ def compute_reference_budget(
     bg = background if background is not None else OpticalBackgroundSpec()
     elec_psd = _finite_nonnegative(
         "electronic_dark_psd_a2_per_hz", electronic_dark_psd_a2_per_hz)
+    elec_quadratic = _finite_nonnegative(
+        "electronic_dark_quadratic_a2_per_hz3", electronic_dark_quadratic_a2_per_hz3)
     w = _finite_real_or_complex("weight", weight)
     h_p = _finite_real_or_complex("probe_response", probe_response)
     h_c = _finite_real_or_complex("conjugate_response", conjugate_response)
@@ -1183,6 +1190,7 @@ def compute_reference_budget(
         background=bg,
         ledger=ledger,
         monitor_overloaded=monitor_overloaded,
+        electronic_dark_quadratic_a2_per_hz3=elec_quadratic,
     )
 
 
@@ -2055,7 +2063,7 @@ def evaluate_bench_spectrum(
     ledger = reference_budget.ledger
     sa_floor_w_hz = cfg.sa_floor_w_per_hz
 
-    def _to_power_psd(current_psd_scalar: float, *, record_ledger: bool = False):
+    def _to_power_psd(current_psd_scalar, *, record_ledger: bool = False):
         nonlocal ledger
         cur_arr = current_psd_scalar * resp
         use_ledger = ledger if record_ledger else None
@@ -2073,7 +2081,9 @@ def evaluate_bench_spectrum(
 
     shot_psd = _to_power_psd(reference_budget.all_light_shot_psd_a2_per_hz,
                              record_ledger=True)
-    dark_det_psd = _to_power_psd(reference_budget.dark_total_psd_a2_per_hz)
+    dark_det_psd = _to_power_psd(
+        reference_budget.dark_total_psd_a2_per_hz
+        + reference_budget.electronic_dark_quadratic_a2_per_hz3 * support_hz ** 2)
     use_flat_sa = cfg.sa_danl_dbm_per_hz is not None
     use_band_sa = (not use_flat_sa) and (cfg.sa_floor_bands is not None)
     sa_floor_arr = cfg.sa_floor_psd_at(support_hz)

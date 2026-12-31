@@ -292,9 +292,12 @@ def test_clearance_matches_the_closed_form_and_scales_with_power():
     geom = detection.geometry(chain, settings)
 
     read = detection.readout(geom, chain, (14.0, 13.0), settings)
+    # The electronics at 1 MHz: the band figure R NEP spread as A (1 + (f/f_c)^2).
+    corner, bandwidth = cal.value("bpd_dark_noise_corner_hz"), cal.value("bpd_bandwidth_hz")
+    spread = (1.0 + (1e6/corner)**2)/(1.0 + (bandwidth/corner)**2*(1.0 - math.pi/4)/(math.pi/4))
     expected = 20.0 * math.log10(
         math.sqrt(2.0 * detection.ELEMENTARY_CHARGE * responsivity
-                  * read.total_power_w) / (responsivity * nep))
+                  * read.total_power_w) / (responsivity * nep * math.sqrt(spread)))
     assert read.clearance_db == pytest.approx(expected, abs=1e-9)
 
     louder = detection.readout(geom, chain, (140.0, 130.0), settings)
@@ -304,13 +307,15 @@ def test_clearance_matches_the_closed_form_and_scales_with_power():
 def test_power_for_clearance_inverts_the_clearance_formula():
     target = 20.0
     power = detection.power_for_clearance(target)
-    assert power == pytest.approx(2.0e-3, rel=0.1)     # ~2 mW, well under 9 mW
+    assert power == pytest.approx(0.56e-3, rel=0.1)    # ~0.56 mW at 1 MHz, well under 9 mW
     cal = default_calibration()
     responsivity = cal.value("pd_responsivity_a_per_w")
     nep = cal.value("bpd_nep_w_per_rthz")
+    corner, bandwidth = cal.value("bpd_dark_noise_corner_hz"), cal.value("bpd_bandwidth_hz")
+    spread = (1.0 + (1e6/corner)**2)/(1.0 + (bandwidth/corner)**2*(1.0 - math.pi/4)/(math.pi/4))
     got = 20.0 * math.log10(
         math.sqrt(2.0 * detection.ELEMENTARY_CHARGE * responsivity * power)
-        / (responsivity * nep))
+        / (responsivity * nep * math.sqrt(spread)))
     assert got == pytest.approx(target, abs=1e-9)
 
 
