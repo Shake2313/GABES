@@ -40,7 +40,8 @@ from gabes_ui.format import display_number
 from gabes_ui.paths import asset_text
 from gabes_ui.plotcard import PLOT_LOCK, render_fig
 from gabes_ui.readout import strip_html
-from gabes_ui.sabes import amplifier, balanced_detector, calculated_beam, eom, etalons
+from gabes_ui.sabes import (amplifier, balanced_detector, calculated_beam, eom, etalons,
+                            measured_traces)
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, focus_text, legend_rows
 from sabes.balanced_detector import BalancedPhotodetector
@@ -929,8 +930,12 @@ def _apply_origin_frame(axis, palette):
     axis.grid(visible=False, which="both")
 
 
-def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False):
-    """Render an Origin-style Fig. 3(a) SA trace with direct trace labels."""
+def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False, measured=()):
+    """Render an Origin-style Fig. 3(a) SA trace with direct trace labels.
+
+    ``measured`` holds a loaded set as (name, x in MHz, level): Pump, Elec., SQL
+    and FWM, drawn on their own bins. The calculated lines then fade behind them.
+    """
     import math
     import matplotlib.pyplot as plt
     from matplotlib.ticker import MultipleLocator
@@ -961,18 +966,40 @@ def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False):
             x_max = float(np.nanmax(x))
             all_finite = []
             label_points = []
+            shown_names = {"electronic": "Elec.", "pump": "Pump"}
+            faded = bool(measured)
             for name, raw_vals in trace.series.items():
                 vals = np.asarray(raw_vals, dtype=float)
                 colour = colour_map.get(name, palette["ink"])
                 style = style_map.get(name, "-")
-                axis.plot(x, vals, linewidth=0.9, color=colour, linestyle=style)
+                axis.plot(x, vals, linewidth=0.9, color=colour, linestyle=style,
+                          alpha=0.4 if faded else 1.0)
                 fin = np.isfinite(vals)
                 if np.any(fin):
                     all_finite.append(vals[fin])
+                    if faded:
+                        continue
                     # Use the last 10% mean so direct labels follow the trace height.
                     fin_idx = np.flatnonzero(fin)
                     tail = fin_idx[max(0, len(fin_idx) - max(5, len(fin_idx) // 10)):]
-                    label_points.append((name, float(np.mean(vals[tail])), colour))
+                    label_points.append((shown_names.get(name, name),
+                                         float(np.mean(vals[tail])), colour))
+
+            measured_colour = {"Pump": "teal", "Elec.": "ink", "SQL": "cobalt",
+                               "FWM": "burgundy"}
+            for name, m_x, m_y in measured:
+                colour = palette[measured_colour.get(name, "burgundy")]
+                m_x = np.asarray(m_x, dtype=float)
+                m_y = np.asarray(m_y, dtype=float)
+                axis.plot(m_x, m_y, linewidth=0.9, color=colour)
+                # The zero-frequency line stays drawn but does not set the scale.
+                inside = (np.isfinite(m_y) & (m_x >= max(x_min, measured_traces.SCALE_FROM_MHZ))
+                          & (m_x <= x_max))
+                if np.any(inside):
+                    all_finite.append(m_y[inside])
+                    idx = np.flatnonzero(inside)
+                    tail = idx[max(0, len(idx) - max(5, len(idx) // 10)):]
+                    label_points.append((name, float(np.mean(m_y[tail])), colour))
 
             axis.set_xlim(x_min, x_max)
             if unit == "dBm":
@@ -1017,8 +1044,10 @@ def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False):
                           fontweight="medium", va="center", ha="left",
                           clip_on=False)
 
-            if simulated:
-                axis.text(0.02, 0.94, "Simulated noise",
+            if simulated or measured:
+                key_text = ("Measured; calculated lines faint" if measured
+                            else "Simulated noise")
+                axis.text(0.02, 0.94, key_text,
                           transform=axis.transAxes, color=palette["muted"],
                           fontsize=7.5, va="top", ha="left")
 
@@ -1249,10 +1278,12 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
 
     _render_warnings(bench_reading.warnings)
 
+    loaded_traces, _problems = measured_traces.loaded(_key)
     if bench_reading.trace is not None:
         _render_bench_trace(
             bench_reading.trace, mk["rf_hz"] / 1e6,
-            unit=display_unit, simulated=include_sample)
+            unit=display_unit, simulated=include_sample,
+            measured=measured_traces.overlays(loaded_traces, display_unit))
 
     mk_rows = [
         ("Marker", _fmt_sig4(mk["rf_hz"] / 1e6, "MHz")),
@@ -1331,6 +1362,8 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                 step=1.0, format="%.1f",
                 disabled=(sa_floor_mode != "Flat override"),
                 **_bind("sa_bench_sa_floor_dbm_hz", sa_floor_dbm_hz))
+
+    measured_traces.render_controls(_key, display_unit)
 
     # Fig. 3(b)-style power test plot; numeric table inside expander below.
     fit_data = sa.three_power_integrated_pw(

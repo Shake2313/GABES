@@ -1296,6 +1296,7 @@
         "priority": "P1",
         "effort": "large",
         "status": "in_progress",
+        "progress_2026_12_31": "⟦AI⟧ SA03 CSV import in the Bench view: sabes/instruments/trace_import.py reads a measured set as Pump, Elec., SQL and FWM (user names, 2026-12-31), one file per trace (frequency_hz,power_dbm) or one file with Pump_dbm, Elec._dbm, SQL_dbm and FWM_dbm; a missing trace is absent, not an error. RBW, VBW and attenuation are stated at import; a set missing any stays overlay-only. FWM records the SQL and background IDs; the background is Elec. or Pump, never both. A second noise-marker correction is refused. The 0 Hz bin is drawn and never compared. Raw levels are shown, no ratio. Sets stay in the session. SA05 onward and SA17 untouched.",
         "depends_on": [
           "sabes-virtual-instruments"
         ],
