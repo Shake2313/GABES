@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from gabes import constants, fit_covariance, detection as photodetection
+from gabes import constants, decibel, fit_covariance, detection as photodetection
 from gabes import spectrum_analyzer as sa
 
 from .balanced_detector import MeasuredDetector, SpectrumTable
@@ -270,3 +270,47 @@ def calibrate(frequency_hz, gain_v_per_a, source, *, dark_v2_per_hz=None, probe=
         raise ValueError("no trace was given")
     return Calibrated(MeasuredDetector(float(gain_v_per_a), source, **tables), probe, conjugate,
                       modulation, check, tuple(fixed), tuple(still_open))
+
+
+def analyser_trace_v2_per_hz(level_dbm, rbw_hz, *, load_ohm=50.0, output_impedance_ohm=50.0):
+    """Open-circuit voltage density at the RF output [V^2/Hz] behind an analyser trace.
+
+    ``level_dbm`` is the power in one resolution bandwidth at the analyser input, its
+    noise bandwidth taken as ``rbw_hz``. The divider into the load is the one of
+    `gabes.spectrum_analyzer`. A trace holds the analyser's own floor as well.
+    """
+    level = np.asarray(level_dbm, dtype=float)
+    rbw = float(rbw_hz)
+    if not (np.isfinite(level).all() and np.isfinite(rbw) and rbw > 0.0):
+        raise ValueError("finite levels and a positive resolution bandwidth required")
+    per_v2, _ = sa.current_psd_to_loaded_power_psd(
+        1.0, 1.0, load_ohm, gain_convention="open_circuit", output_impedance_ohm=output_impedance_ohm)
+    return decibel.dbm_to_watt(level) / rbw / float(per_v2)
+
+
+#: Elec. of Sim et al. (2025) Fig. 3(a), read off the published figure: (MHz, dBm, error dB).
+#: PDB450A at 1e5 V/A into the 50 ohm analyser input, RBW 30 kHz, VBW 300 Hz. The trace
+#: ends at 4 MHz; the last reading is the mean over 3.9-4.0 MHz.
+#: Record: references/balanced_detectors/papers/sim_2025_scirep.json, fig3a_traces.
+SIM_2025_FIG3A_ELEC = (
+    (0.15, -89.7, 0.4), (0.2, -90.1, 0.4), (0.3, -90.3, 0.3), (0.5, -89.8, 0.3),
+    (0.75, -88.6, 0.4), (1.0, -87.5, 0.4), (1.25, -86.1, 0.3), (1.5, -85.0, 0.3),
+    (1.75, -84.1, 0.4), (2.0, -83.3, 0.5), (2.25, -82.6, 0.5), (2.5, -82.0, 0.5),
+    (2.75, -81.4, 0.5), (3.0, -80.9, 0.5), (3.25, -81.1, 0.6), (3.5, -79.9, 0.5),
+    (3.75, -80.0, 0.5), (3.95, -79.9, 0.5),
+)
+SIM_2025_RBW_HZ = 30e3
+SIM_2025_GAIN_V_PER_A = 1e5
+
+
+def sim_2025_dark():
+    """The dark noise of Sim et al. (2025) Fig. 3(a) as a measured table.
+
+    The Elec. trace holds the floor of the analyser: a bench view that uses this table
+    adds no analyser floor of its own.
+    """
+    mhz, level, _ = (np.array(column) for column in zip(*SIM_2025_FIG3A_ELEC))
+    return calibrate(
+        mhz * 1e6, SIM_2025_GAIN_V_PER_A,
+        "Sim et al. 2025 Fig. 3(a) Elec., read off the figure; holds the analyser floor",
+        dark_v2_per_hz=analyser_trace_v2_per_hz(level, SIM_2025_RBW_HZ))

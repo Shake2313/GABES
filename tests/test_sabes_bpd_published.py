@@ -10,8 +10,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gabes import constants, detection as D
-from sabes.balanced_detector import GAIN_SETTINGS, BalancedPhotodetector, gain_map
+from gabes import constants, decibel, detection as D, spectrum_analyzer as sa
+from sabes import bpd_calibration
+from sabes.balanced_detector import GAIN_SETTINGS, BalancedPhotodetector, NotAvailable, gain_map
 
 PAPERS = Path(__file__).parents[1]/"references"/"balanced_detectors"/"papers"
 SIM = (111e-6, 109e-6)
@@ -89,3 +90,82 @@ def test_the_gain_table_repeats_its_two_records():
         assert row.output_noise_rms_v == pytest.approx(
             1e-3*result(manual, f"gain_{name}", "output_noise_rms"))
         assert row.nep_w_per_rthz == pytest.approx(1e-12*result(web, f"nep_{name}", "nep"))
+
+
+def fig3a(quantity):
+    """(MHz, dBm, error dB) of one trace read off Sim et al. (2025) Fig. 3(a)."""
+    chosen = next(e for e in paper("sim_2025_scirep")["experiments"]
+                  if e["experiment_id"] == "fig3a_traces")
+    return [(float(r["basis"].split()[0]), r["value"], round(r["upper"] - r["value"], 1))
+            for r in chosen["results"] if r["quantity"] == quantity]
+
+
+def test_the_sim_2025_dark_table_is_the_recorded_reading():
+    assert list(bpd_calibration.SIM_2025_FIG3A_ELEC) == fig3a("electronic_noise_level")
+    for _, value, error in fig3a("electronic_noise_level") + fig3a("sql_level"):
+        assert 0.2 < error <= 0.6
+
+
+def test_an_analyser_trace_returns_through_the_divider_to_its_level():
+    """V^2/Hz at the open RF output, back through gabes.spectrum_analyzer, gives the dBm read."""
+    levels = np.array([-89.7, -79.9])
+    v2 = bpd_calibration.analyser_trace_v2_per_hz(levels, 30e3)
+    loaded, _ = sa.current_psd_to_loaded_power_psd(v2 / 1e10, 1e5, gain_convention="open_circuit")
+    np.testing.assert_allclose(decibel.watt_to_dbm_array(loaded * 30e3), levels, rtol=0, atol=1e-12)
+    with pytest.raises(ValueError):
+        bpd_calibration.analyser_trace_v2_per_hz(-90.0, 0.0)
+
+
+def test_the_published_dark_is_one_more_source_and_enters_no_caller():
+    measured = bpd_calibration.sim_2025_dark()
+    assert measured.fixed == ("output dark noise",)
+    assert "analyser floor" in measured.detector.source
+    own = BalancedPhotodetector.from_calibration(measured=measured.detector)
+    assert own.routes["electronics"] == "measured"
+    assert {k: v for k, v in own.routes.items() if k != "electronics"} == {
+        "responsivity": "datasheet", "transfer": "datasheet",
+        "arm magnitude": "datasheet", "arm phase": "datasheet"}
+    assert BalancedPhotodetector.from_calibration().routes["electronics"] == "datasheet"
+    # 0.85 pA/rtHz at 150 kHz, the trace ends at 4 MHz and the table with it.
+    assert math.sqrt(own.dark_psd([1.5e5])[0]) == pytest.approx(0.8452e-12, rel=1e-3)
+    assert np.isnan(own.dark_psd([4.0e6])[0])
+    with pytest.raises(NotAvailable):
+        own.detector_response([4.0e6], powers_w=SIM)
+
+
+def test_the_published_dark_rises_where_the_data_sheet_route_stays_flat():
+    """Evidence for D1 and D2 of BD10; it decides nothing.
+
+    From 0.3 MHz to 3.95 MHz the shot noise (SQL - Elec.) falls 2.5 dB against 2.9 dB of the
+    one-pole 4 MHz response, while Elec. rises by 10 dB. At 150 kHz Elec. lies 6.3 dB under
+    the data-sheet NEP times 0.53 A/W.
+    """
+    elec, sql = dict((f, v) for f, v, _ in fig3a("electronic_noise_level")), \
+        dict((f, v) for f, v, _ in fig3a("sql_level"))
+
+    def shot_dbm(f):
+        return decibel.watt_to_dbm(decibel.dbm_to_watt(sql[f]) - decibel.dbm_to_watt(elec[f]))
+
+    pole_db = decibel.power_db(sa.single_pole_power_response(3.95e6, 4e6)
+                               / sa.single_pole_power_response(0.3e6, 4e6))
+    assert shot_dbm(0.3) - shot_dbm(3.95) == pytest.approx(2.51, abs=0.01)
+    assert pole_db == pytest.approx(-2.93, abs=0.01)
+    assert elec[3.95] - elec[0.3] == pytest.approx(10.4, abs=1e-9)
+    stock = BalancedPhotodetector.from_calibration(data_sheet_noise=True)
+    published = BalancedPhotodetector.from_calibration(measured=bpd_calibration.sim_2025_dark().detector)
+    gap = decibel.power_db(stock.amplifier_noise_a_per_rthz ** 2 / published.dark_psd([1.5e5])[0])
+    assert gap == pytest.approx(6.31, abs=0.01)
+    assert np.ptp(stock.dark_psd([0.3e6, 3.95e6])) == 0.0
+
+
+
+def test_c03_clearance_of_the_sim_2025_operating_point_with_the_published_dark():
+    """At 150 kHz: 17.6 dB from SABES shot noise, 16.7 dB from the two read traces.
+
+    The 0.9 dB between them is the SABES shot noise of 220 uW above the read SQL - Elec.
+    """
+    own = BalancedPhotodetector.from_calibration(measured=bpd_calibration.sim_2025_dark().detector)
+    assert own.clearance_db([1.5e5], SIM)[0] == pytest.approx(17.57, abs=0.01)
+    elec, sql = (decibel.dbm_to_watt(dict((f, v) for f, v, _ in fig3a(q))[0.15])
+                 for q in ("electronic_noise_level", "sql_level"))
+    assert decibel.power_db((sql - elec) / elec) == pytest.approx(16.71, abs=0.01)

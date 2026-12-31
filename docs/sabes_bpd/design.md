@@ -219,6 +219,12 @@ Points settled during the work:
 
 **When something is measured.** `calibrate` returns a `MeasuredDetector`. Passed as `measured=` to `BalancedPhotodetector.from_calibration`, it replaces only the quantities that the traces fix. It enters no caller by default (BD10).
 
+**⟦AI⟧ Published dark noise (2026-12-31).** `bpd_calibration.sim_2025_dark()` turns the Elec. trace of Sim et al. (2025) Fig. 3(a), read off the published figure, into a measured dark table through `calibrate`. Readings with their errors (0.3 to 0.6 dB) are in `references/balanced_detectors/papers/sim_2025_scirep.json`, experiment `fig3a_traces`; the figure itself is not stored. The trace holds the floor of the analyser, so a bench view that uses the table adds no analyser floor of its own. The table ends at 3.95 MHz; above it the route answers NaN. It enters no caller by default (BD10). What it shows, as evidence for D1 and D2 without deciding them:
+
+- At 150 kHz Elec. is 0.85 pA/√Hz referred to the difference current, 6.3 dB under NEP × 0.53 A/W and 7.1 dB under NEP × 0.58 A/W. The D1 difference of 0.78 dB is small beside that gap.
+- From 0.3 to 3.95 MHz SQL − Elec. falls 2.5 ± 0.5 dB, the one-pole 4 MHz response 2.9 dB. Elec. rises 10.4 dB over the same span, where the flat route stays flat and the one-pole trace falls with the shot noise.
+- At the published 111 and 109 µW, the clearance at 150 kHz is 17.6 dB with SABES shot noise and the published dark, and 16.7 dB from the two read traces. Today's flat value is 10.5 dB.
+
 **Constraints and their tests.** In `tests/test_detection_bpd.py`, `test_sabes_bpd.py`, `test_sabes_bpd_limits.py`, `test_sabes_bpd_calibration.py`, `test_sabes_bpd_snapshot.py`, `test_sabes_bpd_published.py`. The callers and the screen have `test_sabes_bpd_callers.py` and `test_sabes_bpd_ui.py`.
 
 | ID | Test |
