@@ -11,7 +11,7 @@ import streamlit as st
 
 from gabes import decibel
 from sabes.instruments.trace_import import (
-    BACKGROUNDS, ELEC, FWM, POWER_COLUMN, PUMP, SQL, TRACE_NAMES, AnalyserSettings,
+    ELEC, FWM, POWER_COLUMN, PUMP, SQL, TRACE_NAMES, AnalyserSettings,
     TraceImportError, comparison_refusal, guess_role, load_sa_csv)
 
 MAX_TRACE_BYTES = 8 * 1024 * 1024
@@ -45,8 +45,8 @@ def _single(entry):
 def loaded(key):
     """({trace name: MeasuredTrace}, [problems]) of the set in this session.
 
-    When FWM, SQL and a background (Elec., else Pump) are comparable, FWM records
-    the SQL and background capture IDs.
+    When FWM and SQL are comparable, FWM records the SQL capture ID and its own
+    background (Pump, else Elec.), and SQL records Elec.
     """
     current = st.session_state.get(_set_key(key))
     if not current:
@@ -62,11 +62,12 @@ def loaded(key):
                 continue
             traces[name] = trace
     fwm, sql = traces.get(FWM), traces.get(SQL)
-    background = next((traces[name] for name in BACKGROUNDS if name in traces), None)
-    if fwm is not None and sql is not None and background is not None:
-        if not comparison_refusal(fwm, sql, background):
-            traces[FWM] = fwm.with_references(reference_id=sql.capture_id,
-                                              dark_id=background.capture_id)
+    pump, elec = traces.get(PUMP), traces.get(ELEC)
+    if fwm is not None and sql is not None and not comparison_refusal(fwm, sql, elec, pump=pump):
+        fwm_bg = pump or elec
+        traces[FWM] = fwm.with_references(
+            reference_id=sql.capture_id, dark_id=fwm_bg.capture_id if fwm_bg else "")
+        traces[SQL] = sql.with_references(dark_id=elec.capture_id if elec else "")
     return {name: traces[name] for name in TRACE_NAMES if name in traces}, problems
 
 
@@ -94,17 +95,18 @@ def status_text(traces, unit):
         return "Not drawn in dBm/Hz without RBW"
     if not stated.complete:
         return "Overlay only: " + ", ".join(stated.missing) + " not stated"
-    fwm = traces.get(FWM)
-    if fwm is not None and fwm.record.reference_id:
-        background = next(name for name in BACKGROUNDS if name in traces)
-        return f"FWM paired with SQL and {background}"
-    if fwm is not None and SQL in traces:
-        background = next((traces[name] for name in BACKGROUNDS if name in traces), None)
-        if background is not None:
-            reason = comparison_refusal(fwm, traces[SQL], background)
-            if reason:
-                return "Not paired: " + reason
-    return "Settings stated"
+    fwm, sql = traces.get(FWM), traces.get(SQL)
+    if fwm is None or sql is None:
+        return "Settings stated"
+    if not fwm.record.reference_id:
+        return "Not paired: " + comparison_refusal(fwm, sql, traces.get(ELEC),
+                                                   pump=traces.get(PUMP))
+    fwm_less = " − Pump" if PUMP in traces else (" − Elec." if ELEC in traces else "")
+    sql_less = " − Elec." if ELEC in traces else ""
+    text = f"FWM{fwm_less} paired with SQL{sql_less}"
+    if PUMP not in traces and ELEC in traces:
+        text += "; pump scatter still in FWM"
+    return text
 
 
 def _is_single(data):

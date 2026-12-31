@@ -406,7 +406,7 @@ def test_sa04_bench_view_three_power_clearance_and_no_squeezing_number():
     assert I.BenchSpectrumAnalyzer().sa_danl_dbm_per_hz is None
     assert I.BenchSpectrumAnalyzer().sa_floor_bands is sa.DSA875_DANL_BANDS_DBM_PER_HZ
     reading = bench.analyze_budget(budget, bandwidth_hz=None, marker_hz=1.0e6)
-    assert reading.quantity("Clearance (Q/D)").value == pytest.approx(10.0, abs=1e-6)
+    assert reading.quantity("Clearance ((SQL − Elec.)/Elec.)").value == pytest.approx(10.0, abs=1e-6)
     assert reading.payload is not None
     assert reading.payload["physical_squeezing_db"] is None
     assert reading.payload["scalar_nf_as_rf"] is False

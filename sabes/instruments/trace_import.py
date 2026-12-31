@@ -21,14 +21,16 @@ recorded once; a second one is refused.
 
 Captures stay with the caller. Nothing here writes a file or a cache.
 
-Ratios are taken in watts. With FWM P, SQL R and one background D (Elec. or
-Pump, never both: Pump already holds Elec.) on the same bins and settings::
+Ratios are taken in watts on the same bins and settings::
 
-    raw       = P / R
-    corrected = (P - D) / (R - D)
+    raw       = FWM / SQL
+    corrected = (FWM - Pump) / (SQL - Elec.)
 
-The corrected value is withheld (NaN with a reason) where either net power is not
-positive.
+Pump is the measured pump-scatter spectrum and already holds Elec. SQL comes
+from pump light taken before the cell, split 50:50 and sent to the same detector
+(Sim et al. 2025, experimental schematic; ``sabes/apparatus_20261016.json``), so
+it holds no pump scatter and loses Elec. only. Without a Pump trace FWM loses
+Elec. instead, and the result says that the pump scatter is still in it.
 """
 from __future__ import annotations
 
@@ -52,8 +54,8 @@ POWER_COLUMN = "power_dbm"
 #: The four measured traces, by the names the lab uses for them (user, 2026-12-31).
 PUMP, ELEC, SQL, FWM = "Pump", "Elec.", "SQL", "FWM"
 TRACE_NAMES = (PUMP, ELEC, SQL, FWM)
-#: Roles in a comparison: FWM is measured against SQL, with one background
-#: subtracted. Pump (pump on, seed off) already holds Elec., so never both.
+#: Roles in a comparison: FWM against SQL. FWM loses Pump (pump on, seed off,
+#: which already holds Elec.); SQL loses Elec.
 ROLE_MEASUREMENT, ROLE_REFERENCE, ROLE_DARK = FWM, SQL, ELEC
 ROLES = TRACE_NAMES
 BACKGROUNDS = (ELEC, PUMP)
@@ -354,7 +356,12 @@ def _make_trace(data, freq, level, *, name, settings, role):
 
 @dataclass(frozen=True)
 class TraceComparison:
-    """Raw and dark-corrected ratios of a measurement to a shot reference."""
+    """Raw and corrected ratios of FWM to SQL.
+
+    ``dark_id`` is the background taken from FWM (Pump, else Elec.),
+    ``reference_dark_id`` the one taken from SQL (Elec.); "" where none.
+    ``pump_scatter_included`` is true when FWM lost Elec. for want of Pump.
+    """
 
     rf_hz: np.ndarray
     raw: np.ndarray
@@ -362,6 +369,8 @@ class TraceComparison:
     measurement_id: str
     reference_id: str
     dark_id: str
+    reference_dark_id: str = ""
+    pump_scatter_included: bool = False
     reasons: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -378,13 +387,18 @@ class TraceComparison:
         return int(np.argmin(np.abs(self.rf_hz - float(rf_hz))))
 
 
-def comparison_refusal(measurement, reference, dark=None) -> str:
+PUMP_SCATTER_KEPT = "no Pump trace: FWM loses Elec. only, so the pump scatter is still in it"
+
+
+def comparison_refusal(measurement, reference, elec=None, *, pump=None) -> str:
     """Why these traces cannot be compared quantitatively, or ``""``."""
-    traces = [t for t in (measurement, reference, dark) if t is not None]
     if measurement.role != FWM or reference.role != SQL:
         return "FWM is compared with SQL"
-    if dark is not None and dark.role not in BACKGROUNDS:
-        return "the background is Elec. or Pump"
+    if elec is not None and elec.role != ELEC:
+        return "the background of SQL is Elec."
+    if pump is not None and pump.role != PUMP:
+        return "the background of FWM is Pump"
+    traces = [t for t in (measurement, reference, elec, pump) if t is not None]
     for trace in traces:
         if not trace.quantitative:
             return f"{trace.name}: {', '.join(trace.settings.missing)} not stated"
@@ -400,35 +414,46 @@ def comparison_refusal(measurement, reference, dark=None) -> str:
 
 
 def compare_traces(measurement: MeasuredTrace, reference: MeasuredTrace,
-                   dark: MeasuredTrace | None = None) -> TraceComparison:
-    """Raw and background-corrected ratio per bin, subtracting in watts.
+                   elec: MeasuredTrace | None = None, *,
+                   pump: MeasuredTrace | None = None) -> TraceComparison:
+    """raw = FWM/SQL and corrected = (FWM - Pump)/(SQL - Elec.) per bin, in watts.
 
-    ``dark`` is one background, Elec. or Pump; Pump already holds Elec.
+    Without ``pump`` FWM loses ``elec`` instead and the result says that the pump
+    scatter is still in it. Without either background the corrected ratio is the
+    raw one.
     """
-    reason = comparison_refusal(measurement, reference, dark)
+    reason = comparison_refusal(measurement, reference, elec, pump=pump)
     if reason:
         raise ValueError(reason)
+    fwm_bg = pump if pump is not None else elec
     p = measurement.power_w
     r = reference.power_w
-    d = dark.power_w if dark is not None else np.zeros_like(p)
+    zero = np.zeros_like(p)
+    net_p = p - (fwm_bg.power_w if fwm_bg is not None else zero)
+    net_r = r - (elec.power_w if elec is not None else zero)
     raw = p / r
-    net_p = p - d
-    net_r = r - d
     ok = (net_p > 0.0) & (net_r > 0.0)
     corrected = np.full_like(raw, np.nan)
     corrected[ok] = net_p[ok] / net_r[ok]
-    reasons = ()
+    reasons = []
+    scatter_kept = pump is None and elec is not None
+    if scatter_kept:
+        reasons.append(PUMP_SCATTER_KEPT)
+    if fwm_bg is None and elec is None:
+        reasons.append("no background subtracted")
     if not np.all(ok):
-        reasons = (f"corrected ratio withheld in {int(np.count_nonzero(~ok))} "
-                   "bins where a net power is not positive",)
+        reasons.append(f"corrected ratio withheld in {int(np.count_nonzero(~ok))} "
+                       "bins where a net power is not positive")
     for array in (raw, corrected):
         array.setflags(write=False)
     return TraceComparison(
         rf_hz=measurement.rf_hz, raw=raw, corrected=corrected,
         measurement_id=measurement.capture_id,
         reference_id=reference.capture_id,
-        dark_id=dark.capture_id if dark is not None else "",
-        reasons=reasons)
+        dark_id=fwm_bg.capture_id if fwm_bg is not None else "",
+        reference_dark_id=elec.capture_id if elec is not None else "",
+        pump_scatter_included=scatter_kept,
+        reasons=tuple(reasons))
 
 
 __all__ = [
@@ -436,5 +461,5 @@ __all__ = [
     "load_sa_csv", "load_sa_trace_csv", "compare_traces", "comparison_refusal",
     "guess_role", "TRACE_NAMES", "PUMP", "ELEC", "SQL", "FWM", "BACKGROUNDS",
     "ROLES", "ROLE_MEASUREMENT", "ROLE_REFERENCE", "ROLE_DARK",
-    "OVERLAY_ONLY", "QUANTITATIVE",
+    "OVERLAY_ONLY", "QUANTITATIVE", "PUMP_SCATTER_KEPT",
 ]

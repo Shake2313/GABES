@@ -1291,10 +1291,10 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
                        f"{_fmt_sig4(vbw_khz * 1e3, 'Hz') if vbw_on else 'off'}")),
         ("SWT", (f"{_fmt_sig4(effective_swt, 's')} (Auto)"
                  if swt_auto else _fmt_sig4(effective_swt, "s"))),
-        ("SQL (light on)", _fmt_sig4(mk["sql_total_level"], display_unit)),
-        ("Shot noise only", _fmt_sig4(mk["shot_level"], display_unit)),
-        ("Electronic floor", _fmt_sig4(mk["dark_level"], display_unit)),
-        ("Clearance (Q/D)", _fmt_sig4(mk["clearance_db"], "dB")),
+        ("SQL", _fmt_sig4(mk["sql_total_level"], display_unit)),
+        ("SQL − Elec.", _fmt_sig4(mk["shot_level"], display_unit)),
+        ("Elec.", _fmt_sig4(mk["dark_level"], display_unit)),
+        ("Clearance ((SQL − Elec.)/Elec.)", _fmt_sig4(mk["clearance_db"], "dB")),
         ("Probe / conjugate", (f"{_fmt_sig4(base_p_i * 1e6, 'µA')} / "
                                f"{_fmt_sig4(base_c_i * 1e6, 'µA')}")),
     ]

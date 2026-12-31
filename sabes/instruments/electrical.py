@@ -637,10 +637,10 @@ class BenchSpectrumAnalyzer:
         quantities = [
             Quantity("Marker RF", mk["rf_hz"] / 1e6, "MHz"),
             Quantity("ENBW (rectangular)", mk["enbw_hz"] / 1e3, "kHz"),
-            Quantity("SQL (light on)", _qval(mk["sql_total_level"]), unit),
-            Quantity("Shot noise only", _qval(mk["shot_level"]), unit),
-            Quantity("Electronic floor", _qval(mk["dark_level"]), unit),
-            Quantity("Clearance (Q/D)", _qval(mk["clearance_db"]), "dB"),
+            Quantity("SQL", _qval(mk["sql_total_level"]), unit),
+            Quantity("SQL − Elec.", _qval(mk["shot_level"]), unit),
+            Quantity("Elec.", _qval(mk["dark_level"]), unit),
+            Quantity("Clearance ((SQL − Elec.)/Elec.)", _qval(mk["clearance_db"]), "dB"),
             Quantity("Relative power scatter", mk["relative_power_std"], "1"),
         ]
         trace = Trace(

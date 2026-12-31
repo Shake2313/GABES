@@ -48,7 +48,8 @@ def test_half_shot_with_common_floor_gives_the_raw_and_corrected_ratios():
     comparison = compare_traces(*_three())
     np.testing.assert_allclose(comparison.raw_db, -2.632414, atol=1e-5)
     np.testing.assert_allclose(comparison.corrected_db, -3.010300, atol=1e-5)
-    assert comparison.reasons == ()
+    # One common floor: the same as FWM losing Pump equal to Elec.
+    assert comparison.pump_scatter_included
 
 
 def test_one_file_with_all_four_traces_loads_as_a_set():
@@ -57,13 +58,25 @@ def test_one_file_with_all_four_traces_loads_as_a_set():
     traces = load_sa_csv(data, name="set.csv", settings=SETTINGS)
     assert list(traces) == [PUMP, ELEC, SQL, FWM]
     assert len({t.capture_id for t in traces.values()}) == 4
-    comparison = compare_traces(traces[FWM], traces[SQL], traces[ELEC])
-    np.testing.assert_allclose(comparison.corrected_db, -3.010300, atol=1e-5)
-    # Pump already holds Elec.: it may be the one background, never a second one.
-    with_pump = compare_traces(traces[FWM], traces[SQL], traces[PUMP])
-    np.testing.assert_allclose(with_pump.corrected, 0.45 / 0.95, rtol=1e-12)
-    assert "background is Elec. or Pump" in comparison_refusal(
-        traces[FWM], traces[SQL], traces[SQL])
+    # FWM loses Pump, which holds Elec.; SQL, taken before the cell, loses Elec.
+    rule = compare_traces(traces[FWM], traces[SQL], traces[ELEC], pump=traces[PUMP])
+    np.testing.assert_allclose(rule.corrected, (0.6 - 0.15) / (1.1 - 0.1), rtol=1e-12)
+    assert (rule.dark_id, rule.reference_dark_id) == (traces[PUMP].capture_id,
+                                                      traces[ELEC].capture_id)
+    assert not rule.pump_scatter_included and rule.reasons == ()
+    np.testing.assert_allclose(rule.raw, 0.6 / 1.1, rtol=1e-12)
+    # Without Pump, FWM loses Elec. and the result says the pump scatter stays.
+    kept = compare_traces(traces[FWM], traces[SQL], traces[ELEC])
+    np.testing.assert_allclose(kept.corrected_db, -3.010300, atol=1e-5)
+    assert kept.pump_scatter_included and "pump scatter is still in it" in kept.reasons[0]
+    assert kept.dark_id == kept.reference_dark_id == traces[ELEC].capture_id
+    assert "background of SQL is Elec." in comparison_refusal(
+        traces[FWM], traces[SQL], traces[PUMP])
+    assert "background of FWM is Pump" in comparison_refusal(
+        traces[FWM], traces[SQL], traces[ELEC], pump=traces[ELEC])
+    bare = compare_traces(traces[FWM], traces[SQL])
+    assert "no background subtracted" in bare.reasons
+    np.testing.assert_array_equal(bare.corrected, bare.raw)
 
 
 def test_a_set_without_pump_or_with_blank_cells_still_loads():
@@ -187,7 +200,7 @@ def test_nonpositive_net_powers_withhold_the_corrected_ratio():
     comparison = compare_traces(dim, sql, elec)
     assert np.all(np.isnan(comparison.corrected))
     assert np.all(np.isfinite(comparison.raw_db))
-    assert "withheld in 9 bins" in comparison.reasons[0]
+    assert any("withheld in 9 bins" in reason for reason in comparison.reasons)
 
 
 def test_the_same_bytes_give_the_same_capture_id():
@@ -283,7 +296,8 @@ def test_bench_view_shows_all_four_traces_and_pairs_them(bench_app):
                      "SQL": 1.1 * SHOT_W, "FWM": 0.6 * SHOT_W})
     _load_into(bench_app, [("set.csv", data)], stated=(30.0, 0.3, 10.0))
     text = _text(bench_app)
-    assert "Pump, Elec., SQL, FWM" in text and "FWM paired with SQL and Elec." in text
+    assert "Pump, Elec., SQL, FWM" in text and "FWM − Pump paired with SQL − Elec." in text
+    assert "pump scatter" not in text
     # The screen shows no ratio of FWM to SQL.
     assert "-3.01" not in text and "−3.01" not in text
 
@@ -295,6 +309,23 @@ def test_bench_view_takes_one_file_per_trace_and_a_missing_pump(bench_app):
     text = _text(bench_app)
     assert "Elec., SQL, FWM ·" in text and "Pump, Elec." not in text
     assert "Overlay only: RBW, VBW, attenuation not stated" in text
+    _load_into(bench_app, files, stated=(30.0, 0.3, 10.0))
+    assert "FWM − Elec. paired with SQL − Elec.; pump scatter still in FWM" in _text(bench_app)
+
+
+def test_the_bench_table_uses_the_four_names(bench_app):
+    rows = " ".join(m.value for m in bench_app.markdown)
+    for name in ("| SQL |", "| SQL − Elec. |", "| Elec. |", "Clearance ((SQL − Elec.)/Elec.)"):
+        assert name in rows, name
+    for old in ("Shot noise only", "Electronic floor", "SQL (light on)", "Clearance (Q/D)"):
+        assert old not in rows
+
+
+def test_the_bench_reading_uses_the_same_names():
+    from sabes.instruments import electrical
+    text = open(electrical.__file__, encoding="utf-8").read()
+    for name in ('"SQL"', '"SQL − Elec."', '"Elec."', '"Clearance ((SQL − Elec.)/Elec.)"'):
+        assert f"Quantity({name}" in text, name
 
 
 def test_bench_view_without_rbw_draws_nothing_in_density(bench_app):
