@@ -50,9 +50,9 @@ def _bench(gain):
 def test_the_gain_knob_reaches_the_readout_and_the_bench():
     default, budget = _bench(1e5)
     high, high_budget = _bench(1e6)
-    ratio = 1.1/3.3
-    assert high.electronic_noise_a_per_rthz == pytest.approx(
-        ratio*default.electronic_noise_a_per_rthz, rel=1e-12)
+    # Flat at 1e6 V/A; at 1e5 V/A the NEP is the band figure and the readout is at 1 MHz.
+    assert high.electronic_noise_a_per_rthz == pytest.approx(1.1e-12*0.58, rel=1e-12, abs=0)
+    assert default.electronic_noise_a_per_rthz == pytest.approx(1.0197e-12, rel=1e-4, abs=0)
     assert high_budget.electronic_dark_psd_a2_per_hz == high.electronic_noise_a_per_rthz**2
     assert not any("RF output" in text for text in default.warnings)
     assert any("RF output saturation" in text and "1e+06 V/A" in text for text in high.warnings)

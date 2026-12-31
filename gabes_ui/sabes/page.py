@@ -1256,7 +1256,7 @@ def _render_sa_bench_view(probed, result, calibration, det_settings):
     rin_mode_key = "single_arm" if rin_mode_label == "Single arm" else "common_mode"
     three_pwr = bench_sa.three_power_test(
         base_p_i, base_c_i,
-        electronic_dark_psd_a2_per_hz=bench_budget.dark_total_psd_a2_per_hz,
+        electronic_dark_psd_a2_per_hz=bench_budget.dark_psd_at(float(marker_mhz) * 1e6),
         fractional_rin_per_hz=rin_per_hz,
         rin_mode=rin_mode_key,
         rf_transimpedance_v_per_a=det_obj.transimpedance_v_per_a,

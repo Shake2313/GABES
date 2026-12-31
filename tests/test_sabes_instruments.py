@@ -170,7 +170,10 @@ def test_the_photodiode_turns_power_into_current_and_its_noise(chain):
     signal = detector.convert(chain.seed.scaled(14.0))
     assert signal.dc_current_a == pytest.approx(
         0.58 * signal.optical_power_w, rel=1e-9)
-    assert signal.electronic_noise_a_per_rthz == pytest.approx(0.58 * 3.3e-12)
+    # The NEP is the figure of the whole band; the reading is at 1 MHz.
+    flat = replace(detector, dark_corner_hz=None)
+    assert flat.electronic_noise_a_per_rthz == pytest.approx(0.58 * 3.3e-12, rel=1e-12, abs=0)
+    assert signal.electronic_noise_a_per_rthz == pytest.approx(1.0197e-12, rel=1e-4, abs=0)
     assert signal.clearance_db == pytest.approx(
         20 * np.log10(signal.shot_noise_a_per_rthz
                       / signal.electronic_noise_a_per_rthz), abs=1e-9)

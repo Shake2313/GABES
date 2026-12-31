@@ -907,6 +907,11 @@ class SAReferenceBudget:
     #: scalar clearance refers to low frequency. Spectra add ``B f^2`` before the response.
     electronic_dark_quadratic_a2_per_hz3: float = 0.0
 
+    def dark_psd_at(self, frequency_hz):
+        """Dark current noise ``A + B f^2`` before the detector response [A^2/Hz]."""
+        return (self.dark_total_psd_a2_per_hz
+                + self.electronic_dark_quadratic_a2_per_hz3 * frequency_hz ** 2)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "mode": self.mode,
@@ -2081,9 +2086,7 @@ def evaluate_bench_spectrum(
 
     shot_psd = _to_power_psd(reference_budget.all_light_shot_psd_a2_per_hz,
                              record_ledger=True)
-    dark_det_psd = _to_power_psd(
-        reference_budget.dark_total_psd_a2_per_hz
-        + reference_budget.electronic_dark_quadratic_a2_per_hz3 * support_hz ** 2)
+    dark_det_psd = _to_power_psd(reference_budget.dark_psd_at(support_hz))
     use_flat_sa = cfg.sa_danl_dbm_per_hz is not None
     use_band_sa = (not use_flat_sa) and (cfg.sa_floor_bands is not None)
     sa_floor_arr = cfg.sa_floor_psd_at(support_hz)

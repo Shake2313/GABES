@@ -203,7 +203,7 @@ def test_the_band_figure_is_kept_when_the_noise_corner_spreads_it():
     f = np.linspace(0.0, own.setting.bandwidth_hz, 200001)
     pole = own.power_gain(f)
     band = np.trapezoid(pole*own.dark_psd(f), f)/np.trapezoid(pole, f)
-    assert band == pytest.approx(own.amplifier_noise_a_per_rthz**2, rel=1e-9)
+    assert band == pytest.approx(own.amplifier_noise_a_per_rthz**2, rel=1e-9, abs=0)
     assert own.dark_psd([0.0])[0] == exact(white)
     assert np.all(np.diff(own.dark_psd(RF)) > 0.0)
 

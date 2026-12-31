@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from gabes import spectrum_analyzer as sa
 from gabes_ui.sabes import balanced_detector as ui
 from gabes_ui.sabes import page
 from sabes import bridge
@@ -117,3 +118,23 @@ def test_the_spectrum_ends_where_a_measured_table_ends():
     assert ui.route_text(seen) == "Detector values: measured + data sheet"
     assert ui.route_text(BalancedPhotodetector.from_calibration(
         probe=DiodeArm(responsivity_a_per_w=0.6))) == "Detector values: given values + data sheet"
+
+
+def test_the_power_test_takes_the_dark_at_the_marker(opened, monkeypatch):
+    seen = {}
+    integrate = sa.three_power_integrated_pw
+
+    def spy(three_power, settings, marker_hz, responsivity):
+        seen.update(dark=three_power.dark_case.dark_psd_a2_per_hz, marker_hz=marker_hz)
+        return integrate(three_power, settings, marker_hz, responsivity)
+
+    monkeypatch.setattr(sa, "three_power_integrated_pw", spy)
+    key = page._widget_key
+    opened.selectbox(key=key("instrument")).select("Spectrum analyser").run()
+    opened.radio(key=key("sa_mode")).set_value("Bench").run()
+    detector = BalancedPhotodetector.from_calibration()
+    for marker_mhz in (0.15, 3.5):
+        opened.number_input(key=key("sa_bench_marker_mhz")).set_value(marker_mhz).run()
+        assert not opened.exception
+        assert seen["marker_hz"] == pytest.approx(marker_mhz * 1e6)
+        assert seen["dark"] == pytest.approx(float(detector.dark_psd(marker_mhz * 1e6)), rel=1e-12, abs=0)
