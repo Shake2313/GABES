@@ -223,6 +223,21 @@ hub as `standing:#N` and list all uses once in the session's final report.
    - leave the requirements files unchanged.
 9. When the archive publishes a new edition of a paper, copy it into
    `docs/papers/`.
+10. Install or update Lean libraries and tools locally: Mathlib, the packages it
+    requires, and the matching Lean and Lake. Conditions:
+    - a hand proof is finished and a remaining step needs a Mathlib theorem; name the
+      theorem or module in one line;
+    - download only from the official `leanprover` and `leanprover-community`
+      repositories, the dependencies Mathlib pins, and the official build cache;
+    - record the Lean version and Mathlib commit; update in a new folder and switch
+      after the existing proofs pass;
+    - stay under `C:/cw/lean`, at most 20 GB in total, with at least 100 GB free on C:;
+    - no administrator rights, PATH change or autostart entry;
+    - commit the version record, never library files;
+    - use the prebuilt cache; if there is none, stop and report instead of building
+      all of Mathlib.
+
+    Other external Lean packages, or more than these limits, still ask the user.
 
 Before a batch of such work, you may set a local tag `pre-agent-<date>`. Do not
 push that tag.

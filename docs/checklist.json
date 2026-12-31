@@ -1619,6 +1619,7 @@
     "shared_mathematics_2026_12_29": "User policy, 2026-12-29 (Codex chat). “공통 수학 엔진의 조합으로 물리 현상을 정밀하게 기술하는 프로그램”을 목표로 한다. 새 모듈은 기존 도구를 조합할 수 있는지 수학적으로 먼저 유도한다. GC는 기존 수학으로 먼저 수기 증명한 다음 기존 Lean 정리와 보조정리를 조합한다. 기존 가정·증빙·독립 검증은 보존한다. See common-math-principle.",
     "commit_in_own_worktree_2026_12_09": "User policy, 2026-12-09 (Claude chat): agents commit in their own worktree from a freshly fetched origin/main and push fast-forward only; the shared main checkout only fast-forwards. Reason: the canonical main diverged three times on 2026-12-09. Checklist item agent-commit-in-own-worktree-rule.",
     "standing_approvals_2026_12_11": "User in the Claude chat, 2026-12-11 KST, after Claude proposed nine candidates: \"네. 전부 진행해도 좋을 것 같습니다.\" Nine standing approvals for harmless or reversible actions, written to AGENTS.md, Standing approvals. Checklist item agent-standing-approvals-2026-12-11.",
+    "standing_approval_lean_install_2027_01_01": "User in the Claude chat, 2027-01-01 KST: \"허가\", in answer to seven proposed conditions for installing Mathlib and the matching Lean tools under C:/cw/lean without asking each time. Written to AGENTS.md, Standing approvals, item 10. Checklist item agent-standing-approvals-2026-12-11.",
     "provenance": "User request 2026-12-01 (Claude chat): approved restructure steps 1-5 of the agent-instruction diagnosis, the three proposed hooks, and moving the dated source lines out of AGENTS.md into this checklist.",
     "moved_from_agents_md": {
       "gabes_lab_section": "User request, 2026-11-09: document the consolidated layout and block usage so agents stop rewriting the same helpers; a guide, not an iron rule. Now the gabes-lab-blocks skill.",
@@ -14508,6 +14509,7 @@
       "effort": "small",
       "status": "done",
       "user_decision_2026_12_11": "User in the Claude chat, 2026-12-11 KST, after Claude proposed nine candidates: \"네. 전부 진행해도 좋을 것 같습니다.\" The user had asked for candidates among actions that are harmless, reversible, or can be made reversible with a backup.",
+      "user_decision_2027_01_01": "User in the Claude chat, 2027-01-01 KST: \"허가\", in answer to seven proposed conditions for installing Mathlib and the matching Lean tools under C:/cw/lean without asking each time. Added as item 10.",
       "problem": "⟦AI⟧ Agents stopped for approval on low-risk steps: diagnostic axis extensions, Notion wording fixes, local commits, archive pushes, new tests and tools, local cleanup, pending checklist notes, package installs, paper copies.",
       "proposal": "⟦AI⟧ Approve these nine in advance, each with conditions and a backup path. Record each use as standing:#N in the hub and report the uses once at session end. Value changes, GC gates, public main pushes, sealed records, messages to people, Notion page creation or deletion, hook guards and secrets still ask."
     },
