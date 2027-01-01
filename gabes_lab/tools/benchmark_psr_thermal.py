@@ -35,7 +35,7 @@ _SOURCES = (
     "gabes/psr_homodyne.py", "gabes/psr_conventions.py", "gabes/_phase_projection.py",
     "gabes/optical_bloch.py", "gabes/magneto_multilevel.py", "gabes/angular.py",
     "gabes/species.py", "gabes/line_data.py", "gabes/constants.py", "gabes/beam.py",
-    "gabes/core.py", "gabes/quantum/channels.py", "gabes/quantum/contracts.py",
+    "gabes/core.py", "gabes/_structural_components.py", "gabes/quantum/channels.py", "gabes/quantum/contracts.py",
     "gabes/quantum/diffusion.py", "gabes/quantum/reservoirs.py", "gabes/quantum/traveling.py",
     "gabes_lab/tools/benchmark_psr_thermal.py",
 )

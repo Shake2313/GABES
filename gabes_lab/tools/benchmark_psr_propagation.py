@@ -32,7 +32,7 @@ from gabes_lab.tools.benchmark_psr_thermal import (
 
 _SOURCES = (
     *_THERMAL_SOURCES, "gabes/psr_propagation.py", "gabes/psr_thermal_poles.py",
-    "gabes/pole_doppler.py", "gabes/_structural_components.py",
+    "gabes/pole_doppler.py",
     "gabes_lab/tools/benchmark_psr_propagation.py",
 )
 
