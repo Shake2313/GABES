@@ -71,7 +71,11 @@ def test_both_stages_and_original_guard_disagreement():
         assert min(attempt["minimum"]) < -1e-10 <= min(attempt["k_minimum"])
         assert len(observed.stages) == len(ref.stages)
         assert np.isfinite(y).all() and np.all(y > 0)
-    np.testing.assert_array_equal(p.cross_sections(*inputs[:3], grid=grid)[:, 0], original)
+    with audit.k_axis_only():
+        np.testing.assert_array_equal(p.cross_sections(*inputs[:3], grid=grid)[:, 0], original)
+    # Since H1 the product gates this grid on the E populations and asks for a retry.
+    with pytest.raises(ArithmeticError, match="Unresolved field-history populations"):
+        p.cross_sections(*inputs[:3], grid=grid)
 
 
 def test_unsupported_and_annular_profiles_keep_original_solver():
