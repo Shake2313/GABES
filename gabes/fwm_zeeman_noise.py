@@ -58,14 +58,65 @@ class ZeemanPortKernels:
         return -.5j*self.kernels.commutator
 
 
+def _reflection_block(prepared):
+    """The paired q=-1 block when signed m reflection maps every input to q=+1, else None.
+
+    Requires the same signed mapping for the pump state, weak ports, sources,
+    Doppler diagonals and response bases, and the gain solver's single mirror block.
+    """
+    m = prepared.model
+    perm, sign = m.weak_mirror
+    expected = atom._weak_sector_mirror(m.level_F, m.level_m, m.sectors)
+    if not all(np.array_equal(x, y) for x, y in zip(expected, m.weak_mirror)):
+        return None
+    partner, parity = atom._magnetic_reflection(m.level_F, m.level_m)
+    phase = parity[:, None]*parity
+    if (not np.array_equal(m.weak_coupling, -phase*m.weak_coupling[np.ix_(partner, partner)])
+            or not np.array_equal(prepared.pump_state, phase*prepared.pump_state[:, partner][:, :, partner])
+            or not np.array_equal(prepared.sources[-1], -sign[:, None]*prepared.sources[1][:, perm])
+            or not np.array_equal(prepared.velocity_diagonals[-1], prepared.velocity_diagonals[1][perm])):
+        return None
+    other = sign[:, None]*prepared.response_bases[1][np.ix_(perm, perm)]*sign
+    if not np.allclose(other, prepared.response_bases[-1], rtol=4*np.finfo(float).eps, atol=0.):
+        return None
+    # The gain solver also checks both readout rows and a positive reset rate.
+    blocks = atom._direct_blocks(prepared, use_mirror_symmetry=True)
+    return blocks[0] if len(blocks) == 1 else None
+
+
+def _port_residuals(base, rows, omega, x):
+    """Relative defect of X(L + i omega I) + C for each port, and jointly."""
+    matrix = np.broadcast_to(base, omega.shape+base.shape[-2:]).copy()
+    i = np.arange(len(rows.T))
+    matrix[..., i, i] += 1j*omega[..., None]
+    defect = x @ matrix + rows
+    norm = np.linalg.norm(matrix, axis=(-2, -1))
+    size = norm[..., None]*np.linalg.norm(x, axis=-1)+np.linalg.norm(rows, axis=-1)
+    ports = np.linalg.norm(defect, axis=-1)/np.maximum(size, np.finfo(float).tiny)
+    size = norm*np.linalg.norm(x, axis=(-2, -1))+np.linalg.norm(rows)
+    joint = np.linalg.norm(defect, axis=(-2, -1))/np.maximum(size, np.finfo(float).tiny)
+    return np.max(ports.reshape(-1, len(rows)), axis=0), float(np.max(joint))
+
+
+REFLECTION_PORT_TOLERANCE = 1e-12
+
+
 def atomic_port_kernels(prepared, two_photon_rad_s, analysis_axis, *, temperature_K, branch=-1,
-                        probe_angle_rad=0., transverse_order=TRANSVERSE_ORDER, axial_absorb="both", chunk_size=16):
+                        probe_angle_rad=0., transverse_order=TRANSVERSE_ORDER, axial_absorb="both", chunk_size=16,
+                        mirror_reflection=True, reflection_log=None):
     """Gain and ordered-noise kernels from the prepared 24-state pump solution.
 
     A crossed probe adds the Raman Doppler shift ``-k_p sin(angle) v_x``;
     ``v_x`` is Maxwellian, independent of ``v_z``, and is integrated with
     Gauss-Hermite nodes. ``transverse_order=1`` is the collinear atomic Doppler
     model of the gain solver at any angle.
+
+    When signed m reflection maps the q=-1 sector onto q=+1 (`_reflection_block`),
+    one adjoint solve of the paired block serves both sectors. Each sector's
+    solution must still meet its own equations port by port to 1e-12; otherwise,
+    or on a singular pivot, the whole call is solved directly in both sectors.
+    ``mirror_reflection=False`` forces the direct solve. ``reflection_log``, a list,
+    receives one record per call (lab audits).
     """
     if not isinstance(analysis_axis, AnalysisFrequencyAxis):
         raise TypeError("signed laboratory RF axis required")
@@ -88,8 +139,12 @@ def atomic_port_kernels(prepared, two_photon_rad_s, analysis_axis, *, temperatur
         float(temperature_K), constants.MASS_85RB)
     loop = 2*wavenumber*(1-np.cos(angle))*AXIAL_SHARES[axial_absorb]
     ports = np.stack([model.weak_coupling, model.weak_coupling.conj().T])
-    total, worst = None, 0.
-    with core.blas_single_thread():
+    block = _reflection_block(prepared) if mirror_reflection else None
+    record = dict(replay=None if block is not None else ("structure" if mirror_reflection else "disabled"),
+                  ports={})
+
+    def accumulate(block):
+        total, worst = None, 0.
         for start in range(0, len(speed), int(chunk_size)):
             part = slice(start, start+int(chunk_size))
             rho = prepared.pump_state[part]
@@ -98,6 +153,18 @@ def atomic_port_kernels(prepared, two_photon_rad_s, analysis_axis, *, temperatur
             weights = prepared.velocity_weights[part, None, None]*node_weights
             left = np.swapaxes(rho[:, None]@ports, -1, -2).reshape(len(rho), 2, -1)
             right = np.swapaxes(ports@rho[:, None], -1, -2).reshape(len(rho), 2, -1)
+            reflected = None
+            if block is not None:
+                mirror, doppler, _, readout, _ = block
+                perm, sign = model.weak_mirror
+                paired = np.broadcast_to(mirror, (len(rho), *mirror.shape)).copy()
+                i = np.arange(len(mirror))
+                paired[:, i, i] -= prepared.delta_eff_axis_rad_s[part, None]*doppler
+                x = adjoint_port_solutions(paired[:, None, None], readout, omega)
+                # Orthogonal polarization is odd under reflection. No conjugation.
+                mapped = np.empty_like(x)
+                mapped[..., perm] = -x*sign
+                reflected = {-1: x, 1: mapped}
             for sector in (-1, 1):
                 index = model.sectors[sector]
                 base = np.broadcast_to(prepared.response_bases[sector],
@@ -105,14 +172,35 @@ def atomic_port_kernels(prepared, two_photon_rad_s, analysis_axis, *, temperatur
                 diagonal = np.arange(len(index))
                 base[:, diagonal, diagonal] -= (prepared.delta_eff_axis_rad_s[part, None]
                                                 *prepared.velocity_diagonals[sector])
-                solutions, residual = adjoint_port_solutions(
-                    base[:, None, None], prepared.readouts[sector], omega, return_residual=True)
+                if reflected is None:
+                    solutions, residual = adjoint_port_solutions(
+                        base[:, None, None], prepared.readouts[sector], omega, return_residual=True)
+                else:
+                    solutions = reflected[sector]
+                    checked, residual = _port_residuals(base[:, None, None], prepared.readouts[sector],
+                                                        omega, solutions)
+                    if not np.isfinite(checked).all() or max(checked) >= REFLECTION_PORT_TOLERANCE:
+                        raise FloatingPointError("reflected adjoint solution misses its sector equations")
+                    record["ports"][sector] = np.maximum(record["ports"].get(sector, 0.), checked).tolist()
                 classes = port_kernels(left[:, None, None][..., index], right[:, None, None][..., index],
                                        solutions)
                 value = PortKernels(*(np.einsum("vax,vaxij->aij", np.broadcast_to(weights, omega.shape), k)
                                       for k in (classes.commutator, classes.greater, classes.lesser)))
                 total = value if total is None else total+value
                 worst = max(worst, residual)
+        return total, worst
+
+    with core.blas_single_thread():
+        try:
+            total, worst = accumulate(block)
+        except (np.linalg.LinAlgError, FloatingPointError) as exc:
+            if block is None:
+                raise
+            record["replay"] = "pivot" if isinstance(exc, np.linalg.LinAlgError) else "residual"
+            record["ports"] = {}
+            total, worst = accumulate(None)
+    if reflection_log is not None:
+        reflection_log.append(record)
     mean = np.einsum("v,vij->ij", prepared.velocity_weights, prepared.pump_state)
     return ZeemanPortKernels(analysis_axis, beat, total, mean, worst, len(speed)*int(transverse_order))
 

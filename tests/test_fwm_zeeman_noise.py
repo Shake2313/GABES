@@ -153,10 +153,10 @@ def test_reflected_adjoint_diagnostic(coarse, branch, delta_mhz):
     options = dict(temperature_K=raw["temperature_K"], branch=branch,
                    probe_angle_rad=np.radians(.32), transverse_order=3)
 
-    def solve():
-        return zn.atomic_port_kernels(p, TWO_PI*delta_mhz*1e6, axis, **options)
+    def solve(**extra):
+        return zn.atomic_port_kernels(p, TWO_PI*delta_mhz*1e6, axis, **options, **extra)
 
-    direct = solve()
+    direct = solve(mirror_reflection=False)
     with reflection_trial() as checks:
         paired = solve()
     check, = checks
@@ -212,11 +212,11 @@ def test_reflection_trial_replays_both_sectors(coarse, monkeypatch, change):
         values[1] = 1.01*values[1]
         p = replace(p, **{change: values})
 
-    def solve():
+    def solve(**extra):
         return zn.atomic_port_kernels(p, TWO_PI*8e6, AnalysisFrequencyAxis([0.]),
-                                      temperature_K=raw["temperature_K"], transverse_order=1)
+                                      temperature_K=raw["temperature_K"], transverse_order=1, **extra)
 
-    direct = solve()
+    direct = solve(mirror_reflection=False)
     with reflection_trial() as checks:
         replay = solve()
     assert [check["replay"] for check in checks] == [reason]
