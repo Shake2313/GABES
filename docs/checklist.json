@@ -845,6 +845,24 @@
         ]
       },
       {
+        "id": "rejected-sharing-adoption-20270101",
+        "area": "gabes/field_ballistic.py + field_spectrum.py + psr.py + schemes/psr.py + psr_spectrum.py + fwm_zeeman_response.py",
+        "title": "⟦AI⟧ Adopt four shared operations that were rejected for changing values",
+        "problem": "⟦AI⟧ A second look separated the calculation from the value change for twelve rejected candidates. Four were worth adopting.",
+        "origin": "human_request",
+        "priority": "P2",
+        "effort": "medium",
+        "status": "in_progress",
+        "user_decision": "User in the Claude coordinator chat, 2027-01-01 KST: adopt H1, H6, H9 and H10 as recommended, with the listed value changes.",
+        "accepted_changes_ai": [
+          "⟦AI⟧ H1: polarization-axis basis and its own population test for the precise OD model, when the light is linear and B is zero or parallel to it. Transmission moves by up to 2.5e-5 relative.",
+          "⟦AI⟧ H6: exact tangent for the PSR ellipticity response. Removes the finite-difference step. Values move by up to 2.6e-6 relative.",
+          "⟦AI⟧ H9: PSR noise solves only the block coupled to the readout. Differences are about 1e-14 of the largest entry.",
+          "⟦AI⟧ H10: FWM Zeeman noise takes one sideband sector from the other by reflection. Differences are about 5e-15 of the largest entry; some much smaller components move by more than 1e-12 of themselves."
+        ],
+        "kept_closed_ai": "⟦AI⟧ H2 mirror and tensor bases, H3 direct remainder, H4 dark region first, H5 one factorisation for the SAS reset, H7, H8, and both H11 candidates. H12: the lens law and the fit covariance keep their own items; the panel origin is byte-identical and can go with a later edit."
+      },
+      {
         "id": "sabes-bpd-default-conventions",
         "area": "sabes/calibration_sim2025.json + sabes/detection.py + sabes/instruments/electrical.py + gabes/schemes/fwm/readout.py",
         "title": "⟦AI⟧ Choose the default detector conventions (BD10)",
