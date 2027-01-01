@@ -40,12 +40,14 @@ in `docs/checklist.json`. Working rules: [AGENTS.md → Unified engine](AGENTS.m
 
 ## Seeded FWM gain and experimental calibration
 
-In **Advanced → Uncalibrated gain model**, select **Zeeman24 (B=0, crossed
-linear)** to compute the 24-level reference with a uniform pump and
-infinitesimal weak fields. With empirical gain calibration enabled, the
-selected calibration still supplies the displayed gain. The default lumped
-double-Λ model is retained for historical replay and the current Jasperse
-noise path. Retirement is planned.
+The default **Uncalibrated gain model** is **Zeeman24 (B=0, crossed linear)**:
+24 levels, a uniform pump and infinitesimal weak fields. It supplies the
+displayed gains and the gains of the effective Jasperse noise. With empirical
+gain calibration enabled, the selected calibration still supplies both. The
+lumped double-Λ model stays selectable, and saved settings without a gain model
+replay with it. Retirement is planned. At the Sim 2025 condition Zeeman24 gives
+18.2 / 17.4 for plane waves and 14.04 / 13.31 for the whole beams in SABES
+(measured 13.9 / 13.6). It does not reproduce the gains of Kim et al.
 
 Choose **DEFAULTS → 2026-10-13 experiment**. **Sim Gold Reference** restores
 the simulation reference settings. **Save as default** names the current settings:

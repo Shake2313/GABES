@@ -798,7 +798,7 @@
         "user_decision": "User in the Claude coordinator chat, 2026-12-30 KST: \"이득 모델 선택지(이건 lumped 퇴역하면 선택지 없어지는 거겠죠? 전 불필요한 선택지는 적은 쪽이 좋다는 마인드임)와 공통화를 병렬로 진행하면 좋겠는데\".",
         "progress_2026_12_30": "⟦AI⟧ Default unchanged (lumped). Two choices only; the whole beam is not a choice of its own. One condition agrees with one paper; the conditions of Kim et al. are not reproduced.",
         "retirement_criteria": ["⟦AI⟧ Remove the selection together with the lumped model (fwm-zeeman24-b0-default-reference). Changing the SABES default before that is a value decision of the user."],
-        "decision_required": ["⟦AI⟧ When the SABES default moves to 24-level."]
+        "decision_required": ["⟦AI⟧ Decided 2027-01-01: the SABES default is 24-level, with the whole-beam gain at the operating point (fwm-zeeman24-b0-default-reference)."]
       },
       {
         "id": "sabes-shared-math-consolidation",
@@ -14239,6 +14239,8 @@
     },
     {
       "id": "fwm-zeeman24-b0-default-reference",
+      "user_decision_default_switch_2027_01_01": "User in the Claude coordinator chat, 2027-01-01 KST, to \"FWM과 SABES의 기본 이득 모델을 24준위로 바꿀까요, 아니면 지금 기본값을 그대로 둘까요?\": \"24준위로.\" This replaces the order of 2026-12-09 (switch only after the gates).",
+      "progress_2027_01_01": "⟦AI⟧ FWM and SABES start with zeeman24_b0; the lumped model stays selectable and replays saved settings without the key. New condition on one local process: FWM 0.3 s to 0.9 s, SABES 0.2 s to 4.8 s. Sim condition, lumped to 24-level: FWM 1.11 / 0.16 to 18.16 / 17.43, effective noise at the cell -1.10 dB to -8.20 dB; SABES 1.06 / 0.12 to 14.04 / 13.31, squeezing -0.83 dB to -7.66 dB (paper: 13.9 / 13.6, -7.8 dB). The two gates stay open and now block only the removal of the lumped model. Known gap: the reset rate stands in for the pumping of atoms on their way in. Following 24-level atoms from 3 pump radii (diagnostic: one probe mode, no axial motion) gives 26.0 / 26.1 at Sim against 12.5 / 12.1 with the reset rate in the same average, and leaves Kim 3(a) at 1.37 / 0.51 (measured 5.55 / 5.40).",
       "retirement_check_2026_12_14": "⟦AI⟧ Fast 시간 및 실험 잔차 기준을 함께 통과할 때까지 비보정 lumped_legacy를 유지한다. D28은 보정을 끈 경우에만 비보정 모델 편집기를 노출한다. 기존 선택과 보정 실패 시 대체 경로를 유지한다.",
       "default_switch_gate": {
         "fast_gate": "fwm-lumped-fast-approximation-of-zeeman24 passes its frozen numerical and 1.0 s application timing gate on a quiet host.",

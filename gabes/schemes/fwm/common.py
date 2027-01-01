@@ -716,9 +716,12 @@ MODE_SEEDED_LEGACY = "Squeezing"  # accepted implicitly by compute() as seeded
 MODE_BIPHOTON = "Biphoton"
 SEEDED_GAIN_LUMPED = "lumped_legacy"
 SEEDED_GAIN_ZEEMAN24 = "zeeman24_b0"
+# Default of new settings (user decision 2027-01-01). Saved settings without the
+# key were made with the lumped model and still replay with it.
+SEEDED_GAIN_DEFAULT = SEEDED_GAIN_ZEEMAN24
 SEEDED_GAIN_MODELS = {
-    SEEDED_GAIN_LUMPED: "Lumped double-Λ (legacy, retirement planned)",
     SEEDED_GAIN_ZEEMAN24: "Zeeman24 (B=0, crossed linear)",
+    SEEDED_GAIN_LUMPED: "Lumped double-Λ (legacy, retirement planned)",
 }
 
 MODE_LABELS = {

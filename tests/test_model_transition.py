@@ -63,7 +63,7 @@ def test_fwm_gates_stay_open_until_evidence_is_recorded():
 
 @pytest.mark.parametrize("requested, fixture, calibrated, applied, status", [
     (fwm.SEEDED_GAIN_LUMPED, False, False, fwm.SEEDED_GAIN_LUMPED, mt.LEGACY),
-    (fwm.SEEDED_GAIN_ZEEMAN24, False, False, fwm.SEEDED_GAIN_ZEEMAN24, mt.CANDIDATE_OPT_IN),
+    (fwm.SEEDED_GAIN_ZEEMAN24, False, False, fwm.SEEDED_GAIN_ZEEMAN24, mt.CANDIDATE_DEFAULT),
     (fwm.SEEDED_GAIN_ZEEMAN24, True, False, fwm.SEEDED_GAIN_LUMPED, mt.FALLBACK),
     (fwm.SEEDED_GAIN_ZEEMAN24, False, True, fwm.MODEL_LAB_CURRENT, mt.CALIBRATED),
 ])
@@ -87,14 +87,14 @@ def test_zeeman_calibration_has_no_lumped_basis():
 
 
 @pytest.fixture(scope="module")
-def default_case():
+def lumped_case():
     scheme = fwm.FWMScheme()
-    params = scheme.defaults()
+    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     return scheme, params, scheme.compute(params)
 
 
-def test_default_readout_records_the_legacy_model_without_changing_values(default_case):
-    scheme, params, raw = default_case
+def test_lumped_readout_records_the_legacy_model_without_changing_values(lumped_case):
+    scheme, params, raw = lumped_case
     selected = fwm.seeded_operating_readout(raw, params)
     record = selected["model_transition"]
     assert (record["requested"], record["applied"], record["status"]) == (
@@ -103,22 +103,24 @@ def test_default_readout_records_the_legacy_model_without_changing_values(defaul
     np.testing.assert_array_equal(selected["gain_curve"]["G_s"], again["gain_curve"]["G_s"])
 
 
-def test_calibrated_readout_records_the_lumped_basis(default_case):
-    scheme, params, raw = default_case
+def test_calibrated_readout_records_the_lumped_basis(lumped_case):
+    scheme, params, raw = lumped_case
     params = dict(params, experimental_gain_calibration=True)
     record = fwm.seeded_operating_readout(raw, params)["model_transition"]
     assert record["status"] == mt.CALIBRATED
 
 
-def test_zeeman_opt_in_readout_records_the_candidate():
+def test_default_readout_records_the_candidate():
+    """User decision 2027-01-01; the open gates now block the removal of lumped only."""
     scheme = fwm.FWMScheme()
-    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+    params = scheme.defaults()
+    assert mt.FWM_SEEDED_GAIN.default_switched == "2027-01-01"
     record = fwm.seeded_operating_readout(scheme.compute(params), params)["model_transition"]
-    assert (record["applied"], record["status"]) == (fwm.SEEDED_GAIN_ZEEMAN24, mt.CANDIDATE_OPT_IN)
+    assert (record["applied"], record["status"]) == (fwm.SEEDED_GAIN_ZEEMAN24, mt.CANDIDATE_DEFAULT)
 
 
-def test_view_and_details_carry_the_transition(default_case):
-    scheme, params, raw = default_case
+def test_view_and_details_carry_the_transition(lumped_case):
+    scheme, params, raw = lumped_case
     view = scheme.headless_observables(raw, params)
     assert view["model_transition"]["status"] == mt.LEGACY
     tables = {table["title"]: table["markdown"] for table in view["tables"]}
@@ -126,7 +128,7 @@ def test_view_and_details_carry_the_transition(default_case):
             in tables["Model diagnostics"])
 
 
-def test_explicit_none_request_reads_as_the_legacy_default():
+def test_explicit_none_request_reads_as_the_legacy_model():
     record = readout._seeded_gain_transition(
         {"seeded_gain_model": None}, gain_active=False, gain_model=None, zeeman_ran=False)
     assert record["requested"] == "lumped_legacy" and record["status"] == mt.LEGACY

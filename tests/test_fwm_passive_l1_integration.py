@@ -215,7 +215,7 @@ def test_compute_adds_separate_l1_without_changing_legacy_gain_math():
 def test_raw_nf_aliases_are_namespaced_and_jasperse_is_separate():
     from gabes.passive_readout import passive_l1_from_spectrum
     scheme = fwm.FWMScheme()
-    params = dict(scheme.defaults())
+    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     raw = scheme.compute(params)
     expected = passive_l1_from_spectrum(raw)
     for alias, source in (("NF_dB", "passive_l1_noise_dB"), ("NF_formal", "passive_l1_S_det")):

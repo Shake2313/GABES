@@ -594,9 +594,13 @@ def _scheme(name):
     return schemes.get(name)
 
 
+# The recorded FWM runs used the lumped gains, the default until 2027-01-01.
+FROZEN_GAIN = {"fwm": dict(seeded_gain_model="lumped_legacy")}
+
+
 def _defaults_run(name, overrides=None):
     scheme = _scheme(name)
-    params = scheme.defaults()
+    params = dict(scheme.defaults(), **FROZEN_GAIN.get(name, {}))
     params.update(overrides or {})
     params = scheme.normalize_params(_perturb(params, _limits(scheme)))
     raw = scheme.compute(params)
@@ -650,7 +654,7 @@ def _schema_record(name):
 def _preset_run(name, preset_name):
     scheme = _scheme(name)
     preset = next(p for p in scheme.presets() if p.name == preset_name)
-    return _defaults_run(name, dict(preset.values))
+    return _defaults_run(name, dict(preset.values, **FROZEN_GAIN.get(name, {})))
 
 
 def _registry_record():
@@ -677,7 +681,7 @@ def _rejections():
     from gabes.schemes.fwm import seeded
     fwm = _scheme("fwm")
     lam = _scheme("lambda")
-    base = fwm.defaults()
+    base = dict(fwm.defaults(), **FROZEN_GAIN["fwm"])
     center = seeded.branch_center_GHz(0.9, -1)
     tiny = dict(coarse_points=3, fine_points=0, scan_min=center - 0.01, scan_max=center + 0.01,
                 velocity_step=200.0, velocity_cutoff=0.1)

@@ -16,6 +16,7 @@ from gabes_ui.export import build_export_payload
 def experimental_case():
     scheme = fwm.FWMScheme()
     params = dict(scheme.defaults(), opd=-1.4, temp_c=113.0,
+                  seeded_gain_model=fwm.SEEDED_GAIN_LUMPED,
                   pump_mw=300.0, probe_uw=3.0, cell_mm=12.5,
                   pump_waist_um=530.0, probe_waist_um=330.0,
                   seeded_angle_deg=0.32, transit_rate_khz=100.0,
@@ -374,7 +375,7 @@ def test_focused_lab_warp_uses_exact_gains_and_separate_curve_cache(selection):
 @pytest.fixture(scope="module")
 def default_case():
     scheme = fwm.FWMScheme()
-    params = dict(scheme.defaults())
+    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     return scheme, params, scheme.compute(params)
 
 

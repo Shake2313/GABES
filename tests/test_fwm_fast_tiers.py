@@ -166,7 +166,8 @@ def test_focused_and_full_scans_use_exact_maxwell_even_for_historical_inputs(mon
     monkeypatch.setattr(fwm, "full_spectrum", lambda *args, **kwargs: captured.update(kwargs))
     scheme = fwm.FWMScheme()
     assert "velocity_measure" not in scheme.defaults()
-    params = dict(scheme.defaults(), resolution=tier, velocity_measure="truncated")
+    params = dict(scheme.defaults(), resolution=tier, velocity_measure="truncated",
+                  seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     focused = scheme._seeded_compute_inputs(params)
     scheme.extra_views()[0].compute(params)
     for inputs in (focused, captured):

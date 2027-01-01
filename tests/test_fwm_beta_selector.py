@@ -22,7 +22,7 @@ BETA = fwm.NOISE_CHANNEL_BETA
 @pytest.fixture(scope="module")
 def product():
     scheme = fwm.FWMScheme()
-    params = dict(scheme.defaults())
+    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     return scheme, params, scheme.compute(params)
 
 

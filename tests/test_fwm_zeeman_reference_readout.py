@@ -19,16 +19,17 @@ def raw_case():
     return scheme, params, raw
 
 
-def test_default_and_saved_legacy_settings_skip_zeeman_solve(monkeypatch):
+def test_zeeman_is_the_default_and_saved_legacy_settings_skip_its_solve(monkeypatch):
     scheme = fwm.FWMScheme()
     control = next(spec for spec in scheme.param_schema() if spec.name == "seeded_gain_model")
     assert not control.advanced and control.visible_if == {"mode": fwm.MODE_SEEDED}
     assert control.choice_labels[fwm.SEEDED_GAIN_ZEEMAN24] == "Zeeman24 (B=0, crossed linear)"
-    assert control.default == fwm.SEEDED_GAIN_LUMPED
+    assert control.default == fwm.SEEDED_GAIN_ZEEMAN24
     assert {fwm.SEEDED_GAIN_LUMPED, fwm.SEEDED_GAIN_ZEEMAN24}.issubset(control.choices)
-    params = scheme.defaults()
-    assert params["seeded_gain_model"] == fwm.SEEDED_GAIN_LUMPED
-    zeeman = dict(params, seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+    zeeman = scheme.defaults()
+    assert zeeman["seeded_gain_model"] == fwm.SEEDED_GAIN_ZEEMAN24
+    assert all(p.values["seeded_gain_model"] == fwm.SEEDED_GAIN_ZEEMAN24 for p in scheme.presets())
+    params = dict(zeeman, seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     assert bridge.solve_key(params, scheme) != bridge.solve_key(zeeman, scheme)
     assert scheme.migrate_default_params(zeeman)["seeded_gain_model"] == fwm.SEEDED_GAIN_ZEEMAN24
 
@@ -42,11 +43,21 @@ def test_default_and_saved_legacy_settings_skip_zeeman_solve(monkeypatch):
     monkeypatch.setattr(fwm_zeeman_gain, "build_response", reject_zeeman)
     old_params = dict(params)
     old_params.pop("seeded_gain_model")
+    assert scheme.migrate_default_params(old_params)["seeded_gain_model"] == fwm.SEEDED_GAIN_LUMPED
     for settings in (params, old_params):
         raw = scheme.compute(settings)
         assert "seeded_gain_reference" not in raw
         for arm in ("G_s", "G_c"):
             np.testing.assert_array_equal(raw[arm], source[arm])
+
+
+def test_the_default_point_at_the_sim_2025_condition():
+    scheme = fwm.FWMScheme()
+    params = scheme.defaults()
+    view = fwm.seeded_operating_readout(scheme.compute(params), params)
+    point = view["gain_operating_point"]
+    assert (point["G_s"], point["G_c"]) == pytest.approx((18.162757540945684, 17.427467185351123), rel=1e-8)
+    assert view["noise_operating_point"]["NF_dB"] == pytest.approx(-8.204890514761125, abs=1e-7)
 
 
 def test_explicit_zeeman_selection_uses_exact_seeded_and_sabes_gain(raw_case):

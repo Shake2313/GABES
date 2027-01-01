@@ -132,7 +132,7 @@ Values from a prototype outside the repository. **Settings of the published Sim 
 
 Nothing was fitted. Order and size agree. Rms radii and core widths are different measures, and the real curvature in front of the cell is not known, so this is **not a validation**. The pump phase on the axis is about 5 rad, far outside the range where one lens describes it: the profile error of the best single Gaussian is 27 % as a bound and 13 % in fact.
 
-**Within one atomic model, a whole beam gains less than its centre.** With `zeeman24_b0` the plane-wave gains are 18.16 and 17.43 and the whole-beam gains 13.88 and 13.15, a ratio of 0.76 and 0.75. **This is not the number that SABES shows.** The default model there is `lumped_legacy` and gives 1.064 and 0.121 at the same settings. The published gain of 15 to 16 does not test any of these numbers, because the atomic model, the temperature range and the curvature all move them. The bridge drops curvature without a message, which moves the gain by about 3 % at R = ±0.5 m.
+**Within one atomic model, a whole beam gains less than its centre.** With `zeeman24_b0` the plane-wave gains are 18.16 and 17.43 and the whole-beam gains 13.88 and 13.15, a ratio of 0.76 and 0.75. SABES showed `lumped_legacy` by default until 2027-01-01, with 1.064 and 0.121 at the same settings. Since then it shows the whole-beam gain of the 24-level atoms. The published gain of 15 to 16 does not test any of these numbers, because the atomic model, the temperature range and the curvature all move them. The bridge drops curvature without a message, which moves the gain by about 3 % at R = ±0.5 m.
 
 **How fast.** On 4 cores: a new atomic condition, a changed pump radius included, 3–6 s for the table. A changed seed, curvature, angle or pump power 0.05 s for a provisional picture and about 1.3 s for the checked one. A moved camera or a lens behind the cell 0.005 s, because the exit field is reused. The self-phase after FWM is therefore in the screen route and not a later extension.
 
@@ -146,7 +146,7 @@ Nothing was fitted. Order and size agree. Rms radii and core widths are differen
 | Method | Two instruments to choose from | Same, plus one line naming the calculation and its bound | One profiler, no choice |
 | Export | Gaussian values | Adds the record of section 5 | Same |
 
-**Two gains must not be mixed.** The FWM panel shows the default model (1.06). The new picture uses the 24-level model. Every number carries the name of its atomic model, and the whole-beam effect is shown as a **ratio within one model** (0.76), never as 13.9 beside 1.06.
+**Two gains must not be mixed.** With the lumped model selected, the FWM panel shows 1.06 and the new picture uses the 24-level model. Every number carries the name of its atomic model, and the whole-beam effect is shown as a **ratio within one model** (0.76), never as 13.9 beside 1.06.
 
 The user sees one sentence, for example "24-level atoms, field on 256 × 256 points, calculation within 3 %, atomic model not checked against Spatial". No solver file name, level number or tolerance control is on the screen.
 
@@ -171,10 +171,10 @@ Rays through real glass (Snell's law at surfaces, spherical aberration, coma), c
 1. Start of implementation: approved 2026-12-29 for RT01–RT06 and RT08–RT11.
 2. The default tolerances of section 5. Proposed: 5 % on the screen, 1 % on output.
 3. RT12, the live Gaussian as the only display before the cell (this is R18d), and RT14, the calculated picture after the cell as the default. Two decisions, because the first is checked optics and the second depends on an atomic model whose error is not assessed.
-4. RT13, whether whole-beam gain or curvature may ever become the default input or output of the FWM result. Closed until a camera and gain data set exists. This is about the default: since 2026-12-30 SABES offers a selection with 24-level atoms whose operating point is the whole-beam gain.
+4. RT13, whether whole-beam gain or curvature may ever become the default input or output of the FWM result. The gain is decided: on 2027-01-01 the user made the 24-level model the default, and its operating point is the whole-beam gain. Curvature stays closed until a camera and gain data set exists.
 5. Who writes RT06: claude-duet, decided 2026-12-29.
 
-Decisions 1, 2 and 5 were taken on 2026-12-29: start as proposed, 5 % and 1 %, and claude-duet writes RT06 for a weak seed. Decisions 3 and 4 are open.
+Decisions 1, 2 and 5 were taken on 2026-12-29: start as proposed, 5 % and 1 %, and claude-duet writes RT06 for a weak seed. Decision 3 and the curvature part of 4 are open.
 
 ### 12. Order of work
 
@@ -182,7 +182,7 @@ RT01 adds the evidence. RT02 freezes today's outputs and adds the light core wit
 
 ### 13. What was built
 
-RT01–RT06 and RT08–RT11 are done. RT07 waits for a beam with M² above 1 at the cell. RT12, RT13 and RT14 wait for dated user decisions. Every present number of SABES is the default as before. With *Gain model: 24-level* the gain, the noise estimate and the detector powers at the operating point come from the whole beams (`beam_picture.operating_gain`), while the spectrum keeps the plane-wave gain of the same atoms. Without a met error bound the plane-wave gain stays and a warning says why. The selection disappears when the lumped model retires.
+RT01–RT06 and RT08–RT11 are done. RT07 waits for a beam with M² above 1 at the cell. RT12, RT13 and RT14 wait for dated user decisions. With *Gain model: 24-level*, the default since 2027-01-01, the gain, the noise estimate and the detector powers at the operating point come from the whole beams (`beam_picture.operating_gain`), while the spectrum keeps the plane-wave gain of the same atoms. Without a met error bound the plane-wave gain stays and a warning says why. The selection disappears when the lumped model retires.
 
 | Part | Where |
 |---|---|

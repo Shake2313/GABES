@@ -232,6 +232,7 @@ def evaluate_point(scheme, point, *, options=("Uniform", "Thermal"), collinear=F
         reference = equal_measured_gain_point()
         params["tpd"] = reference["tpd"]
     params["experimental_gain_calibration"] = False
+    params["seeded_gain_model"] = "lumped_legacy"     # both noise options start from these gains
     started = time.perf_counter()
     raw = compute(params)
     solve_s = time.perf_counter()-started

@@ -532,7 +532,7 @@ def _seeded_gain_transition(params, *, gain_active, gain_model, zeeman_ran):
     if zeeman_ran:
         return model_transition.resolve(
             transition, requested=requested, applied=SEEDED_GAIN_ZEEMAN24,
-            status=model_transition.CANDIDATE_OPT_IN)
+            status=model_transition.CANDIDATE_DEFAULT)
     if requested == SEEDED_GAIN_ZEEMAN24:
         fixtures = [name for name in ("legacy_gain_calibration_fixture", "legacy_coupling_fixture")
                     if params.get(name, False)]

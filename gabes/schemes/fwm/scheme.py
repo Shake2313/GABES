@@ -8,7 +8,7 @@ from .common import (
     PROBE_WAVELENGTH_NM, QE_DETECTOR, SEEDED_FLOQUET_ORDER, SEEDED_PHASE_ANGLE_DEG,
     SEEDED_POST_CELL_LOSS_PCT, SEEDED_REFERENCE_RESIDUAL, SIDE_CHOICES, SIDE_PLUS,
     SQUEEZING_INTENSITY_DIFFERENCE, SQUEEZING_QUADRATURE_PHASE, TOPOLOGY_CS_BTW,
-    SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
+    SEEDED_GAIN_DEFAULT, SEEDED_GAIN_LUMPED, SEEDED_GAIN_ZEEMAN24, SEEDED_GAIN_MODELS,
     TOPOLOGY_DIAMOND, TOPOLOGY_LABELS, TOPOLOGY_RB87_TELECOM, TPD_LIMIT_MHZ, WINDOW_GHZ, W_PROBE,
     W_PUMP, normalize_fidelity, seeded_transit,
 )
@@ -418,7 +418,7 @@ class FWMScheme(Scheme):
                       SEEDED_PHASE_ANGLE_DEG, 0.0, 2.0, 0.05, "°",
                       visible_if=seeded,
                       help="Crossing angle used in the longitudinal phase mismatch."),
-            ParamSpec("seeded_gain_model", "Uncalibrated gain model", "Model", SEEDED_GAIN_LUMPED,
+            ParamSpec("seeded_gain_model", "Uncalibrated gain model", "Model", SEEDED_GAIN_DEFAULT,
                       choices=tuple(SEEDED_GAIN_MODELS), choice_labels=SEEDED_GAIN_MODELS,
                       visible_if=seeded,
                       help="Turn off Empirical gain calibration to display this model's uncalibrated gains. "
@@ -682,7 +682,7 @@ class FWMScheme(Scheme):
                     seed_classical_rin_scaled=0.0,
                     measured_gain_calibration=False, seed_input_assumption="",
                     experimental_gain_calibration=False,
-                    seeded_gain_model=SEEDED_GAIN_LUMPED,
+                    seeded_gain_model=SEEDED_GAIN_DEFAULT,
                     gain_calibration_model=MODEL_LAB_CURRENT,
                     jasperse_loss_pct=0.0,
                     eom_residual_carrier_uw=0.0,

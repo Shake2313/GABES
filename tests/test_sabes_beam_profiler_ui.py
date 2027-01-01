@@ -12,6 +12,7 @@ from gabes import beam_accuracy as ba
 from gabes import fwm_local_response as local
 from gabes_ui.sabes import calculated_beam as ui
 from gabes_ui.sabes import page
+from gabes.schemes import fwm
 from sabes import beam_picture as picture
 from sabes import bridge
 from sabes.beam_route import point_along
@@ -40,6 +41,11 @@ def screen():
     app = AppTest.from_file(str(ROOT/"streamlit_app.py"), default_timeout=300)
     app.query_params["app"] = "sabes"
     app.run()
+    # Lumped gain: then only the calculated picture solves these atoms.
+    next(r for r in app.radio if r.label == "Gain model").set_value(fwm.SEEDED_GAIN_LUMPED).run()
+    ui._medium.clear()
+    ui._passage.clear()
+    del app.session_state[page._key("calculated_beam_done")]
     assert not app.exception
     names = [part.title.split("—")[0].strip() for part in page._table_parts()]
     app.session_state[page._key("part")] = names[1]

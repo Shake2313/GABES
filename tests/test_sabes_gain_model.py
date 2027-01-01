@@ -9,18 +9,22 @@ from gabes.schemes import fwm
 from sabes import beam_picture, bridge
 from sabes.beamline import SetupSettings
 
-ZEEMAN = dict(seeded_gain_model=fwm.SEEDED_GAIN_ZEEMAN24)
+LUMPED = dict(seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
 
 
 @pytest.fixture(scope="module")
 def whole():
-    return bridge.run(SetupSettings(), **ZEEMAN)
+    return bridge.run(SetupSettings())
 
 
-def test_the_default_keeps_the_lumped_gain():
-    result = bridge.run(SetupSettings())
+def test_the_default_is_the_whole_beam_gain(whole):
+    assert whole.params["seeded_gain_model"] == fwm.SEEDED_GAIN_ZEEMAN24
+    assert whole.gains == pytest.approx((14.04, 13.31), abs=.05)
+
+
+def test_the_lumped_selection_keeps_its_plane_wave_gain():
+    result = bridge.run(SetupSettings(), **LUMPED)
     point = result.observables["gain_operating_point"]
-    assert result.params["seeded_gain_model"] == fwm.SEEDED_GAIN_LUMPED
     assert "plane_wave" not in point and "seeded_whole_beam_gain" not in result.raw
     assert result.curve_gains == result.gains
 
@@ -52,7 +56,7 @@ def test_noise_and_detector_use_the_same_gain(whole):
         {k: v for k, v in whole.raw.items() if k != "seeded_whole_beam_gain"}, whole.params)
     assert plane["gain_operating_point"]["G_s"] == whole.curve_gains[0]
     # The conjugate arm holds nothing but amplified light.
-    lumped = bridge.run(SetupSettings())
+    lumped = bridge.run(SetupSettings(), **LUMPED)
     power = [next(a.power_w for a in r.readout.arms if a.name == "conjugate") for r in (whole, lumped)]
     assert power[0]/power[1] == pytest.approx(whole.gains[1]/lumped.gains[1], rel=1e-9)
 
@@ -109,11 +113,11 @@ def test_the_page_switches_the_gain_and_reset_brings_the_default_back():
         return next(m.value for m in app.markdown if "Gain G_s / G_c" in m.value)
 
     app.run()
-    assert "1.06 / 0.12" in shown()
-    choice = next(r for r in app.radio if r.label == "Gain model")
-    assert list(choice.options) == ["Lumped (legacy)", "24-level"]
-    choice.set_value(fwm.SEEDED_GAIN_ZEEMAN24).run()
     assert "14.04 / 13.31" in shown()
-    next(b for b in app.sidebar.button if b.label == "Reset").click().run()
-    assert app.session_state[page._key("seeded_gain_model")] == fwm.SEEDED_GAIN_LUMPED
+    choice = next(r for r in app.radio if r.label == "Gain model")
+    assert list(choice.options) == ["24-level", "Lumped (legacy)"]
+    choice.set_value(fwm.SEEDED_GAIN_LUMPED).run()
     assert "1.06 / 0.12" in shown()
+    next(b for b in app.sidebar.button if b.label == "Reset").click().run()
+    assert app.session_state[page._key("seeded_gain_model")] == fwm.SEEDED_GAIN_ZEEMAN24
+    assert "14.04 / 13.31" in shown()

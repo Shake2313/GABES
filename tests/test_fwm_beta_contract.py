@@ -89,7 +89,7 @@ def test_angled_geometry_is_unsupported_not_projected():
 @pytest.fixture(scope="module")
 def default_case():
     scheme = fwm.FWMScheme()
-    params = dict(scheme.defaults())
+    params = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     return scheme, params, scheme.compute(params)
 
 
@@ -110,7 +110,7 @@ def test_product_mapping_uses_solved_si_values(default_case):
     eta = params["after_cell_eff_pct"] * params["qe_pct"] / 1e4
     assert contract["detection"]["transmissions"] == [pytest.approx(eta)] * 2
     assert set(contract["product_mapping"]) >= set(INPUT_UNITS)
-    # The default product geometry is angled: unsupported, never made collinear.
+    # The product geometry is angled: unsupported, never made collinear.
     assert list(contract["unsupported_controls"]) == ["noncollinear_geometry"]
     assert json.loads(json.dumps(contract, allow_nan=False)) == contract
 

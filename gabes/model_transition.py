@@ -9,6 +9,7 @@ physics: schemes resolve their own eligibility and pass the reason here.
 names the checklist entry it mirrors; ``status`` changes only in a commit that
 cites the evidence (``tests/test_model_transition.py`` checks the references).
 A passed gate is evidence for a user decision, never an automatic default switch.
+The user may also switch a default with gates open; the gates then block removal only.
 """
 
 from dataclasses import dataclass
@@ -19,9 +20,9 @@ GATE_PASSED = "passed"
 GATE_STATUSES = (GATE_OPEN, GATE_PASSED)
 
 # What a result used, relative to the transition.
-LEGACY = "legacy"                      # the legacy model ran because it was requested or is the default
+LEGACY = "legacy"                      # the legacy model ran because it was requested or is the scheme's default
 CANDIDATE_OPT_IN = "candidate_opt_in"  # the candidate ran because the user selected it
-CANDIDATE_DEFAULT = "candidate_default"  # reserved: after a user-decided default switch
+CANDIDATE_DEFAULT = "candidate_default"  # the candidate ran and is the default (user-decided switch)
 FALLBACK = "fallback"                  # the candidate was requested but another model ran
 CALIBRATED = "calibrated"              # a calibration replaced the uncalibrated model's gains
 DISTINCT = "distinct_diagnostic"       # not a retirement candidate; kept on purpose
@@ -51,6 +52,7 @@ class Transition:
     gates: tuple = ()
     replay: str = ""   # how saved settings and model IDs replay
     removal: str = ""  # condition before the legacy bridge may be deleted
+    default_switched: str = ""  # date of the user decision that made the candidate the default
     candidate_built: bool = True  # False: the replacement does not exist yet
 
     def __post_init__(self):
@@ -87,9 +89,10 @@ FWM_SEEDED_GAIN = Transition(
         Gate("fast_gate", "fwm-zeeman24-b0-default-reference.default_switch_gate.fast_gate"),
         Gate("residual_gate", "fwm-zeeman24-b0-default-reference.default_switch_gate.residual_gate"),
     ),
+    default_switched="2027-01-01",
     replay="A saved seeded_gain_model replays as saved; a missing key means lumped_legacy. "
            "Legacy gain-calibration and coupling fixtures force lumped_legacy.",
-    removal="Both gates pass, the user switches the default, the noise and calibration "
+    removal="Both gates pass, the noise and calibration "
             "paths no longer need lumped gains, and the user decides retirement.",
 )
 

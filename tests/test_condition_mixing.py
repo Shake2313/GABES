@@ -132,7 +132,7 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
     original = inspect()
     assert not any(p.proto.popover.label == "Advanced" for p in app.get("popover"))
     assert group("Atom").text_input(key="conditions-fwm-temp_c").value == "107"
-    assert group("Gain").selectbox(key="conditions-fwm-seeded_gain_model").value == fwm.SEEDED_GAIN_LUMPED
+    assert group("Gain").selectbox(key="conditions-fwm-seeded_gain_model").value == fwm.SEEDED_GAIN_ZEEMAN24
     group("Detection").text_input(key="conditions-fwm-jasperse_loss_pct").set_value("2.5").run()
     inspect()
     assert app.session_state["fwm__jasperse_loss_pct"] == 2.5
@@ -152,7 +152,7 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
     calibration().uncheck().run()
     inspect()
     selector, = [w for w in app.selectbox if w.label == "Uncalibrated gain model"]
-    selector.select(fwm.SEEDED_GAIN_ZEEMAN24).run()
+    selector.select(fwm.SEEDED_GAIN_LUMPED).run()
     inspect()
     calibration().check().run()
     inspect()
@@ -160,7 +160,7 @@ with patch.object(st.components.v2, "component", return_value=lambda *a, **kw: {
     calibration().uncheck().run()
     inspect()
     restored, = [w for w in app.selectbox if w.label == "Uncalibrated gain model"]
-    assert restored.value == fwm.SEEDED_GAIN_ZEEMAN24
+    assert restored.value == fwm.SEEDED_GAIN_LUMPED
 
     mode, = [b for b in app.get("button_group") if b.label == "Mode"]
     mode.set_value([fwm.MODE_BIPHOTON]).run()

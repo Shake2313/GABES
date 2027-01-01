@@ -53,7 +53,8 @@ def detector_ultra_scheme():
 def _reference_overrides():
     """Swap SABES's own geometry for the paper values the GABES defaults use."""
     defaults = fwm.FWMScheme().defaults()
-    return dict(pump_waist_um=defaults["pump_waist_um"],
+    return dict(seeded_gain_model=fwm.SEEDED_GAIN_LUMPED,      # plane waves at the point too
+                pump_waist_um=defaults["pump_waist_um"],
                 probe_waist_um=defaults["probe_waist_um"],
                 qe_pct=defaults["qe_pct"],
                 after_cell_eff_pct=defaults["after_cell_eff_pct"],
@@ -77,7 +78,7 @@ def test_bridge_derives_every_knob_it_claims_to_own():
 def test_reference_geometry_reproduces_the_gabes_default_diagnostic():
     """The completion criterion for the bridge: same inputs, same answer."""
     scheme = fwm.FWMScheme()
-    defaults = scheme.defaults()
+    defaults = dict(scheme.defaults(), seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     reference = scheme.compute(defaults)
     reference_view = scheme.headless_observables(reference, defaults)
     reference_db = reference_view["noise_operating_point"]["NF_dB"]
@@ -104,7 +105,7 @@ def test_native_geometry_differs_only_through_qe_and_waists():
     reference = bridge.run(**_reference_overrides())
     assert {key for key in native.params if native.params[key] != qe_only.params[key]} == {"qe_pct"}
     assert {key for key in qe_only.params if qe_only.params[key] != reference.params[key]} == {
-        "pump_waist_um", "probe_waist_um"}
+        "pump_waist_um", "probe_waist_um", "seeded_gain_model"}
     # Symmetric detector loss gives NF(eta) = 1 + eta * (NF_cell - 1).
     # At fixed geometry QE leaves both atomic gains unchanged.
     np.testing.assert_allclose(qe_only.gains, native.gains, rtol=1e-12)
@@ -322,13 +323,14 @@ def test_power_for_clearance_inverts_the_clearance_formula():
 def test_corrected_absolute_normalization_exposes_paper_power_mismatch(detector_ultra_scheme):
     """Do not silently retune the coupling to the paper power.
 
-    With the pump-index phase mismatch (2026-12-08) the current approximate
+    With the pump-index phase mismatch (2026-12-08) the lumped
     model's absolute gain falls below the measured operating point (G_s about
     1.3 against 13.9), so the twin beams reach the detector at about 10 uW
     instead of mW. Until the remaining response is rebuilt, this disagreement
     is a model diagnostic, not detector-clearance evidence for the experiment.
     """
-    result = bridge.run(resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme)
+    result = bridge.run(resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme,
+                        seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     assert result.readout.total_power_w < 1.0e-4
     assert not result.readout.measurable
     assert not any("linearity limit" in w for w in result.warnings)
@@ -385,8 +387,10 @@ def test_hard_focus_onto_the_diode_breaks_the_linearity_limit():
     DetectionSettings(pd_defocus_mm=40.0),
 ], ids=("longer-focal-length", "defocus"))
 def test_larger_detector_spot_reduces_density_at_fixed_power(detector_ultra_scheme, optics):
-    nominal = bridge.run(resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme)
-    wider = bridge.run(detection=optics, resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme)
+    nominal = bridge.run(resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme,
+                         seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
+    wider = bridge.run(detection=optics, resolution=fwm.FIDELITY_ULTRA, scheme=detector_ultra_scheme,
+                       seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)
     calibration = default_calibration()
     limit = calibration.value("pd_max_power_density_w_per_cm2")
     active_radius = 0.5e-3 * calibration.value("pd_active_diameter_mm")

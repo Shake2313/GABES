@@ -297,10 +297,27 @@ def test_noise_floor_rule_marks_unmoved_elements_at_the_leaf_roundoff_level():
     assert noise["/x_error"]["loud"] == [[0, 1]]
 
 
+# Leaves that a user decision changed after the freeze. The fixtures keep the old
+# record; exactly these may differ. 2027-01-01: 24-level is the default gain model.
+DECIDED = {
+    "presets_units": {"schema/fwm/defaults/seeded_gain_model", "schema/fwm/param_schema[18]/default",
+                      "schema/fwm/param_schema[18]/choices[]",
+                      *(f"schema/fwm/presets[{i}]/values/seeded_gain_model" for i in range(4))},
+    "zeeman24": {"zeeman24/default/observables/model_transition/status"},
+}
+
+
+def _undecided(group, problems):
+    changed = {p.split(": strict leaf changed")[0] for p in problems}
+    assert DECIDED.get(group, set()) <= changed, "a decided change is gone; remove it from DECIDED"
+    return [p for p in problems if p.split(": strict leaf changed")[0] not in DECIDED.get(group, set())]
+
+
 @pytest.mark.parametrize("group", gate.GROUPS)
 def test_gate_l_portable(group):
     info = []
     problems = gate.compare(_group_cases(group), _fresh(group), bit=False, scope="gate", info=info)
+    problems = _undecided(group, problems)
     assert not problems, "\n".join(problems[:40])
 
 
@@ -312,4 +329,5 @@ def test_gate_l_bit_identical(group):
         pytest.skip(f"bit layer recorded in {recorded}; here {gate.environment()}. "
                     "Compare base and head locally with python -m gabes_lab.tools.fwm_gate_l.")
     problems = gate.compare(_group_cases(group), _fresh(group), bit=True, scope="gate")
+    problems = _undecided(group, problems)
     assert not problems, "\n".join(problems[:40])

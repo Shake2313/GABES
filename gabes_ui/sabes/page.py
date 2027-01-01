@@ -66,8 +66,8 @@ FWM_READOUT_KEYS = (
 )
 
 #: Atoms behind the gain. This choice goes away together with the lumped model.
-GAIN_MODELS = {fwm.SEEDED_GAIN_LUMPED: "Lumped (legacy)",
-               fwm.SEEDED_GAIN_ZEEMAN24: "24-level"}
+GAIN_MODELS = {fwm.SEEDED_GAIN_ZEEMAN24: "24-level",
+               fwm.SEEDED_GAIN_LUMPED: "Lumped (legacy)"}
 
 #: Every knob, keyed by name. One definition serves the optic dialog and the
 #: sidebar, so the two cannot drift apart -- which matters now that almost
@@ -255,7 +255,7 @@ def _defaults(profile=PAPER_PROFILE):
     values.update(eom.DEFAULTS)
     values.update(amplifier.DEFAULTS)
     values.update(balanced_detector.DEFAULTS)
-    values["seeded_gain_model"] = fwm.SEEDED_GAIN_LUMPED
+    values["seeded_gain_model"] = fwm.SEEDED_GAIN_DEFAULT
     values["instrument"] = INSTRUMENTS[0]
     values["profiler_model"] = "Gaussian optics"
     values["scope_mode"] = "Scan"

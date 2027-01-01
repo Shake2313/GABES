@@ -110,7 +110,8 @@ def fit_params():
     scheme = fwm.FWMScheme()
     lab = next(p.values for p in scheme.presets() if p.name == "2026-10-13 experiment")
     return dict(lab, resolution=fwm.FIDELITY_ULTRA, velocity_measure="exact",
-                floquet_order=3, experimental_gain_calibration=False)
+                floquet_order=3, experimental_gain_calibration=False,
+                seeded_gain_model=fwm.SEEDED_GAIN_LUMPED)   # the fit corrects the lumped gains
 
 
 def _canonical(value):
