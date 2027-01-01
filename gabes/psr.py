@@ -102,7 +102,6 @@ def _solve_psr_tangent(atom, detuning_mhz, *, intensity_mw_cm2, temp_k, density_
     field = float(beam.field_amplitude(intensity_mw_cm2 * 10.0))
     omega_scale = math.sqrt(atom.dipole_sq) * field / constants.HBAR
     omega_scale_sq = omega_scale ** 2
-    excitation_scale = 1.0  # elastic_hwhm = 0.0; eliminated Y is already dimensionless
     prefactor = density_m3 * atom.dipole_sq / (constants.EPS_0 * constants.HBAR)
 
     jones, p0, dp = _polarization_and_tangent(azimuth_rad, ellipticity_rad)
@@ -122,14 +121,8 @@ def _solve_psr_tangent(atom, detuning_mhz, *, intensity_mw_cm2, temp_k, density_
     residual = np.einsum("vij,vj->vi", light, states)
     diag["steady_state_relative_residual"] = float(
         np.max(np.abs(residual)) / max(1.0, float(np.max(np.abs(light)))))
-    diag["excited_fraction_mean"] *= excitation_scale
-    diag["excited_fraction_max"] *= excitation_scale
-    diag["virtual_excitation_bound"] = excitation_scale * max(
-        float(np.max(np.linalg.eigvalsh(np.einsum("vei,vej->vij", Y.conj(), Y))))
-        for Y in eliminated)
-    atomic_ok = (diag["min_ground_eigenvalue"] >= -1e-9
-                 and max(diag[key] for key in ("trace_error", "hermiticity_error",
-                                               "steady_state_relative_residual")) <= 1e-8)
+    diag["virtual_excitation_bound"] = magneto_multilevel._virtual_excitation_bound(eliminated)
+    atomic_ok = magneto_multilevel._steady_state_valid(diag)
 
     tan_res_vec = np.einsum("vij,vj->vi", light, dstates) + forcing
     tan_res = float(np.max(np.abs(tan_res_vec)) / max(1.0, float(np.max(np.abs(forcing)))))
@@ -253,9 +246,9 @@ def compute_psr_response(
     tan_trace = np.full(n_det, np.nan)
 
     health_keys = ("virtual_excitation_bound", "excited_fraction_mean", "excited_fraction_max",
-                   "trace_error", "hermiticity_error", "steady_state_relative_residual")
+                   "trace_error", "hermiticity_error", "steady_state_relative_residual",
+                   "min_ground_eigenvalue")
     health = {key: np.full(n_det, np.nan) for key in health_keys}
-    health["min_ground_eigenvalue"] = np.full(n_det, np.nan)
     atomic_valid = np.zeros(n_det, bool)
     numerical_reasons = [[] for _ in delta]
     class_counts = np.zeros(n_det, int)
@@ -293,7 +286,6 @@ def compute_psr_response(
         class_counts[i] = solved["class_count"]
         for key in health_keys:
             health[key][i] = solved["health"][key]
-        health["min_ground_eigenvalue"][i] = solved["health"]["min_ground_eigenvalue"]
         atomic_valid[i] = solved["atomic_ok"]
         if not atomic_valid[i]:
             numerical_reasons[i].append("atomic steady-state consistency failed")

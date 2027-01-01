@@ -283,6 +283,21 @@ def _reservoir_solution(light, dark, weights, gamma_out, gamma_in, mixing,
     return states, dark_state, response, dark_response
 
 
+def _virtual_excitation_bound(eliminated, excitation_scale=1.0):
+    """Eigenvalue upper bound on virtual excited-manifold population."""
+    return excitation_scale * max(
+        float(np.max(np.linalg.eigvalsh(np.einsum("vei,vej->vij", Y.conj(), Y))))
+        for Y in eliminated)
+
+
+def _steady_state_valid(diagnostic):
+    """Acceptance test for a physical atomic steady state."""
+    keys = ("trace_error", "hermiticity_error",
+            "steady_state_relative_residual", "dark_state_relative_residual")
+    return (diagnostic["min_ground_eigenvalue"] >= -1e-9
+            and max(diagnostic.get(key, 0.0) for key in keys) <= 1e-8)
+
+
 def _readout(atom, states, resolvents, excitation, eliminated, weights, polarization, density,
              check_density_state=True):
     pol = {q: np.zeros(states.shape[0], complex) for q in (-1, 1)}
@@ -492,8 +507,7 @@ def multilevel_response(detunings_mhz, *, isotope="Rb85", line="D1", ground_f=No
                 atom, laser-shifts, intensity_mw_cm2, polarization,
                 elastic_hwhm=elastic_hwhm)
             solve_optical = optical if coordinates is None else coordinates.generator(optical)
-            virtual_bound = excitation_scale * max(float(np.max(np.linalg.eigvalsh(
-                np.einsum("vei,vej->vij", Y.conj(), Y)))) for Y in eliminated)
+            virtual_bound = _virtual_excitation_bound(eliminated, excitation_scale)
             for bi, field in enumerate(fields):
                 checkpoint()
                 ground = _ground_generator(atom, field, ground_relaxation_hz,
@@ -585,10 +599,7 @@ def multilevel_response(detunings_mhz, *, isotope="Rb85", line="D1", ground_f=No
               "weak-excitation validity."),
     )
     health["linear_faraday_limit"] = LINEAR_FARADAY_LIMIT_NOTE
-    health["solver_status"] = ("physical steady state" if
-        health["min_ground_eigenvalue"] >= -1e-9 and
-        max(health[key] for key in ("trace_error", "hermiticity_error",
-            "steady_state_relative_residual", "dark_state_relative_residual")) <= 1e-8
+    health["solver_status"] = ("physical steady state" if _steady_state_valid(health)
         else "steady-state validation failed")
     health["magnetic_response_status"] = (
         "not requested" if not magnetic_derivative else
