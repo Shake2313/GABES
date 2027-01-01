@@ -99,22 +99,23 @@ def test_weak_overlap_matches_susceptibilities_absorption_and_rotation(detuning,
     common = dict(density_m3=DENSITY_M3, ground_relaxation_hz=RESET_PER_S,
                   intensity_mw_cm2=intensity)
     step_deg = .05
-    weak = psr.compute_psr_response([detuning], doppler=False, cell_length_m=.01,
-                                    ellipticity_step_deg=step_deg, **common)
+    weak = psr.compute_psr_response([detuning], doppler=False, cell_length_m=.01, **common)
     assert weak["conditional_model_applicable"][0]
     linear = solve_psr_pump(detuning, **common)
     np.testing.assert_allclose(linear["alpha_per_m"], weak["alpha_per_m"][0], rtol=2e-4)
 
     # Perturb pure ellipticity with fixed major-axis orientation. The weak
-    # QWP stencil also rotates the ellipse, which is equivalent only at B=0
-    # in this isotropic model. QWP beta=±h/2 produces epsilon=∓h/2.
+    # tangent at linear input matches the full OBE centered difference.
     half_step = np.deg2rad(step_deg/2)
     rotation_rates = []
-    for sign, weak_index in ((-1, 3), (1, 4)):
+    for sign in (-1, 1):
         jones = (np.cos(half_step), sign*1j*np.sin(half_step))
         full = solve_psr_pump(detuning, jones_xy=jones, **common)
+        perturbed = psr.compute_psr_response(
+            [detuning], doppler=False, cell_length_m=.01,
+            ellipticity_rad=sign*half_step, **common)
         for key in ("chi_plus", "chi_minus"):
-            expected = weak["stencil"][key][0, weak_index]
+            expected = perturbed["tangent"][key][0]
             # Separate comparisons keep a small absorptive part observable.
             np.testing.assert_allclose(full[key].real, expected.real, rtol=2e-4)
             np.testing.assert_allclose(full[key].imag, expected.imag, rtol=2e-4)

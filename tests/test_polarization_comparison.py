@@ -212,7 +212,7 @@ def test_conditional_failed_atomic_response_keeps_gaps_and_sample_reasons(monkey
     p = {**s.defaults(), "view": DETUNING_VIEW, "doppler": False, "detuning_mhz": -900.}
     def failed_solve(*args, **kwargs):
         raise np.linalg.LinAlgError("test failed solve")
-    monkeypatch.setattr("gabes.psr.magneto_multilevel.multilevel_response", failed_solve)
+    monkeypatch.setattr("gabes.psr.magneto_multilevel._optical_terms", failed_solve)
     raw = compute_psr_response([-1000., -900., -800.], doppler=False)
     view = s.headless_observables(raw, p)
     result = s.model_comparison(p, resolve_raw=s.compute, current_raw=raw, current_view=view)

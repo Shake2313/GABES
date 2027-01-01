@@ -25,7 +25,7 @@ _NOISE_PLANES = ("noise_a_db", "noise_b_db")
 PUMP_WAIST_MM = 0.05
 _ATOMIC_INPUTS = (
     "isotope", "line", "intensity_mw_cm2", "temp_c",
-    "ground_relaxation_hz", "doppler", "velocity_order", "ellipticity_step_deg", "density_m3",
+    "ground_relaxation_hz", "doppler", "velocity_order", "density_m3",
 )
 
 
@@ -103,7 +103,7 @@ class PSRScheme(Scheme):
     supports_headless_observables = True
     model_comparison_parameter = "calculation"
     workspace_inputs = ("intensity_mw_cm2", "obe_intensity_mw_cm2")
-    cache_version = "psr-v3-conditional-cell-length"
+    cache_version = "psr-v4-exact-tangent"
 
     def atom_conditions(self, params):
         fixed = ({} if params.get("calculation", CONDITIONAL) == CONDITIONAL else
@@ -159,7 +159,7 @@ class PSRScheme(Scheme):
             detection_conditions(params),
             dict(title="Model assumptions", fields=("doppler", "excess_noise_per_od"),
                  advanced=True),
-            dict(title="Numerics", fields=("resolution", "finite_difference_deg",
+            dict(title="Numerics", fields=("resolution",
                                           "thermal_accuracy", "propagation_accuracy",
                                           "prop_thermal_accuracy"), advanced=True),
         )
@@ -241,9 +241,6 @@ class PSRScheme(Scheme):
                       visible_if={"calculation": psr_rf.THERMAL_RF_MODEL},
                       help="Refines the velocity integral of both response and atomic noise. "
                            "Convergence and the Maxwell-tail check are reported with the result."),
-            ParamSpec("finite_difference_deg", "Ellipticity derivative step", "Numerics", .05,
-                      .01, .5, .01, unit="deg", advanced=True, visible_if=weak,
-                      help="Symmetric ±h and ±h/2 responses check the local linearization."),
         ]
 
     def info(self):
@@ -313,7 +310,7 @@ experimental squeezing predictions. No detected carrier means no Stokes-normaliz
 noise readout.
 
 The screens are virtual excitation ≤ 0.05, |αL| ≤ 0.3, neglected ellipticity
-drift ≤ 0.1, and a 1% (plus 10⁻⁶ m⁻¹ absolute) half-step derivative check.
+drift ≤ 0.1, and a 10⁻¹⁰ exact tangent residual and trace check.
 These are engineering guards, not universal physical boundaries. Outside them,
 estimates are retained and marked; failed atomic solves or negative absorption
 do not supply a passive-noise curve. Velocity convergence must be checked by
@@ -329,7 +326,8 @@ include the atomic noise needed for a microscopic prediction.
 """
 
     def migrate_default_params(self, params):
-        return {key: value for key, value in params.items() if key != "relaxation_hz"}
+        return {key: value for key, value in params.items()
+                if key not in ("relaxation_hz", "finite_difference_deg")}
 
     def _active_atomic_params(self, params):
         active = {}
@@ -498,7 +496,7 @@ include the atomic noise needed for a microscopic prediction.
             isotope=p["isotope"], line=p["line"], intensity_mw_cm2=p["intensity_mw_cm2"],
             temp_c=p["temp_c"], cell_length_m=p["cell_mm"]*1e-3,
             ground_relaxation_hz=p["relaxation_hz"], doppler=bool(doppler),
-            velocity_order=order, ellipticity_step_deg=p["finite_difference_deg"])
+            velocity_order=order)
 
     def observables(self, raw, params, include_figures=True):
         raw = self.materialize_raw(raw, params)
@@ -558,8 +556,9 @@ include the atomic noise needed for a microscopic prediction.
                 numerical_reasons=list(selected_raw["numerical_reasons"][selected_index]),
                 passive_noise_reasons=list(selected_raw["passive_noise_reasons"][selected_index]),
                 health={key: float(values[selected_index]) for key, values in selected_raw["atomic_health"].items()},
-                derivative_converged=bool(selected_raw["derivative_converged"][selected_index]),
-                derivative_error=float(selected_raw["derivative_error"][selected_index]),
+                tangent_relative_residual=float(selected_raw["tangent_relative_residual"][selected_index]),
+                tangent_trace_error=float(selected_raw["tangent_trace_error"][selected_index]),
+                tangent_valid=bool(selected_raw["tangent_valid"][selected_index]),
                 ellipticity_drift_length=float(selected_raw["ellipticity_drift_length"][selected_index]),
                 velocity_class_count=int(selected_raw["velocity_quadrature"]["class_counts"][selected_index]),
             )

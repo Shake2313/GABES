@@ -44,14 +44,15 @@ def test_zero_field_psr_is_nonzero_odd_in_ellipticity_and_within_declared_screen
     assert np.all(baseline["numerical_valid"])
     assert np.all(baseline["approximation_valid"])
     assert np.all(baseline["passive_noise_valid"])
+    assert np.all(baseline["tangent_valid"])
+    assert np.all(baseline["tangent_relative_residual"] <= psr.TANGENT_RESIDUAL_LIMIT)
+    assert np.all(baseline["tangent_trace_error"] <= psr.TANGENT_TRACE_LIMIT)
     assert np.all(np.abs(baseline["shear"]) > .1)
-    rates = baseline["stencil"]["azimuth_rate_per_m"]
-    np.testing.assert_allclose(rates[:, 1], -rates[:, 2], atol=1e-11, rtol=1e-8)
-    np.testing.assert_allclose(rates[:, 3], -rates[:, 4], atol=1e-11, rtol=1e-8)
-    np.testing.assert_allclose(rates[:, 0], 0., atol=1e-11)
+    tan = baseline["tangent"]
+    np.testing.assert_allclose(tan["azimuth_rate_per_m"], 0., atol=1e-11)
     np.testing.assert_allclose(baseline["transmission"], np.exp(-baseline["optical_depth"]))
     k = 2*np.pi*baseline["frequency_hz"]/psr.constants.C_LIGHT
-    np.testing.assert_allclose(baseline["alpha_per_m"], k*baseline["stencil"]["chi_probe"][:, 0].imag)
+    np.testing.assert_allclose(baseline["alpha_per_m"], k*tan["chi_probe"].imag)
     assert "Langevin diffusion" in baseline["model_scope"]
     assert not any(key in baseline for key in ("squeezing_db", "covariance", "noise_variance"))
 
@@ -62,7 +63,7 @@ def test_zero_drive_has_no_psr_even_though_linear_absorption_remains():
     np.testing.assert_allclose(result["shear"], 0., atol=1e-10)
     np.testing.assert_allclose(result["ellipticity_drift_length"], 0., atol=1e-10)
     assert np.all(result["optical_depth"] > 0)
-    assert np.all(result["derivative_converged"])
+    assert np.all(result["tangent_valid"])
 
 
 def test_density_and_length_enter_local_and_integrated_quantities_once():
@@ -84,12 +85,41 @@ def test_density_and_length_enter_local_and_integrated_quantities_once():
     assert vacuum["conditional_model_applicable"][0]
 
 
-def test_ellipticity_half_step_refinement_and_qwp_angle_are_distinct(baseline):
-    finer = psr.compute_psr_response(baseline["detunings_mhz"], ellipticity_step_deg=.025)
-    np.testing.assert_allclose(finer["g_per_m"], baseline["g_per_m"], rtol=3e-6)
-    assert np.all(finer["derivative_error"] < baseline["derivative_error"])
-    np.testing.assert_allclose(baseline["stencil"]["ellipticity_rad"],
-                               -np.deg2rad(baseline["stencil"]["qwp_deg"]), atol=1e-15)
+def test_exact_tangent_matches_richardson_and_nonzero_ellipticity_chart_term():
+    # Compare exact tangent at linear input against Richardson extrapolation of centered differences.
+    det = -100.
+    hs = np.deg2rad(np.array([3.2, 1.6, 0.8, 0.4]))
+    exact = psr.compute_psr_response([det], doppler=False)
+    for key, col in (("g_per_m", "azimuth_rate_per_m"),
+                     ("ellipticity_drift_per_m", "ellipticity_rate_per_m")):
+        table = [[
+            (float(psr.compute_psr_response([det], doppler=False, ellipticity_rad=h)["tangent"][col][0])
+             - float(psr.compute_psr_response([det], doppler=False, ellipticity_rad=-h)["tangent"][col][0]))
+            / (2.0 * h)
+            for h in hs
+        ]]
+        for order in range(1, 4):
+            prev = table[-1]
+            table.append([(4**order * prev[i + 1] - prev[i]) / (4**order - 1) for i in range(len(prev) - 1)])
+        np.testing.assert_allclose(exact[key][0], table[3][0], rtol=1e-10)
+
+    # Nonzero ellipticity and azimuth: verify both d(psi_z)/deps and d(eps_z)/deps,
+    # including the Stokes-chart term -(k/2) sin(2 eps) Im(chi_minus - chi_plus).
+    az = np.deg2rad(23.0)
+    el = np.deg2rad(-25.0)
+    curved = psr.compute_psr_response([det], doppler=False, azimuth_rad=az, ellipticity_rad=el)
+    assert curved["tangent_valid"][0]
+    h = 1e-5
+    plus = psr.compute_psr_response([det], doppler=False, azimuth_rad=az, ellipticity_rad=el + h)["tangent"]
+    minus = psr.compute_psr_response([det], doppler=False, azimuth_rad=az, ellipticity_rad=el - h)["tangent"]
+    g_fd = (plus["azimuth_rate_per_m"][0] - minus["azimuth_rate_per_m"][0]) / (2.0 * h)
+    e_fd = (plus["ellipticity_rate_per_m"][0] - minus["ellipticity_rate_per_m"][0]) / (2.0 * h)
+    np.testing.assert_allclose(curved["g_per_m"][0], g_fd, rtol=1e-8)
+    np.testing.assert_allclose(curved["ellipticity_drift_per_m"][0], e_fd, rtol=1e-8)
+    k = 2 * np.pi * curved["frequency_hz"] / psr.constants.C_LIGHT
+    tan = curved["tangent"]
+    without_chart = 0.25 * k * np.cos(2.0 * el) * (tan["dchi_minus_deps"][0] - tan["dchi_plus_deps"][0]).imag
+    assert abs(without_chart - curved["ellipticity_drift_per_m"][0]) > abs(curved["ellipticity_drift_per_m"][0])
 
 
 @pytest.mark.parametrize("isotope,line,levels", [
@@ -117,7 +147,7 @@ def test_long_cell_is_flagged_without_clipping_estimated_psr(baseline):
 def test_numerical_failure_is_separate_from_applicability(monkeypatch):
     def fail(*args, **kwargs):
         raise np.linalg.LinAlgError("singular synthetic solver")
-    monkeypatch.setattr(magneto_multilevel, "multilevel_response", fail)
+    monkeypatch.setattr(magneto_multilevel, "_optical_terms", fail)
     result = psr.compute_psr_response([0.])
     assert not result["numerical_valid"][0]
     assert result["approximation_status"] == ["numerical failure"]
@@ -127,13 +157,12 @@ def test_numerical_failure_is_separate_from_applicability(monkeypatch):
 
 
 def test_negative_absorption_is_retained_but_cannot_enter_passive_noise_model(monkeypatch):
-    original = magneto_multilevel.multilevel_response
+    original = psr._solve_psr_tangent
     def active_fixture(*args, **kwargs):
         result = original(*args, **kwargs)
-        for key in ("chi_plus", "chi_minus", "chi_probe"):
-            result[key] = result[key].real - 1e-8j
+        result["alpha_per_m"] = -1e-2
         return result
-    monkeypatch.setattr(magneto_multilevel, "multilevel_response", active_fixture)
+    monkeypatch.setattr(psr, "_solve_psr_tangent", active_fixture)
     result = psr.compute_psr_response([-900.], doppler=False)
     assert result["numerical_valid"][0]
     assert result["alpha_per_m"][0] < 0 and result["transmission"][0] > 1
@@ -142,7 +171,7 @@ def test_negative_absorption_is_retained_but_cannot_enter_passive_noise_model(mo
 
 
 @pytest.mark.parametrize("settings", [dict(intensity_mw_cm2=-1.), dict(cell_length_m=-1.),
-    dict(ground_relaxation_hz=0.), dict(ellipticity_step_deg=0.), dict(ellipticity_step_deg=10.),
+    dict(ground_relaxation_hz=0.), dict(ellipticity_rad=1.0), dict(ellipticity_rad=-1.0),
     dict(velocity_order=True), dict(density_m3=-1.), dict(isotope="Cs133")])
 def test_invalid_physical_or_numerical_settings_are_rejected(settings):
     with pytest.raises(ValueError):

@@ -61,46 +61,47 @@ def test_return_map_and_its_field_derivative_recover_the_rotation(monkeypatch):
 
 
 @pytest.mark.parametrize("detuning, step", [(400., 2.), (-100., .05)])
-def test_psr_mirror_and_two_signed_ellipticity_differences(detuning, step):
-    result = psr.compute_psr_response([detuning], ellipticity_step_deg=step, doppler=False)
-    stencil = result["stencil"]
-    theta = stencil["qwp_deg"]
-    eps = stencil["ellipticity_rad"]
-    np.testing.assert_allclose(eps, -np.deg2rad(theta), rtol=1e-12, atol=0)
-    plus, minus = (stencil[name][0].copy() for name in ("chi_plus", "chi_minus"))
-    plus[[2, 4]], minus[[2, 4]] = minus[[1, 3]], plus[[1, 3]]
-    np.testing.assert_allclose(plus, stencil["chi_plus"][0], rtol=1e-12, atol=0)
-    np.testing.assert_allclose(minus, stencil["chi_minus"][0], rtol=1e-12, atol=0)
+def test_psr_mirror_and_exact_ellipticity_tangent(detuning, step):
+    angles = np.array([0., step, -step, step / 2, -step / 2])
+    eps = -np.deg2rad(angles)
+    responses = [
+        magneto.multilevel_response(
+            [detuning], isotope="Rb87", b_ut=0., qwp_deg=float(angle), doppler=False,
+            gamma_in_hz=0., gamma_out_hz=0., ground_relaxation_hz=psr.DEFAULT_GROUND_RELAXATION_HZ,
+            intensity_mw_cm2=psr.DEFAULT_INTENSITY_MW_CM2, temp_c=psr.DEFAULT_TEMP_C)
+        for angle in angles
+    ]
+    plus = np.array([complex(r["chi_plus"][0, 0]) for r in responses])
+    minus = np.array([complex(r["chi_minus"][0, 0]) for r in responses])
+    probe = np.array([complex(r["chi_probe"][0, 0]) for r in responses])
+    mirrored_plus, mirrored_minus = plus.copy(), minus.copy()
+    mirrored_plus[[2, 4]], mirrored_minus[[2, 4]] = minus[[1, 3]], plus[[1, 3]]
+    np.testing.assert_allclose(mirrored_plus, plus, rtol=1e-12, atol=0)
+    np.testing.assert_allclose(mirrored_minus, minus, rtol=1e-12, atol=0)
+
+    result = psr.compute_psr_response([detuning], doppler=False)
+    assert result["tangent_valid"][0]
+    assert result["tangent_relative_residual"][0] <= psr.TANGENT_RESIDUAL_LIMIT
+    assert result["tangent_trace_error"][0] <= psr.TANGENT_TRACE_LIMIT
+    np.testing.assert_allclose(result["tangent"]["chi_plus"][0], plus[0], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(result["tangent"]["chi_minus"][0], minus[0], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(result["tangent"]["chi_probe"][0], probe[0], rtol=1e-12, atol=0)
 
     k = 2 * np.pi * result["frequency_hz"] / constants.C_LIGHT
-    rates = np.array([psr._stokes_rates(t, p, m, k) for t, p, m in zip(theta, plus, minus)])
-    # Independent circular-field expression, with the Stokes azimuth sign.
+    rates = np.array([psr._stokes_rates(t, p, m, k) for t, p, m in zip(angles, plus, minus)])
     chi_probe = ((plus + minus) + (plus - minus) * np.sin(2 * eps)) / 2
-    np.testing.assert_allclose(chi_probe, stencil["chi_probe"][0], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(chi_probe, probe, rtol=1e-12, atol=0)
     scale = k * np.max(np.abs([minus, plus]))
     roundoff = 32 * np.finfo(float).eps * scale
     np.testing.assert_allclose(rates[:, 1], k * (minus - plus).real / 4, atol=roundoff, rtol=0)
     drift = k * np.cos(2 * eps) * (minus - plus).imag / 4
     np.testing.assert_allclose(rates[:, 2], drift, atol=roundoff, rtol=0)
 
-    def slopes(values):
-        return (values[1::2] - values[2::2]) / (eps[1::2] - eps[2::2])
-
-    converged = True
-    for column, key, source in [(1, "g_per_m", "azimuth_rate_per_m"),
-                                (2, "ellipticity_drift_per_m", "ellipticity_rate_per_m")]:
-        coarse, fine = slopes(rates[:, column])
-        reference = slopes(stencil[source][0])
-        assert reference[1] == result[key][0]
-        # A roundoff bound on the two rates propagates as 1 / delta-epsilon.
-        # It diagnoses cancellation, not production compatibility. At the
-        # narrow default step one slope misses 1e-12 (see the operation map).
-        bound = 2 * roundoff / np.abs(eps[1::2] - eps[2::2])
-        assert np.all(np.abs([coarse, fine] - reference) <= bound)
-        if step == 2.:
-            np.testing.assert_allclose([coarse, fine], reference, rtol=1e-12, atol=0)
-        converged &= abs(fine - coarse) <= psr.DERIVATIVE_ATOL_PER_M + psr.DERIVATIVE_RTOL * abs(fine)
-    assert converged == result["derivative_converged"][0]
+    # Compare the finite-difference slopes at the stencil against the exact tangent.
+    fine_g = (rates[3, 1] - rates[4, 1]) / (eps[3] - eps[4])
+    fine_e = (rates[3, 2] - rates[4, 2]) / (eps[3] - eps[4])
+    np.testing.assert_allclose(fine_g, result["g_per_m"][0], rtol=2e-3)
+    np.testing.assert_allclose(fine_e, result["ellipticity_drift_per_m"][0], rtol=2e-3)
 
     def at_field(angle):
         return magneto.multilevel_response(

@@ -95,8 +95,7 @@ def direct_response(raw, selected):
         [selected], isotope=c["isotope"], line=c["line"], intensity_mw_cm2=c["intensity_mw_cm2"],
         temp_c=c["temp_c"], cell_length_m=c["cell_length_m"],
         ground_relaxation_hz=c["ground_relaxation_hz"], doppler=c["doppler"],
-        velocity_order=c["velocity_order"], ellipticity_step_deg=c["ellipticity_step_deg"],
-        density_m3=c["density_m3"])
+        velocity_order=c["velocity_order"], density_m3=c["density_m3"])
 
 
 def test_psr_is_a_separate_registered_scheme_with_readout_only_navigation():
@@ -111,7 +110,10 @@ def test_psr_is_a_separate_registered_scheme_with_readout_only_navigation():
     assert readout.isdisjoint(scheme.recompute_keys())
     assert all(not specs[name].recompute for name in readout)
     assert {"isotope", "line", "intensity_mw_cm2", "temp_c", "cell_mm",
-            "pump_waist_mm", "doppler", "resolution", "finite_difference_deg"}.issubset(scheme.recompute_keys())
+            "pump_waist_mm", "doppler", "resolution"}.issubset(scheme.recompute_keys())
+    assert "finite_difference_deg" not in specs
+    assert "finite_difference_deg" not in scheme.migrate_default_params(
+        dict(scheme.defaults(), finite_difference_deg=.05))
     assert scheme.defaults()["excess_noise_per_od"] == 0.0
 
 
