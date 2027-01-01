@@ -235,3 +235,54 @@ def test_local_method_validation_and_zero_density_optimized():
         np.testing.assert_array_equal(getattr(optimized, name), 0.)
     with pytest.raises(ValueError, match="method"):
         psr_local_generator(pump, [-1.e6, 1.e6], method="unknown")
+
+
+def test_optimized_restricts_to_coupled_block_and_direct_stays_full(driven, monkeypatch):
+    pump, _ = driven
+    sizes = []
+    real_solve = core.solve_projected_rows
+
+    def record(matrix, rhs):
+        sizes.append(matrix.shape[0])
+        return real_solve(matrix, rhs)
+
+    monkeypatch.setattr(core, "solve_projected_rows", record)
+    psr_local_generator(pump, [-4.e5, 4.e5], method="direct")
+    direct_sizes = list(sizes)
+    sizes.clear()
+    psr_local_generator(pump, [-4.e5, 4.e5], method="optimized")
+    assert direct_sizes == [255, 255]
+    assert sizes == [127]
+
+
+def test_optimized_falls_back_to_full_matrix_when_blocks_couple(driven, monkeypatch):
+    from gabes import psr_spectrum
+
+    pump, _ = driven
+    basis, _ = psr_spectrum._atomic_coordinates()
+    drift = basis.conj().T @ pump["generator_s_inverse"] @ basis
+    n_comp, labels = psr_spectrum.structural_components(drift)
+    assert n_comp == 2
+    # Move one coordinate that has nonzero coupling into the other label.
+    bad_labels = labels.copy()
+    keep = np.flatnonzero(labels == labels[np.flatnonzero(labels == 0)[0]])
+    for idx in keep:
+        if np.any(drift[idx, keep] != 0):
+            # Pick a partner in keep coupled to idx and flip its label.
+            partners = keep[drift[idx, keep] != 0]
+            partner = int(next(p for p in partners if p != idx))
+            bad_labels[partner] = 1 - bad_labels[idx]
+            break
+
+    sizes = []
+    real_solve = core.solve_projected_rows
+
+    def record(matrix, rhs):
+        sizes.append(matrix.shape[0])
+        return real_solve(matrix, rhs)
+
+    monkeypatch.setattr(psr_spectrum, "structural_components", lambda *a, **kw: (2, bad_labels))
+    monkeypatch.setattr(core, "solve_projected_rows", record)
+    optimized = psr_local_generator(pump, [-4.e5, 4.e5], method="optimized")
+    assert optimized.audit()["passed"]
+    assert sizes == [255]

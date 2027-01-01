@@ -12,6 +12,7 @@ from functools import lru_cache
 import numpy as np
 
 from . import constants, core, species
+from ._structural_components import structural_components
 from .psr_conventions import jones_to_circular
 from .psr_full_obe import MODEL_ID as PUMP_MODEL_ID
 from .quantum.contracts import AnalysisFrequencyAxis, GeneratorFrequencyAxis
@@ -161,6 +162,23 @@ def psr_local_generator(pump_state, rf_hz, *, method="direct"):
         readout = (1j * np.asarray(_SIGNS)[:, None]
                    * (operators.swapaxes(-1, -2).reshape(4, -1) @ basis))
         eye = np.eye(atomic_drift.shape[0])
+        solve_drift, solve_readout, solve_drive, solve_basis_t, solve_eye = (
+            atomic_drift, readout, drive, basis.T, eye)
+        if method == "optimized":
+            _, labels = structural_components(atomic_drift)
+            active = np.unique(labels[np.any(readout != 0, axis=0)])
+            keep = np.flatnonzero(np.isin(labels, active))
+            if 0 < len(keep) < len(atomic_drift):
+                dropped = np.ones(len(atomic_drift), dtype=bool)
+                dropped[keep] = False
+                # Verify exactly that neither direction couples retained and dropped blocks.
+                if (not np.any(atomic_drift[np.ix_(keep, dropped)] != 0)
+                        and not np.any(atomic_drift[np.ix_(dropped, keep)] != 0)):
+                    solve_drift = atomic_drift[np.ix_(keep, keep)]
+                    solve_readout = readout[:, keep]
+                    solve_drive = drive[keep]
+                    solve_basis_t = np.ascontiguousarray(basis[:, keep].T)
+                    solve_eye = np.eye(len(keep))
         completed = {}
         swap = np.array([2, 3, 0, 1])
         for index, omega in enumerate(rf.omega_rad_s):
@@ -173,9 +191,9 @@ def psr_local_generator(pump_state, rf_hz, *, method="direct"):
             # Four transpose solves give the rows C (-iΩ - L)^-1, without
             # forming the inverse or storing 255² noise entries per jump.
             resolvent_rows = core.solve_projected_rows(
-                -1j*omega*eye - atomic_drift, readout)
-            field_drift[index] = line_coupling * (resolvent_rows @ drive)
-            resolved = (resolvent_rows @ basis.T).reshape(4, *rho.shape)
+                -1j*omega*solve_eye - solve_drift, solve_readout)
+            field_drift[index] = line_coupling * (resolvent_rows @ solve_drive)
+            resolved = (resolvent_rows @ solve_basis_t).reshape(4, *rho.shape)
             for source, group in enumerate(jumps):
                 # For resolved port Ui, the greater ordering contracts
                 # [J†, Ui] [Uj†, J]; the lesser contracts [J†, Uj†] [Ui, J].
