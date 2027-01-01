@@ -61,14 +61,16 @@ needs a recorded user decision. Schema `gabes.fwm_gate_l/2` (2026-12-22 revision
 and scalar entry of schema 1 unchanged and adds the strict map, the noise entries and the rules
 (conditioning rule and the 1e-9 floor bound added in a second revision, same numbers; the null
 and noise-floor rules added after the Windows run at G1, G0_freeze.md §2.6).
+The `schema/psr` and `default/psr` cases were rewritten on Windows on 2027-01-01 for the exact PSR
+ellipticity tangent (user decision, checklist `rejected-sharing-adoption-20270101`); no other case changed.
 
 | File | Cases | Leaves | SHA-256 |
 |---|---|---|---|
 | `fwm_gate_l/legacy_1119.json` | 8 | 2562 | `af071c813811c845…` |
-| `fwm_gate_l/scheme_defaults.json` | 6 | 12779 | `02e4497b8b9ab4ce…` |
+| `fwm_gate_l/scheme_defaults.json` | 6 | 12786 | `f7165899479b583a…` |
 | `fwm_gate_l/zeeman24.json` | 2 | 1591 | `5b8356a72623f108…` |
 | `fwm_gate_l/gain_calibrations.json` | 10 | 8468 | `1b835cfccec3fe47…` |
-| `fwm_gate_l/presets_units.json` | 13 | 7901 | `86f0dd900c0633a2…` |
+| `fwm_gate_l/presets_units.json` | 13 | 7884 | `275f6109faba90c6…` |
 | `fwm_gate_l/preset_runs.json` | 9 | 13496 | `906f5e3526646e0d…` |
 | `fwm_gate_l/rejection_states.json` | 1 | 1024 | `4d690c30c071170a…` |
 

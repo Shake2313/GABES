@@ -852,8 +852,9 @@
         "origin": "human_request",
         "priority": "P2",
         "effort": "medium",
-        "status": "in_progress",
+        "status": "done",
         "user_decision": "User in the Claude coordinator chat, 2027-01-01 KST: adopt H1, H6, H9 and H10 as recommended, with the listed value changes.",
+        "pinned_values_decision": "User in the Claude coordinator chat, 2027-01-01 KST: change the five PSR reference values in tests/test_psr_scheme.py and the PSR cases of the two fwm_gate_l fixtures to the new results, then push.",
         "accepted_changes_ai": [
           "⟦AI⟧ H1: polarization-axis basis and its own population test for the precise OD model, when the light is linear and B is zero or parallel to it. Transmission moves by up to 2.5e-5 relative.",
           "⟦AI⟧ H6: exact tangent for the PSR ellipticity response. Removes the finite-difference step. Values move by up to 2.6e-6 relative.",

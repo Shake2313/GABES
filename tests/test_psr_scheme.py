@@ -84,8 +84,8 @@ def test_default_conditional_reference_survives_shared_polarization_conventions(
     raw = atomic_psr.compute_psr_response([params["detuning_mhz"]], velocity_order=6)
     view = scheme.headless_observables(raw, params)["psr_readout"]
     # Steck rev. 2.3.4 (pre-G1b: -1.378237616, 1.479265415).
-    assert view["selected_point"]["minimum_db"] == pytest.approx(-1.378303839527, abs=3e-8)
-    assert view["selected_point"]["maximum_db"] == pytest.approx(1.479345390405, abs=3e-8)
+    assert view["selected_point"]["minimum_db"] == pytest.approx(-1.378305798743, abs=3e-8)
+    assert view["selected_point"]["maximum_db"] == pytest.approx(1.479347650281, abs=3e-8)
 
 
 def direct_response(raw, selected):
@@ -206,9 +206,9 @@ def test_doppler_free_selected_point_resolves_the_off_grid_resonance(resolution)
     point = scheme.headless_observables(raw, params)["psr_readout"]["selected_point"]
     assert point["available"] and point["approximation_valid"]
     assert point["shear"] < 0  # Quick interpolation formerly reversed this sign.
-    assert point["shear"] == pytest.approx(-.3509031433, abs=1e-9)
-    assert point["minimum_db"] == pytest.approx(-1.237065736, abs=1e-9)
-    assert point["min_angle_deg"] == pytest.approx(49.85245354, abs=1e-7)
+    assert point["shear"] == pytest.approx(-.3509037073, abs=1e-9)
+    assert point["minimum_db"] == pytest.approx(-1.237067649, abs=1e-9)
+    assert point["min_angle_deg"] == pytest.approx(49.85246119, abs=1e-7)
     for key in ("minimum_db", "maximum_db", "min_angle_deg"):
         assert point[key] == pytest.approx(expected[key], rel=1e-12)
 
