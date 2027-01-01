@@ -34,7 +34,7 @@ _current = ContextVar("field_table_cache", default=None)
 
 @contextmanager
 def field_table_cache(directory, *, read_only=False):
-    """Reuse exact k-axis flight tables in a trusted directory for this context.
+    """Reuse exact fixed-step (E-axis) flight tables in a trusted directory for this context.
 
     Zero field and x-linear polarization only. No disk I/O outside the scope.
     No eviction or replacement. A miss, unavailable source or damaged file
@@ -66,7 +66,9 @@ def _engine():
     package = Path(__file__).parent
     version = (sys.version, np.__version__, scipy.__version__, platform.system(),
                platform.machine(), platform.processor())
-    digest = sha256(b"od_rb_field_history_v1/k/rest-v1")
+    # v2: zero-field x-linear rows use the E axis and its population gate. Tables
+    # written by the k route (v1) must never be read for them.
+    digest = sha256(b"od_rb_field_history_v2/E/rest-v1")
     digest.update(repr(version).encode("utf-8"))
     for module in _MODULES:
         source = (package / (module + ".py")).read_bytes().replace(b"\r\n", b"\n")
@@ -156,7 +158,7 @@ def entry(part, field, jones, grid, nodes, weights, intensities):
         return None
     if any(field) or tuple(jones) != (1, 0):
         cache.bypassed += 1
-        cache.reason = "Requires zero field, x polarization and k axis"
+        cache.reason = "Requires zero field and x polarization"
         return None
     try:
         key = _identity(part, field, jones, grid, nodes, weights, intensities)

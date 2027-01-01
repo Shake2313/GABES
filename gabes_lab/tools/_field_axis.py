@@ -41,8 +41,11 @@ def checked_e_axis(conditions):
         return solve_k
 
     def row(isotope, line, temperature, width, waist, field, jones, frequency, intensities, grid):
-        reference, mesh = solve_k(isotope, line, temperature, width, waist, field, jones,
-                                  frequency, intensities, grid)
+        from gabes_lab.tools.od_axis_diagnostic import k_axis_only
+
+        with k_axis_only():
+            reference, mesh = solve_k(isotope, line, temperature, width, waist, field, jones,
+                                      frequency, intensities, grid)
         atom = fs._atom(isotope, line, temperature, width, field, jones)
         if not _eligible(atom, frequency, intensities, waist, mesh):
             return reference, mesh

@@ -36,6 +36,17 @@ from gabes_lab.blocks.runner import start_run
 MODES = ("k", "E", "mirror", "tensor")
 
 
+@contextmanager
+def k_axis_only():
+    """Recreate the pre-H1 fixed-step route: every row on the k axis and the k gate.
+
+    Since rejected-sharing-adoption-20270101 the product uses the E axis for
+    eligible orientations. This study compares against the k route, so it pins it.
+    """
+    with patch.object(fb.FieldBallisticProbe, "_fixed_step_axis", lambda self: "k"):
+        yield
+
+
 def scan_case():
     scheme = SASScheme()
     params = dict(scheme.defaults(), species=species.RB85.label, line="D1", temp_c=99.,
@@ -248,7 +259,7 @@ class Audit:
                 if self.stages is not None:
                     self.stages[start_index:] = replay.stages
 
-        with patch.object(fb.FieldBallisticProbe, "cross_sections", trial):
+        with k_axis_only(), patch.object(fb.FieldBallisticProbe, "cross_sections", trial):
             yield
 
     def record_row(self, *args):
@@ -446,9 +457,10 @@ def _replay(c, original, cases):
     replayed, costs = {}, {}
     for i in cases:
         start = perf_counter()
-        row, mesh = fs._rest_row.__wrapped__(
-            part.isotope, part.line, part.temperature, part.width, part.waist, field, jones,
-            original["nodes"][i], intensities, grid)
+        with k_axis_only():
+            row, mesh = fs._rest_row.__wrapped__(
+                part.isotope, part.line, part.temperature, part.width, part.waist, field, jones,
+                original["nodes"][i], intensities, grid)
         costs[i] = perf_counter() - start
         assert mesh.nx == original["nx"][i]
         np.testing.assert_array_equal(row, original["cross_sections"][:, i])

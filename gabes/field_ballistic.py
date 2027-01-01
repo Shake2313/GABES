@@ -168,6 +168,15 @@ class FieldBallisticProbe:
     def _operators(self, delta):
         return self._axis_operators(delta, "k")
 
+    def _fixed_step_axis(self):
+        """Quantization of the fixed-step cross sections: E when `_orientation` allows it.
+
+        Linear light with B zero or parallel to E uses the polarization axis, whose
+        populations also decide acceptance and retries. Every other case, the radial
+        rates and the direct solver keep the beam axis k.
+        """
+        return self._orientation()[2]
+
     def _axis_operators(self, delta, quantization):
         field, jones, _ = self._orientation()
         return field_history.operators(
@@ -193,7 +202,7 @@ class FieldBallisticProbe:
 
     def _cross_sections(self, detuning_rad_s, peak_intensity_w_m2, waist_m, *,
                         grid, accelerated, checkpoint, trial_e=False):
-        """An optional fixed-step E trial leaves every fallback to the k solve."""
+        """trial_e forces a fixed-step E attempt and returns None instead of any k fallback."""
         delta = _axis(detuning_rad_s, "Detuning (rad/s)")
         peak = _axis(peak_intensity_w_m2, "Peak intensity (W/m²)")
         if np.any(peak < 0):
@@ -208,17 +217,24 @@ class FieldBallisticProbe:
             model = self._bipartite_model() if accelerated and not trial_e else None
             if model is not None:
                 from ._field_sdirk import fixed_steps
+            # The E axis is exact only for the orientations _orientation() maps to it.
+            # Its own populations gate the time grid; an ill-conditioned E basis falls
+            # back to the k solver below.
+            polarization_axis = accelerated and (trial_e or self._fixed_step_axis() == "E")
             for j, freq in enumerate(delta):
                 counts = None
                 if model is not None:
                     counts = fixed_steps(model, freq, first, second, dx, scales, flux, roots, checkpoint, _check)
+                if counts is None and polarization_axis:
+                    counts = _fixed_steps(self._axis_operators(freq, "E"), first, second, dx,
+                                          scales, flux, roots, checkpoint)
                 if counts is None:
-                    ops = self._axis_operators(freq, "E") if trial_e else self._operators(freq)
+                    if trial_e:
+                        return None
+                    ops = self._operators(freq)
                     if accelerated:
                         counts = _fixed_steps(ops, first, second, dx, scales, flux, roots, checkpoint)
                     if counts is None:
-                        if trial_e:
-                            return None
                         counts = _direct(ops, first, second, step, bins, scales, flux, roots, 1, checkpoint)[:, 0]
                 result[:, j] = counts * self.photon_energy_j / (0.5 * np.pi * waist**2)
         if not np.isfinite(result).all() or np.any(result < 0.):
