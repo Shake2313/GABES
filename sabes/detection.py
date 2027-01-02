@@ -391,8 +391,12 @@ def readout(geom, chain, gains, settings, detection=None, calibration=None):
         clearance = (decibel.amplitude_db(shot / electronic)
                      if electronic > 0 else math.inf)
     if clearance < CLEARANCE_WARN_DB:
+        place = ("is equal to" if clearance == 0.0 else
+                 f"is only {clearance:.1f} dB above" if clearance > 0.0 else
+                 f"is {-clearance:.1f} dB below" if math.isfinite(clearance) else
+                 "is absent and so below")
         warnings.append(
-            f"shot noise is only {clearance:.1f} dB above the amplifier noise at "
+            f"shot noise {place} the amplifier noise at "
             f"{ANALYSIS_FREQUENCY_HZ / 1e6:g} MHz; "
             f"precision noise readout would sit close to the electronic floor. "
             f"This is a detector-headroom warning, not a source-noise prediction")

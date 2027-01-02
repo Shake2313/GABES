@@ -1698,7 +1698,7 @@ def _render_warnings(messages):
     """
     with st.container():
         for message in messages:
-            st.warning(message, icon="⚠️")
+            st.warning(message[:1].upper() + message[1:], icon=":material/warning:")
 
 
 def _markdown_table(header, rows):
@@ -1717,10 +1717,11 @@ def _noise_db_text(value, digits=2):
 
 
 def _budget_table(chain):
+    """Powers to four figures (R4). The session file keeps the whole numbers."""
     rows = []
     for path, name, power_w, waist_m in chain.budget_rows():
-        power = (f"{power_w * 1e3:.4f} mW" if power_w >= 1e-6
-                 else f"{power_w * 1e6:.4f} µW")
+        power = (f"{display_number(power_w * 1e3)} mW" if power_w >= 1e-6
+                 else f"{display_number(power_w * 1e6)} µW")
         rows.append((path, name, power, f"{waist_m * 1e6:.0f} µm"))
     return _markdown_table(("Path", "Stage", "Power", "Waist w₀"), rows)
 
@@ -1946,97 +1947,108 @@ def _render_page(host, brand):
         evidence = result.readout_evidence
         gain = evidence["gain"]
         noise = evidence["noise"]
-        rows = [
-            ("Atomic source status", _validation_level(gate)),
-            ("Noise model", result.noise_model),
-            ("Noise evidence", noise["evidence_class"].replace("_", " ")),
+        st.markdown(_markdown_table(("Result", "Value"), [
             ("Noise status", noise["status"].replace("_", " ").lower()),
-            ("Gain model", gain["reference_model"]),
-            ("Gain basis", gain["basis"]),
-            ("Gain evidence", gain["evidence_class"].replace("_", " ")),
-            ("Gain calibration", (f"{gain['calibration_model']} · "
-                                  f"{gain['calibration_point']['status']}"
-                                  if gain["calibration_applied"] else "Off")),
-            ("Calculated NF [dB]", _noise_db_text(result.gain_referred_noise_db)),
-            ("NF (linear)", (f"{result.noise_factor:.6g}"
-                             if result.noise_factor is not None else "unavailable")),
-            ("Algebraic detection floor",
-             f"{result.gain_referred_detection_floor_db:+.2f} dB"),
-            ("Cell output end → D-mirror", f"{geom.exit_to_dmirror_m * 1e3:.1f} mm"),
-            ("Gaussian propagation origin", geom.mode_origin),
-            ("Twin radius at D-mirrors",
-             f"{geom.twin_radius_at_dmirror_m * 1e6:.0f} µm"),
-            ("Pump–twin separation",
-             f"{geom.pump_separation_m * 1e3:.2f} mm"),
-            ("Separation margin",
-             f"{geom.separation_margin:.1f} twin radii"),
-            ("Mean post-cell transmission",
-             f"{geom.optics_transmission * 100:.2f} %"),
-            ("Pump leakage input (assumed until measured)",
-             f"{detection.pump_leakage_dbm:.0f} dBm"),
-            ("Effective unwanted-mode RIN",
-             f"{readout.eom_noise.rin_db_per_hz:.1f} dBc/Hz"),
-            ("Unwanted-mode fractional RMS",
-             f"{100.0 * readout.eom_noise.fractional_intensity_rms:.3g} % "
-             f"over {readout.eom_noise.analysis_bandwidth_hz / 1e3:.0f} kHz"),
-            ("Unwanted EOM power at detector",
-             f"{readout.eom_noise.unwanted_detector_power_w * 1e9:.3g} nW"),
-            ("Classical EOM RIN excess",
-             f"{readout.eom_noise.classical_rin_excess_sql:.3g} × SQL"),
-            ("Shot-noise-only diagnostic",
-             _noise_db_text(result.eom_shot_noise_only_db)),
-            ("RIN-loaded diagnostic",
-             eom_loaded_text),
-            ("Total power on the detector",
-             f"{readout.total_power_w * 1e6:.1f} µW"),
             ("Margin above electronic noise",
              (_noise_db_text(readout.margin_above_electronic_db(
                  result.gain_referred_noise_db), digits=1)
               if result.gain_referred_noise_db is not None else "unavailable")),
-        ]
-        if noise["common_cell_loss_pct"] is not None:
-            rows.append(("Assumed common in-cell loss",
-                         f"{noise['common_cell_loss_pct']:g} %"))
-        for arm in readout.arms:
-            arm_geometry = next(item for item in geom.arms
-                                if item.name == arm.name)
-            rows += [
-                (f"{arm.name}: post-cell transmission",
-                 f"{arm_geometry.optics_transmission * 100:.2f} %"),
-                (f"{arm.name}: power", f"{arm.power_w * 1e6:.1f} µW"),
-                (f"{arm.name}: spot radius", f"{arm.spot_radius_m * 1e6:.0f} µm"),
-                (f"{arm.name}: power density",
-                 f"{arm.power_density_w_per_cm2:.2f} W/cm²"),
-                (f"{arm.name}: residual pump",
-                 f"{arm.residual_pump_w * 1e9:.2f} nW"),
-            ]
-        st.markdown(_markdown_table(("Quantity", "Value"), rows))
+            ("Total power on the detector",
+             f"{display_number(readout.total_power_w * 1e6)} µW"),
+            ("Mean post-cell transmission",
+             f"{display_number(geom.optics_transmission * 100)} %"),
+            ("Pump leakage input (assumed until measured)",
+             f"{detection.pump_leakage_dbm:.0f} dBm"),
+        ]))
+        placed = {arm.name: arm for arm in geom.arms}
+        st.markdown(_markdown_table(
+            ("Arm", *(arm.name.capitalize() for arm in readout.arms)),
+            [(name, *(text(arm) for arm in readout.arms)) for name, text in (
+                ("Post-cell transmission", lambda arm: display_number(
+                    placed[arm.name].optics_transmission * 100) + " %"),
+                ("Power", lambda arm: f"{display_number(arm.power_w * 1e6)} µW"),
+                ("Spot radius", lambda arm: f"{display_number(arm.spot_radius_m * 1e6)} µm"),
+                ("Power density",
+                 lambda arm: f"{display_number(arm.power_density_w_per_cm2)} W/cm²"),
+                ("Residual pump",
+                 lambda arm: f"{display_number(arm.residual_pump_w * 1e9)} nW"),
+            )]))
+        # It can come and go; its container keeps the groups below in place.
+        with st.container():
+            if detection.post_cell_transmission_override is not None:
+                st.caption("Recorded aggregate efficiency is active: it replaces "
+                           "individual post-cell optic losses. Disable it on the "
+                           "balanced detector to explore per-optic transmission edits.")
         balanced_detector.render(
             _section_session(),
             BalancedPhotodetector.from_calibration(calibration, detection, geom),
             [arm.power_w for arm in readout.arms], calibration,
             table=_markdown_table, draw=_render_trace)
-        st.caption(
-            f"{noise['scope']} "
-            "NF = Var(N_probe−N_conjugate) / mean(N_probe+N_conjugate). "
-            "The algebraic floor 10·log10(1−η) assumes ideal-vacuum completion; "
-            "it is not a physical squeezing bound for the current atomic model. "
-            "The RIN-loaded diagnostic adds unwanted-mode shot noise and the "
-            "specified EOM RIN; it is not a physical squeezing prediction.")
+        with st.expander("Model and evidence"):
+            model = [
+                ("Atomic source status", _validation_level(gate)),
+                ("Noise model", result.noise_model),
+                ("Noise evidence", noise["evidence_class"].replace("_", " ")),
+                ("Gain model", gain["reference_model"]),
+                ("Gain basis", gain["basis"]),
+                ("Gain evidence", gain["evidence_class"].replace("_", " ")),
+                ("Gain calibration", (f"{gain['calibration_model']} · "
+                                      f"{gain['calibration_point']['status']}"
+                                      if gain["calibration_applied"] else "Off")),
+                ("Calculated NF [dB]", _noise_db_text(result.gain_referred_noise_db)),
+                ("NF (linear)", (f"{result.noise_factor:.6g}"
+                                 if result.noise_factor is not None else "unavailable")),
+                ("Algebraic detection floor",
+                 f"{result.gain_referred_detection_floor_db:+.2f} dB"),
+            ]
+            if noise["common_cell_loss_pct"] is not None:
+                model.append(("Assumed common in-cell loss",
+                              f"{noise['common_cell_loss_pct']:g} %"))
+            st.markdown(_markdown_table(("Quantity", "Value"), model))
+            st.caption(
+                f"{noise['scope']} "
+                "NF = Var(N_probe−N_conjugate) / mean(N_probe+N_conjugate). "
+                "The algebraic floor 10·log10(1−η) assumes ideal-vacuum completion; "
+                "it is not a physical squeezing bound for the current atomic model.")
+        with st.expander("Beam geometry"):
+            st.markdown(_markdown_table(("Quantity", "Value"), [
+                ("Cell output end → D-mirror",
+                 f"{display_number(geom.exit_to_dmirror_m * 1e3)} mm"),
+                ("Gaussian propagation origin", geom.mode_origin),
+                ("Twin radius at D-mirrors",
+                 f"{display_number(geom.twin_radius_at_dmirror_m * 1e6)} µm"),
+                ("Pump–twin separation",
+                 f"{display_number(geom.pump_separation_m * 1e3)} mm"),
+                ("Separation margin",
+                 f"{geom.separation_margin:.1f} twin radii"),
+            ]))
+        with st.expander("Unwanted EOM light"):
+            st.markdown(_markdown_table(("Quantity", "Value"), [
+                ("Effective unwanted-mode RIN",
+                 f"{readout.eom_noise.rin_db_per_hz:.1f} dBc/Hz"),
+                ("Unwanted-mode fractional RMS",
+                 f"{100.0 * readout.eom_noise.fractional_intensity_rms:.3g} % "
+                 f"over {readout.eom_noise.analysis_bandwidth_hz / 1e3:.0f} kHz"),
+                ("Unwanted EOM power at detector",
+                 f"{readout.eom_noise.unwanted_detector_power_w * 1e9:.3g} nW"),
+                ("Classical EOM RIN excess",
+                 f"{readout.eom_noise.classical_rin_excess_sql:.3g} × SQL"),
+                ("Shot-noise-only diagnostic",
+                 _noise_db_text(result.eom_shot_noise_only_db)),
+                ("RIN-loaded diagnostic", eom_loaded_text),
+            ]))
+            st.caption(
+                "The RIN-loaded diagnostic adds unwanted-mode shot noise and the "
+                "specified EOM RIN; it is not a physical squeezing prediction. "
+                "The shipped RIN is an assumption. Unwanted modes pass through the "
+                "probe arm without atomic gain or a conjugate partner. Treat the "
+                "result as calibrated only after measuring detector-plane mode "
+                "powers and RIN.")
         st.caption(
             "Bench detector: S3883 eyes on the PDB450A circuit, gain switch "
             f"{balanced_detector.GAINS[detection.bpd_gain_v_per_a]}. RF → Rigol DSA875; Monitor +/- → Keysight DSOX1204A. "
             "Termination is unknown. Virtual SA uses a 50 Ω conversion and "
             "a stock noise-floor assumption; absolute output volts are uncalibrated.")
-        if detection.post_cell_transmission_override is not None:
-            st.caption("Recorded aggregate efficiency is active: it replaces "
-                       "individual post-cell optic losses. Disable it on the "
-                       "balanced detector to explore per-optic transmission edits.")
-        st.caption(
-            "The shipped RIN is an assumption. Unwanted modes pass through the "
-            "probe arm without atomic gain or a conjugate partner. Treat the "
-            "result as calibrated only after measuring detector-plane mode "
-            "powers and RIN.")
 
     with tabs[5]:
         _provenance_panel(calibration)
