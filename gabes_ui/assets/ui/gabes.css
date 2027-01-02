@@ -56,7 +56,7 @@
   box-shadow: 0 1px 3px color-mix(in srgb, var(--g-ink) 8%, transparent);
 }
 
-[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="false"])
+[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"]:is([aria-expanded="false"], [data-collapsed="true"]))
   .st-key-gabes_topbar {
   padding-left: 3.5rem;
 }
@@ -106,7 +106,7 @@ section.main > div,
   box-shadow: 0 1px 3px color-mix(in srgb, var(--g-ink) 8%, transparent);
 }
 
-[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarCollapseButton"] {
+[data-testid="stSidebar"]:is([aria-expanded="false"], [data-collapsed="true"]) [data-testid="stSidebarCollapseButton"] {
   display: none !important;
 }
 
@@ -167,6 +167,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 }
 
 [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+[data-testid="stSelectbox"] [role="group"],
 [data-testid="stSlider"] {
   color: var(--g-ink);
 }
@@ -260,6 +261,9 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   min-height: 2.1rem;
   font-size: 0.82rem;
 }
+/* Streamlit 1.69 fixes the height and sizes the text on the input. */
+[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] { height: 2.1rem; }
+[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] input { font-size: 0.82rem; }
 
 [data-testid="stSidebar"] [data-testid="stCheckbox"] label {
   font-size: 0.8rem;
@@ -300,16 +304,19 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   width: auto !important;
 }
 
-.st-key-gabes_topbar [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+.st-key-gabes_topbar [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+.st-key-gabes_topbar div[data-testid="stSelectbox"] div[role="group"] {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
   font-weight: 600;
 }
 
-.st-key-gabes_topbar [data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover {
+.st-key-gabes_topbar [data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover,
+.st-key-gabes_topbar div[data-testid="stSelectbox"] div[role="group"]:hover {
   background: var(--g-fill-soft);
 }
+.st-key-gabes_topbar [data-testid="stSelectbox"] [role="group"] input { font-weight: 600; }
 
 [data-testid="stMarkdown"]:has(.gabes-brand--top),
 [data-testid="stMarkdownContainer"]:has(.gabes-brand--top) {
@@ -353,7 +360,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 }
 
 /* The top-bar brand only while the rail (and its brand band) is hidden. */
-[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="true"])
+[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"]:is([aria-expanded="true"], [data-collapsed="false"]))
   .st-key-gabes_topbar [data-testid="stElementContainer"]:has(.gabes-brand--top) {
   display: none;
 }
@@ -675,7 +682,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   gap: 1.1rem;
 }
 
-.st-key-gabes_plothead button[data-testid^="stBaseButton-segmented_control"] {
+.st-key-gabes_plothead button:is([data-testid^="stBaseButton-segmented_control"], [data-variant="segmented_control"]) {
   min-height: 2rem;
   padding: 0 0.15rem;
   border: 0;
@@ -686,7 +693,9 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   box-shadow: none;
 }
 
-.st-key-gabes_plothead button[data-testid="stBaseButton-segmented_controlActive"] {
+.st-key-gabes_plothead button[data-testid="stBaseButton-segmented_controlActive"],
+.st-key-gabes_plothead button[data-variant][data-selected]:not([data-disabled]) {
+  background: transparent;
   border-bottom-color: var(--g-accent);
   color: var(--g-ink);
   font-weight: 600;
@@ -1005,12 +1014,18 @@ body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
   min-width: min(275px, calc(100vw - 68px));
 }
 @media (max-width: 900px) {
-  .st-key-gabes_topbar [data-baseweb="select"] [value="Absorption spectroscopy"] { --short: "OD / SAS"; }
-  .st-key-gabes_topbar [data-baseweb="select"] [value="Λ coherence"] { --short: "Λ"; }
-  .st-key-gabes_topbar [data-baseweb="select"] [value="Rydberg-EIT electrometry"] { --short: "Rydberg"; }
-  .st-key-gabes_topbar [data-baseweb="select"] [value="Magneto-optics"] { --short: "Magneto"; }
-  .st-key-gabes_topbar [data-baseweb="select"] [value="Four-wave mixing"] { --short: "FWM"; }
-  .st-key-gabes_topbar [data-baseweb="select"] [value="Polarization squeezing"] { --short: "PSR"; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Absorption spectroscopy"],
+  .st-key-gabes_topbar [role="group"]:has(> [value="Absorption spectroscopy"]) { --short: "OD / SAS"; --name: transparent; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Λ coherence"],
+  .st-key-gabes_topbar [role="group"]:has(> [value="Λ coherence"]) { --short: "Λ"; --name: transparent; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Rydberg-EIT electrometry"],
+  .st-key-gabes_topbar [role="group"]:has(> [value="Rydberg-EIT electrometry"]) { --short: "Rydberg"; --name: transparent; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Magneto-optics"],
+  .st-key-gabes_topbar [role="group"]:has(> [value="Magneto-optics"]) { --short: "Magneto"; --name: transparent; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Four-wave mixing"],
+  .st-key-gabes_topbar [role="group"]:has(> [value="Four-wave mixing"]) { --short: "FWM"; --name: transparent; }
+  .st-key-gabes_topbar [data-baseweb="select"] [value="Polarization squeezing"],
+  .st-key-gabes_topbar [role="group"]:has(> [value="Polarization squeezing"]) { --short: "PSR"; --name: transparent; }
   .st-key-gabes_topbar [data-baseweb="select"] div[value] {
     font-size: 0;
     white-space: nowrap;
@@ -1018,6 +1033,18 @@ body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
   .st-key-gabes_topbar [data-baseweb="select"] div[value]::before {
     content: var(--short, attr(value)) / "";
     font-size: .94rem;
+  }
+  /* Streamlit 1.69 keeps the name in the input itself. Draw the short name over it. */
+  .st-key-gabes_topbar [data-testid="stSelectbox"] [role="group"] > input { -webkit-text-fill-color: var(--name, currentColor); }
+  .st-key-gabes_topbar [data-testid="stSelectbox"] [role="group"]::before {
+    content: var(--short, "") / "";
+    position: absolute;
+    inset: 0 auto 0 .5rem;
+    display: grid;
+    align-items: center;
+    font-size: .94rem;
+    white-space: nowrap;
+    pointer-events: none;
   }
 }
 
@@ -1030,6 +1057,7 @@ body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
   .st-key-gabes_topbar_end { gap: 0; }
   .st-key-gabes_topbar > [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_topbar_end) { flex: 0 0 auto; }
   .st-key-gabes_topbar [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height: 44px; }
+  .st-key-gabes_topbar [data-testid="stSelectbox"] [role="group"] { height: 44px; }
   .st-key-gabes_topbar [data-baseweb="select"] > div > div:first-child { padding-inline: .3rem; }
   .st-key-gabes_topbar [data-baseweb="select"] > div > div:last-child { padding-right: .25rem; }
   .st-key-gabes_topbar button[data-testid="stPopoverButton"],
@@ -1042,7 +1070,7 @@ body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
   .st-key-gabes_topbar > [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) {
     order: 1;
   }
-  .st-key-gabes_topbar button[data-testid^="stBaseButton-segmented_control"] {
+  .st-key-gabes_topbar button:is([data-testid^="stBaseButton-segmented_control"], [data-variant="segmented_control"]) {
     min-width: 44px;
     padding-inline: .42rem;
   }
@@ -1063,17 +1091,17 @@ body:has(.st-key-gabes_topbar [role="combobox"][aria-expanded="true"])
 
 /* Match equivalent toggles across the native UI and the curve controls. */
 :is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
-  button[data-testid^="stBaseButton-segmented_control"] {
+  button:is([data-testid^="stBaseButton-segmented_control"], [data-variant="segmented_control"]) {
   min-height: 35px;
   font-size: .87rem;
 }
 :is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
-  button[data-testid^="stBaseButton-segmented_control"]:first-child { border-radius: 5px 0 0 5px; }
+  button:is([data-testid^="stBaseButton-segmented_control"], [data-variant="segmented_control"]):first-child { border-radius: 5px 0 0 5px; }
 :is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
-  button[data-testid^="stBaseButton-segmented_control"]:last-child { border-radius: 0 5px 5px 0; }
+  button:is([data-testid^="stBaseButton-segmented_control"], [data-variant="segmented_control"]):last-child { border-radius: 0 5px 5px 0; }
 @media(max-width:640px) {
   :is(.st-key-gabes_topbar, .st-key-gabes_spectrum_toolbar)
-    button[data-testid^="stBaseButton-segmented_control"] { min-height: 44px; }
+    button:is([data-testid^="stBaseButton-segmented_control"], [data-variant="segmented_control"]) { min-height: 44px; }
   .st-key-gabes_spectrum_toolbar [data-testid="stPopoverButton"] { min-height: 44px; }
 }
 

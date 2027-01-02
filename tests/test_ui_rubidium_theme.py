@@ -56,6 +56,23 @@ def test_contrast_and_widget_tokens(base):
             assert (high + .05) / (low + .05) >= 4.5, (base, fg, bg)
 
 
+def test_widget_colours_cover_base_web_and_react_aria():
+    """Streamlit 1.54 draws widgets with Base Web, 1.69 with React Aria. A widget styled for
+    one of them only stays white in the dark theme of the other."""
+    css = theme.app_css("dark")
+    assert css.count("{") == css.count("}")
+    for base_web, react_aria in (
+            ('[data-baseweb="select"] > div', '[data-testid="stSelectbox"] [role="group"]'),
+            ('[data-baseweb="input"]', '[data-testid="stTextInputRootElement"]'),
+            ('[data-baseweb="radio"]', '[data-testid="stRadioOption"]'),
+            ('[data-baseweb="checkbox"]', '[data-testid="stCheckbox"] label'),
+            ('[data-baseweb="tab-list"]', '[data-testid="stTabs"] [role="tab"]'),
+            ('[data-testid="stBaseButton-segmented_control"]', "button[data-variant]"),
+            ('[data-testid="stSlider"] [role="slider"]',
+             '> [data-testid="stSliderThumbValue"]')):
+        assert base_web in css and react_aria in css, (base_web, react_aria)
+
+
 def test_streamlit_startup_colours_match_light_palette():
     config = (Path(__file__).parents[1] / ".streamlit/config.toml").read_text(encoding="utf-8")
     main, sidebar = config.split("[theme.sidebar]")

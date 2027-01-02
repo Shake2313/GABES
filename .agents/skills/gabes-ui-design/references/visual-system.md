@@ -21,6 +21,9 @@ Source decisions: D1-D4, D7-D10, D12, D21, D22, D28, D30, D32–D36 (`decisions.
   projections of saved IDs.
 - Streamlit 1.54 is the design basis (`st.components.v2`, `st.popover`,
   `segmented_control`). After a version bump, re-measure with ui_audit.
+- ⟦AI⟧ The live app installs the newest Streamlit (1.69 on 2027-01-02), which
+  draws widgets with React Aria and has no `data-baseweb`. Widget rules name both
+  (D42): `role="group"`, `stRadioOption`, `data-selected`, `data-variant`.
 
 ## Colour and type (D2, D32; tokens in `gabes_ui/theme.py`)
 
