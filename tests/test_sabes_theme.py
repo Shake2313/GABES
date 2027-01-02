@@ -74,3 +74,49 @@ def test_analyser_series_and_stem_colours_on_screen(monkeypatch, base):
     x = np.arange(3)
     page._render_trace(Trace(x, {str(i): x + i for i in range(6)}))
     page._render_trace(Trace(x, {"power": x}, kind="stem"))
+
+
+@pytest.mark.parametrize("base", ("light", "dark"))
+def test_beams_keep_their_table_colour_in_the_figures(monkeypatch, base):
+    """D42. Probe, conjugate and pump light look the same on the table, in the gain
+    figure and in the analyser. The noise levels SQL, Elec. and FWM are no beams."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import to_hex
+    import numpy as np
+
+    from gabes_ui.plot_theme import screen_figure
+    from sabes.instruments.base import Trace
+
+    beam = {name: render.BEAM_STYLE[name]["stroke"].lower()
+            for name in ("pump", "probe", "conjugate")}
+    monkeypatch.setattr(theme, "current_base", lambda: base)
+    figure, axis = plt.subplots()
+    axis.plot([0, 1], color="#1f77b4", label="Probe")
+    axis.plot([0, 1], color="#ff7f0e", label="Conjugate")
+    axis.legend()
+    try:
+        with screen_figure(figure, recolor=page.SPECTRUM_BEAMS) as (screen, _):
+            shown = [to_hex(line.get_color()) for line in screen.axes[0].lines]
+            keys = [to_hex(line.get_color())
+                    for line in screen.axes[0].get_legend().legend_handles]
+        assert shown == keys == [beam["probe"], beam["conjugate"]]
+        with screen_figure(figure) as (screen, _):      # GABES keeps the palette
+            assert to_hex(screen.axes[0].lines[0].get_color()) == theme.tokens()["teal"].lower()
+    finally:
+        plt.close(figure)
+
+    drawn = []
+    monkeypatch.setattr(page, "_render_origin_figure",
+                        lambda figure: (drawn.append(figure.axes[0]), plt.close(figure)))
+    x = np.linspace(0, 10, 50)
+    trace = Trace(x, {"SQL": x - 72, "pump": x - 84, "probe": x - 69, "conjugate": x - 70})
+    page._render_bench_trace(trace, None)
+    page._render_bench_trace(trace, None, measured=[("Pump", x, x - 83), ("FWM", x, x - 79)])
+    calculated, measured = drawn
+    # The traces come first, then the pieces beside the names.
+    assert [to_hex(line.get_color()) for line in calculated.lines[:4]] == [
+        theme.tokens()["cobalt"].lower(), beam["pump"], beam["probe"], beam["conjugate"]]
+    pump, fwm = measured.lines[4:6]
+    assert to_hex(pump.get_color()) == beam["pump"]
+    assert to_hex(fwm.get_color()) == theme.tokens()["burgundy"].lower()
+    assert pump.get_linestyle() != fwm.get_linestyle()  # apart in grey too

@@ -120,11 +120,13 @@ def _close_fig(fig):
         plt.close(fig)
 
 
-def render_fig(fig):
-    """Style, draw and release a figure under the app's Matplotlib lock."""
+def render_fig(fig, recolor=None):
+    """Style, draw and release a figure under the app's Matplotlib lock.
+
+    ``recolor``: see `plot_theme.screen_figure`."""
     with PLOT_LOCK:
         try:
-            with screen_figure(fig) as (display, _):
+            with screen_figure(fig, recolor=recolor) as (display, _):
                 st.pyplot(display)
         finally:
             _close_fig(fig)

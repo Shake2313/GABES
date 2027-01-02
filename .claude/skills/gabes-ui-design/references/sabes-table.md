@@ -38,7 +38,8 @@ to separate user decisions.
 | reference | light orange `#F0A868`; keeps its dashed style |
 
 The SABES mark (D41) uses the brand palette of `theme.py`, not these beam colours.
-Beam colours live in `gabes_ui/sabes/render.py`. Titles and element names use
+Beam colours live in `gabes_ui/sabes/render.py`. The gain figure and
+the analyser of SABES use them for the same light (D42). Titles and element names use
 Sans; numbers and units use the shared number format. Do not show a disabled
 state by lowering body contrast, and do not encode inactive, selected or
 partial-model state by colour alone. No gloss, 3D shadows, gradients or

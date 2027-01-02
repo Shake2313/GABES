@@ -26,7 +26,7 @@ def _series_colors(t):
     return {to_hex(source): t[role] for role, group in sources.items() for source in group}
 
 
-def _series(axis, t):
+def _series(axis, t, recolor=None):
     from matplotlib.collections import LineCollection, PathCollection, PolyCollection
     from matplotlib.colors import LinearSegmentedColormap, to_hex, to_rgba
     from matplotlib.lines import Line2D
@@ -45,6 +45,8 @@ def _series(axis, t):
         ramp = LinearSegmentedColormap.from_list("series", [t["cobalt"], t["teal"], t["burgundy"]])
         for i, source in enumerate(unknown):
             colors[source] = to_hex(ramp(i / (len(unknown) - 1) if len(unknown) > 1 else .5))
+
+    colors.update({to_hex(source): shown for source, shown in (recolor or {}).items()})
 
     def tinted(rgba):
         return to_rgba(colors.get(to_hex(rgba), t["muted"]), alpha=rgba[3])
@@ -89,17 +91,19 @@ def _maps(axis, t):
 
 
 @contextmanager
-def screen_figure(figure, moving=()):
+def screen_figure(figure, moving=(), recolor=None):
     """Style only a temporary display copy under the caller's PLOT_LOCK.
 
     Clone movable artists with the figure so each points into the same copy.
+    ``recolor`` maps a colour of the source figure to another screen colour than
+    the palette gives, e.g. for a beam that has its colour on the SABES table.
     Never change process-wide style or leave a themed figure in a session cache.
     """
     display, overlay = deepcopy((figure, moving))
     try:
         t = theme.tokens()
         for axis in display.axes:
-            _series(axis, t)
+            _series(axis, t, recolor)
         apply_gabes_plot_style(display, palette=dict(
             surface=t["surface"], grid=t["line"], border=t["line-strong"],
             muted=t["ink-3"], ink=t["ink"]))

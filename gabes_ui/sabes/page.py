@@ -43,7 +43,7 @@ from gabes_ui.readout import strip_html
 from gabes_ui.sabes import (amplifier, balanced_detector, calculated_beam, eom, etalons,
                             measured_traces)
 from gabes_ui.sabes.components import canvas as canvas_module
-from gabes_ui.sabes.render import build_spec, focus_text, legend_rows
+from gabes_ui.sabes.render import BEAM_STYLE, build_spec, focus_text, legend_rows
 from gabes_ui.shell import svg_uri
 from sabes.balanced_detector import BalancedPhotodetector
 from sabes.beam_route import focus_markers
@@ -53,6 +53,7 @@ from sabes.calibration import default_calibration
 from sabes.detection import DetectionSettings
 from sabes.layout.lab_sim_gold import SIM_GOLD_PHYSICAL_LAYOUT
 from sabes.layout.planes import probe_candidates_at
+from sabes.layout.table import BEAM_CONJUGATE, BEAM_PROBE, BEAM_PUMP
 from sabes.apparatus import default_apparatus
 from sabes.presets import (LAB_PROFILE, PAPER_PROFILE, PROFILES, power_targets,
                            profile_calibration, profile_settings)
@@ -69,6 +70,10 @@ FWM_READOUT_KEYS = (
 #: Atoms behind the gain. This choice goes away together with the lumped model.
 GAIN_MODELS = {fwm.SEEDED_GAIN_ZEEMAN24: "24-level",
                fwm.SEEDED_GAIN_LUMPED: "Lumped (legacy)"}
+
+#: The gain curves of the FWM figure, by its own colours, in those of the table.
+SPECTRUM_BEAMS = {"#1f77b4": BEAM_STYLE[BEAM_PROBE]["stroke"],
+                  "#ff7f0e": BEAM_STYLE[BEAM_CONJUGATE]["stroke"]}
 
 #: Every knob, keyed by name. One definition serves the optic dialog and the
 #: sidebar, so the two cannot drift apart -- which matters now that almost
@@ -939,15 +944,17 @@ def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False, measu
     """
     import math
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
     from matplotlib.ticker import MultipleLocator
 
     palette = theme.tokens()
+    # Light of a beam has its colour from the table (D42). Noise levels do not.
     colour_map = {
         "SQL": palette["cobalt"],
         "electronic": palette["ink"],
-        "pump": palette["muted"],
-        "probe": palette["teal"],
-        "conjugate": palette["muted"],
+        "pump": BEAM_STYLE[BEAM_PUMP]["stroke"],
+        "probe": BEAM_STYLE[BEAM_PROBE]["stroke"],
+        "conjugate": BEAM_STYLE[BEAM_CONJUGATE]["stroke"],
     }
     style_map = {
         "SQL": "-",
@@ -984,15 +991,16 @@ def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False, measu
                     fin_idx = np.flatnonzero(fin)
                     tail = fin_idx[max(0, len(fin_idx) - max(5, len(fin_idx) // 10)):]
                     label_points.append((shown_names.get(name, name),
-                                         float(np.mean(vals[tail])), colour))
+                                         float(np.mean(vals[tail])), colour, style))
 
-            measured_colour = {"Pump": "teal", "Elec.": "ink", "SQL": "cobalt",
-                               "FWM": "burgundy"}
+            measured_look = {"Pump": (colour_map["pump"], (0, (5, 1.5))),
+                             "Elec.": (palette["ink"], "-"),
+                             "SQL": (palette["cobalt"], "-")}
             for name, m_x, m_y in measured:
-                colour = palette[measured_colour.get(name, "burgundy")]
+                colour, style = measured_look.get(name, (palette["burgundy"], "-"))
                 m_x = np.asarray(m_x, dtype=float)
                 m_y = np.asarray(m_y, dtype=float)
-                axis.plot(m_x, m_y, linewidth=0.9, color=colour)
+                axis.plot(m_x, m_y, linewidth=0.9, color=colour, linestyle=style)
                 # The zero-frequency line stays drawn but does not set the scale.
                 inside = (np.isfinite(m_y) & (m_x >= max(x_min, measured_traces.SCALE_FROM_MHZ))
                           & (m_x <= x_max))
@@ -1000,7 +1008,7 @@ def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False, measu
                     all_finite.append(m_y[inside])
                     idx = np.flatnonzero(inside)
                     tail = idx[max(0, len(idx) - max(5, len(idx) // 10)):]
-                    label_points.append((name, float(np.mean(m_y[tail])), colour))
+                    label_points.append((name, float(np.mean(m_y[tail])), colour, style))
 
             axis.set_xlim(x_min, x_max)
             if unit == "dBm":
@@ -1040,9 +1048,13 @@ def _render_bench_trace(trace, marker_mhz, *, unit="dBm", simulated=False, measu
                 overflow = placed[-1] - (y_hi_cur - 0.04 * y_span)
                 placed = [y - overflow for y in placed]
             x_lbl = x_max + 0.02 * (x_max - x_min)
-            for (name, _ly, colour), py in zip(label_points, placed):
-                axis.text(x_lbl, py, name, color=colour, fontsize=8.5,
-                          fontweight="medium", va="center", ha="left",
+            for (name, _ly, colour, style), py in zip(label_points, placed):
+                # A piece of the line, then the name in ink: readable in grey too.
+                axis.add_artist(Line2D([x_lbl, x_lbl + 0.035 * (x_max - x_min)], [py, py],
+                                       color=colour, linestyle=style, linewidth=1.4,
+                                       clip_on=False))
+                axis.text(x_lbl + 0.045 * (x_max - x_min), py, name, color=palette["ink"],
+                          fontsize=8.5, fontweight="medium", va="center", ha="left",
                           clip_on=False)
 
             if simulated or measured:
@@ -1919,10 +1931,10 @@ def render(host=None):
         figure = observables.get("figure")
         if figure is not None:
             if host is None:
-                render_fig(figure)
+                render_fig(figure, recolor=SPECTRUM_BEAMS)
             else:
                 with PLOT_LOCK:
-                    host.render_fig(figure)
+                    host.render_fig(figure, recolor=SPECTRUM_BEAMS)
 
     with tabs[2]:
         st.markdown(
