@@ -19,13 +19,13 @@ pub struct Views(std::slice::Iter<'static, Input>);
 
 /// # Safety
 /// `first` points to `count` views of live arrays.
-pub unsafe fn inputs(first: *const Input, count: usize) -> Option<Inputs> {
+unsafe fn inputs(first: *const Input, count: usize) -> Option<Inputs> {
     (!first.is_null()).then(|| Inputs(Views(unsafe { from_raw_parts(first, count) }.iter())))
 }
 
 /// # Safety
 /// As `inputs`; each array is writable and not shared.
-pub unsafe fn outputs(first: *const Output, count: usize) -> Option<Outputs> {
+unsafe fn outputs(first: *const Output, count: usize) -> Option<Outputs> {
     (!first.is_null()).then(|| Outputs(Views(unsafe { from_raw_parts(first, count) }.iter())))
 }
 
@@ -62,12 +62,24 @@ impl Inputs {
     pub fn complex(&mut self) -> Option<&'static [C64]> {
         self.0.take(COMPLEX).map(|(p, n)| unsafe { from_raw_parts(p, n) })
     }
+    /// A scalar arrives as an array of one.
+    pub fn number(&mut self) -> Option<f64> {
+        let &[x] = self.real()? else { return None };
+        Some(x)
+    }
+    pub fn size(&mut self) -> Option<usize> {
+        let &[x] = self.int()? else { return None };
+        x.try_into().ok()
+    }
     pub fn end(&mut self) -> Option<()> {
         self.0.end()
     }
 }
 
 impl Outputs {
+    pub fn int(&mut self) -> Option<&'static mut [i64]> {
+        self.0.take(INT).map(|(p, n)| unsafe { from_raw_parts_mut(p, n) })
+    }
     pub fn real(&mut self) -> Option<&'static mut [f64]> {
         self.0.take(REAL).map(|(p, n)| unsafe { from_raw_parts_mut(p, n) })
     }
@@ -79,8 +91,15 @@ impl Outputs {
     }
 }
 
-/// 0: done, 1: the arrays do not match the kernel, 2: a panic, which must not reach Python.
-pub fn guard(call: impl FnOnce() -> Option<()>) -> i32 {
+/// Run a kernel on checked views. 0: done, 1: the arrays do not match the kernel, 2: a panic, which must not reach Python.
+///
+/// # Safety
+/// As `inputs` and `outputs`.
+pub unsafe fn run(
+    input: *const Input, inputs: usize, output: *const Output, outputs: usize,
+    kernel: impl FnOnce(&mut Inputs, &mut Outputs) -> Option<()>,
+) -> i32 {
+    let call = || kernel(&mut unsafe { self::inputs(input, inputs) }?, &mut unsafe { self::outputs(output, outputs) }?);
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)) {
         Ok(Some(())) => 0,
         Ok(None) => 1,

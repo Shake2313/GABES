@@ -291,32 +291,19 @@ fn row(a: &Atom, vel: &Velocities, w: &mut Work, f: f64, raw: Option<&mut [Chi]>
     Some((average, worst))
 }
 
-/// The same code compiled for wider registers. No fused operations, so no bit changes.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-fn row_avx2(a: &Atom, v: &Velocities, w: &mut Work, f: f64, raw: Option<&mut [Chi]>) -> Option<(Chi, f64)> {
-    row(a, v, w, f, raw)
+struct Sweep<'a> {
+    atom: &'a Atom<'a>,
+    velocities: &'a Velocities<'a>,
 }
 
-/// Averaged chi and residual per frequency; `raw` gets every velocity when it is not empty.
-/// A failed row has residual 1, as in the Numba kernel; the caller then uses the dense solver.
-pub fn sweep(
-    a: &Atom, v: &Velocities, frequencies: &[f64], threads: usize,
-    average: &mut [Chi], residual: &mut [f64], raw: &mut [Chi],
-) -> Result<(), &'static str> {
-    check(a, v)?;
-    let (count, nv) = (frequencies.len(), v.detuning.len());
-    if average.len() != count || residual.len() != count || !(raw.is_empty() || raw.len() == count * nv) {
-        return Err("output arrays do not match");
-    }
-    let (nb, n, no) = (a.sizes.len(), a.retained_diagonal.len(), a.optical.len());
-    #[cfg(target_arch = "x86_64")]
-    let wide = std::arch::is_x86_feature_detected!("avx2");
-    let mut raws = raw.chunks_mut(nv.max(1));
-    let rows = frequencies.iter().zip(average).zip(residual).map(|((&f, avg), res)| (f, avg, res, raws.next()));
-    sweep::share(
-        rows, count, threads,
-        || Work {
+impl<'a> sweep::Kernel for Sweep<'a> {
+    type Work = Work;
+    type Row = (f64, &'a mut Chi, &'a mut f64, Option<&'a mut [Chi]>);
+
+    fn work(&self) -> Work {
+        let (nb, n, no) =
+            (self.atom.sizes.len(), self.atom.retained_diagonal.len(), self.atom.optical.len());
+        Work {
             lu: vec![SmallLu::EMPTY; nb],
             upper: vec![[[ZERO; 4]; MAX]; nb],
             rhs: vec![[[ZERO; 2]; MAX]; nb],
@@ -324,19 +311,29 @@ pub fn sweep(
             y: vec![[ZERO; 2]; no],
             inverse: vec![ZERO; no],
             driven: vec![[ZERO; 2]; no],
-        },
-        |w, (f, avg, res, raw)| {
-            #[cfg(target_arch = "x86_64")]
-            let out = if wide {
-                // SAFETY: AVX2 was detected on this processor.
-                unsafe { row_avx2(a, v, w, f, raw) }
-            } else {
-                row(a, v, w, f, raw)
-            };
-            #[cfg(not(target_arch = "x86_64"))]
-            let out = row(a, v, w, f, raw);
-            (*avg, *res) = out.unwrap_or(([ZERO; 4], 1.0));
-        },
-    );
+        }
+    }
+
+    #[inline(always)]
+    fn row(&self, work: &mut Work, (f, average, residual, raw): Self::Row) {
+        (*average, *residual) =
+            row(self.atom, self.velocities, work, f, raw).unwrap_or(([ZERO; 4], 1.0));
+    }
+}
+
+/// Averaged chi and residual per frequency; `raw` gets every velocity when it is not empty.
+/// A failed row has residual 1, as in the Numba kernel; the caller then uses the dense solver.
+pub fn sweep<'a>(
+    atom: &'a Atom<'a>, velocities: &'a Velocities<'a>, frequencies: &'a [f64], threads: usize,
+    average: &'a mut [Chi], residual: &'a mut [f64], raw: &'a mut [Chi],
+) -> Result<(), &'static str> {
+    check(atom, velocities)?;
+    let (count, nv) = (frequencies.len(), velocities.detuning.len());
+    if average.len() != count || residual.len() != count || !(raw.is_empty() || raw.len() == count * nv) {
+        return Err("output arrays do not match");
+    }
+    let mut raws = raw.chunks_mut(nv.max(1));
+    let rows = frequencies.iter().zip(average).zip(residual).map(|((&f, avg), res)| (f, avg, res, raws.next()));
+    sweep::share(&Sweep { atom, velocities }, rows, threads);
     Ok(())
 }

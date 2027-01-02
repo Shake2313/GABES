@@ -1,4 +1,7 @@
-"""Call the compiled Rust kernels (rust/native). Pilot: nothing in gabes imports this yet."""
+"""Call the compiled Rust kernels (rust/native). Pilot: nothing in gabes imports this yet.
+
+Each `Kernels` method takes the arguments of its Numba twin and returns the same values.
+"""
 import ctypes
 import os
 from pathlib import Path
@@ -6,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 _KINDS = {np.dtype(np.int64): 0, np.dtype(np.float64): 1, np.dtype(np.complex128): 2}
+_NONE = np.empty(0, np.int64)
 
 
 class _View(ctypes.Structure):
@@ -21,26 +25,88 @@ def _views(arrays):
     return views
 
 
-def load(path=None):
-    """The library at `path`, or at GABES_NATIVE_LIB."""
-    return ctypes.CDLL(str(Path(path or os.environ["GABES_NATIVE_LIB"])))
+def _array(value):
+    """Arrays pass unchanged. An absent plan is empty; a scalar is an array of one."""
+    if isinstance(value, np.ndarray):
+        return value
+    if value is None:
+        return _NONE
+    return np.array([value], dtype=np.int64 if isinstance(value, (int, np.integer)) else float)
 
 
-def call(function, inputs, outputs, threads):
-    """Run a kernel without the GIL. Wrong counts, kinds or lengths raise; they never read past an array."""
-    inputs = [np.asarray(x) if isinstance(x, np.ndarray) else np.array([x], dtype=float) for x in inputs]
-    status = function(_views(inputs), ctypes.c_size_t(len(inputs)),
-                      _views(outputs), ctypes.c_size_t(len(outputs)), ctypes.c_size_t(threads))
-    if status:
-        raise ValueError("the arrays do not match the native kernel" if status == 1 else "native kernel panicked")
+class Kernels:
+    """The library at `path` or GABES_NATIVE_LIB. `threads` may be a number or a function."""
+
+    def __init__(self, path=None, threads=os.cpu_count):
+        self._library = ctypes.CDLL(str(Path(path or os.environ["GABES_NATIVE_LIB"])))
+        self._threads = threads if callable(threads) else lambda: threads
+
+    def _run(self, name, inputs, outputs):
+        """Run without the GIL. Wrong counts, kinds or lengths raise and read nothing."""
+        inputs = [_array(x) for x in inputs]
+        status = getattr(self._library, name)(
+            _views(inputs), ctypes.c_size_t(len(inputs)), _views(outputs), ctypes.c_size_t(len(outputs)),
+            ctypes.c_size_t(self._threads()))
+        if status:
+            raise ValueError("the arrays do not match the native kernel" if status == 1
+                             else "native kernel panicked")
+        return outputs
+
+    def solve_tridiag_sweep(self, *args):
+        *inputs, want_raw = args
+        count, velocities = len(inputs[-1]), len(inputs[-2])
+        return self._run("gabes_zeeman_tridiagonal_sweep", inputs, (
+            np.empty((count, 2, 2), complex),
+            np.empty((count if want_raw else 0, velocities, 2, 2), complex), np.empty(count)))
+
+    def floquet_chi_grid_hermitian(self, *args):
+        shape = len(args[4]), len(args[5])
+        *head, levels, harmonics = args
+        if harmonics < 1:
+            raise ValueError("n_f must be at least 1")
+        return self._run("gabes_floquet_grid", (*head[:6], *map(float, head[6:8]), *head[8:], levels, harmonics),
+                         (np.empty(shape, complex), np.empty(shape, complex), np.empty((shape[0], 3), np.int64)))
+
+    def pole_schur_rows(self, *args):
+        rows, r, q = len(args[13]), len(args[10]), len(args[11])
+        *values, status = self._run("gabes_pole_schur", args, (
+            np.empty((rows, r, r)), np.empty((rows, r)), np.empty((rows, q), complex),
+            np.empty((rows, q, r), complex), np.empty(rows, np.int64)))
+        return *values, _failures(status)
+
+    def pole_residue_rows(self, vectors, g, weff):
+        residues, status = self._run("gabes_pole_residues", (vectors.astype(complex, copy=False),
+                                     g.astype(complex, copy=False), weff),
+                                     (np.empty(weff.shape, complex), np.empty(len(g), np.int64)))
+        return residues, _failures(status)
+
+    def pole_discrete_mean(self, poles, residues, constant, nodes, weights):
+        poles, residues, constant = (np.ascontiguousarray(x, complex) for x in (poles, residues, constant))
+        mean, = self._run("gabes_pole_mean", (poles, residues, constant, nodes, weights, constant.shape[1]),
+                          (np.empty(constant.shape, complex),))
+        return mean
+
+    def solve_mirror_pump_eliminated(self, *args):
+        count = len(args[8])
+        states, bad = self._run("gabes_zeeman_pump", args, (
+            np.empty((count, len(args[6]) + len(args[7]))), np.empty(count, np.int64)))
+        return states, bad.astype(np.int8)
+
+    def depletion_propagation_rows(self, M, lengths, profiles, budget, area_ratio, dynamic, clamp):
+        n = len(M)
+        probe, conjugate, clipped = self._run(
+            "gabes_depletion", (M, lengths, profiles, budget, area_ratio, dynamic.astype(np.int64), float(clamp)),
+            (np.empty(n), np.empty(n), np.empty(n, np.int64)))
+        return probe, conjugate, clipped.astype(bool)
+
+    def infer_batch(self, probe, conjugate, common):
+        values, done = self._run("gabes_infer_gains", (probe, conjugate, float(common)),
+                                 (np.empty((4, len(probe))), np.empty(1, np.int64)))
+        return values, bool(done[0])
 
 
-def tridiagonal_sweep(library, *args, threads):
-    """Same arguments and results as gabes._fwm_zeeman_optical._solve_tridiag_sweep."""
-    *inputs, want_raw = args
-    count, velocities = len(inputs[-1]), len(inputs[-2])
-    average = np.empty((count, 2, 2), complex)
-    raw = np.empty((count if want_raw else 0, velocities, 2, 2), complex)
-    residual = np.empty(count)
-    call(library.gabes_zeeman_tridiagonal_sweep, inputs, (average, residual, raw), threads)
-    return average, raw, residual
+def _failures(status):
+    """Row failures in the (status, j, harmonic) form that `kernels._check_lu_batch` reads."""
+    table = np.zeros((len(status), 3), np.int64)
+    table[:, 0] = status
+    return table
