@@ -41,6 +41,7 @@
 .sabes-key { display: inline-flex; align-items: center; gap: .35rem; }
 .sabes-key i { width: 22px; border-top-width: 3px; display: inline-block; }
 .sabes-key--note { color: var(--g-muted); }
+.sabes-legend p { flex: 1 1 100%; margin: 0; font-size: inherit; color: var(--g-muted); }
 .sabes-synth {
     border: 1px solid var(--g-warn-line);
     background: var(--g-warn-bg);

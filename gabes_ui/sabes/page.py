@@ -1560,12 +1560,6 @@ def _render_table_tab(result, calibration, host, detection):
     part = parts[names.index(choice)]
     folded = part is SIM_GOLD_PHYSICAL_LAYOUT
 
-    st.caption(part.title)
-    if folded:
-        st.caption("Positions up to D1 and D2 are estimated from table holes "
-                   "(25.4 mm pitch). Positions after them are approximate.")
-    else:
-        st.caption("The order follows the setup drawing. Spacing is approximate.")
     probe = st.session_state.get(_probe_key(part.key))
     foci = focus_markers(part, result.chain, settings, detection, calibration)
     spec = build_spec(part, result.chain, selected=selected,
@@ -1582,11 +1576,14 @@ def _render_table_tab(result, calibration, host, detection):
     swatches = " ".join(
         f"<span class='sabes-key'><i style='border-color:{colour};"
         f"border-top-style:{'dashed' if dashed else 'solid'}'></i>{escape(name)}</span>"
-        for colour, dashed, name in legend_rows())
+        for colour, dashed, name in legend_rows(part))
+    placing = ("Positions up to D1 and D2 are estimated from table holes (25.4 mm pitch). "
+               "Positions after them are approximate." if folded else
+               "The order follows the setup drawing. Spacing is approximate.")
     st.markdown(
         f"<div class='sabes-legend'>{swatches}"
         "<span class='sabes-key sabes-key--note'>* Detailed component model "
-        "not yet implemented</span></div>",
+        f"not yet implemented</span><p>{escape(part.title)}. {placing}</p></div>",
         unsafe_allow_html=True)
 
     profiler_mode = "Gaussian optics"

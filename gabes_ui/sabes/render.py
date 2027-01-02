@@ -292,13 +292,19 @@ def build_spec(layout, chain, *, selected=None, probe=None, twin_states=None, fo
     return spec
 
 
-def legend_rows():
-    """(swatch colour, dashed, label) for the caption under the drawing."""
-    return (
-        (BEAM_STYLE[BEAM_PUMP]["stroke"], False, "pump"),
-        (BEAM_STYLE[BEAM_SEED]["stroke"], True, "seed"),
-        (BEAM_STYLE[BEAM_PROBE]["stroke"], False, "probe"),
-        (BEAM_STYLE[BEAM_CONJUGATE]["stroke"], False, "conjugate"),
-        (BEAM_STYLE[BEAM_REFERENCE]["stroke"], True, "SAS / SQL reference"),
-        (FIBRE_COLOR, False, "fibre"),
-    )
+def legend_rows(layout=None):
+    """(swatch colour, dashed, label) for the line under the drawing.
+
+    With a layout, only what that drawing shows."""
+    rows = (((BEAM_COMMON, BEAM_PUMP), False, "pump"),
+            ((BEAM_SEED,), True, "seed"),
+            ((BEAM_PROBE,), False, "probe"),
+            ((BEAM_CONJUGATE,), False, "conjugate"),
+            ((BEAM_REFERENCE,), True, "SAS / SQL reference"))
+    links = () if layout is None else layout.links
+    light = {link.beam for link in links if not link.guided}
+    shown = [(BEAM_STYLE[beams[-1]]["stroke"], dashed, name) for beams, dashed, name in rows
+             if layout is None or light.intersection(beams)]
+    if layout is None or any(link.guided for link in links):
+        shown.append((FIBRE_COLOR, False, "fibre"))
+    return tuple(shown)

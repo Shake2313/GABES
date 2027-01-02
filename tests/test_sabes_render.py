@@ -17,6 +17,7 @@ import pytest
 from sabes import layout  # noqa: E402
 from sabes.beamline import SetupSettings, build_source_chain  # noqa: E402
 from sabes.layout import parts, table  # noqa: E402
+from sabes.layout.lab_sim_gold import SIM_GOLD_PHYSICAL_LAYOUT  # noqa: E402
 from gabes_ui.sabes import render  # noqa: E402
 
 
@@ -202,3 +203,13 @@ def test_legend_covers_every_beam_colour_actually_drawn(chain):
         drawn.update(s["stroke"] for s in _shapes(render.build_spec(part, chain),
                                                   "path"))
     assert drawn <= {colour for colour, _dash, _name in render.legend_rows()}
+
+
+@pytest.mark.parametrize("part", (*layout.LAYOUTS, SIM_GOLD_PHYSICAL_LAYOUT),
+                         ids=lambda part: part.key)
+def test_legend_of_a_part_names_just_what_it_draws(chain, part):
+    drawn = {(s["stroke"], s["dash"] is not None)
+             for s in _shapes(render.build_spec(part, chain), "path")}
+    rows = render.legend_rows(part)
+    assert {(colour, dash) for colour, dash, _name in rows} == drawn
+    assert set(rows) <= set(render.legend_rows())

@@ -78,7 +78,9 @@ cartoon hardware.
   `node.lumped or not node.modelled` (presentation only).
 - `*` does not mean unknown model, no physics or not clickable. Unnamed steering
   mirrors get no lone `*` label.
-- The legend shows beam identification and `* detailed model not built` once.
+- The legend shows beam identification and `* detailed model not built` once,
+  for the beams of the shown part only. The name of the part and how its spacing
+  was found stand under the legend, not above the drawing (D42).
   Omitted properties, sources and unknown models are explained once in the
   element detail or instrument info.
 - No line-width, log-scale or formula explanations in the user legend.
