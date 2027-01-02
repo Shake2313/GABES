@@ -157,3 +157,20 @@ def test_sabes_shows_its_mark_in_the_bar_and_the_browser_tab(dark, monkeypatch):
     assert "<b>SABES</b>" in brand and "Validation level: " in brand
     assert page["page_icon"] == svg
     assert page["page_title"].startswith("SABES")
+
+
+def test_the_model_status_keeps_its_place_during_the_solve():
+    """The chip comes after the solve. It must not push About and the gain model."""
+    from gabes_ui.sabes import page
+
+    class Slot:
+        def markdown(self, text, **_kwargs):
+            self.text = text
+
+    before, after = Slot(), Slot()
+    page._render_brand(before)
+    page._render_brand(after, {"level": "MEAN_FIELD_DIAGNOSTIC"})
+    chips = [slot.text[slot.text.index("<span class='g-chip"):] for slot in (before, after)]
+    assert all("sabes-status" in chip and ">Mean Field Diagnostic</span>" in chip for chip in chips)
+    assert "visibility:hidden" in chips[0] and "Validation level" not in chips[0]
+    assert "visibility:hidden" not in chips[1] and "Validation level: " in chips[1]

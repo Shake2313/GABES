@@ -481,13 +481,15 @@ def _render_topbar():
 
 
 def _render_brand(slot, gate=None):
-    """Mark and name, and the model status once the solve has one."""
-    chip = ""
-    if gate is not None:
-        level = escape(_validation_level(gate))
-        chip = ("<span class='g-chip g-chip--neutral sabes-status' "
-                f"aria-label='Validation level: {level}' "
-                f"title='Model status. See Detection for calculation details.'>{level}</span>")
+    """Mark and name, and the model status once the solve has one.
+
+    Until then the status keeps its place unseen, so that the solve does not move the
+    controls after it under the pointer."""
+    level = escape(_validation_level(gate or {}))
+    told = ("style='visibility:hidden' aria-hidden='true'" if gate is None else
+            f"aria-label='Validation level: {level}' "
+            "title='Model status. See Detection for calculation details.'")
+    chip = f"<span class='g-chip g-chip--neutral sabes-status' {told}>{level}</span>"
     mark = "sabes-mark-v1-dark.svg" if theme.current_base() == "dark" else "sabes-mark-v1.svg"
     slot.markdown(brand_html(asset_text(mark), "gabes-brand--top gabes-brand--sabes",
                              name="SABES", after=chip),
