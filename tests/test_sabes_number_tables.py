@@ -107,3 +107,16 @@ def test_clearance_says_below_when_it_is_below(solved, gain, words):
                                 default_calibration())
     assert (readout.clearance_db < 0) == ("below" in words)
     assert [words in text for text in readout.warnings if "amplifier noise" in text] == [True]
+
+
+def test_a_wide_table_scrolls_in_its_frame_and_touch_targets_are_44_px():
+    """Checked in a browser at 390 px; this only keeps the rules from getting lost."""
+    from gabes_ui.paths import asset_text
+    css = asset_text("ui/sabes.css")
+    assert '[data-testid="stMarkdownContainer"]:has(> table) { max-width: 100%; overflow-x: auto; }' in css
+    phone = css[css.rindex("@media (max-width: 640px)"):]
+    assert "position: sticky" in phone and "min-height: 44px" in phone
+    for part in ("stTab", "stRadioOption", "stExpander", "stNumberInputContainer", "stSelectbox"):
+        assert part in phone
+    frame = (ROOT / "gabes_ui/sabes/components/frontend/index.html").read_text(encoding="utf-8")
+    assert "min-width: 44px; min-height: 44px" in frame

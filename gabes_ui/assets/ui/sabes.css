@@ -51,3 +51,31 @@
     font-size: .78rem;
     margin-bottom: .6rem;
 }
+
+/* A wide table scrolls in its own frame. The page keeps its width. */
+[data-testid="stMarkdownContainer"]:has(> table) { max-width: 100%; overflow-x: auto; }
+@media (max-width: 640px) {
+  /* The row names stay in view while the values move. */
+  [data-testid="stMarkdownContainer"] > table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: 42vw;
+    background: var(--g-ground);
+    box-shadow: 1px 0 0 var(--g-line), -4px 0 0 var(--g-ground);
+  }
+  [data-testid="stTab"], [data-testid="stTabs"] [role="tab"], [data-testid="stTabs"] button[data-testid^="stTabsScroll"],
+  [data-testid="stExpander"] summary,
+  [data-testid="stRadio"] label:is([data-baseweb="radio"], [data-testid="stRadioOption"]),
+  [data-testid="stCheckbox"] label,
+  :is([data-testid="stTabs"], [data-testid="stDialog"]) :is(
+    [data-testid="stSelectbox"] :is([data-baseweb="select"] > div, [role="group"]),
+    [data-testid="stNumberInputContainer"],
+    [data-testid="stTextInputRootElement"],
+    [data-testid="stBaseButton-secondary"],
+    [data-testid="stBaseButton-primary"],
+    [data-testid="stDownloadButton"] button) { min-height: 44px; }
+  [data-testid="stRadio"] label:is([data-baseweb="radio"], [data-testid="stRadioOption"]),
+  [data-testid="stCheckbox"] label { align-items: center; }
+  [data-testid="stRadio"] [role="radiogroup"] { flex-wrap: wrap; }
+}

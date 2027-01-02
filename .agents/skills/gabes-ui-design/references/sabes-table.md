@@ -96,6 +96,10 @@ cartoon hardware.
   editing. At 390 px, do not shrink the whole table into fixed tiny text; zoom,
   pan or the detail view must make it readable. After zoom, lines, label
   anchors and click coordinates stay aligned.
+- At 390 px the page keeps its width: a wide table scrolls in its own frame with
+  the first column in view. Tabs, radio rows, fields, group headers and the
+  drawing's buttons are at least 44 px high (`sabes.css`; help marks stay small,
+  as in GABES).
 - SABES summary cards use the GABES readout strip with SABES number/unit
   strings; the table editor opens numeric fields for the selected element and
   disables them when calibration mode is off (D19).
