@@ -94,8 +94,10 @@ def test_beams_keep_their_table_colour_in_the_figures(monkeypatch, base):
     axis.plot([0, 1], color="#1f77b4", label="Probe")
     axis.plot([0, 1], color="#ff7f0e", label="Conjugate")
     axis.legend()
+    axis.scatter([0], [0], color="#1f77b4")     # the whole-beam gain of the probe
     try:
         with screen_figure(figure, recolor=page.SPECTRUM_BEAMS) as (screen, _):
+            assert to_hex(screen.axes[0].collections[0].get_facecolors()[0]) == beam["probe"]
             shown = [to_hex(line.get_color()) for line in screen.axes[0].lines]
             keys = [to_hex(line.get_color())
                     for line in screen.axes[0].get_legend().legend_handles]

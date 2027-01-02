@@ -1096,7 +1096,8 @@ class FWMScheme(Scheme):
                             edgecolor="#8a5d21", linestyle="--", linewidth=.9,
                             label="Measured RF interval; outside: gain extrapolation")
             if whole_beam:
-                axG.scatter([lab_tpd], [gain_point["G_s"]], color="crimson", zorder=5,
+                # Off both curves, so it carries the colour of the probe.
+                axG.scatter([lab_tpd], [gain_point["G_s"]], color="#1f77b4", zorder=5,
                             label="Probe, whole beam")
                 axG.legend(fontsize=8)
             else:

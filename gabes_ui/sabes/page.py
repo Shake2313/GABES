@@ -1837,7 +1837,8 @@ def _render_page(host, brand):
         return
 
     # ---- Tier B: the solve ----
-    raw = _cached_solve(bridge.solve_key(params), fwm.FWMScheme().cache_version)
+    with st.spinner("Calculating the spectrum…"):
+        raw = _cached_solve(bridge.solve_key(params), fwm.FWMScheme().cache_version)
     if bridge.uses_whole_beam(params) and "seeded_gain_reference" in raw:
         with st.spinner("Calculating the gain of the whole beams…"):
             raw = dict(raw, seeded_whole_beam_gain=calculated_beam.operating_gain(
