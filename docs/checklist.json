@@ -6149,7 +6149,9 @@
       ],
       "cheaper_alternative": "⟦AI⟧ Rust 전에: 배포 시작 시 백그라운드 예열 호출, NUMBA_CACHE_DIR 고정, ctypes 의존 커널의 캐시 가능 형태로 정리. 이것으로 콜드 스타트 문제 대부분을 먼저 확인할 수 있다.",
       "placement_fix_2026_12_12": "⟦AI⟧ 50a6a80이 이 항목을 _fwm_reference_model_direction_2026_12_09.items(id 문자열 목록) 안에 잘못 넣었다. 최상위 items로 옮김. 내용 변경 없음.",
-      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per its existing activation_trigger. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review)."
+      "status_change_2026_12_16": "⟦AI⟧ pending is not in _status_policy; set per its existing activation_trigger. User in the Claude chat, 2026-12-16 KST: \"A+B 반영\" (apply checklist housekeeping A and registrations B from the head-manager review).",
+      "user_request_2027_01_02": "User in the Claude coordinator chat, 2027-01-02 KST: keep the draft rules, build the most promising kernel in Rust by them, and judge the gain and the rules. Adoption is not decided.",
+      "pilot_2027_01_02": "⟦AI⟧ rust/README.md has the rules, the times and what changed. _solve_tridiag_sweep: all bits equal on 15 saved calls; 1.7x at 401 frequencies, 2.5x at one. New condition FWM 0.98 to 0.73 s, SABES 4.89 to 4.56 s; first graph without a cache 38.7 to 23.1 s and 43.1 to 25.0 s. Open: the other kernels of the same screens, a built library for Linux, the hosted app."
     },
     {
       "id": "preview-precision-dual-tier",

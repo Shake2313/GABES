@@ -1,0 +1,12 @@
+[package]
+name = "gabes-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "gabes_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+gabes-kernels = { path = "../kernels" }
