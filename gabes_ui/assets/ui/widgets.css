@@ -25,6 +25,8 @@ body, .stApp, [data-testid="stAppViewContainer"] {
     [data-testid="stSliderTickBar"], [data-testid="stFileUploaderDropzoneInstructions"]) {
   color: var(--g-muted);
 }
+/* Streamlit 1.69 colours the size and type text on the span itself. */
+[data-testid="stFileUploaderDropzoneInstructions"] span { color: inherit; }
 :is(button, a[role="button"], [data-testid="stCaptionContainer"], [role="option"], [role="tab"])
   :is(p, [data-testid="stMarkdownContainer"], [data-testid="stIconMaterial"]) {
   color: inherit;
@@ -206,27 +208,27 @@ div[data-testid="stNumberInputContainer"]:focus-within {
 [data-baseweb="checkbox"] > div:first-child > svg { color: var(--g-ground); }
 /* React Aria: the drawing is the element after the hidden input. A switch
    track holds its knob, a square checkbox at most an svg check. */
-:is([data-testid="stRadioOption"], [data-testid="stCheckbox"] label):not([data-disabled]) {
+:is([data-testid="stRadioOption"], [data-testid="stCheckbox"] label[data-rac]):not([data-disabled]) {
   color: var(--g-ink);
 }
-[data-testid="stCheckbox"] label:not([data-selected]) > div:not([data-testid], :has(> div)),
+[data-testid="stCheckbox"] label[data-rac]:not([data-selected]) > div:not([data-testid], :has(> div)),
 [data-testid="stRadioOption"]:not([data-selected]) > div > div:first-child {
   background-color: var(--g-surface);
   border-color: var(--g-muted);
 }
-[data-testid="stCheckbox"] label:not([data-selected]) > div:not([data-testid]):has(> div) {
+[data-testid="stCheckbox"] label[data-rac]:not([data-selected]) > div:not([data-testid]):has(> div) {
   background-color: var(--g-line-strong);
 }
-[data-testid="stCheckbox"] label[data-selected] > div:not([data-testid]):has(> div),
+[data-testid="stCheckbox"] label[data-rac][data-selected] > div:not([data-testid]):has(> div),
 [data-testid="stRadioOption"][data-selected] > div > div:first-child {
   background-color: var(--g-accent);
   border-color: var(--g-accent);
 }
-[data-testid="stCheckbox"] label > div:not([data-testid]) > div,
+[data-testid="stCheckbox"] label[data-rac] > div:not([data-testid]) > div,
 [data-testid="stRadioOption"][data-selected] > div > div:first-child > div {
   background-color: var(--g-ground);
 }
-:is([data-testid="stRadioOption"], [data-testid="stCheckbox"] label)[data-focus-visible] {
+:is([data-testid="stRadioOption"], [data-testid="stCheckbox"] label[data-rac])[data-focus-visible] {
   background-color: transparent;
   outline: 2px solid var(--g-accent);
   outline-offset: 2px;

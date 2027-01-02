@@ -71,6 +71,10 @@ def test_widget_colours_cover_base_web_and_react_aria():
             ('[data-testid="stSlider"] [role="slider"]',
              '> [data-testid="stSliderThumbValue"]')):
         assert base_web in css and react_aria in css, (base_web, react_aria)
+    # A Base Web switch is a label as well, and without data-selected it would be drawn off.
+    assert '[data-testid="stCheckbox"] label[data-rac]:not(' in css
+    assert '[data-testid="stCheckbox"] label:not(' not in css
+    assert '[data-testid="stFileUploaderDropzoneInstructions"] span' in css
 
 
 def test_streamlit_startup_colours_match_light_palette():
