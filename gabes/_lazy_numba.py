@@ -11,6 +11,7 @@ import os
 from threading import RLock
 from types import FunctionType
 
+from . import native
 
 _numpy_only = ContextVar("gabes_numpy_only", default=False)
 _disabled = bool(os.environ.get("GABES_DISABLE_NUMBA"))
@@ -67,9 +68,10 @@ def _register_helper(fn):
 
 
 class _Kernel:
-    def __init__(self, fn, options):
+    def __init__(self, fn, native, options):
         update_wrapper(self, fn)
         self.py_func = fn
+        self._native = native
         self._options = options
         self._dispatcher = None
 
@@ -98,14 +100,26 @@ class _Kernel:
         return numba.njit(**self._options)(bound)
 
     def __call__(self, *args, **kwargs):
-        fn = self._compiled() if NUMBA_AVAILABLE else self.py_func
-        return fn(*args, **kwargs)
+        if not NUMBA_AVAILABLE:
+            return self.py_func(*args, **kwargs)
+        if self._native and not kwargs:
+            library = native.library()
+            if library is not None:
+                try:
+                    return getattr(library, self._native)(*args)
+                except native.Mismatch:
+                    pass
+        return self._compiled()(*args, **kwargs)
 
     @property
     def signatures(self):
         return [] if self._dispatcher is None else self._dispatcher.signatures
 
 
-def njit(**options):
-    """Delay decoration as well as compilation until the first accelerated call."""
-    return lambda fn: _Kernel(fn, options)
+def njit(*, native=None, **options):
+    """Delay decoration as well as compilation until the first accelerated call.
+
+    ``native`` names the Rust twin in ``gabes.native``. It is used when this system has
+    the library; Numba remains for other systems and for arrays the twin does not take.
+    """
+    return lambda fn: _Kernel(fn, native, options)

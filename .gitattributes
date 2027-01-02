@@ -95,3 +95,7 @@ analysis/fwm_literature_calibration_20261023/*.svg whitespace=-blank-at-eol,blan
 
 # Gate-L manifest of the FWM generalization (G0): README records byte hashes.
 tests/fixtures/fwm_gate_l/** -text
+
+# Built Rust kernels (rust/README.md).
+gabes/native_lib/*.dll binary
+gabes/native_lib/*.so binary

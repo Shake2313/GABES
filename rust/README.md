@@ -2,7 +2,9 @@
 
 Rules for moving a numerical loop of GABES to Rust. User request 2027-01-02: agree on
 rules first and keep them changeable. All eight kernels of the FWM and SABES first screens
-are ported. Nothing in `gabes` uses this code yet.
+are ported and in use since 2027-01-02. `@njit(native="...")` on the Numba kernel names its
+Rust twin. Windows and Linux libraries ship in `gabes/native_lib`; any other system, or a
+call the twin does not take, runs the Numba kernel. `GABES_NATIVE_LIB=off` turns Rust off.
 
 **Fixed.** Python owns the physics, units and settings. A change of values is a user
 decision. A kernel must reproduce the saved answers.
@@ -45,9 +47,13 @@ Rust 1.101.0, target `x86_64-pc-windows-gnu`, with `RUSTUP_HOME`, `CARGO_HOME` a
 `CARGO_TARGET_DIR` in `C:/cw/rust`. Remove any other MinGW from `PATH`: an older one links
 programs that crash.
 
+The Linux library is built on Windows with `cargo-zigbuild` and `ziglang` from PyPI in a
+separate Python environment; `CARGO_ZIGBUILD_ZIG_PATH` names its `zig.exe`, and its
+`Scripts` folder is on `PATH`. After any change in this folder, build and commit both:
+
     cargo test --release
-    cargo build --release
-    GABES_NATIVE_LIB=C:/cw/rust/target/release/gabes_native.dll python -m pytest -q tests/test_rust_native.py
+    python -m gabes_lab.tools.build_native
+    python -m pytest -q tests/test_rust_native.py
 
 ## ⟦AI⟧ Results, 2027-01-02
 
@@ -82,4 +88,4 @@ to Python versions.
 The full product suite ran once with all eight swapped in: 6584 passed. One test expected
 the message of a check that lived inside a Numba loop; the check is now in the wrapper. One
 test timed out while a new process compiled Numba and passed alone.
-Not tested: Linux and the hosted app.
+The Linux library has not been run yet.

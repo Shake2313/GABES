@@ -195,7 +195,7 @@ def _log_transfer_nb(u, v, log_determinant):
     return diagonal_probe, mixing, diagonal_conjugate
 
 
-@njit(cache=True)
+@njit(native="infer_batch", cache=True)
 def _infer_batch_nb(probe_values, conjugate_values, common):
     n = len(probe_values)
     out = np.empty((4, n), np.float64)

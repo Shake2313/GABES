@@ -21,7 +21,7 @@ import tracemalloc
 import numpy as np
 from threadpoolctl import threadpool_info
 
-from gabes import core, fwm_zeeman_gain as gain, fwm_zeeman_response as atom
+from gabes import core, native, fwm_zeeman_gain as gain, fwm_zeeman_response as atom
 from gabes import polarization_tensor
 from gabes.schemes.fwm import FWMScheme
 from gabes_lab.blocks import provenance
@@ -43,7 +43,8 @@ _SOURCES = (
     "gabes/fwm_zeeman_response.py", "gabes/fwm_zeeman_gain.py", "gabes/fwm_chi_gain.py",
     "gabes/_fwm_zeeman_optical.py", "gabes/_magnetic_symmetry.py", "gabes/polarization_tensor.py",
     "gabes/angular.py", "gabes/atoms.py", "gabes/constants.py", "gabes/core.py", "gabes/doppler.py",
-    "gabes/_lazy_numba.py", "gabes/hyperfine.py", "gabes/kernels.py", "gabes/species.py", "gabes/observables.py",
+    "gabes/_lazy_numba.py", "gabes/native.py", "gabes/native_lib/SOURCE.sha256",
+    "gabes/hyperfine.py", "gabes/kernels.py", "gabes/species.py", "gabes/observables.py",
     "gabes/schemes/fwm/common.py", "gabes/schemes/fwm/scheme.py",
 )
 
@@ -56,12 +57,18 @@ def _single_thread():
             return
         import numba
 
-        saved = numba.get_num_threads()
+        saved, rust = numba.get_num_threads(), native.library()
+        rust_threads = rust and rust.threads
         try:
             numba.set_num_threads(1)
+            if rust:
+                rust.threads = 1
             yield dict(numba_available=True, numba_version=numba.__version__,
-                       numba_threads=numba.get_num_threads(), jit_disabled=bool(numba.config.DISABLE_JIT))
+                       numba_threads=numba.get_num_threads(), jit_disabled=bool(numba.config.DISABLE_JIT),
+                       native_library=rust is not None)
         finally:
+            if rust:
+                rust.threads = rust_threads
             numba.set_num_threads(saved)
 
 

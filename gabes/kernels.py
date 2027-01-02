@@ -205,7 +205,7 @@ def floquet_chi_grid(L0_base, C_delta, S_v, Cp, Cm, delta_axis, deff_axis,
     return probe, conjugate
 
 
-@njit(cache=True, parallel=True)
+@njit(native="floquet_chi_grid_hermitian", cache=True, parallel=True)
 def _floquet_chi_grid_hermitian(L0_base, C_delta, S_v, Cp, delta_axis,
                                deff_axis, omega_hf, branch, w_probe, w_conj,
                                n_levels, n_f):
@@ -741,7 +741,7 @@ def _solve_pole_null_blocks(NN0, NN1, B, t, counts, rows):
     return _LU_OK
 
 
-@njit(cache=True, parallel=True)
+@njit(native="pole_schur_rows", cache=True, parallel=True)
 def _pole_schur_rows(NN0, NN1, NR0, NR1, RN0, RN1, RR0, RR1, S_RR_inv,
                     eN, eR, WR, WN, t, rn_counts, rn_columns,
                     shift_counts, shift_columns, wn_counts, wn_columns,
@@ -840,7 +840,7 @@ def pole_residue_rows(V, g, weff):
     return res
 
 
-@njit(cache=True, parallel=True)
+@njit(native="pole_residue_rows", cache=True, parallel=True)
 def _pole_residue_rows(V, g, weff):
     """Residues ``res[i, r, k] = (weff V)[i, r, k] · (V⁻¹ g)[i, k]``."""
     n_rows, nR, _ = V.shape
@@ -871,7 +871,7 @@ def _pole_residue_rows(V, g, weff):
     return res, failures
 
 
-@njit(cache=True, parallel=True)
+@njit(native="pole_discrete_mean", cache=True, parallel=True)
 def pole_discrete_mean(lam, res, c0, nodes, weights):
     """``Σ_j w_j [c0 − Σ_k res_k / (lam_k − D_j)]`` per row, in real arithmetic."""
     n_rows, n_ro, nR = res.shape
@@ -972,7 +972,7 @@ def depleted_transfer_from_drift(M, L, profile, P_pump, P_seed, *, conjugate_pow
     return G_s, G_c, T_total, pump_remaining
 
 
-@njit(cache=True, parallel=True)
+@njit(native="depletion_propagation_rows", cache=True, parallel=True)
 def depletion_propagation_rows(M, lengths, profiles, budget, area_ratio, dynamic, clamp):
     """Segmented 2x2 propagation with dynamic pump depletion, one row per drift.
 

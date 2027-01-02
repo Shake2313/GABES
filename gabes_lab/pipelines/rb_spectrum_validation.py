@@ -29,7 +29,7 @@ COLORS = ("#255f91", "#ad5c29", "#298067", "#7b4a8b")
 SOURCES = (
     "gabes/nonlinear_response.py", "gabes/optical_bloch.py",
     "gabes/_magnetic_symmetry.py", "gabes/pole_doppler.py", "gabes/kernels.py",
-    "gabes/_lazy_numba.py", "gabes/beam.py", "gabes/line_data.py",
+    "gabes/_lazy_numba.py", "gabes/native.py", "gabes/beam.py", "gabes/line_data.py",
     "gabes/zeeman.py", "gabes/quantum/contracts.py",
     "gabes/optical_frequency.py", "gabes/psr_full_obe.py",
     "gabes/psr_conventions.py", "gabes/magneto_multilevel.py",

@@ -269,7 +269,7 @@ def _lu_solve_small(D, b, sz, piv, scale, B, ncols, X):
     return True
 
 
-@njit(cache=True, parallel=True)
+@njit(native="solve_tridiag_sweep", cache=True, parallel=True)
 def _solve_tridiag_sweep(
     d0, l_compact, u_compact, starts, sizes, optical, opt_dopp, readout,
     s_blk, s_li, s_lj, s_o, s_val,
@@ -503,7 +503,7 @@ def _solve_tridiag_serial(
     )
 
 
-@njit(cache=True, parallel=True)
+@njit(native="solve_mirror_pump_eliminated", cache=True, parallel=True)
 def solve_mirror_pump_eliminated(
     r_rr, r_ro, o_or, o0, od, trace_ret, ret_cols, opt_cols, deff,
 ):

@@ -11,14 +11,23 @@ references for numerical validation.
 """
 from contextlib import contextmanager
 from functools import lru_cache
+import sys
 import threading
 
 import numpy as np
 
 try:
-    from threadpoolctl import threadpool_limits as _threadpool_limits
+    from threadpoolctl import ThreadpoolController as _ThreadpoolController
 except Exception:                                       # pragma: no cover
-    _threadpool_limits = None
+    _ThreadpoolController = None
+
+
+@lru_cache(maxsize=1)
+def _blas_libraries(module_count):
+    """BLAS libraries of this process. The search takes 9 ms on Windows, so it runs
+    again only after an import, which may have loaded another BLAS."""
+    return _ThreadpoolController().select(user_api="blas")
+
 
 _blas_guard_lock = threading.Lock()
 _blas_guard_depth = 0
@@ -42,12 +51,12 @@ def blas_single_thread():
     thread for the rest of the process.
     """
     global _blas_guard_depth, _blas_guard_limiter
-    if _threadpool_limits is None:
+    if _ThreadpoolController is None:
         yield
         return
     with _blas_guard_lock:
         if _blas_guard_depth == 0:
-            _blas_guard_limiter = _threadpool_limits(limits=1, user_api="blas")
+            _blas_guard_limiter = _blas_libraries(len(sys.modules)).limit(limits=1)
         _blas_guard_depth += 1
     try:
         yield

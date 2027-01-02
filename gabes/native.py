@@ -1,15 +1,24 @@
-"""Call the compiled Rust kernels (rust/native). Pilot: nothing in gabes imports this yet.
+"""Call the compiled Rust kernels (source and rules: rust/README.md).
 
 Each `Kernels` method takes the arguments of its Numba twin and returns the same values.
+`_lazy_numba.njit(native=...)` names the twin and calls it.
 """
 import ctypes
+from functools import cache
 import os
 from pathlib import Path
+import platform
 
 import numpy as np
 
+from . import _cpu
+
 _KINDS = {np.dtype(np.int64): 0, np.dtype(np.float64): 1, np.dtype(np.complex128): 2}
 _NONE = np.empty(0, np.int64)
+
+
+class Mismatch(ValueError):
+    """The arrays do not fit the Rust kernel. Nothing was read or written."""
 
 
 class _View(ctypes.Structure):
@@ -19,37 +28,36 @@ class _View(ctypes.Structure):
 def _views(arrays):
     views = (_View*len(arrays))()
     for view, array in zip(views, arrays):
-        if not array.flags.c_contiguous:
-            raise ValueError("native kernels need C-contiguous arrays")
+        if array.dtype not in _KINDS:
+            raise Mismatch(f"no native kernel takes {array.dtype}")
         view.data, view.len, view.kind = array.ctypes.data, array.size, _KINDS[array.dtype]
     return views
 
 
 def _array(value):
-    """Arrays pass unchanged. An absent plan is empty; a scalar is an array of one."""
+    """C order. An absent plan is empty; a scalar is an array of one."""
     if isinstance(value, np.ndarray):
-        return value
+        return np.ascontiguousarray(value)
     if value is None:
         return _NONE
     return np.array([value], dtype=np.int64 if isinstance(value, (int, np.integer)) else float)
 
 
 class Kernels:
-    """The library at `path` or GABES_NATIVE_LIB. `threads` may be a number or a function."""
-
-    def __init__(self, path=None, threads=os.cpu_count):
-        self._library = ctypes.CDLL(str(Path(path or os.environ["GABES_NATIVE_LIB"])))
-        self._threads = threads if callable(threads) else lambda: threads
+    def __init__(self, path, threads):
+        self._library = ctypes.CDLL(str(path))
+        self.threads = threads
 
     def _run(self, name, inputs, outputs):
         """Run without the GIL. Wrong counts, kinds or lengths raise and read nothing."""
         inputs = [_array(x) for x in inputs]
         status = getattr(self._library, name)(
             _views(inputs), ctypes.c_size_t(len(inputs)), _views(outputs), ctypes.c_size_t(len(outputs)),
-            ctypes.c_size_t(self._threads()))
+            ctypes.c_size_t(self.threads))
+        if status == 1:
+            raise Mismatch("the arrays do not match the native kernel")
         if status:
-            raise ValueError("the arrays do not match the native kernel" if status == 1
-                             else "native kernel panicked")
+            raise RuntimeError("native kernel panicked")
         return outputs
 
     def solve_tridiag_sweep(self, *args):
@@ -110,3 +118,24 @@ def _failures(status):
     table = np.zeros((len(status), 3), np.int64)
     table[:, 0] = status
     return table
+
+
+def library_path():
+    """The library for this system, or the one in GABES_NATIVE_LIB ("off" for none)."""
+    chosen = os.environ.get("GABES_NATIVE_LIB")
+    if chosen:
+        return None if chosen == "off" else Path(chosen)
+    machine = {"amd64": "x86_64"}.get(platform.machine().lower(), platform.machine().lower())
+    name = f"{platform.system().lower()}-{machine}"
+    path = Path(__file__).parent/"native_lib"/(name + (".dll" if os.name == "nt" else ".so"))
+    return path if path.is_file() else None
+
+
+@cache
+def library():
+    """Loaded kernels, or None where there is no library or it cannot be loaded."""
+    path = library_path()
+    try:
+        return None if path is None else Kernels(path, _cpu.threads())
+    except (OSError, AttributeError):
+        return None

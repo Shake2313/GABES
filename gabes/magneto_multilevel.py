@@ -26,7 +26,7 @@ import math
 import numpy as np
 from numpy.polynomial.legendre import leggauss
 
-from . import beam, constants, core, species, zeeman
+from . import _cpu, beam, constants, core, species, zeeman
 from .magneto_coordinates import ground_coordinates
 from .magneto_optical import assemble_optical_generator
 
@@ -508,7 +508,9 @@ def multilevel_response(detunings_mhz, *, isotope="Rb85", line="D1", ground_f=No
                 elastic_hwhm=elastic_hwhm)
             solve_optical = optical if coordinates is None else coordinates.generator(optical)
             virtual_bound = _virtual_excitation_bound(eliminated, excitation_scale)
-            for bi, field in enumerate(fields):
+
+            def at_field(row):
+                bi, field = row
                 checkpoint()
                 ground = _ground_generator(atom, field, ground_relaxation_hz,
                     pure_dephasing_hz, b_x_ut, b_y_ut)
@@ -564,7 +566,9 @@ def multilevel_response(detunings_mhz, *, isotope="Rb85", line="D1", ground_f=No
                 diagnostic["excited_fraction_mean"] *= excitation_scale
                 diagnostic["excited_fraction_max"] *= excitation_scale
                 diagnostic["virtual_excitation_bound"] = virtual_bound
-                diagnostics.append(diagnostic)
+                return diagnostic
+
+            diagnostics += _cpu.map_rows(at_field, enumerate(fields))
     k = 2*np.pi*atom.frequency_hz/constants.C_LIGHT
     optical_depth = k*probe.imag*cell_length_m
     transmission = np.exp(-optical_depth)

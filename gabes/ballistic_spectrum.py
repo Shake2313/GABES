@@ -9,15 +9,14 @@ absorption at each radius using an independent stationary atom would change the 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache
-import os
-from pathlib import Path
 import threading
 
 import numpy as np
 from numpy.polynomial.legendre import leggauss
 
-from . import _ballistic_fast
+from . import _ballistic_fast, _cpu
 from ._ballistic_fast import compiled_readout as compiled_readout
+from ._cpu import cgroup_cpu_quota as _cgroup_v2_cpu_quota
 from . import beam, collisions, constants, kernels, linear_hyperfine, probe_saturation, species, vapor_cell
 
 _POOL = None
@@ -25,46 +24,9 @@ _POOL_WORKERS = 0
 _POOL_LOCK = threading.Lock()
 
 
-def _cgroup_v2_cpu_quota():
-    """Return floor(quota / period) from Linux cgroup v2 cpu.max, or None if unavailable."""
-    try:
-        text = Path("/sys/fs/cgroup/cpu.max").read_text(encoding="ascii").strip()
-    except OSError:
-        return None
-    parts = text.split()
-    if len(parts) != 2 or parts[0] == "max":
-        return None
-    try:
-        quota, period = int(parts[0]), int(parts[1])
-    except ValueError:
-        return None
-    if quota <= 0 or period <= 0:
-        return None
-    return max(1, quota // period)
-
-
 def _ballistic_worker_count():
     """Effective CPU budget for live ballistic trajectory solves (container-safe)."""
-    limits = [max(1, int(os.cpu_count() or 1))]
-    if hasattr(os, "sched_getaffinity"):
-        try:
-            affinity = len(os.sched_getaffinity(0))
-            if affinity >= 1:
-                limits.append(affinity)
-        except OSError:
-            pass
-    cgroup = _cgroup_v2_cpu_quota()
-    if cgroup is not None:
-        limits.append(cgroup)
-    env_raw = os.environ.get("GABES_BALLISTIC_WORKERS")
-    if env_raw is not None and env_raw.strip():
-        try:
-            override = int(env_raw.strip())
-            if override >= 1:
-                limits.append(override)
-        except ValueError:
-            pass
-    return min(limits)
+    return _cpu.worker_count(quota=_cgroup_v2_cpu_quota, variable="GABES_BALLISTIC_WORKERS")
 
 
 def _ballistic_pool(workers):
