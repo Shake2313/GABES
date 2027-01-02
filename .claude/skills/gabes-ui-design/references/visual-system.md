@@ -9,7 +9,7 @@ Source decisions: D1-D4, D7-D10, D12, D21, D22, D28, D30, D32–D36 (`decisions.
   D18), plot first, readout strip, then More.
 - D34–D36 keep the spectrum workspace above optional legacy details. GABES
   has no sidebar. Use Conditions for inputs and Saved settings below the
-  results. SABES retains its own sidebar. Put FWM operating values beside
+  results. SABES has the same top bar and no sidebar (D43). Put FWM operating values beside
   the gain and noise plot. The three TPD × OPD panels share a selection
   and one direct solve, with its own values. Stack on narrow screens.
 - ⟦AI⟧ D28 implementation. Declare groups on the scheme with `condition_groups`

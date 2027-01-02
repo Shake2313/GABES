@@ -137,7 +137,7 @@ def test_the_sabes_mark_belongs_to_the_gabes_mark_and_its_beams_meet():
 
 
 @pytest.mark.parametrize("dark", [False, True])
-def test_sabes_shows_its_mark_in_the_title_and_the_browser_tab(dark, monkeypatch):
+def test_sabes_shows_its_mark_in_the_bar_and_the_browser_tab(dark, monkeypatch):
     import base64
     import streamlit as st
     from gabes_ui.paths import asset_text
@@ -152,6 +152,8 @@ def test_sabes_shows_its_mark_in_the_title_and_the_browser_tab(dark, monkeypatch
     app.run()
     assert not app.exception
     svg = asset_text("sabes-mark-v1-dark.svg" if dark else "sabes-mark-v1.svg")
-    header = next(m.value for m in app.markdown if "<div class='sabes-header'" in m.value)
-    assert base64.b64encode(svg.encode("utf-8")).decode("ascii") in header
+    brand = next(m.value for m in app.markdown if "<div class='gabes-brand" in m.value)
+    assert base64.b64encode(svg.encode("utf-8")).decode("ascii") in brand
+    assert "<b>SABES</b>" in brand and "Validation level: " in brand
     assert page["page_icon"] == svg
+    assert page["page_title"].startswith("SABES")

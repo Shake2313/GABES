@@ -1,35 +1,33 @@
 /* SABES route, apparatus legend and synthetic trace notice. The shared
    stylesheet supplies the readout strip and status chip. */
-.sabes-brand { padding: .35rem 0 .6rem; }
-.sabes-brand-name {
-    font-size: 2rem;
-    font-weight: 800;
-    letter-spacing: .06em;
-    line-height: 1;
-    color: var(--g-ink);
+/* The bar is that of GABES (gabes.css). Only its own parts are here. */
+.gabes-brand--sabes { gap: .35rem; }
+.sabes-status { margin-left: .4rem; }
+@media (max-width: 640px) {
+  /* Two rows: brand, About and the actions, then the gain model at full width. */
+  .st-key-gabes_topbar.st-key-gabes_topbar:has(.gabes-brand--sabes)
+    > [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_topbar_end) { order: 0; }
+  .st-key-gabes_topbar:has(.gabes-brand--sabes)
+    > [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .st-key-gabes_topbar:has(.gabes-brand--sabes) [data-testid="stButtonGroup"] button { flex: 1 1 0; }
+  .gabes-brand--sabes { height: auto; }
+  .sabes-status {
+    max-width: 4.6rem;
+    margin-left: .1rem;
+    padding-inline: .3rem;
+    font-size: .68rem;
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+  }
 }
-.sabes-brand-sub { font-size: .78rem; font-weight: 600; color: var(--g-ink-3); margin-top: .2rem; }
-.sabes-brand-note { font-size: .7rem; color: var(--g-muted); margin-top: .25rem; }
-.sabes-title {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .5rem 1rem;
-    margin-bottom: .35rem;
+@media (max-width: 389px) {
+  /* The name alone keeps the actions on its row. */
+  .gabes-brand--sabes img { display: none; }
 }
-.sabes-header h1 { margin: 0; color: var(--g-ink); letter-spacing: .04em; }
-/* Centred on the capitals. The side margins take back the empty rim of the drawing. */
-.sabes-header .sabes-mark {
-    width: 1.3em;
-    height: 1.3em;
-    margin: -.15em .06em -.15em -.18em;
-    vertical-align: -.15em;
-}
-.sabes-header p { color: var(--g-ink-3); margin-top: 0; font-size: .92rem; }
-.sabes-status { white-space: normal; }
-/* Below the button that opens the sidebar. Newer Streamlit marks the closed bar data-collapsed. */
-[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"]:is([aria-expanded="false"],
-    [data-collapsed="true"])) .sabes-header { padding-top: 1.5rem; }
 /* Streamlit pulls the next element 1rem up under markdown; keep the cards whole. */
 [data-testid="stMarkdownContainer"]:has(> .g-strip) { margin-bottom: 0; }
 .sabes-legend {

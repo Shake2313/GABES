@@ -44,10 +44,10 @@ def svg_uri(svg):
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
-def brand_html(icon_svg, variant):
+def brand_html(icon_svg, variant, name="GABES", after="<small>beta</small>"):
     return (f"<div class='gabes-brand {variant}'>"
             f"<img src='{svg_uri(icon_svg)}' alt=''>"
-            "<b>GABES</b><small>beta</small></div>")
+            f"<b>{name}</b>{after}</div>")
 
 
 def render_regime_selector(scheme_name, sp, scheme_obj):

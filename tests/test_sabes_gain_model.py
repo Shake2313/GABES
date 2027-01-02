@@ -99,25 +99,68 @@ def test_the_figure_draws_both_and_the_export_keeps_the_record(whole):
     assert evidence["gain"]["operating_point"]["whole_beam"]["record"]["status"] == "tolerance met"
 
 
-def test_the_page_switches_the_gain_and_reset_brings_the_default_back():
+@pytest.fixture
+def app():
     from pathlib import Path
     from streamlit.testing.v1 import AppTest
-    from gabes_ui.sabes import page
 
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1]/"streamlit_app.py"),
                             default_timeout=300)
     app.query_params["app"] = "sabes"
+    return app.run()
 
-    def shown():
-        assert not app.exception
-        return next(m.value for m in app.markdown if "Gain G_s / G_c" in m.value)
 
-    app.run()
-    assert "14.04 / 13.31" in shown()
-    choice = next(r for r in app.radio if r.label == "Gain model")
-    assert list(choice.options) == ["24-level", "Lumped (legacy)"]
+def _shown(app):
+    assert not app.exception
+    return next(m.value for m in app.markdown if "Gain G_s / G_c" in m.value)
+
+
+def _gain_choice(app):
+    return next(g for g in app.get("button_group") if g.label == "Gain model")
+
+
+def _button(app, label):
+    return next(b for b in app.button if b.label == label)
+
+
+def test_the_page_switches_the_gain_and_reset_brings_the_default_back(app):
+    from gabes_ui.sabes import page
+
+    assert "14.04 / 13.31" in _shown(app)
+    choice = _gain_choice(app)
+    assert [option.content for option in choice.proto.options] == ["24-level", "Lumped (legacy)"]
     choice.set_value(fwm.SEEDED_GAIN_LUMPED).run()
-    assert "1.06 / 0.12" in shown()
-    next(b for b in app.sidebar.button if b.label == "Reset").click().run()
+    assert "1.06 / 0.12" in _shown(app)
+    _button(app, "Reset").click().run()
     assert app.session_state[page._key("seeded_gain_model")] == fwm.SEEDED_GAIN_ZEEMAN24
-    assert "14.04 / 13.31" in shown()
+    assert "14.04 / 13.31" in _shown(app)
+
+
+def test_the_gain_model_survives_the_rest_of_the_page(app, monkeypatch):
+    """It moved into the bar (D43). Neither the part, the theme, another click on the
+    chosen model nor a visit to GABES may change it."""
+    from gabes_ui.sabes import page
+
+    def kept():
+        assert app.session_state[page._key("seeded_gain_model")] == fwm.SEEDED_GAIN_LUMPED
+        assert _gain_choice(app).value == fwm.SEEDED_GAIN_LUMPED
+        assert "1.06 / 0.12" in _shown(app)
+
+    assert not app.sidebar.children
+    _gain_choice(app).set_value(fwm.SEEDED_GAIN_LUMPED).run()
+    kept()
+    setup = next(r for r in app.radio if r.label == "Setup")
+    setup.set_value(setup.options[1]).run()
+    kept()
+    app.toggle(key="gabes_dark_theme").set_value(True).run()
+    assert app.query_params["theme"] == ["dark"]
+    kept()
+    _gain_choice(app).set_value([]).run()           # a click on the chosen one clears it
+    kept()
+    import streamlit as st
+    monkeypatch.setattr(st, "_bidi_component", lambda *a, **k: {})      # no browser here
+    _button(app, "Back to GABES").click().run()
+    assert "app" not in app.query_params and app.query_params["theme"] == ["dark"]
+    _button(app, "SABES").click().run()
+    assert app.query_params["app"] == ["sabes"] and app.query_params["theme"] == ["dark"]
+    kept()

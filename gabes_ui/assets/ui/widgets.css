@@ -2,22 +2,22 @@
    Base Web (data-baseweb), 1.69 with React Aria (role, data-selected,
    data-variant). Keep both selectors next to each other.
 
-   Streamlit 1.54 pins its startup scheme on both containers. Inherit the
+   Streamlit 1.54 pins its startup scheme on the app container. Inherit the
    session scheme into native widgets and shadow roots as well as portals. */
-:root :is([data-testid="stApp"], [data-testid="stSidebar"]) { color-scheme: inherit; }
+:root [data-testid="stApp"] { color-scheme: inherit; }
 body, .stApp, [data-testid="stAppViewContainer"] {
   color: var(--g-ink);
   background-color: var(--g-ground);
   accent-color: var(--g-accent);
 }
-.st-key-gabes_topbar, .gabes-brand--rail {
+.st-key-gabes_topbar {
   background: linear-gradient(to bottom, var(--g-surface),
     color-mix(in srgb, var(--g-surface) 97%, var(--g-cobalt)));
 }
 [data-testid="stAppViewContainer"] hr, [data-testid="stPopoverBody"] hr {
   border-color: var(--g-line);
 }
-:is([data-testid="stMain"], [data-testid="stSidebar"], [role="dialog"],
+:is([data-testid="stMain"], [role="dialog"],
     [data-testid="stPopoverBody"]) a:not([data-testid="stBaseLinkButton-secondary"]) {
   color: var(--g-accent-ink);
 }
@@ -32,7 +32,7 @@ body, .stApp, [data-testid="stAppViewContainer"] {
   color: inherit;
 }
 :is([data-testid="stWidgetLabel"], [data-testid="stExpander"] summary,
-    [data-testid="stSidebarCollapseButton"] button, [data-testid="stMetricValue"],
+    [data-testid="stMetricValue"],
     [data-testid="stNumberInput"] button, [data-testid="stDialog"] button[aria-label="Close"]) {
   color: var(--g-ink-2);
 }
@@ -249,7 +249,7 @@ div[data-testid="stNumberInputContainer"]:focus-within {
 [data-testid="stTooltipIcon"] .stTooltipHoverTarget button svg.icon {
   stroke: var(--g-muted);
 }
-[data-testid="stSidebar"], [data-testid="stVerticalBlock"], [data-testid="stVerticalBlockBorderWrapper"] {
+[data-testid="stVerticalBlock"], [data-testid="stVerticalBlockBorderWrapper"] {
   border-color: var(--g-line);
 }
 /* Streamlit's data grid paints the configured light skin directly onto

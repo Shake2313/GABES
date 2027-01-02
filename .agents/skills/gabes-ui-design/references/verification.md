@@ -34,7 +34,7 @@ ui_audit depends on these. If you change one, fix the tool in the same commit.
   Check Advanced only when populated. At seeded FWM defaults the audit
   checks Atom, Gain, Detection and Readout instead. Keep the phone row
   scrollable to all buttons and verify Escape closes each popover.
-- Sidebar round trips are N/A for GABES. SABES retains its own sidebar.
+- Sidebar round trips are N/A. No page has a sidebar (D34, D43).
 - ScrubField knobs live inside shadow DOM (`.stBidiComponent` host, then
   `.sf`); the value is `[role=spinbutton]`. DOM walkers must recurse into
   `el.shadowRoot`.

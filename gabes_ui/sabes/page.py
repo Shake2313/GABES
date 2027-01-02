@@ -2,9 +2,9 @@
 SABES front-end — the lab-facing page.
 
 Rendered by `streamlit_app.py` when the URL carries `?app=sabes`, so it deploys
-with GABES but presents as its own site: its own name, its own sidebar, its own
-vocabulary. Nothing here is reachable from the GABES scheme dropdown; the only
-way in is the link at the bottom of the GABES sidebar.
+with GABES but presents as its own site: its own name and its own vocabulary, in
+the same top bar. Nothing here is reachable from the GABES scheme dropdown; the
+only way in is the link at the end of the GABES bar.
 
 Three compute tiers, which is what makes an optics-heavy UI usable:
 
@@ -44,7 +44,7 @@ from gabes_ui.sabes import (amplifier, balanced_detector, calculated_beam, eom, 
                             measured_traces)
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import BEAM_STYLE, build_spec, focus_text, legend_rows
-from gabes_ui.shell import svg_uri
+from gabes_ui.shell import brand_html
 from sabes.balanced_detector import BalancedPhotodetector
 from sabes.beam_route import focus_markers
 from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
@@ -70,13 +70,17 @@ FWM_READOUT_KEYS = (
 #: Atoms behind the gain. This choice goes away together with the lumped model.
 GAIN_MODELS = {fwm.SEEDED_GAIN_ZEEMAN24: "24-level",
                fwm.SEEDED_GAIN_LUMPED: "Lumped (legacy)"}
+GAIN_MODEL_HELP = (
+    "24-level: Zeeman-resolved ⁸⁵Rb atoms at zero field. The operating point is the gain of "
+    "the whole beams, the spectrum is that of plane waves. A gain calibration chosen in "
+    "GABES replaces both models.")
 
 #: The gain curves of the FWM figure, by its own colours, in those of the table.
 SPECTRUM_BEAMS = {"#1f77b4": BEAM_STYLE[BEAM_PROBE]["stroke"],
                   "#ff7f0e": BEAM_STYLE[BEAM_CONJUGATE]["stroke"]}
 
 #: Every knob, keyed by name. One definition serves the optic dialog and the
-#: sidebar, so the two cannot drift apart -- which matters now that almost
+#: fallback list, so the two cannot drift apart -- which matters now that almost
 #: everything lives behind a click on the drawing rather than in a fixed list.
 #:
 #: (label, unit, min, max, step, help)
@@ -438,66 +442,86 @@ def _reset_defaults():
             st.session_state.pop(name, None)
 
 
-def _render_sidebar(host):
-    st.sidebar.markdown(
-        "<div class='sabes-brand'>"
-        "<div class='sabes-brand-name'>SABES</div>"
-        "<div class='sabes-brand-sub'>Specific Atomic Bloch Equation Solver</div>"
-        "<div class='sabes-brand-note'>EOM-based ⁸⁵Rb seeded-FWM "
-        "gain diagnostic</div></div>",
-        unsafe_allow_html=True,
-    )
-    st.sidebar.button("← Back to GABES", on_click=_back_to_gabes,
-                      use_container_width=True)
-    with st.sidebar:
-        theme.render_theme_switch()
-    st.sidebar.divider()
+def _keep_gain_model():
+    """Clicking the chosen model again clears the control. Keep it then; `_bind` shows it."""
+    picked = st.session_state.get(_widget_key("seeded_gain_model"))
+    if picked in GAIN_MODELS:
+        st.session_state[_key("seeded_gain_model")] = picked
 
+
+def _render_topbar():
+    """The bar of GABES (D43) with what concerns the whole page. Returns the brand's slot.
+
+    An optic's parameters are on the optic, in `_optic_dialog`.
+    """
+    with st.container(horizontal=True, vertical_alignment="center", gap="small",
+                      key="gabes_topbar"):
+        brand = st.empty()
+        _render_brand(brand)
+        with st.popover("About", icon=":material/info:", type="tertiary"):
+            _render_about()
+        name = "seeded_gain_model"
+        st.segmented_control(
+            "Gain model", tuple(GAIN_MODELS), format_func=GAIN_MODELS.get,
+            **{**_bind(name), "on_change": _keep_gain_model, "args": ()},
+            disabled=bool(_fwm_readout_settings().get("experimental_gain_calibration")),
+            help=GAIN_MODEL_HELP, label_visibility="collapsed")
+        with st.container(horizontal=True, horizontal_alignment="right",
+                          vertical_alignment="center", gap="small", key="gabes_topbar_end"):
+            st.button("Solve knobs", icon=":material/tune:", type="tertiary",
+                      on_click=_apply_solved_knobs,
+                      help="Solve split, polarizer and trim angles for this profile's "
+                           "power targets using the current calibration. Angles are "
+                           "model solutions, not recorded bench settings.")
+            st.button("Reset", icon=":material/restart_alt:", type="tertiary",
+                      on_click=_reset_defaults)
+            st.button("Back to GABES", icon=":material/arrow_back:", type="tertiary",
+                      on_click=_back_to_gabes)
+    return brand
+
+
+def _render_brand(slot, gate=None):
+    """Mark and name, and the model status once the solve has one."""
+    chip = ""
+    if gate is not None:
+        level = escape(_validation_level(gate))
+        chip = ("<span class='g-chip g-chip--neutral sabes-status' "
+                f"aria-label='Validation level: {level}' "
+                f"title='Model status. See Detection for calculation details.'>{level}</span>")
+    mark = "sabes-mark-v1-dark.svg" if theme.current_base() == "dark" else "sabes-mark-v1.svg"
+    slot.markdown(brand_html(asset_text(mark), "gabes-brand--top gabes-brand--sabes",
+                             name="SABES", after=chip),
+                  unsafe_allow_html=True, width="content")
+
+
+def _validation_level(gate):
+    return gate.get("level", "MEAN_FIELD_DIAGNOSTIC").replace("_", " ").title()
+
+
+def _render_about():
+    theme.render_theme_switch()
+    st.markdown("**Specific Atomic Bloch Equation Solver.** The EOM-based ⁸⁵Rb twin-beam "
+                "apparatus, based on Sim, Kim & Moon (2025).")
+    st.markdown(f"**Gain model.** {GAIN_MODEL_HELP}")
     if len(VISIBLE_PROFILES) > 1:
-        st.sidebar.selectbox("Calculation profile", VISIBLE_PROFILES, key=_key("profile"),
-                             on_change=_profile_changed,
-                             help="Changing profiles resets model controls and transmission edits.")
+        st.selectbox("Calculation profile", VISIBLE_PROFILES, key=_key("profile"),
+                     on_change=_profile_changed,
+                     help="Changing profiles resets model controls and transmission edits.")
     if _selected_profile() == LAB_PROFILE:
-        st.sidebar.caption(
+        st.caption(
             "294.804 mW pump · 113 °C OD reference · 3.039 GHz EOM. "
             "FWM power/temperature reference: 2026-10-13. "
             "Seed input ≈3.92 µW is a detector-based proxy. "
             "Solved angles and effective EOM RF remain model inputs.")
 
-    left, right = st.sidebar.columns([1.25, 1])
-    left.button("Solve knobs", on_click=_apply_solved_knobs,
-                use_container_width=True,
-                help="Solve split, polarizer and trim angles for this profile's "
-                     "power targets using the current calibration. Angles are "
-                     "model solutions, not recorded bench settings.")
-    right.button("Reset", on_click=_reset_defaults, use_container_width=True)
 
-    error = st.session_state.get(_key("_solver_error"))
-    if error:
-        st.sidebar.warning(error)
-
-    st.sidebar.divider()
-    with st.sidebar:
-        _render_mode_choice(
-            st.radio, "seeded_gain_model", "Gain model", tuple(GAIN_MODELS),
-            format_func=GAIN_MODELS.get, horizontal=True,
-            disabled=bool(_fwm_readout_settings().get("experimental_gain_calibration")),
-            help="24-level: Zeeman-resolved ⁸⁵Rb atoms at zero field. The operating point is "
-                 "the gain of the whole beams, the spectrum is that of plane waves. "
-                 "A gain calibration chosen in GABES replaces both models.")
-
-    st.sidebar.divider()
-    st.sidebar.caption(
-        "Every optic's parameters live on the optic. Click it in the "
-        "**Optical table** tab to open its editor.")
-
-    # Safety net, not a feature: anything the drawing does not claim would
-    # otherwise be unreachable. A test asserts every knob has an owner, so in a
-    # healthy build this expander never appears.
+def _render_unplaced_knobs():
+    """Safety net, not a feature: anything the drawing does not claim would
+    otherwise be unreachable. A test asserts every knob has an owner, so in a
+    healthy build this expander never appears."""
     orphans = sorted(set(CONTROLS) - _owned_parameters())
     if orphans:
-        with st.sidebar.expander(f"Unplaced knobs ({len(orphans)})",
-                                 expanded=False):
+        with st.expander(f"Unplaced knobs ({len(orphans)})", expanded=False):
             st.caption("No optic on the drawing owns these yet.")
             for name in orphans:
                 _render_control(st, name)
@@ -645,7 +669,7 @@ def _dismiss_optic():
 def _optic_dialog(part_key, node_id):
     """Edit one optic's parameters, in a modal on top of the drawing.
 
-    The controls are the same `CONTROLS` entries the sidebar would render, so an
+    The controls are the same `CONTROLS` entries as in the fallback list, so an
     optic's knob behaves identically wherever it appears. Streamlit writes each
     widget straight into session state, so there is nothing to apply -- closing
     the dialog is enough, and the drawing behind it is already current.
@@ -1755,63 +1779,6 @@ def _provenance_panel(calibration):
         rows))
 
 
-def _set_browser_title(title):
-    """Retitle the browser tab, and keep it that way.
-
-    `st.set_page_config` can only run once per app and GABES already called it,
-    so the tab would otherwise still say GABES on a page meant to read as a
-    separate site. A zero-height component reaching out to the top document fixes
-    that -- but Streamlit re-asserts its configured title on every rerun, so a
-    one-shot assignment flips back on the next interaction. An observer re-applies
-    it, and disconnects itself the moment the URL stops being SABES so it cannot
-    follow the user back to GABES.
-
-    It targets `window.top`, not `window.parent`: Streamlit Community Cloud wraps
-    the app in a second same-origin iframe, so reaching only one level up retitles
-    a document nobody sees while the real browser tab keeps its old name.
-    """
-    import streamlit.components.v1 as components
-    components.html(
-        """
-        <script>
-        (function () {
-          var want = %s;
-          // Highest same-origin ancestor: the real tab locally, and the tab
-          // rather than the Community Cloud wrapper when deployed.
-          var host = window.parent, doc = null;
-          try {
-            window.top.document.title;
-            host = window.top;
-          } catch (e) { host = window.parent; }
-          try { doc = host.document; } catch (e) { return; }
-
-          if (host.__sabesTitleObserver) { host.__sabesTitleObserver.disconnect(); }
-          function inSabes() {
-            try { return host.location.search.indexOf('app=sabes') !== -1; }
-            catch (e) { return false; }
-          }
-          function apply() {
-            if (!inSabes()) {
-              if (host.__sabesTitleObserver) {
-                host.__sabesTitleObserver.disconnect();
-                host.__sabesTitleObserver = null;
-              }
-              return;
-            }
-            if (doc.title !== want) { doc.title = want; }
-          }
-          var head = doc.querySelector('head');
-          var obs = new MutationObserver(apply);
-          obs.observe(head, {subtree: true, childList: true, characterData: true});
-          host.__sabesTitleObserver = obs;
-          apply();
-        })();
-        </script>
-        """ % repr(title),
-        height=0,
-    )
-
-
 def _fwm_readout_settings():
     """Carry the FWM readout choices across the separate SABES route."""
     settings = {}
@@ -1825,34 +1792,16 @@ def _fwm_readout_settings():
     return settings
 
 
-def _render_header(gate):
-    """Mark and title with the model status, which it returns."""
-    mark = "sabes-mark-v1-dark.svg" if theme.current_base() == "dark" else "sabes-mark-v1.svg"
-    validation_level = gate.get("level", "MEAN_FIELD_DIAGNOSTIC").replace("_", " ").title()
-    st.markdown(
-        "<div class='sabes-header'><div class='sabes-title'>"
-        "<h1><img class='sabes-mark' src='{mark}' alt=''>SABES</h1>"
-        "<span class='g-chip g-chip--neutral sabes-status' "
-        "aria-label='Validation level: {level}' "
-        "title='Model status. See Detection for calculation details.'>{level}</span>"
-        "</div><p>The EOM-based ⁸⁵Rb twin-beam apparatus, based on "
-        "Sim, Kim &amp; Moon (2025).</p></div>".format(
-            level=escape(validation_level), mark=svg_uri(asset_text(mark))),
-        unsafe_allow_html=True,
-    )
-    return validation_level
-
-
 def _missing_beam(params):
     """The beam without light at the cell, "pump" before "seed", None if both are there."""
     return next((beam for beam, name in (("pump", "pump_mw"), ("seed", "probe_uw"))
                  if params[name] <= 0.0), None)
 
 
-def _render_without_gain(missing, result, calibration, host, detection, waiting):
+def _render_without_gain(missing, result, calibration, host, detection, waiting, brand):
     """The page without pump or seed light. The atoms have nothing to calculate then, but
     the optics stay, because the setting that brings the light back is on them."""
-    _render_header({})
+    _render_brand(brand, {})
     where = ("the TA current, which must be above the threshold" if missing == "pump"
              else "the polarizer and the wave plates of the seed path")
     _render_warnings((f"No {missing} light reaches the cell, so there is no gain to "
@@ -1863,12 +1812,14 @@ def _render_without_gain(missing, result, calibration, host, detection, waiting)
 
 def render(host=None):
     """Entry point called by `streamlit_app.py`."""
-    _set_browser_title("SABES — Specific Atomic Bloch Equation Solver")
     _inject_css()
-
     _seed_session_state()
-    _render_sidebar(host)
+    brand = _render_topbar()
+    _render_page(host, brand)
+    _render_unplaced_knobs()
 
+
+def _render_page(host, brand):
     settings, detection = _current()
     calibration = _session_calibration()
     _seed_transmission_state(calibration)
@@ -1880,9 +1831,11 @@ def render(host=None):
     params = result.params
     get = _section_session().get
     waiting = [text for section in (amplifier, eom, etalons) if (text := section.route(get)[2])]
+    if error := st.session_state.get(_key("_solver_error")):
+        waiting.append(error)
     missing = _missing_beam(params)
     if missing:
-        _render_without_gain(missing, result, calibration, host, detection, waiting)
+        _render_without_gain(missing, result, calibration, host, detection, waiting, brand)
         return
 
     # ---- Tier B: the solve ----
@@ -1899,7 +1852,8 @@ def render(host=None):
     result = replace(result, readout=readout)
 
     # ---- Tier C: readout ----
-    validation_level = _render_header(raw.get("claim_gate", {}))
+    gate = raw.get("claim_gate", {})
+    _render_brand(brand, gate)
     metrics = [
         {"label": "Noise level [dB]",
          "value": _noise_db_text(result.gain_referred_noise_db),
@@ -1996,7 +1950,7 @@ def render(host=None):
         gain = evidence["gain"]
         noise = evidence["noise"]
         rows = [
-            ("Atomic source status", validation_level),
+            ("Atomic source status", _validation_level(gate)),
             ("Noise model", result.noise_model),
             ("Noise evidence", noise["evidence_class"].replace("_", " ")),
             ("Noise status", noise["status"].replace("_", " ").lower()),
@@ -2096,4 +2050,5 @@ def _render_metrics(metrics):
 
 
 def _inject_css():
-    st.markdown(f"<style>{asset_text('ui/sabes.css')}</style>", unsafe_allow_html=True)
+    st.markdown(f"<style>{asset_text('ui/sabes.css')}</style>"
+                "<span class='gabes-style-anchor'></span>", unsafe_allow_html=True)

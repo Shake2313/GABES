@@ -68,7 +68,7 @@ def _set_theme():
 
 
 def render_theme_switch():
-    """Shared preference for GABES About and the SABES sidebar."""
+    """Shared preference, in About of GABES and of SABES."""
     import streamlit as st
     st.toggle("Dark theme", key="gabes_dark_theme",
               value=current_base() == "dark", on_change=_set_theme)

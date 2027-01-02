@@ -21,7 +21,7 @@ DOM contract the redesign must keep (or update here in the same commit):
     well as img / iframe / canvas, including component shadow roots;
   * all six GABES schemes use inline .st-key-gabes_conditions. Check Beam
     and Advanced, or Beam, Atom, Gain, Detection and Readout for seeded FWM.
-    Only SABES retains Streamlit's sidebar (stSidebar / stSidebarContent).
+    No page has Streamlit's sidebar (D34, D43); the sidebar checks then return nothing.
 """
 from __future__ import annotations
 

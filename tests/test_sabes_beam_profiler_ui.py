@@ -42,7 +42,7 @@ def screen():
     app.query_params["app"] = "sabes"
     app.run()
     # Lumped gain: then only the calculated picture solves these atoms.
-    next(r for r in app.radio if r.label == "Gain model").set_value(fwm.SEEDED_GAIN_LUMPED).run()
+    next(g for g in app.get("button_group") if g.label == "Gain model").set_value(fwm.SEEDED_GAIN_LUMPED).run()
     ui._medium.clear()
     ui._passage.clear()
     del app.session_state[page._key("calculated_beam_done")]

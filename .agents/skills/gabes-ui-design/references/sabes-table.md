@@ -16,7 +16,7 @@ These are the user's own requirements. Changing one is a user decision.
 - Top summary: three cards `Noise level [dB]`, `Gain G_s / G_c`,
   `Detector clearance`. `G_s` is the probe/seed gain; the old name
   `Pump gain` is gone. The noise level is described as the dB value of the
-  computed NF. Model status is a small badge next to the title. Linear NF,
+  computed NF. Model status is a small badge next to the title. ⟦AI⟧ The title stands in the top bar (D43). Linear NF,
   algebraic detection floor and RIN diagnostics belong under Detection;
   residual carrier : seed belongs under Power budget.
 

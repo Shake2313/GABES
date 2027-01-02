@@ -70,8 +70,10 @@ def _asset_text(filename):
 
 THEME_BASE = ui_theme.current_base()
 SABES_QUERY_VALUE = "sabes"
-ICON_NAME = ("sabes-mark-v1" if st.query_params.get("app") == SABES_QUERY_VALUE
-             else "gabes-mark-v3")
+ICON_NAME, PAGE_TITLE = (
+    ("sabes-mark-v1", "SABES — Specific Atomic Bloch Equation Solver")
+    if st.query_params.get("app") == SABES_QUERY_VALUE
+    else ("gabes-mark-v3", "GABES — Atomic Bloch Equation Solver"))
 ICON_ASSET = f"{ICON_NAME}-dark.svg" if THEME_BASE == "dark" else f"{ICON_NAME}.svg"
 
 # User's Guide, served as a static file (config.toml -> server.enableStaticServing).
@@ -85,7 +87,7 @@ GUIDE_URL = f"app/static/GABES_User_Guide.html?v={_guide_revision}"
 
 ICON_SVG = _asset_text(ICON_ASSET)
 
-st.set_page_config(page_title="GABES — Atomic Bloch Equation Solver",
+st.set_page_config(page_title=PAGE_TITLE,
                    page_icon=ICON_SVG, layout="wide")
 
 

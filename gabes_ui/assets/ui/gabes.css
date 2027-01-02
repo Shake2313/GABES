@@ -3,9 +3,7 @@
 
    Streamlit internals targeted here (re-check after a Streamlit upgrade):
    stAppViewContainer, stHeader, stToolbar, stDecoration, stStatusWidget,
-   stMainBlockContainer, stAppViewBlockContainer, stSidebar, stSidebarHeader,
-   stSidebarContent, stSidebarUserContent, stSidebarCollapseButton,
-   stExpandSidebarButton, stBaseButton-headerNoPadding,
+   stMainBlockContainer, stAppViewBlockContainer,
    stIconMaterial, stImage, stCaptionContainer, stMarkdownContainer, stButton,
    stSelectbox, stSlider, stSliderThumbValue, stSliderTickBar, stExpander,
    stMain, stFullScreenFrame, stDataFrame, stTable, stElementContainer,
@@ -29,36 +27,12 @@
   pointer-events: none;
 }
 
-/* Keep Streamlit's real reopen button. Translating the collapsed rail's control
-   by a fixed distance loses it when the user resizes the rail. */
-[data-testid="stHeader"] > div:not(:has([data-testid="stExpandSidebarButton"])),
-[data-testid="stToolbar"]:not(:has([data-testid="stExpandSidebarButton"])),
-[data-testid="stToolbar"] > div:not(:has([data-testid="stExpandSidebarButton"])),
+[data-testid="stHeader"] > div,
+[data-testid="stToolbar"],
 [data-testid="stDecoration"],
 [data-testid="stStatusWidget"],
 .stDeployButton {
   display: none !important;
-}
-
-[data-testid="stExpandSidebarButton"] {
-  position: fixed;
-  top: 0.25rem;
-  left: 0.25rem;
-  width: 2.75rem;
-  height: 2.75rem;
-  min-width: 2.75rem;
-  padding: 0;
-  pointer-events: auto;
-  color: var(--g-ink-2);
-  background: var(--g-surface);
-  border: 1px solid var(--g-line);
-  border-radius: 8px;
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--g-ink) 8%, transparent);
-}
-
-[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"]:is([aria-expanded="false"], [data-collapsed="true"]))
-  .st-key-gabes_topbar {
-  padding-left: 3.5rem;
 }
 
 [data-testid="stMainBlockContainer"],
@@ -71,61 +45,6 @@ section.main > div,
   padding-right: clamp(0.75rem, 1vw, 1rem) !important;
   padding-bottom: 1.35rem !important;
   max-width: none !important;
-}
-
-[data-testid="stSidebar"] {
-  background: var(--g-rail);
-  border-right: 1px solid var(--g-line);
-}
-
-[data-testid="stSidebarHeader"] {
-  display: flex !important;
-  height: 0 !important;
-  min-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: visible !important;
-  position: relative;
-  z-index: 30;
-}
-
-[data-testid="stSidebarHeader"] button[data-testid="stBaseButton-headerNoPadding"] {
-  position: absolute;
-  top: 0.55rem;
-  right: -1.25rem;
-  width: 2rem !important;
-  height: 2rem !important;
-  min-width: 2rem !important;
-  padding: 0 !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  border-radius: 8px !important;
-  background: var(--g-surface) !important;
-  border: 1px solid var(--g-line) !important;
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--g-ink) 8%, transparent);
-}
-
-[data-testid="stSidebar"]:is([aria-expanded="false"], [data-collapsed="true"]) [data-testid="stSidebarCollapseButton"] {
-  display: none !important;
-}
-
-[data-testid="stSidebarContent"],
-[data-testid="stSidebarUserContent"] {
-  padding-top: 0 !important;
-}
-
-[data-testid="stSidebar"] [data-testid="stImage"] {
-  margin: 0 0 0.45rem;
-}
-
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
-  color: var(--g-muted);
-}
-
-[data-testid="stSidebar"] hr {
-  margin: 0.75rem 0 1rem;
-  border-color: var(--g-line);
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -157,7 +76,7 @@ div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:hover
   color: var(--g-accent-ink);
 }
 
-/* Tertiary = quiet text buttons (rail toggle, top-bar links, popover triggers). */
+/* Tertiary = quiet text buttons (top-bar links, popover triggers). */
 button[data-testid="stBaseButton-tertiary"] {
   color: var(--g-ink-2);
 }
@@ -177,10 +96,6 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   border-radius: 8px;
   background: var(--g-surface);
   box-shadow: none;
-}
-
-[data-testid="stSidebar"] [data-testid="stExpander"] {
-  margin-top: 0.48rem;
 }
 
 /* Control groups: neutral small caps, no colour coding. */
@@ -213,11 +128,6 @@ button[data-testid="stBaseButton-tertiary"]:hover {
 }
 
 /* ---- Knobs (P3): ScrubField rows and the widgets that sit between them ---- */
-
-/* A ScrubField is one 34 px row; the rail reads as a list, not as cards. */
-[data-testid="stSidebar"] [data-testid="stElementContainer"]:has(> .stBidiComponent) {
-  margin-bottom: -0.35rem;
-}
 
 /* Select and segmented-control help opens from the label itself. */
 /* Streamlit's own markdown container carries margin-bottom: -1rem, which
@@ -256,24 +166,9 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   .gabes-knob-label summary, .g-derived-help summary { min-height: 24px; }
 }
 
-/* Selects in the rail: one line high, matching the ScrubField rhythm. */
-[data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-  min-height: 2.1rem;
-  font-size: 0.82rem;
-}
-/* Streamlit 1.69 fixes the height and sizes the text on the input. */
-[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] { height: 2.1rem; }
-[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] input { font-size: 0.82rem; }
+/* ---- Shell (P2): top bar, readout strip, plot card, More ---- */
 
-[data-testid="stSidebar"] [data-testid="stCheckbox"] label {
-  font-size: 0.8rem;
-  color: var(--g-ink-3);
-}
-
-/* ---- Shell (P2): top bar, rail brand band, readout strip, plot card, More ---- */
-
-/* Top bar: one 52 px band. The rail's brand band has the same height and rule,
-   so sidebar + main read as a single bar. */
+/* Top bar: one 52 px band, in GABES and SABES. */
 /* Streamlit wraps keyed containers in stLayoutWrapper; the bleed (edge to
    edge of the main area) and stickiness go on that wrapper. */
 [data-testid="stLayoutWrapper"]:has(> .st-key-gabes_topbar) {
@@ -349,20 +244,6 @@ button[data-testid="stBaseButton-tertiary"]:hover {
   font-size: .69rem;
   font-weight: 500;
   letter-spacing: .02em;
-}
-
-.gabes-brand--rail {
-  height: 52px;
-  margin: 0 -1.5rem 0.5rem;
-  padding: 0 1.5rem;
-  background: var(--g-surface);
-  border-bottom: 1px solid var(--g-line);
-}
-
-/* The top-bar brand only while the rail (and its brand band) is hidden. */
-[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"]:is([aria-expanded="true"], [data-collapsed="false"]))
-  .st-key-gabes_topbar [data-testid="stElementContainer"]:has(.gabes-brand--top) {
-  display: none;
 }
 
 /* Readout strip: heroes, secondary values, then status chips. */
@@ -760,12 +641,8 @@ button[data-testid="stBaseButton-tertiary"]:hover {
     position: static;
   }
 
-  [data-testid="stAppViewContainer"]:has([data-testid="stSidebar"]) .st-key-gabes_topbar {
-    padding-left: 3rem;   /* clear the sidebar's expand button */
-  }
-
   /* Phone: the scheme name needs the room more than the wordmark does. */
-  .st-key-gabes_topbar [data-testid="stElementContainer"]:has(.gabes-brand--top) {
+  .st-key-gabes_topbar [data-testid="stElementContainer"]:has(.gabes-brand--top:not(.gabes-brand--sabes)) {
     display: none;
   }
 

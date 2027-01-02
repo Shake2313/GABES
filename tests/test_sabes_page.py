@@ -65,10 +65,9 @@ def test_defaults_cover_every_control_and_land_on_the_paper_point():
 
 
 def test_every_control_is_owned_by_an_optic_on_the_drawing():
-    """Stage D's whole point: the sidebar no longer holds the parameters.
+    """Stage D's whole point: no list beside the drawing holds the parameters.
 
-    A knob no optic claims would be unreachable once the sidebar stops listing
-    them, so this is the check that keeps the drawing complete.
+    A knob no optic claims would be unreachable then, so this is the check that keeps the drawing complete.
     """
     orphans = set(sabes_page.CONTROLS) - sabes_page._owned_parameters()
     assert not orphans, f"no optic owns: {sorted(orphans)}"
@@ -122,19 +121,20 @@ def test_solve_knobs_uses_the_session_calibration(monkeypatch):
     assert seen == [sentinel, sentinel, sentinel]
 
 
-def test_the_sidebar_no_longer_carries_the_parameter_wall():
-    """Parameters live on their optic; the sidebar keeps only global controls.
+def test_the_bar_carries_no_parameter_wall():
+    """Parameters live on their optic; the top bar keeps only global controls.
 
-    Checked as a property rather than a widget count: the sidebar may render a
-    parameter *only* as the orphan fallback, which a healthy build never enters.
+    Checked as a property rather than a widget count: a parameter may show
+    *only* in the orphan fallback, which a healthy build never enters.
     """
     source = (ROOT / "gabes_ui" / "sabes" / "page.py").read_text(encoding="utf-8")
-    sidebar = source[source.index("def _render_sidebar"):
-                     source.index("def _owned_parameters")]
-    assert "st.number_input" not in sidebar
-    assert sidebar.count("_render_control") == 1        # the fallback only
-    assert sidebar.index("if orphans:") < sidebar.index("_render_control")
-    assert "Click it in the" in sidebar          # points at the drawing instead
+    shell = source[source.index("def _render_topbar"):
+                   source.index("def _owned_parameters")]
+    assert "sidebar" not in source
+    assert "st.number_input" not in shell
+    assert shell.count("_render_control") == 1        # the fallback only
+    assert shell.index("if orphans:") < shell.index("_render_control")
+    assert "Click an optic" in source                 # points at the drawing instead
     # And the fallback is empty in this build, so nothing is actually listed.
     assert not set(sabes_page.CONTROLS) - sabes_page._owned_parameters()
 
@@ -306,7 +306,7 @@ def test_the_router_constant_matches_what_the_page_expects():
     source = (ROOT / "streamlit_app.py").read_text(encoding="utf-8")
     assert 'SABES_QUERY_VALUE = "sabes"' in source
     assert 'st.query_params.get("app") == SABES_QUERY_VALUE' in source
-    # Only SABES retains a sidebar. GABES uses the shared saved-settings section.
+    # No page has a sidebar. GABES uses the shared saved-settings section.
     router = source.index("sabes_page.render")
     assert "st.sidebar" not in source
     assert router < source.index('key="gabes_workspace"')
