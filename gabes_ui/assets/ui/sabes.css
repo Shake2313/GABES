@@ -12,6 +12,11 @@
     flex: 1 0 100%;
     order: 1;
   }
+  /* Streamlit 1.54 keeps the group as narrow as its text. */
+  .st-key-gabes_topbar:has(.gabes-brand--sabes) [data-testid="stButtonGroup"] > div:has(> button) {
+    width: 100%;
+    max-width: none;
+  }
   .st-key-gabes_topbar:has(.gabes-brand--sabes) [data-testid="stButtonGroup"] button { flex: 1 1 0; }
   .gabes-brand--sabes { height: auto; }
   .sabes-status {
