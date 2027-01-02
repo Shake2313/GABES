@@ -89,3 +89,48 @@ st.text(theme.tokens()['ground'])
     reload.toggle[0].set_value(False).run()
     assert reload.query_params == {"scheme": ["sas"], "preview": ["1"]}
     assert reload.text[0].value == theme.LIGHT["ground"]
+
+
+def test_the_sabes_mark_belongs_to_the_gabes_mark_and_its_beams_meet():
+    """Same ink and palette as the GABES mark (D41). The pump, probe and conjugate lines
+    point at the centre of the middle stroke, at equal angles about the pump."""
+    import re
+    from gabes_ui.paths import asset_text
+
+    number = r"(-?[\d.]+)"
+    line = re.compile(rf'd="M{number} {number}L{number} {number}" stroke="(#\w+)"')
+    for suffix, palette in (("", theme.LIGHT), ("-dark", theme.DARK)):
+        svg = asset_text(f"sabes-mark-v1{suffix}.svg")
+        assert f'stroke="{palette["ink"]}" stroke-width="20"' in asset_text(
+            f"gabes-mark-v3{suffix}.svg")
+        angle = {}
+        for *ends, colour in line.findall(svg):
+            x0, y0, x1, y1 = (float(v) for v in ends)
+            reach = hypot(x1 - x0, y1 - y0)
+            off = ((x1 - x0)*(127 - y0) - (y1 - y0)*(128 - x0)) / reach
+            assert off == pytest.approx(0, abs=.2)
+            angle[colour] = degrees(atan2(127 - y1, x1 - 128))
+        pump = angle[palette["ink"]] + 180
+        assert angle[palette["burgundy"]] - pump == pytest.approx(19, abs=.3)
+        assert pump - angle[palette["cobalt"]] == pytest.approx(19, abs=.3)
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_sabes_shows_its_mark_in_the_title_and_the_browser_tab(dark, monkeypatch):
+    import base64
+    import streamlit as st
+    from gabes_ui.paths import asset_text
+
+    page = {}
+    monkeypatch.setattr(st, "set_page_config", page.update)
+    app = AppTest.from_file(str(Path(__file__).parents[1] / "streamlit_app.py"),
+                            default_timeout=300)
+    app.query_params["app"] = "sabes"
+    if dark:
+        app.query_params["theme"] = "dark"
+    app.run()
+    assert not app.exception
+    svg = asset_text("sabes-mark-v1-dark.svg" if dark else "sabes-mark-v1.svg")
+    header = next(m.value for m in app.markdown if "<div class='sabes-header'" in m.value)
+    assert base64.b64encode(svg.encode("utf-8")).decode("ascii") in header
+    assert page["page_icon"] == svg

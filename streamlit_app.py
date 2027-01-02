@@ -69,7 +69,10 @@ def _asset_text(filename):
 
 
 THEME_BASE = ui_theme.current_base()
-ICON_ASSET = "gabes-mark-v3-dark.svg" if THEME_BASE == "dark" else "gabes-mark-v3.svg"
+SABES_QUERY_VALUE = "sabes"
+ICON_NAME = ("sabes-mark-v1" if st.query_params.get("app") == SABES_QUERY_VALUE
+             else "gabes-mark-v3")
+ICON_ASSET = f"{ICON_NAME}-dark.svg" if THEME_BASE == "dark" else f"{ICON_NAME}.svg"
 
 # User's Guide, served as a static file (config.toml -> server.enableStaticServing).
 # Streamlit exposes ./static/<f> at the relative URL "app/static/<f>", which
@@ -141,7 +144,6 @@ def _cached_model_comparison(scheme_name, param_items, cache_version, readout_ve
 # out of the scheme dropdown and off this page entirely, while still deploying as
 # one app. What it needs from the host is handed over explicitly rather than
 # imported back, so `sabes_page` never depends on this module's import state.
-SABES_QUERY_VALUE = "sabes"
 
 
 def _sabes_host():

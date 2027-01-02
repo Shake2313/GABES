@@ -37,6 +37,7 @@ to separate user decisions.
 | conjugate | blue `#3B82F6` |
 | reference | light orange `#F0A868`; keeps its dashed style |
 
+The SABES mark (D41) uses the brand palette of `theme.py`, not these beam colours.
 Beam colours live in `gabes_ui/sabes/render.py`. Titles and element names use
 Sans; numbers and units use the shared number format. Do not show a disabled
 state by lowering body contrast, and do not encode inactive, selected or

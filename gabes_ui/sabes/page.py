@@ -44,6 +44,7 @@ from gabes_ui.sabes import (amplifier, balanced_detector, calculated_beam, eom, 
                             measured_traces)
 from gabes_ui.sabes.components import canvas as canvas_module
 from gabes_ui.sabes.render import build_spec, focus_text, legend_rows
+from gabes_ui.shell import svg_uri
 from sabes.balanced_detector import BalancedPhotodetector
 from sabes.beam_route import focus_markers
 from sabes.beamline import (SetupSettings, solve_seed_polarizer_deg,
@@ -1813,16 +1814,18 @@ def _fwm_readout_settings():
 
 
 def _render_header(gate):
-    """Title with the model status, which it returns."""
+    """Mark and title with the model status, which it returns."""
+    mark = "sabes-mark-v1-dark.svg" if theme.current_base() == "dark" else "sabes-mark-v1.svg"
     validation_level = gate.get("level", "MEAN_FIELD_DIAGNOSTIC").replace("_", " ").title()
     st.markdown(
-        "<div class='sabes-header'><div class='sabes-title'><h1>SABES</h1>"
+        "<div class='sabes-header'><div class='sabes-title'>"
+        "<h1><img class='sabes-mark' src='{mark}' alt=''>SABES</h1>"
         "<span class='g-chip g-chip--neutral sabes-status' "
         "aria-label='Validation level: {level}' "
         "title='Model status. See Detection for calculation details.'>{level}</span>"
         "</div><p>The EOM-based ⁸⁵Rb twin-beam apparatus, based on "
         "Sim, Kim &amp; Moon (2025).</p></div>".format(
-            level=escape(validation_level)),
+            level=escape(validation_level), mark=svg_uri(asset_text(mark))),
         unsafe_allow_html=True,
     )
     return validation_level

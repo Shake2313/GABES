@@ -1,0 +1,10 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">SABES mark v1 dark</title>
+  <desc id="desc">An S on the ring of the GABES mark. A pump line meets the middle stroke and a probe and a conjugate line leave it.</desc>
+
+  <!-- The three thin lines point at (128, 127), the centre of the middle stroke: pump in, probe and conjugate out at 19 degrees on either side of the pump. -->
+  <path d="M134.1 116.7L170.6 54.6" stroke="#EA909E" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M139.2 122.6L206.2 96.2" stroke="#8CACF4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M118.9 134.8L64.1 181.6" stroke="#F5F7FB" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M142.4 45.3C123.7 42 104.4 45.2 87.8 54.4C71.2 63.6 58.2 78.2 51.1 95.8C49 101 49.4 107 52.3 111.8C55.2 116.7 60.3 119.9 65.9 120.5L190.1 133.5C195.7 134.1 200.8 137.3 203.7 142.2C206.6 147 207 153 204.9 158.2C197.8 175.8 184.8 190.4 168.2 199.6C151.6 208.8 132.3 212 113.6 208.7" stroke="#F5F7FB" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

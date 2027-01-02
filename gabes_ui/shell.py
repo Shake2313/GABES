@@ -39,10 +39,14 @@ def apply_scheme_link(state, query, available_schemes):
         state["_scheme_link_applied"] = requested
 
 
+def svg_uri(svg):
+    """An SVG text as the address of an `<img>`."""
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+
+
 def brand_html(icon_svg, variant):
-    mark = base64.b64encode(icon_svg.encode("utf-8")).decode("ascii")
     return (f"<div class='gabes-brand {variant}'>"
-            f"<img src='data:image/svg+xml;base64,{mark}' alt=''>"
+            f"<img src='{svg_uri(icon_svg)}' alt=''>"
             "<b>GABES</b><small>beta</small></div>")
 
 

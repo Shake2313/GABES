@@ -18,10 +18,18 @@
     margin-bottom: .35rem;
 }
 .sabes-header h1 { margin: 0; color: var(--g-ink); letter-spacing: .04em; }
+/* Centred on the capitals. The side margins take back the empty rim of the drawing. */
+.sabes-header .sabes-mark {
+    width: 1.3em;
+    height: 1.3em;
+    margin: -.15em .06em -.15em -.18em;
+    vertical-align: -.15em;
+}
 .sabes-header p { color: var(--g-ink-3); margin-top: 0; font-size: .92rem; }
 .sabes-status { white-space: normal; }
-[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="false"])
-    .sabes-header { padding-top: 1.5rem; }
+/* Below the button that opens the sidebar. Newer Streamlit marks the closed bar data-collapsed. */
+[data-testid="stAppViewContainer"]:has([data-testid="stSidebar"]:is([aria-expanded="false"],
+    [data-collapsed="true"])) .sabes-header { padding-top: 1.5rem; }
 /* Streamlit pulls the next element 1rem up under markdown; keep the cards whole. */
 [data-testid="stMarkdownContainer"]:has(> .g-strip) { margin-bottom: 0; }
 .sabes-legend {
