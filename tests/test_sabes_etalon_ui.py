@@ -164,6 +164,7 @@ def test_physical_route_from_empty_fields_to_a_result(opened, monkeypatch):
     assert not app.exception
     assert app.selectbox(key=page._widget_key("et_material")).value is None
     _assert_sent_to_browser(app, shown)
+    app.selectbox(key=page._key("profile")).select(PAPER_PROFILE).run()  # for the next test
 
 
 def test_tables_have_as_many_headings_as_columns(opened):
